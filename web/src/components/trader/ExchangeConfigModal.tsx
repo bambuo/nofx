@@ -2,8 +2,6 @@ import React, { useState, useEffect } from 'react'
 import type { Exchange } from '../../types'
 import { t, type Language } from '../../i18n/translations'
 import { api } from '../../lib/api'
-import { useAuth } from '../../contexts/AuthContext'
-import { HyperliquidWalletConnect } from '../common/HyperliquidWalletConnect'
 import { getExchangeIcon } from '../common/ExchangeIcons'
 import {
   TwoStageKeyModal,
@@ -155,7 +153,6 @@ export function ExchangeConfigModal({
   onClose,
   language,
 }: ExchangeConfigModalProps) {
-  const { user } = useAuth()
   // Step: 0 = select exchange, 1 = configure
   const [currentStep, setCurrentStep] = useState(
     editingExchangeId || initialExchangeType ? 1 : 0
@@ -183,6 +180,9 @@ export function ExchangeConfigModal({
   const [lighterWalletAddr, setLighterWalletAddr] = useState('')
   const [lighterApiKeyPrivateKey, setLighterApiKeyPrivateKey] = useState('')
   const [lighterApiKeyIndex, setLighterApiKeyIndex] = useState(0)
+
+  // Hyperliquid fields
+  const [hyperliquidWalletAddr, setHyperliquidWalletAddr] = useState('')
 
   // Other state
   const [secureInputTarget, setSecureInputTarget] = useState<null | 'hyperliquid' | 'aster' | 'lighter'>(null)
@@ -225,6 +225,7 @@ export function ExchangeConfigModal({
       setAsterUser(selectedExchange.asterUser || '')
       setAsterSigner(selectedExchange.asterSigner || '')
       setAsterPrivateKey('')
+      setHyperliquidWalletAddr(selectedExchange.hyperliquidWalletAddr || '')
       setLighterWalletAddr(selectedExchange.lighterWalletAddr || '')
       setLighterApiKeyPrivateKey('')
       setLighterApiKeyIndex(selectedExchange.lighterApiKeyIndex || 0)
@@ -320,8 +321,8 @@ export function ExchangeConfigModal({
         if (!apiKey.trim() || !secretKey.trim() || !passphrase.trim()) return
         await onSave(exchangeId, exchangeType, trimmedAccountName, apiKey.trim(), secretKey.trim(), passphrase.trim(), testnet)
       } else if (currentExchangeType === 'hyperliquid') {
-        toast.error(language === 'zh' ? 'Use the wallet authorization flow to connect Hyperliquid.' : 'Use the wallet authorization flow to connect Hyperliquid.')
-        return
+        if (!hyperliquidWalletAddr.trim() || !apiKey.trim()) return
+        await onSave(exchangeId, exchangeType, trimmedAccountName, apiKey.trim(), '', '', testnet, hyperliquidWalletAddr.trim())
       } else if (currentExchangeType === 'aster') {
         if (!asterUser.trim() || !asterSigner.trim() || !asterPrivateKey.trim()) return
         await onSave(exchangeId, exchangeType, trimmedAccountName, '', '', '', testnet, undefined, asterUser.trim(), asterSigner.trim(), asterPrivateKey.trim())
@@ -687,28 +688,79 @@ export function ExchangeConfigModal({
                 </>
               )}
 
-              {/* Hyperliquid Wallet Authorization */}
+              {/* Hyperliquid Fields */}
               {currentExchangeType === 'hyperliquid' && (
-                <div className="space-y-4">
+                <>
                   <div className="p-4 rounded-xl" style={{ background: 'rgba(224, 72, 59, 0.1)', border: '1px solid rgba(224, 72, 59, 0.3)' }}>
                     <div className="flex items-start gap-2">
                       <span style={{ fontSize: '16px' }}>🔐</span>
                       <div>
                         <div className="text-sm font-semibold mb-1" style={{ color: '#E0483B' }}>
-                          {language === 'zh' ? 'Hyperliquid requires wallet authorization' : 'Hyperliquid requires wallet authorization'}
+                          {language === 'zh'
+                            ? 'Hyperliquid 使用主钱包地址 + Agent 私钥'
+                            : language === 'id'
+                              ? 'Hyperliquid menggunakan alamat wallet utama + private key Agent'
+                              : 'Hyperliquid uses a main wallet address + Agent private key'}
                         </div>
                         <div className="text-xs leading-5" style={{ color: '#8A8478' }}>
                           {language === 'zh'
-                            ? 'Manual private-key/API-key entry is disabled. Use MetaMask, Rabby, OKX, Coinbase Wallet or another EVM wallet to connect, authorize the agent, and approve the builder fee.'
-                            : 'Manual private-key/API-key entry is disabled. Use MetaMask, Rabby, OKX, Coinbase Wallet or another EVM wallet to connect, authorize the agent, and approve the builder fee.'}
+                            ? '在 Hyperliquid 生成 API Wallet（Agent）并授权后，填入主钱包地址与该 Agent 私钥即可开始交易。'
+                            : language === 'id'
+                              ? 'Buat dan otorisasi API Wallet (Agent) di Hyperliquid, lalu masukkan alamat wallet utama dan private key Agent tersebut.'
+                              : 'Create and authorize an API Wallet (Agent) on Hyperliquid, then enter the main wallet address and that Agent private key.'}
                         </div>
                       </div>
                     </div>
                   </div>
-                  <div className="flex justify-start">
-                    <HyperliquidWalletConnect language={language} isLoggedIn={Boolean(user)} variant="inline" />
+                  {editingExchangeId && selectedExchange && (
+                    <div
+                      className="p-3 rounded-xl text-xs"
+                      style={{ background: 'rgba(46, 139, 87, 0.08)', border: '1px solid rgba(46, 139, 87, 0.2)', color: '#2E8B57' }}
+                    >
+                      Saved credential status:
+                      {' '}
+                      Agent Key {selectedExchange.has_api_key ? 'configured' : 'not configured'}
+                      {' · '}
+                      Wallet Address {selectedExchange.hyperliquidWalletAddr ? 'configured' : 'not configured'}
+                    </div>
+                  )}
+                  <div className="space-y-2">
+                    <label className="text-sm font-semibold" style={{ color: '#1A1813' }}>
+                      {language === 'zh' ? 'Hyperliquid 主钱包地址' : language === 'id' ? 'Alamat wallet utama Hyperliquid' : 'Hyperliquid main wallet address'} *
+                    </label>
+                    <input
+                      type="text"
+                      value={hyperliquidWalletAddr}
+                      onChange={(e) => setHyperliquidWalletAddr(e.target.value)}
+                      placeholder="0x..."
+                      className="w-full px-4 py-3 rounded-xl font-mono"
+                      style={{ background: '#F1ECE2', border: '1px solid rgba(26,24,19,0.14)', color: '#1A1813' }}
+                      required
+                    />
                   </div>
-                </div>
+                  <div className="space-y-2">
+                    <label className="flex items-center gap-2 text-sm font-semibold" style={{ color: '#1A1813' }}>
+                      {language === 'zh' ? 'Agent 私钥 (API Wallet)' : language === 'id' ? 'Private key Agent (API Wallet)' : 'Agent private key (API Wallet)'} *
+                      <button
+                        type="button"
+                        onClick={() => setSecureInputTarget('hyperliquid')}
+                        className="text-xs underline"
+                        style={{ color: '#E0483B' }}
+                      >
+                        {t('secureInputButton', language)}
+                      </button>
+                    </label>
+                    <input
+                      type="password"
+                      value={apiKey}
+                      onChange={(e) => setApiKey(e.target.value)}
+                      placeholder={editingExchangeId && selectedExchange?.has_api_key ? 'Saved. Re-enter to replace.' : '0x...'}
+                      className="w-full px-4 py-3 rounded-xl font-mono"
+                      style={{ background: '#F1ECE2', border: '1px solid rgba(26,24,19,0.14)', color: '#1A1813' }}
+                      required
+                    />
+                  </div>
+                </>
               )}
 
               {/* Lighter Fields */}
@@ -753,20 +805,18 @@ export function ExchangeConfigModal({
               {/* Buttons */}
               <div className="flex gap-3 pt-4">
                 <button type="button" onClick={handleBack} className="flex-1 px-4 py-3 rounded-xl text-sm font-semibold transition-all hover:bg-black/5" style={{ background: '#E8E2D5', color: '#8A8478' }}>
-                  {currentExchangeType === 'hyperliquid' ? t('closeGuide', language) : editingExchangeId ? t('cancel', language) : t('exchangeConfig.back', language)}
+                  {editingExchangeId ? t('cancel', language) : t('exchangeConfig.back', language)}
                 </button>
-                {currentExchangeType !== 'hyperliquid' && (
-                  <button
-                    type="submit"
-                    disabled={isSaving || !accountName.trim()}
-                    className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed"
-                    style={{ background: '#E0483B', color: '#fff' }}
-                  >
-                    {isSaving ? t('saving', language) : (
-                      <>{t('saveConfig', language)} <ArrowRight className="w-4 h-4" /></>
-                    )}
-                  </button>
-                )}
+                <button
+                  type="submit"
+                  disabled={isSaving || !accountName.trim()}
+                  className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-bold transition-all hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed"
+                  style={{ background: '#E0483B', color: '#fff' }}
+                >
+                  {isSaving ? t('saving', language) : (
+                    <>{t('saveConfig', language)} <ArrowRight className="w-4 h-4" /></>
+                  )}
+                </button>
               </div>
             </form>
           )}

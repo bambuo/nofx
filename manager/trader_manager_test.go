@@ -254,18 +254,17 @@ func TestEnsureHyperliquidNativeStrategy(t *testing.T) {
 		cfg := &store.StrategyConfig{
 			CoinSource: store.CoinSourceConfig{
 				SourceType: "ai500",
-				UseAI500:   true,
 			},
 		}
 		ensureHyperliquidNativeStrategy("bot", "binance", cfg)
 
-		if cfg.CoinSource.SourceType != "ai500" || !cfg.CoinSource.UseAI500 {
+		if cfg.CoinSource.SourceType != "ai500" {
 			t.Errorf("non-hyperliquid config was modified: %+v", cfg.CoinSource)
 		}
 	})
 
 	t.Run("native sources are kept as-is", func(t *testing.T) {
-		nativeSources := []string{"hyper_rank", "vergex_signal", "static", "hyper_all", "hyper_main", " Hyper_Rank "}
+		nativeSources := []string{"hyper_rank", "static", "hyper_all", "hyper_main", " Hyper_Rank "}
 		for _, src := range nativeSources {
 			cfg := &store.StrategyConfig{
 				CoinSource: store.CoinSourceConfig{SourceType: src},
@@ -282,9 +281,6 @@ func TestEnsureHyperliquidNativeStrategy(t *testing.T) {
 		cfg := &store.StrategyConfig{
 			CoinSource: store.CoinSourceConfig{
 				SourceType:   "ai500",
-				UseAI500:     true,
-				UseOITop:     true,
-				UseOILow:     true,
 				UseHyperAll:  true,
 				UseHyperMain: true,
 			},
@@ -295,7 +291,7 @@ func TestEnsureHyperliquidNativeStrategy(t *testing.T) {
 		if cs.SourceType != "hyper_rank" {
 			t.Errorf("SourceType = %q, want hyper_rank", cs.SourceType)
 		}
-		if cs.UseAI500 || cs.UseOITop || cs.UseOILow || cs.UseHyperAll || cs.UseHyperMain {
+		if cs.UseHyperAll || cs.UseHyperMain {
 			t.Errorf("legacy source flags should all be cleared: %+v", cs)
 		}
 		if cs.HyperRankCategory != "stock" {

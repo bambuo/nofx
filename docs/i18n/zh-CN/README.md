@@ -1,5 +1,3 @@
-<p align="center"><strong>由 <a href="https://vergex.trade">vergex.trade</a> 支持</strong></p>
-
 <h1 align="center">NOFX</h1>
 
 <p align="center">
@@ -79,11 +77,18 @@ NOFX 按多资产工作流组织研究、策略构建、执行与监控，而不
 
 ## AI 模型接入
 
-NOFX 自动通过 [Claw402](https://claw402.ai) 路由 AI 推理请求。用户无需配置大模型供应商、管理 API Key 或维护独立 AI 账户。终端按需按次调用 Claw402 的 AI 模型基础设施，并通过官方折扣通道完成路由。
+NOFX 使用你自己的模型供应商 API Key。在终端中配置任一支持的供应商并分配给交易员，无需第三方网关或账户。
 
-| 提供商 | 接入 |
+| 提供商 | API Key |
 | :--- | :--- |
-| **Claw402** | [通过官方折扣通道按需使用 AI 模型](https://claw402.ai) |
+| **DeepSeek** | [platform.deepseek.com](https://platform.deepseek.com/api_keys) |
+| **OpenAI** | [platform.openai.com](https://platform.openai.com/api-keys) |
+| **Claude** | [console.anthropic.com](https://console.anthropic.com/settings/keys) |
+| **Qwen** | [dashscope.console.aliyun.com](https://dashscope.console.aliyun.com/apiKey) |
+| **Gemini** | [aistudio.google.com](https://aistudio.google.com/app/apikey) |
+| **Grok** | [console.x.ai](https://console.x.ai/) |
+| **Kimi** | [platform.moonshot.ai](https://platform.moonshot.ai/console/api-keys) |
+| **MiniMax** | [platform.minimax.io](https://platform.minimax.io) |
 
 ---
 
@@ -92,7 +97,7 @@ NOFX 自动通过 [Claw402](https://claw402.ai) 路由 AI 推理请求。用户�
 | 能力 | 描述 |
 | :--- | :--- |
 | **AI 交易终端** | 面向美股、大宗商品、外汇与加密资产的一体化工作区 |
-| **AI 模型接入** | 通过 Claw402 自动接入支持的模型供应商 |
+| **AI 模型接入** | 自带 API Key — DeepSeek、OpenAI、Claude、Qwen、Gemini、Grok、Kimi、MiniMax |
 | **交易所连接** | Binance、Bybit、OKX、Hyperliquid、Bitget、KuCoin、Gate、Aster、Lighter |
 | **策略工作室** | 市场范围、指标、风控与策略逻辑 |
 | **模型竞赛** | 比较 AI 交易员的实时表现与排行榜 |
@@ -246,8 +251,8 @@ curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bas
     │    Engine     │    Agent     │   Risk Controls   │
     ├──────────────┴──────────────┴───────────────────┤
     │                 AI Model Layer                    │
-    │    Unified provider access through Claw402        │
-    │    Model routing · payment · execution support    │
+    │    OpenAI-compatible provider routing (BYOK)      │
+    │    Model routing · execution support              │
     ├─────────────────────────────────────────────────┤
     │              Exchange Connectivity                │
     │ Binance · Bybit · OKX · Hyperliquid · Bitget     │
@@ -291,10 +296,8 @@ NOFX 会记录有价值的贡献，并计划在生态增长后回馈贡献者。
 
 | | |
 | :--- | :--- |
-| 官网 | [vergex.trade](https://vergex.trade) |
-| Dashboard | [vergex.trade/explore](https://vergex.trade/explore) |
 | Telegram | [nofx_dev_community](https://t.me/nofx_dev_community) |
-| Twitter | [@vergex_ai](https://x.com/vergex_ai) |
+| Twitter | [@nofx_official](https://x.com/nofx_official) |
 
 > **风险提示**：自动化交易存在重大风险。请控制仓位，理解每个交易场所的机制，不要投入无法承受损失的资金。
 

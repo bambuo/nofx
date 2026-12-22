@@ -1,5 +1,3 @@
-<p align="center"><strong>Backed by <a href="https://vergex.trade">vergex.trade</a></strong></p>
-
 <h1 align="center">NOFX</h1>
 
 <p align="center">
@@ -77,11 +75,18 @@ NOFX organizes research, strategy construction, execution, and monitoring around
 
 ## AI model access
 
-NOFX routes AI inference through [Claw402](https://claw402.ai) automatically. Users do not need to configure model providers, manage API keys, or maintain separate AI accounts. The terminal accesses supported models on demand through Claw402's pay-as-you-go infrastructure, with traffic routed through the official discounted channel.
+NOFX works with your own model provider API keys. Configure any supported provider in the terminal and assign it to a trader — no third-party gateway or account is required.
 
-| Provider | Access |
-| :------- | :----- |
-| **Claw402** | [Access pay-as-you-go AI models with official discount](https://claw402.ai) |
+| Provider | API key |
+| :------- | :------ |
+| **DeepSeek** | [platform.deepseek.com](https://platform.deepseek.com/api_keys) |
+| **OpenAI** | [platform.openai.com](https://platform.openai.com/api-keys) |
+| **Claude** | [console.anthropic.com](https://console.anthropic.com/settings/keys) |
+| **Qwen** | [dashscope.console.aliyun.com](https://dashscope.console.aliyun.com/apiKey) |
+| **Gemini** | [aistudio.google.com](https://aistudio.google.com/app/apikey) |
+| **Grok** | [console.x.ai](https://console.x.ai/) |
+| **Kimi** | [platform.moonshot.ai](https://platform.moonshot.ai/console/api-keys) |
+| **MiniMax** | [platform.minimax.io](https://platform.minimax.io) |
 
 ---
 
@@ -90,7 +95,7 @@ NOFX routes AI inference through [Claw402](https://claw402.ai) automatically. Us
 | Capability                  | Description                                                                 |
 | :-------------------------- | :-------------------------------------------------------------------------- |
 | **AI trading terminal**     | Unified workspace for US stocks, commodities, forex, and crypto workflows   |
-| **AI model access**         | Unified model access through Claw402-supported providers                    |
+| **AI model access**         | Bring your own API key — DeepSeek, OpenAI, Claude, Qwen, Gemini, Grok, Kimi, MiniMax |
 | **Exchange connectivity**   | Binance, Bybit, OKX, Hyperliquid, Bitget, KuCoin, Gate, Aster, and Lighter  |
 | **Strategy Studio**         | Market universes, indicators, risk controls, and strategy logic             |
 | **Model competition**       | Compare model-driven traders with live performance and leaderboard tracking  |
@@ -244,8 +249,8 @@ curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bas
     │    Engine     │    Agent     │   Risk Controls   │
     ├──────────────┴──────────────┴───────────────────┤
     │                 AI Model Layer                    │
-    │    Unified provider access through Claw402        │
-    │    Model routing · payment · execution support    │
+    │    OpenAI-compatible provider routing (BYOK)      │
+    │    Model routing · execution support              │
     ├─────────────────────────────────────────────────┤
     │              Exchange Connectivity                │
     │ Binance · Bybit · OKX · Hyperliquid · Bitget     │
@@ -289,10 +294,9 @@ NOFX tracks meaningful contributions and intends to reward contributors as the e
 
 |           |                                                       |
 | :-------- | :---------------------------------------------------- |
-| Website   | [vergex.trade](https://vergex.trade)                  |
-| Dashboard | [vergex.trade/explore](https://vergex.trade/explore)  |
+| GitHub    | [NoFxAiOS/nofx](https://github.com/NoFxAiOS/nofx)     |
 | Telegram  | [nofx_dev_community](https://t.me/nofx_dev_community) |
-| Twitter   | [@vergex_ai](https://x.com/vergex_ai)                 |
+| Twitter   | [@nofx_official](https://x.com/nofx_official)         |
 
 > **Risk warning**: Automated trading involves substantial risk. Use appropriate position sizing, understand each exchange venue, and do not trade funds you cannot afford to lose.
 

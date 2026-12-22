@@ -52,7 +52,7 @@
 - 🔒 安全增强（加密、认证、RBAC）
 - 🧠 AI 模型集成（GPT-4、Claude、Gemini Pro）
 - 🔗 交易所集成（OKX、Bybit、Lighter、EdgeX）
-- 📊 交易数据 API（AI500、OI 分析、NetFlow）
+- 📊 市场数据与指标分析（K 线、持仓量、资金费率）
 - 🎨 UI/UX 改进（移动端响应式、图表）
 - ⚡ 性能优化
 - 🐛 Bug 修复

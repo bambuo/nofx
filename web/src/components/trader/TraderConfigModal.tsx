@@ -397,44 +397,21 @@ export function TraderConfigModal({
                     (() => {
                       const aiConfig = getStrategyAIConfig(selectedStrategy)
                       if (!aiConfig) return null
+                      const sourceType = aiConfig.coin_source.source_type
+                      const sourceLabel =
+                        sourceType === 'static'
+                          ? 'Static coins'
+                          : sourceType === 'hyper_rank'
+                            ? 'Hyperliquid dynamic rank'
+                            : sourceType === 'hyper_all'
+                              ? 'Hyperliquid all markets'
+                              : sourceType === 'hyper_main'
+                                ? 'Hyperliquid main markets'
+                                : '-'
                       return (
                         <div className="grid grid-cols-2 gap-2 text-xs text-nofx-text-muted">
                           <div>
-                            {t('coinSource', language)}:{' '}
-                            {aiConfig.coin_source.source_type === 'static'
-                              ? language === 'zh'
-                                ? 'Fixed US stocks'
-                                : 'Fixed US stocks'
-                              : aiConfig.coin_source.source_type ===
-                                  'vergex_signal'
-                                ? language === 'zh'
-                                  ? 'Vergex signal board'
-                                  : 'Vergex signal board'
-                                : aiConfig.coin_source.source_type ===
-                                    'hyper_rank'
-                                  ? language === 'zh'
-                                    ? 'Claw402 board'
-                                    : 'Claw402 board'
-                                  : aiConfig.coin_source.source_type ===
-                                      'hyper_all'
-                                    ? language === 'zh'
-                                      ? 'Hyperliquid all markets'
-                                      : 'Hyperliquid all markets'
-                                    : aiConfig.coin_source.source_type ===
-                                        'hyper_main'
-                                      ? language === 'zh'
-                                        ? 'Hyperliquid main markets'
-                                        : 'Hyperliquid main markets'
-                                      : aiConfig.coin_source.source_type ===
-                                          'ai500'
-                                        ? 'AI500'
-                                        : aiConfig.coin_source.source_type ===
-                                            'oi_top'
-                                          ? 'OI Top'
-                                          : aiConfig.coin_source.source_type ===
-                                              'oi_low'
-                                            ? 'OI Low'
-                                            : '-'}
+                            {t('coinSource', language)}: {sourceLabel}
                           </div>
                           <div>
                             {t('marginLimit', language)}:{' '}

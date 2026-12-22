@@ -1,5 +1,3 @@
-<p align="center"><strong>При поддержке <a href="https://vergex.trade">vergex.trade</a></strong></p>
-
 <h1 align="center">NOFX</h1>
 
 <p align="center">
@@ -77,11 +75,18 @@ NOFX организует исследования, построение стр�
 
 ## Доступ к AI-моделям
 
-NOFX автоматически маршрутизирует AI-инференс через [Claw402](https://claw402.ai). Пользователям не нужно настраивать провайдеров моделей, управлять API-ключами или поддерживать отдельные AI-аккаунты. Терминал обращается к поддерживаемым моделям по требованию через pay-as-you-go инфраструктуру Claw402 и официальный канал со скидкой.
+NOFX использует API-ключи ваших собственных провайдеров моделей. Настройте любого поддерживаемого провайдера в терминале и назначьте его трейдеру — сторонние шлюзы и аккаунты не требуются.
 
-| Провайдер | Доступ |
+| Провайдер | API-ключ |
 | :--- | :--- |
-| **Claw402** | [Доступ к AI-моделям по мере использования с официальной скидкой](https://claw402.ai) |
+| **DeepSeek** | [platform.deepseek.com](https://platform.deepseek.com/api_keys) |
+| **OpenAI** | [platform.openai.com](https://platform.openai.com/api-keys) |
+| **Claude** | [console.anthropic.com](https://console.anthropic.com/settings/keys) |
+| **Qwen** | [dashscope.console.aliyun.com](https://dashscope.console.aliyun.com/apiKey) |
+| **Gemini** | [aistudio.google.com](https://aistudio.google.com/app/apikey) |
+| **Grok** | [console.x.ai](https://console.x.ai/) |
+| **Kimi** | [platform.moonshot.ai](https://platform.moonshot.ai/console/api-keys) |
+| **MiniMax** | [platform.minimax.io](https://platform.minimax.io) |
 
 ---
 
@@ -90,7 +95,7 @@ NOFX автоматически маршрутизирует AI-инференс
 | Возможность | Описание |
 | :--- | :--- |
 | **AI trading terminal** | Единое рабочее пространство для акций США, сырья, FX и криптоактивов |
-| **Доступ к AI-моделям** | Автоматический доступ к поддерживаемым провайдерам через Claw402 |
+| **Доступ к AI-моделям** | Свои API-ключи — DeepSeek, OpenAI, Claude, Qwen, Gemini, Grok, Kimi, MiniMax |
 | **Подключение бирж** | Binance, Bybit, OKX, Hyperliquid, Bitget, KuCoin, Gate, Aster, Lighter |
 | **Strategy Studio** | Рыночные универсумы, индикаторы, риск-контроль и логика стратегий |
 | **Соревнование моделей** | Сравнение AI-трейдеров по live-результатам и таблице лидеров |
@@ -244,8 +249,8 @@ curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bas
     │    Engine     │    Agent     │   Risk Controls   │
     ├──────────────┴──────────────┴───────────────────┤
     │                 AI Model Layer                    │
-    │    Unified provider access through Claw402        │
-    │    Model routing · payment · execution support    │
+    │    OpenAI-compatible provider routing (BYOK)      │
+    │    Model routing · execution support              │
     ├─────────────────────────────────────────────────┤
     │              Exchange Connectivity                │
     │ Binance · Bybit · OKX · Hyperliquid · Bitget     │
@@ -289,10 +294,8 @@ NOFX отслеживает значимые вклады и планирует 
 
 | | |
 | :--- | :--- |
-| Website | [vergex.trade](https://vergex.trade) |
-| Dashboard | [vergex.trade/explore](https://vergex.trade/explore) |
 | Telegram | [nofx_dev_community](https://t.me/nofx_dev_community) |
-| Twitter | [@vergex_ai](https://x.com/vergex_ai) |
+| Twitter | [@nofx_official](https://x.com/nofx_official) |
 
 > **Предупреждение о рисках**: автоматическая торговля связана со значительным риском. Контролируйте размер позиции, понимайте устройство каждой площадки и не торгуйте средствами, потерю которых не можете себе позволить.
 

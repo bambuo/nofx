@@ -1,5 +1,3 @@
-<p align="center"><strong>Được hỗ trợ bởi <a href="https://vergex.trade">vergex.trade</a></strong></p>
-
 <h1 align="center">NOFX</h1>
 
 <p align="center">
@@ -77,11 +75,18 @@ NOFX tổ chức nghiên cứu, xây dựng chiến lược, thực thi và giá
 
 ## Truy cập mô hình AI
 
-NOFX tự động định tuyến AI inference qua [Claw402](https://claw402.ai). Người dùng không cần cấu hình nhà cung cấp mô hình, quản lý API key hoặc duy trì tài khoản AI riêng. Terminal truy cập các mô hình được hỗ trợ theo nhu cầu qua hạ tầng pay-as-you-go của Claw402 và định tuyến qua kênh ưu đãi chính thức.
+NOFX sử dụng API key của chính bạn từ nhà cung cấp mô hình. Cấu hình bất kỳ nhà cung cấp được hỗ trợ nào trong terminal và gán cho trader — không cần gateway hay tài khoản bên thứ ba.
 
-| Nhà cung cấp | Truy cập |
+| Nhà cung cấp | API key |
 | :--- | :--- |
-| **Claw402** | [Truy cập mô hình AI pay-as-you-go với ưu đãi chính thức](https://claw402.ai) |
+| **DeepSeek** | [platform.deepseek.com](https://platform.deepseek.com/api_keys) |
+| **OpenAI** | [platform.openai.com](https://platform.openai.com/api-keys) |
+| **Claude** | [console.anthropic.com](https://console.anthropic.com/settings/keys) |
+| **Qwen** | [dashscope.console.aliyun.com](https://dashscope.console.aliyun.com/apiKey) |
+| **Gemini** | [aistudio.google.com](https://aistudio.google.com/app/apikey) |
+| **Grok** | [console.x.ai](https://console.x.ai/) |
+| **Kimi** | [platform.moonshot.ai](https://platform.moonshot.ai/console/api-keys) |
+| **MiniMax** | [platform.minimax.io](https://platform.minimax.io) |
 
 ---
 
@@ -90,7 +95,7 @@ NOFX tự động định tuyến AI inference qua [Claw402](https://claw402.ai)
 | Năng lực | Mô tả |
 | :--- | :--- |
 | **AI trading terminal** | Không gian làm việc thống nhất cho cổ phiếu Mỹ, hàng hóa, ngoại hối và crypto |
-| **Truy cập mô hình AI** | Tự động kết nối nhà cung cấp được hỗ trợ qua Claw402 |
+| **Truy cập mô hình AI** | Dùng API key của bạn — DeepSeek, OpenAI, Claude, Qwen, Gemini, Grok, Kimi, MiniMax |
 | **Kết nối sàn** | Binance, Bybit, OKX, Hyperliquid, Bitget, KuCoin, Gate, Aster, Lighter |
 | **Strategy Studio** | Universe thị trường, chỉ báo, kiểm soát rủi ro và logic chiến lược |
 | **Cạnh tranh mô hình** | So sánh AI trader bằng hiệu suất live và bảng xếp hạng |
@@ -244,8 +249,8 @@ curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bas
     │    Engine     │    Agent     │   Risk Controls   │
     ├──────────────┴──────────────┴───────────────────┤
     │                 AI Model Layer                    │
-    │    Unified provider access through Claw402        │
-    │    Model routing · payment · execution support    │
+    │    OpenAI-compatible provider routing (BYOK)      │
+    │    Model routing · execution support              │
     ├─────────────────────────────────────────────────┤
     │              Exchange Connectivity                │
     │ Binance · Bybit · OKX · Hyperliquid · Bitget     │
@@ -289,10 +294,8 @@ NOFX ghi nhận các đóng góp có ý nghĩa và dự định thưởng cho co
 
 | | |
 | :--- | :--- |
-| Website | [vergex.trade](https://vergex.trade) |
-| Dashboard | [vergex.trade/explore](https://vergex.trade/explore) |
 | Telegram | [nofx_dev_community](https://t.me/nofx_dev_community) |
-| Twitter | [@vergex_ai](https://x.com/vergex_ai) |
+| Twitter | [@nofx_official](https://x.com/nofx_official) |
 
 > **Cảnh báo rủi ro**: Giao dịch tự động có rủi ro đáng kể. Hãy dùng kích thước vị thế phù hợp, hiểu từng venue và không giao dịch số vốn bạn không thể mất.
 

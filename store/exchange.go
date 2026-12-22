@@ -31,7 +31,6 @@ type Exchange struct {
 	Testnet                    bool                   `gorm:"default:false" json:"testnet"`
 	HyperliquidWalletAddr      string                 `gorm:"column:hyperliquid_wallet_addr;default:''" json:"hyperliquidWalletAddr"`
 	HyperliquidUnifiedAcct     bool                   `gorm:"column:hyperliquid_unified_account;default:true" json:"hyperliquidUnifiedAccount"` // Unified Account mode (Spot as collateral)
-	HyperliquidBuilderApproved bool                   `gorm:"column:hyperliquid_builder_approved;default:false" json:"hyperliquidBuilderApproved"`
 	AsterUser                  string                 `gorm:"column:aster_user;default:''" json:"asterUser"`
 	AsterSigner                string                 `gorm:"column:aster_signer;default:''" json:"asterSigner"`
 	AsterPrivateKey            crypto.EncryptedString `gorm:"column:aster_private_key;default:''" json:"asterPrivateKey"`
@@ -57,9 +56,6 @@ func (s *ExchangeStore) initTables() error {
 		s.db.Raw(`SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'exchanges'`).Scan(&tableExists)
 		if tableExists > 0 {
 			// Still run schema/data migrations
-			if err := s.ensureHyperliquidBuilderApprovedColumn(); err != nil {
-				logger.Warnf("Exchange builder approval column migration warning: %v", err)
-			}
 			s.migrateToMultiAccount()
 			s.db.Model(&Exchange{}).Where("account_name = '' OR account_name IS NULL").Update("account_name", "Default")
 			if err := s.cleanupIncompleteExchangeConfigs(); err != nil {
@@ -74,9 +70,6 @@ func (s *ExchangeStore) initTables() error {
 	}
 
 	// Run migration to multi-account if needed
-	if err := s.ensureHyperliquidBuilderApprovedColumn(); err != nil {
-		logger.Warnf("Exchange builder approval column migration warning: %v", err)
-	}
 	if err := s.migrateToMultiAccount(); err != nil {
 		logger.Warnf("Multi-account migration warning: %v", err)
 	}
@@ -88,13 +81,6 @@ func (s *ExchangeStore) initTables() error {
 	}
 
 	return nil
-}
-
-func (s *ExchangeStore) ensureHyperliquidBuilderApprovedColumn() error {
-	if s.db.Migrator().HasColumn(&Exchange{}, "HyperliquidBuilderApproved") {
-		return nil
-	}
-	return s.db.Migrator().AddColumn(&Exchange{}, "HyperliquidBuilderApproved")
 }
 
 func (s *ExchangeStore) cleanupIncompleteExchangeConfigs() error {
@@ -240,7 +226,7 @@ func getExchangeNameAndType(exchangeType string) (name string, typ string) {
 // Create creates a new exchange account with UUID
 func (s *ExchangeStore) Create(userID, exchangeType, accountName string, enabled bool,
 	apiKey, secretKey, passphrase string, testnet bool,
-	hyperliquidWalletAddr string, hyperliquidUnifiedAcct bool, hyperliquidBuilderApproved bool,
+	hyperliquidWalletAddr string, hyperliquidUnifiedAcct bool,
 	asterUser, asterSigner, asterPrivateKey,
 	lighterWalletAddr, lighterPrivateKey, lighterApiKeyPrivateKey string, lighterApiKeyIndex int) (string, error) {
 
@@ -272,7 +258,6 @@ func (s *ExchangeStore) Create(userID, exchangeType, accountName string, enabled
 		Testnet:                    testnet,
 		HyperliquidWalletAddr:      hyperliquidWalletAddr,
 		HyperliquidUnifiedAcct:     hyperliquidUnifiedAcct,
-		HyperliquidBuilderApproved: exchangeType == "hyperliquid" && hyperliquidBuilderApproved,
 		AsterUser:                  asterUser,
 		AsterSigner:                asterSigner,
 		AsterPrivateKey:            crypto.EncryptedString(asterPrivateKey),
@@ -290,22 +275,21 @@ func (s *ExchangeStore) Create(userID, exchangeType, accountName string, enabled
 
 // Update updates exchange configuration by UUID
 func (s *ExchangeStore) Update(userID, id string, enabled bool, apiKey, secretKey, passphrase string, testnet bool,
-	hyperliquidWalletAddr string, hyperliquidUnifiedAcct bool, hyperliquidBuilderApproved bool,
+	hyperliquidWalletAddr string, hyperliquidUnifiedAcct bool,
 	asterUser, asterSigner, asterPrivateKey, lighterWalletAddr, lighterPrivateKey, lighterApiKeyPrivateKey string, lighterApiKeyIndex int) error {
 
 	logger.Debugf("🔧 ExchangeStore.Update: userID=%s, id=%s", userID, id)
 
 	updates := map[string]interface{}{
-		"enabled":                      true,
-		"testnet":                      testnet,
-		"hyperliquid_wallet_addr":      hyperliquidWalletAddr,
-		"hyperliquid_unified_account":  hyperliquidUnifiedAcct,
-		"hyperliquid_builder_approved": hyperliquidBuilderApproved,
-		"aster_user":                   asterUser,
-		"aster_signer":                 asterSigner,
-		"lighter_wallet_addr":          lighterWalletAddr,
-		"lighter_api_key_index":        lighterApiKeyIndex,
-		"updated_at":                   time.Now().UTC(),
+		"enabled":                     true,
+		"testnet":                     testnet,
+		"hyperliquid_wallet_addr":     hyperliquidWalletAddr,
+		"hyperliquid_unified_account": hyperliquidUnifiedAcct,
+		"aster_user":                  asterUser,
+		"aster_signer":                asterSigner,
+		"lighter_wallet_addr":         lighterWalletAddr,
+		"lighter_api_key_index":       lighterApiKeyIndex,
+		"updated_at":                  time.Now().UTC(),
 	}
 
 	// Only update encrypted fields if not empty
@@ -376,7 +360,7 @@ func (s *ExchangeStore) CreateLegacy(userID, id, name, typ string, enabled bool,
 	// Check if this is an old-style ID (exchange type as ID)
 	if id == "binance" || id == "bybit" || id == "okx" || id == "bitget" || id == "hyperliquid" || id == "aster" || id == "lighter" {
 		_, err := s.Create(userID, id, "Default", enabled, apiKey, secretKey, "", testnet,
-			hyperliquidWalletAddr, true, false, // Default to Unified Account mode; builder approval must be explicit
+			hyperliquidWalletAddr, true, // Default to Unified Account mode
 			asterUser, asterSigner, asterPrivateKey, "", "", "", 0)
 		return err
 	}

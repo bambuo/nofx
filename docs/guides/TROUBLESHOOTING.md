@@ -115,7 +115,7 @@ Look at the AI's Chain-of-Thought reasoning section.
 **Solutions:**
 - Wait for better market conditions
 - Check if all candidate coins have low liquidity
-- Verify `use_default_coins: true` or coin pool API is working
+- Verify the strategy's coin source is configured and its universe is reachable (Hyperliquid market lists or static symbols)
 
 ---
 

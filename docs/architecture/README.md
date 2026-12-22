@@ -62,7 +62,7 @@ NOFX is a full-stack AI trading platform for cryptocurrency and US stock markets
 
 #### Strategy Module
 Complete strategy configuration system including:
-- Coin source selection (static list, AI500 pool, OI ranking)
+- Coin source selection (static list, Hyperliquid top-volume / dynamic rank / all markets)
 - Market data indicators (K-lines, EMA, MACD, RSI, ATR)
 - Prompt construction (system prompt, user prompt, sections)
 - AI response parsing and decision execution

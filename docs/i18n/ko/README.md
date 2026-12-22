@@ -1,5 +1,3 @@
-<p align="center"><strong><a href="https://vergex.trade">vergex.trade</a>가 지원합니다</strong></p>
-
 <h1 align="center">NOFX</h1>
 
 <p align="center">
@@ -77,11 +75,18 @@ NOFX는 단일 거래소 화면이 아니라 멀티에셋 리서치, 전략 구�
 
 ## AI 모델 액세스
 
-NOFX는 AI 추론을 [Claw402](https://claw402.ai)를 통해 자동 라우팅합니다. 사용자는 모델 제공업체를 설정하거나 API 키를 관리하거나 별도 AI 계정을 유지할 필요가 없습니다. 터미널은 Claw402의 사용량 기반 인프라를 통해 지원 모델에 온디맨드로 접근하며 공식 할인 채널로 트래픽을 라우팅합니다.
+NOFX는 사용자 자신의 모델 제공업체 API 키를 사용합니다. 터미널에서 지원되는 제공업체를 구성하고 트레이더에 할당하면 되며, 제3자 게이트웨이나 계정이 필요 없습니다.
 
-| 제공업체 | 액세스 |
+| 제공업체 | API 키 |
 | :--- | :--- |
-| **Claw402** | [공식 할인으로 사용량 기반 AI 모델 이용](https://claw402.ai) |
+| **DeepSeek** | [platform.deepseek.com](https://platform.deepseek.com/api_keys) |
+| **OpenAI** | [platform.openai.com](https://platform.openai.com/api-keys) |
+| **Claude** | [console.anthropic.com](https://console.anthropic.com/settings/keys) |
+| **Qwen** | [dashscope.console.aliyun.com](https://dashscope.console.aliyun.com/apiKey) |
+| **Gemini** | [aistudio.google.com](https://aistudio.google.com/app/apikey) |
+| **Grok** | [console.x.ai](https://console.x.ai/) |
+| **Kimi** | [platform.moonshot.ai](https://platform.moonshot.ai/console/api-keys) |
+| **MiniMax** | [platform.minimax.io](https://platform.minimax.io) |
 
 ---
 
@@ -90,7 +95,7 @@ NOFX는 AI 추론을 [Claw402](https://claw402.ai)를 통해 자동 라우팅합
 | 기능 | 설명 |
 | :--- | :--- |
 | **AI 트레이딩 터미널** | 미국 주식, 원자재, 외환, 암호화폐 워크플로를 위한 통합 워크스페이스 |
-| **AI 모델 액세스** | Claw402를 통해 지원 모델 제공업체에 자동 연결 |
+| **AI 모델 액세스** | 자체 API 키 사용 — DeepSeek, OpenAI, Claude, Qwen, Gemini, Grok, Kimi, MiniMax |
 | **거래소 연결** | Binance, Bybit, OKX, Hyperliquid, Bitget, KuCoin, Gate, Aster, Lighter |
 | **Strategy Studio** | 시장 유니버스, 지표, 리스크 제어, 전략 로직 |
 | **모델 경쟁** | AI 트레이더의 실시간 성과와 리더보드 비교 |
@@ -244,8 +249,8 @@ curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bas
     │    Engine     │    Agent     │   Risk Controls   │
     ├──────────────┴──────────────┴───────────────────┤
     │                 AI Model Layer                    │
-    │    Unified provider access through Claw402        │
-    │    Model routing · payment · execution support    │
+    │    OpenAI-compatible provider routing (BYOK)      │
+    │    Model routing · execution support              │
     ├─────────────────────────────────────────────────┤
     │              Exchange Connectivity                │
     │ Binance · Bybit · OKX · Hyperliquid · Bitget     │
@@ -289,10 +294,8 @@ NOFX는 의미 있는 기여를 기록하며 생태계 성장에 따라 기여�
 
 | | |
 | :--- | :--- |
-| Website | [vergex.trade](https://vergex.trade) |
-| Dashboard | [vergex.trade/explore](https://vergex.trade/explore) |
 | Telegram | [nofx_dev_community](https://t.me/nofx_dev_community) |
-| Twitter | [@vergex_ai](https://x.com/vergex_ai) |
+| Twitter | [@nofx_official](https://x.com/nofx_official) |
 
 > **위험 고지**: 자동매매에는 상당한 위험이 따릅니다. 적절한 포지션 규모를 사용하고 각 거래소 구조를 이해하며 감당 가능한 자금만 거래하세요.
 

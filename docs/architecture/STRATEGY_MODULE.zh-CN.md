@@ -16,10 +16,11 @@
 └─────────────────────────────────────────────────────────────────┘
 
 1. 币种选择 (GetCandidateCoins)
-   ├─ Static (静态列表)
-   ├─ AI500 Pool (AI评分池)
-   ├─ OI Top (持仓增长榜)
-   └─ Mixed (混合模式)
+   ├─ Static (手动配置的币种列表)
+   ├─ Hyperliquid 成交额排行 (hyper_main)
+   ├─ Hyperliquid 动态榜单 (hyper_rank)
+   ├─ Hyperliquid 全市场 (hyper_all)
+   └─ Mixed (Hyperliquid 数据源 + 静态列表)
         ↓
 2. 数据组装 (buildTradingContext)
    ├─ 账户余额 → equity, available, unrealizedPnL
@@ -27,7 +28,6 @@
    ├─ K线数据 → OHLCV (5m, 15m, 1h, 4h)
    ├─ 技术指标 → EMA, MACD, RSI, ATR, Volume
    ├─ 链上数据 → OI, Funding Rate
-   ├─ 量化数据 → 资金流向, OI变化 (可选)
    └─ 最近交易 → 最近10笔已平仓
         ↓
 3. 系统提示词 (BuildSystemPrompt)
@@ -74,17 +74,16 @@
 
 ## 1. 币种选择 (Coin Selection)
 
-**核心文件:** `decision/engine.go:380-454`
+**核心文件:** `kernel/engine.go`
 
 **入口方法:** `StrategyEngine.GetCandidateCoins()`
 
 ### 1.1 静态币种列表 (Static)
 
 ```go
-// decision/engine.go:395-403
-if config.CoinSource.SourceType == "static" {
-    for _, symbol := range config.CoinSource.StaticCoins {
-        coins = append(coins, CandidateCoin{
+if coinSource.SourceType == "static" {
+    for _, symbol := range coinSource.StaticCoins {
+        candidates = append(candidates, CandidateCoin{
             Symbol:  market.Normalize(symbol),
             Sources: []string{"static"},
         })
@@ -93,69 +92,66 @@ if config.CoinSource.SourceType == "static" {
 ```
 
 - **配置:** `StrategyConfig.CoinSource.StaticCoins`
-- **用途:** 手动指定交易币种
+- **用途:** 手动指定交易币种（最多 10 个）
 - **标签:** `["static"]`
 
-### 1.2 AI500 币种池 (CoinPool)
+### 1.2 Hyperliquid 成交额排行 (hyper_main)
 
 ```go
-// decision/engine.go:405-406, 456-474
-func (e *StrategyEngine) getCoinPoolCoins(limit int) []CandidateCoin {
-    coins, err := e.provider.GetTopRatedCoins(limit)
+func (e *StrategyEngine) getHyperMainCoins(limit int) ([]CandidateCoin, error) {
+    symbols, err := hyperliquid.GetMainCoinSymbols(ctx, limit)
     // ...
-    for _, coin := range coins {
-        result = append(result, CandidateCoin{
-            Symbol:  coin.Symbol,
-            Sources: []string{"ai500"},
+    for _, symbol := range symbols {
+        candidates = append(candidates, CandidateCoin{
+            Symbol:  market.Normalize(symbol + "USDT"),
+            Sources: []string{"hyper_main"},
         })
     }
 }
 ```
 
-- **API:** `config.CoinSource.CoinPoolAPIURL` (默认: `https://nofxos.ai/api/ai500/list`)
-- **用途:** 获取 AI 评分最高的 N 个币种
-- **标签:** `["ai500"]`
+- **配置:** `CoinSource.UseHyperMain`, `CoinSource.HyperMainLimit`
+- **用途:** 交易 24 小时成交额最高的 N 个 Hyperliquid 永续合约
+- **标签:** `["hyper_main"]`
 
-### 1.3 OI Top 币种 (持仓增长榜)
+### 1.3 Hyperliquid 动态榜单 (hyper_rank)
 
 ```go
-// decision/engine.go:408-409, 476-498
-func (e *StrategyEngine) getOITopCoins() []CandidateCoin {
-    positions, err := e.provider.GetOITopPositions()
-    // ...
-    for _, pos := range positions {
-        result = append(result, CandidateCoin{
-            Symbol:  pos.Symbol,
-            Sources: []string{"oi_top"},
-        })
-    }
+func (e *StrategyEngine) getHyperRankCoins(category, direction string, limit int) ([]CandidateCoin, error) {
+    // category: stock | commodity | index | forex | pre_ipo | crypto | all
+    // direction: gainers | losers | volume
+    // limit: default 5, capped at 10
 }
 ```
 
-- **API:** `config.CoinSource.OITopAPIURL`
-- **用途:** 获取持仓量增长最快的币种
-- **标签:** `["oi_top"]`
+- **配置:** `CoinSource.HyperRankCategory`, `CoinSource.HyperRankDirection`, `CoinSource.HyperRankLimit`
+- **用途:** 按 24 小时涨跌幅 / 成交额动态排行 Hyperliquid 品种
+- **标签:** `["hyper_rank_<category>_<direction>"]`
 
-### 1.4 混合模式 (Mixed)
+### 1.4 Hyperliquid 全市场 (hyper_all)
 
 ```go
-// decision/engine.go:411-449
+func (e *StrategyEngine) getHyperAllCoins() ([]CandidateCoin, error) {
+    symbols, err := hyperliquid.GetAllCoinSymbols(ctx)
+    // ...
+}
+```
+
+- **配置:** `CoinSource.UseHyperAll`
+- **用途:** 扫描全部可用的 Hyperliquid 永续合约
+- **标签:** `["hyper_all"]`
+
+### 1.5 混合模式 (Mixed)
+
+```go
 if config.CoinSource.SourceType == "mixed" {
-    if config.CoinSource.UseCoinPool {
-        // 添加 AI500 币种
-    }
-    if config.CoinSource.UseOITop {
-        // 添加 OI Top 币种
-    }
-    if len(config.CoinSource.StaticCoins) > 0 {
-        // 添加静态币种
-    }
+    // 组合 hyper_all / hyper_main / 静态币种
     // 去重合并，保留多来源标签
 }
 ```
 
 - **特点:** 同时使用多个数据源
-- **标签示例:** `["ai500", "oi_top"]` (双信号币种)
+- **标签示例:** `["hyper_main", "static"]`
 
 ---
 
@@ -228,33 +224,6 @@ func (e *StrategyEngine) fetchMarketDataWithStrategy(symbols []string) map[strin
 | **Volume** | `EnableVolume` | 原始成交量数据 |
 | **OI** | `EnableOI` | 持仓量数据 |
 | **Funding Rate** | `EnableFundingRate` | 资金费率 |
-
-### 2.5 量化数据 (可选)
-
-```go
-// trader/auto_trader.go:759-778
-if config.Indicators.EnableQuantData {
-    quantData := provider.GetQuantData(symbol)
-    // 包含: 资金流向、OI变化、价格变化
-}
-```
-
-**数据结构:**
-```go
-QuantData {
-    Netflow {
-        Institution: {Future, Spot},  // 机构资金流
-        Personal: {Future, Spot}      // 散户资金流
-    },
-    OI {
-        CurrentOI: float64,
-        Delta: {1h, 4h, 24h}          // OI变化
-    },
-    PriceChange {
-        "1h", "4h", "24h": float64    // 价格变化百分比
-    }
-}
-```
 
 ---
 
@@ -360,8 +329,6 @@ minConfidence := config.RiskControl.MinConfidence            // 默认: 75
 4. 最近成交          [最近10笔已平仓交易]
 5. 当前持仓          [详细持仓数据 + 技术指标]
 6. 候选币种          [完整市场数据]
-7. 量化数据          [资金流向, OI数据] (可选)
-8. OI排行数据        [市场OI变化排行] (可选)
 ```
 
 ### 4.2 账户信息格式
@@ -388,7 +355,7 @@ Account: Equity 1000.00 | Balance 800.00 (80.0%) | PnL +5.5% | Margin 20.0% | Po
 ### 4.4 候选币种格式
 
 ```
-### 1. ETHUSDT (AI500+OI_Top dual signal)
+### 1. ETHUSDT (Hyperliquid Top20)
 
 current_price = 3500.00, current_ema20 = 3450.00, current_macd = 25.5, current_rsi7 = 58.0
 
@@ -647,21 +614,21 @@ at.store.Decision().LogDecision(record)
 | 模块 | 文件 | 关键方法 |
 |------|------|----------|
 | **主循环** | `trader/auto_trader.go` | `Run()`, `runCycle()`, `buildTradingContext()` |
-| **币种选择** | `decision/engine.go:380-454` | `GetCandidateCoins()` |
+| **币种选择** | `kernel/engine.go` | `GetCandidateCoins()` |
 | **数据获取** | `market/data.go` | `Get()`, `GetWithTimeframes()` |
 | **指标计算** | `market/data.go:59-98` | `calculateEMA()`, `calculateMACD()`, `calculateRSI()` |
-| **系统提示词** | `decision/engine.go:700-818` | `BuildSystemPrompt()` |
-| **用户提示词** | `decision/engine.go:884-1007` | `BuildUserPrompt()` |
-| **市场数据格式化** | `decision/engine.go:1029-1099` | `formatMarketData()` |
-| **AI请求** | `decision/engine.go:222-293` | `GetFullDecisionWithStrategy()` |
+| **系统提示词** | `kernel/engine_prompt.go` | `BuildSystemPrompt()` |
+| **用户提示词** | `kernel/engine_prompt.go` | `BuildUserPrompt()` |
+| **市场数据格式化** | `kernel/engine_prompt.go` | `formatMarketData()` |
+| **AI请求** | `kernel/engine_analysis.go` | `GetFullDecisionWithStrategy()` |
 | **MCP客户端** | `mcp/client.go:136-150` | `CallWithMessages()` |
-| **响应解析** | `decision/engine.go:1303-1604` | `parseFullDecisionResponse()` |
-| **思维链提取** | `decision/engine.go:1327-1345` | `extractCoTTrace()` |
-| **JSON提取** | `decision/engine.go:1347-1408` | `extractDecisions()` |
-| **决策验证** | `decision/engine.go:1480-1602` | `validateDecisions()` |
+| **响应解析** | `kernel/engine_analysis.go` | `parseFullDecisionResponse()` |
+| **思维链提取** | `kernel/engine_analysis.go` | `extractCoTTrace()` |
+| **JSON提取** | `kernel/engine_analysis.go` | `extractDecisions()` |
+| **决策验证** | `kernel/validate.go` | `validateDecisions()` |
 | **风控执行** | `trader/auto_trader.go:1769-1851` | `enforceMaxPositions()`, `enforcePositionValueRatio()` |
 | **策略配置** | `store/strategy.go` | `StrategyConfig`, `RiskControlConfig` |
-| **数据提供者** | `provider/data_provider.go` | `GetAI500Data()`, `GetOITopPositions()` |
+| **市场列表** | `provider/hyperliquid/coins.go` | `GetAllCoinSymbols()`, `GetMainCoinSymbols()`, `GetPerpDexCoins()` |
 
 ---
 
@@ -674,13 +641,15 @@ at.store.Decision().LogDecision(record)
 type StrategyConfig struct {
     // 币种来源
     CoinSource struct {
-        SourceType     string   // "static", "coinpool", "oi_top", "mixed"
-        StaticCoins    []string // 静态币种列表
-        UseCoinPool    bool     // 是否使用AI500
-        UseOITop       bool     // 是否使用OI排行
-        CoinPoolLimit  int      // AI500获取数量
-        CoinPoolAPIURL string   // AI500 API地址
-        OITopAPIURL    string   // OI排行 API地址
+        SourceType         string   // "static", "hyper_main", "hyper_rank", "hyper_all", "mixed"
+        StaticCoins        []string // 静态币种列表
+        ExcludedCoins      []string // 从所有数据源中排除
+        UseHyperAll        bool     // 使用全部 Hyperliquid 永续合约
+        UseHyperMain       bool     // 使用 Hyperliquid 24h 成交额排行
+        HyperMainLimit     int      // hyper_main 获取数量（默认 10）
+        HyperRankCategory  string   // stock | commodity | index | forex | pre_ipo | crypto | all
+        HyperRankDirection string   // gainers | losers | volume
+        HyperRankLimit     int      // hyper_rank 获取数量（默认 5，最大 10）
     }
 
     // 技术指标
@@ -695,8 +664,6 @@ type StrategyConfig struct {
         EnableVolume      bool
         EnableOI          bool
         EnableFundingRate bool
-        EnableQuantData   bool
-        EnableOIRanking   bool
 
         Klines struct {
             PrimaryTimeframe   string   // "5m"

@@ -12,23 +12,12 @@ import type {
 } from '../../types'
 import { OrchestrationTopology } from './OrchestrationTopology'
 import { OrderBook } from './OrderBook'
-import { LiquidationMap } from './LiquidationMap'
 import { KlineChart } from './KlineChart'
 import { ExecutionLog } from './ExecutionLog'
-import { SignalMatrix } from './SignalMatrix'
 import { RiskRadar } from './RiskRadar'
 
-// crypto majors trade on the Hyperliquid main dex (no hip3 cost/liq heatmap);
-// everything else in the universe is an xyz-dex synthetic market that does.
-const CRYPTO_MAJORS = new Set([
-  'BTC', 'ETH', 'SOL', 'HYPE', 'BNB', 'XRP', 'DOGE', 'AVAX', 'LINK', 'SUI', 'APT', 'ARB', 'OP',
-  'TON', 'ADA', 'TRX', 'LTC', 'BCH', 'NEAR', 'INJ', 'SEI', 'TIA', 'PEPE', 'WIF', 'BONK', 'AAVE',
-  'UNI', 'ENA', 'ONDO', 'JUP', 'PENDLE', 'KPEPE', 'ZEC', 'XPL', 'LIT',
-])
-
-// fixed height for the three row-1 panels so the row stays balanced at any width
+// fixed height for the row-1 panels so the row stays balanced at any width
 const ROW1_H = 500
-import { FlowMarkets } from './FlowMarkets'
 import './terminal.css'
 
 function td(lang: string, zh: string, id: string, en: string) {
@@ -122,66 +111,21 @@ export function TerminalDashboard({
   const latest = decisions && decisions.length > 0 ? decisions[0] : undefined
   const candidateCoins = latest?.candidate_coins ?? []
 
-  const { data: flow } = useSWR(
-    traderId ? ['flow-markets', traderId] : null,
-    () => api.getFlowMarkets(selectedTrader?.ai_model, 'mainnet', '1h', 50, true),
-    // paid x402 endpoint — poll slowly (5m) to conserve claw402 funds; the
-    // topology beam animation is client-side and stays fast regardless
-    { refreshInterval: 300000, shouldRetryOnError: false }
-  )
-  const flowItems = flow?.data?.inflow ?? []
-
-  const { data: signalRank } = useSWR(
-    traderId ? ['signal-rank', traderId] : null,
-    () => api.getSignalRanking(selectedTrader?.ai_model, 'mainnet', 'all', 30, true),
-    // paid x402 endpoint — poll slowly (5m) to conserve claw402 funds
-    { refreshInterval: 300000, shouldRetryOnError: false }
-  )
-
-  // Both the cost/liq map and the order book follow this symbol so they stay in
-  // sync. The heatmap only covers hip3_perp synthetic markets, so we pick a
-  // synthetic (non-crypto) the bot trades — preferring the BUSIEST one (most
-  // 1h trades, per flow-markets) so the shared order book ticks as fast as
-  // possible. Falls back to any held synthetic, then SP500.
-  const heatmapSymbol = useMemo(() => {
-    const held = new Set(
-      [...(positions ?? []).map((p) => p.symbol), ...candidateCoins]
-        .map(baseLabel)
-        .filter((b) => b && !CRYPTO_MAJORS.has(b)),
-    )
-    const synthByActivity = flowItems
-      .map((i) => ({ b: baseLabel(i.symbol), trades: i.trades || 0 }))
-      .filter((x) => x.b && !CRYPTO_MAJORS.has(x.b))
-      .sort((a, b) => b.trades - a.trades)
-    const busiestHeld = synthByActivity.find((x) => held.has(x.b))
-    if (busiestHeld) return busiestHeld.b
-    if (held.size) return [...held][0]
-    if (synthByActivity.length) return synthByActivity[0].b
-    return 'SP500'
-  }, [positions, candidateCoins, flowItems])
-
-  // user can click a signal-matrix cell to drive both the cost/liq map and the
-  // order book. Default to the instrument the bot is ACTUALLY holding (first
-  // open position, else this cycle's first candidate) so the price panels match
-  // the real traded symbol; only fall back to the busiest synthetic if the bot
-  // holds nothing.
-  const [selectedSym, setSelectedSym] = useState<string | null>(null)
+  // Both order book and K-line follow this symbol. Default to the instrument
+  // the bot is ACTUALLY holding (first open position, else this cycle's first
+  // candidate); fall back to BTC when flat.
   const defaultSym = useMemo(() => {
-    // the bot's actual first open position (else this cycle's first candidate);
-    // every market — synthetic or crypto — now has a cost/liq heatmap, so no
-    // need to prefer one type. Falls back to the busiest synthetic if flat.
     const heldBases = [...(positions ?? []).map((p) => p.symbol), ...candidateCoins].map(baseLabel).filter(Boolean)
-    return heldBases[0] || heatmapSymbol || 'SP500'
-  }, [positions, candidateCoins, heatmapSymbol])
-  const activeSym = (selectedSym || defaultSym).toUpperCase()
+    return heldBases[0] || 'BTC'
+  }, [positions, candidateCoins])
+  const activeSym = defaultSym.toUpperCase()
 
   const pnl = account?.total_pnl ?? 0
   const pnlPct = account?.total_pnl_pct ?? 0
   const up = pnl >= 0
   const running = status?.is_running
 
-  // direction per symbol — priority: AI's actual decision > signal bias >
-  // net flow > prevailing market majority (never blindly default to long).
+  // direction per symbol — taken from the AI's actual decisions.
   const dirFor = useMemo(() => {
     const dec = new Map<string, 'long' | 'short'>()
     ;(latest?.decisions ?? []).forEach((d) => {
@@ -189,24 +133,8 @@ export function TerminalDashboard({
       if (d.action === 'open_long' || d.action === 'close_short') dec.set(b, 'long')
       else if (d.action === 'open_short' || d.action === 'close_long') dec.set(b, 'short')
     })
-    const sig = new Map<string, 'long' | 'short'>()
-    let bull = 0
-    let bear = 0
-    ;(signalRank?.items ?? []).forEach((s) => {
-      const b = baseLabel(s.symbol)
-      const bias = (s.bias || '').toLowerCase()
-      if (bias === 'bearish') { sig.set(b, 'short'); bear++ }
-      else if (bias === 'bullish') { sig.set(b, 'long'); bull++ }
-    })
-    const fl = new Map<string, 'long' | 'short'>()
-    ;(flow?.data?.inflow ?? []).forEach((i) => fl.set(baseLabel(i.symbol), 'long'))
-    ;(flow?.data?.outflow ?? []).forEach((i) => fl.set(baseLabel(i.symbol), 'short'))
-    const majority: 'long' | 'short' = bear > bull ? 'short' : 'long'
-    return (sym: string): 'long' | 'short' => {
-      const b = baseLabel(sym)
-      return dec.get(b) ?? sig.get(b) ?? fl.get(b) ?? majority
-    }
-  }, [latest, signalRank, flow])
+    return (sym: string): 'long' | 'short' => dec.get(baseLabel(sym)) ?? 'long'
+  }, [latest])
 
   const scanMin = config?.scan_interval_minutes || parseScanMinutes(status?.scan_interval)
   const nextCycleMs = useMemo(() => {
@@ -267,7 +195,6 @@ export function TerminalDashboard({
           <span><span className="tm-sc">{td(language, '模型', 'model', 'model')} </span>{(() => {
             const raw = config?.ai_model || status?.ai_model || ''
             if (!raw) return '—'
-            if (/claw402/i.test(raw)) return 'CLAW402'
             return raw.length > 16 ? raw.slice(0, 16).toUpperCase() : raw.toUpperCase()
           })()}</span>
           <span><span className="tm-sc">{td(language, '策略', 'strategi', 'strategy')} </span>{config?.strategy_name || selectedTrader?.strategy_name || '—'}</span>
@@ -311,31 +238,15 @@ export function TerminalDashboard({
           </>
         )}
 
-        {/* ── row 1: cost/liq map · live L2 order book · signal matrix (instrument selector)
-              all three columns are locked to one fixed height so the row is always
-              balanced; the K-line flexes to fill any remaining space ── */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.1fr) minmax(0,0.95fr) minmax(0,1.05fr)' }}>
-          <div style={{ ...sc, borderRight: cellBorder, height: ROW1_H, overflow: 'hidden' }}>
-            {/* cost/liq heatmap works for both synthetic (hip3_perp) and crypto
-                (perp) markets — pass the likely marketType; the component falls
-                back to the other one if the guess is wrong */}
-            <LiquidationMap
-              symbol={activeSym}
-              marketType={CRYPTO_MAJORS.has(activeSym) ? 'perp' : 'hip3_perp'}
-              height={ROW1_H - 130}
-              language={language}
-            />
-          </div>
+        {/* ── row 1: live L2 order book · K-line (instrument selector)
+              both columns are locked to one fixed height so the row is always
+              balanced ── */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,0.95fr) minmax(0,1.65fr)' }}>
           <div style={{ ...sc, borderRight: cellBorder, height: ROW1_H, overflow: 'hidden' }}>
             <OrderBook symbol={activeSym} markPrice={positions?.find((p) => baseLabel(p.symbol) === activeSym)?.entry_price} language={language} />
           </div>
           <div style={{ ...sc, height: ROW1_H, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-            <SignalMatrix items={signalRank?.items} active={activeSym} onSelect={setSelectedSym} language={language} />
-            {/* the live K-line always sits under the selector and flexes to fill */}
-            <div className="tm-rule" style={{ margin: '10px 0 8px' }} />
-            <div style={{ flex: 1, minHeight: 0 }}>
-              <KlineChart symbol={activeSym} fill language={language} />
-            </div>
+            <KlineChart symbol={activeSym} fill language={language} />
           </div>
         </div>
         <div className="tm-rule" />
@@ -344,28 +255,10 @@ export function TerminalDashboard({
         <div style={sc}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 4 }}>
             <span className="tm-px" style={{ fontSize: 12 }}>{td(language, '编排拓扑', 'Topologi orkestrasi', 'Orchestration topology')}</span>
-            <span className="tm-sc">{td(language, '编排拓扑 · 净流入 → 信号 → 执行 → 持仓', 'Topologi orkestrasi · arus masuk → sinyal → eksekusi → tahan', 'Orchestration topology · net inflow → signal → execute → hold')}</span>
+            <span className="tm-sc">{td(language, '编排拓扑 · 决策 → 执行 → 持仓', 'Topologi orkestrasi · keputusan → eksekusi → tahan', 'Orchestration topology · decision → execute → hold')}</span>
           </div>
           <OrchestrationTopology
             layers={[
-              {
-                key: 'flow',
-                title: 'FLOW',
-                zh: 'flow',
-                items: [
-                  ...(flow?.data?.inflow ?? []).map((i) => ({ symbol: i.symbol, dir: 'long' as const })),
-                  ...(flow?.data?.outflow ?? []).map((i) => ({ symbol: i.symbol, dir: 'short' as const })),
-                ],
-              },
-              {
-                key: 'signal',
-                title: 'SIGNAL',
-                zh: 'signal',
-                items: (signalRank?.items ?? []).map((s) => ({
-                  symbol: s.symbol,
-                  dir: (s.bias || '').toLowerCase() === 'bearish' ? ('short' as const) : ('long' as const),
-                })),
-              },
               {
                 // every candidate the AI actually judged this cycle (its full decision set)
                 key: 'decision',
@@ -470,34 +363,24 @@ export function TerminalDashboard({
         </div>
         <div className="tm-rule" />
 
-        {/* market net inflow (Vergex) · by-symbol history — balanced two-column footer */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.5fr) minmax(0,1fr)' }}>
-          <div style={{ ...sc, borderRight: cellBorder }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 8 }}>
-              <span className="tm-px" style={{ fontSize: 12 }}>{td(language, '市场净流入', 'Arus masuk bersih pasar', 'Market net inflow')}</span>
-              <span className="tm-sc">{td(language, '市场净流入 · ', 'Arus masuk bersih pasar · ', 'Market net inflow · ')}{flow?.data?.window || '1h'} · Vergex</span>
-              <span className="tm-sc" style={{ marginLeft: 'auto' }}>{flowItems.length} {td(language, '市场', 'pasar', 'markets')}</span>
-            </div>
-            <FlowMarkets items={flowItems} window={flow?.data?.window} language={language} />
+        {/* by-symbol history */}
+        <div style={sc}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
+            <span className="tm-px" style={{ fontSize: 11 }}>{td(language, '按品种', 'Berdasarkan simbol', 'By symbol')}</span>
+            <span className="tm-sc">{td(language, '分品种历史 · 交易/赢/盈亏', 'Riwayat per simbol · perdagangan/menang/pnl', 'By-symbol history · trades/win/pnl')}</span>
           </div>
-          <div style={sc}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
-              <span className="tm-px" style={{ fontSize: 11 }}>{td(language, '按品种', 'Berdasarkan simbol', 'By symbol')}</span>
-              <span className="tm-sc">{td(language, '分品种历史 · 交易/赢/盈亏', 'Riwayat per simbol · perdagangan/menang/pnl', 'By-symbol history · trades/win/pnl')}</span>
-            </div>
-            {symbolStats.length > 0 ? symbolStats.map((s) => (
-              <div key={s.symbol} style={{ marginBottom: 7 }}>
-                <div className="tm-mono" style={{ display: 'flex', fontSize: 11, marginBottom: 2 }}>
-                  <span style={{ fontWeight: 500 }}>{baseLabel(s.symbol)}</span>
-                  <span className="tm-sc" style={{ marginLeft: 8 }}>{s.total_trades} {td(language, '交易', 'perdagangan', 'trades')} · {s.win_rate.toFixed(0)}% {td(language, '赢', 'menang', 'win')}</span>
-                  <span className={s.total_pnl >= 0 ? 'tm-up' : 'tm-dn'} style={{ marginLeft: 'auto' }}>{fmtUsd(s.total_pnl, true)}</span>
-                </div>
-                <div style={{ height: 4, background: 'var(--tm-hair)' }}>
-                  <div style={{ height: 4, width: `${(s.total_trades / maxSymTrades) * 100}%`, background: s.total_pnl >= 0 ? 'var(--tm-up)' : 'var(--tm-dn)' }} />
-                </div>
+          {symbolStats.length > 0 ? symbolStats.map((s) => (
+            <div key={s.symbol} style={{ marginBottom: 7 }}>
+              <div className="tm-mono" style={{ display: 'flex', fontSize: 11, marginBottom: 2 }}>
+                <span style={{ fontWeight: 500 }}>{baseLabel(s.symbol)}</span>
+                <span className="tm-sc" style={{ marginLeft: 8 }}>{s.total_trades} {td(language, '交易', 'perdagangan', 'trades')} · {s.win_rate.toFixed(0)}% {td(language, '赢', 'menang', 'win')}</span>
+                <span className={s.total_pnl >= 0 ? 'tm-up' : 'tm-dn'} style={{ marginLeft: 'auto' }}>{fmtUsd(s.total_pnl, true)}</span>
               </div>
-            )) : <div className="tm-sc">{td(language, '暂无品种历史。', 'Tidak ada riwayat simbol.', 'No symbol history.')}</div>}
-          </div>
+              <div style={{ height: 4, background: 'var(--tm-hair)' }}>
+                <div style={{ height: 4, width: `${(s.total_trades / maxSymTrades) * 100}%`, background: s.total_pnl >= 0 ? 'var(--tm-up)' : 'var(--tm-dn)' }} />
+              </div>
+            </div>
+          )) : <div className="tm-sc">{td(language, '暂无品种历史。', 'Tidak ada riwayat simbol.', 'No symbol history.')}</div>}
         </div>
       </div>
     </div>

@@ -50,7 +50,6 @@ type allowedRoute struct {
 //   - account recovery (password reset / account wipe) is intentionally
 //     CLI-only (`nofx reset-password` / `nofx reset-account`) and has no
 //     HTTP endpoint, so the bot cannot reach it
-//   - POST /api/wallet/generate, /api/wallet/validate
 //   - POST /api/telegram/* (rebind bot)
 var botAPIAllowlist = []allowedRoute{
 	// Read-only endpoints that surface state to the user.

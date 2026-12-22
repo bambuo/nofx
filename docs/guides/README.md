@@ -82,9 +82,9 @@ Run multiple AI models simultaneously:
 - Compare performance in real-time
 - Identify best-performing strategies
 
-### Custom Coin Pools
-- Use external API for coin selection
-- Combine AI500 + OI Top data
+### Coin Universe Selection
+- Pick static symbols or use Hyperliquid market-wide universes
+- Choose top-volume, dynamic ranking or all-markets sources
 - Filter by liquidity and volume
 
 ### Exchange Integration

@@ -254,14 +254,6 @@ export function SettingsPage() {
     lighterApiKeyIndex?: number
   ) => {
     try {
-      if (exchangeType === 'hyperliquid') {
-        toast.error(
-          language === 'zh'
-            ? 'Hyperliquid must be connected through wallet authorization, not manual keys.'
-            : 'Hyperliquid must be connected through wallet authorization, not manual keys.'
-        )
-        return
-      }
       if (exchangeId) {
         const request = {
           exchanges: {

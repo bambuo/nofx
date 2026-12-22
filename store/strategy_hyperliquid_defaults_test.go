@@ -2,41 +2,45 @@ package store
 
 import "testing"
 
-func TestDefaultVergexStrategyDoesNotEnableNofxOSData(t *testing.T) {
+func TestDefaultStrategyUsesHyperMainUniverse(t *testing.T) {
 	cfg := GetDefaultStrategyConfig("zh")
-	assertVergexSignalDefault(t, cfg)
-	ind := cfg.Indicators
-	if ind.NofxOSAPIKey != "" {
-		t.Fatalf("default should not include a NofxOS API key for Claw402/Vergex strategies")
-	}
-	if ind.EnableQuantData || ind.EnableQuantOI || ind.EnableQuantNetflow || ind.EnableOIRanking || ind.EnableNetFlowRanking || ind.EnablePriceRanking {
-		t.Fatalf("default Claw402/Vergex strategy must not enable NofxOS datasets: %+v", ind)
-	}
-	if !ind.EnableRawKlines {
-		t.Fatalf("raw Hyperliquid klines must stay enabled")
+	assertHyperMainDefault(t, cfg)
+	if !cfg.Indicators.EnableRawKlines {
+		t.Fatalf("raw klines must stay enabled")
 	}
 }
 
-func TestVergexSignalDefaultSurvivesClampAndNormalize(t *testing.T) {
+func TestHyperMainDefaultSurvivesClampAndNormalize(t *testing.T) {
 	cfg := GetDefaultStrategyConfig("zh")
-	cfg.CoinSource.UseAI500 = true
+	cfg.CoinSource.UseHyperAll = true
 	cfg.ClampLimits()
-	assertVergexSignalDefault(t, cfg)
-	if cfg.CoinSource.UseAI500 {
-		t.Fatalf("Claw402/Vergex signal strategy must clear stale AI500 flag: %+v", cfg.CoinSource)
+	assertHyperMainDefault(t, cfg)
+	if cfg.CoinSource.UseHyperAll {
+		t.Fatalf("hyper_main strategy must clear stale hyper_all flag: %+v", cfg.CoinSource)
 	}
 }
 
-func TestEmptyCoinSourceInfersVergexSignalNotAI500(t *testing.T) {
+func TestEmptyCoinSourceInfersStatic(t *testing.T) {
 	cfg := GetDefaultStrategyConfig("zh")
 	cfg.CoinSource = CoinSourceConfig{}
 	cfg.NormalizeProductSchema()
-	assertVergexSignalDefault(t, cfg)
+	if cfg.CoinSource.SourceType != "static" {
+		t.Fatalf("empty coin source should normalize to static, got %+v", cfg.CoinSource)
+	}
 }
 
-func assertVergexSignalDefault(t *testing.T, cfg StrategyConfig) {
+func TestLegacyVergexSourceFallsBackToStatic(t *testing.T) {
+	cfg := GetDefaultStrategyConfig("zh")
+	cfg.CoinSource = CoinSourceConfig{SourceType: "vergex_signal"}
+	cfg.NormalizeProductSchema()
+	if cfg.CoinSource.SourceType != "static" {
+		t.Fatalf("removed source type should normalize to static, got %q", cfg.CoinSource.SourceType)
+	}
+}
+
+func assertHyperMainDefault(t *testing.T, cfg StrategyConfig) {
 	t.Helper()
-	if cfg.CoinSource.SourceType != "vergex_signal" || cfg.CoinSource.VergexLimit != 10 || cfg.CoinSource.VergexMarketType != "all" || cfg.CoinSource.VergexChain != "hyperliquid" {
-		t.Fatalf("coin source = %+v, want Claw402/Vergex all-market signal top 10", cfg.CoinSource)
+	if cfg.CoinSource.SourceType != "hyper_main" || !cfg.CoinSource.UseHyperMain || cfg.CoinSource.HyperMainLimit != 10 {
+		t.Fatalf("coin source = %+v, want hyper_main top 10 by volume", cfg.CoinSource)
 	}
 }

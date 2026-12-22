@@ -38,7 +38,6 @@ type SafeExchangeConfig struct {
 	Testnet                    bool   `json:"testnet,omitempty"`
 	HyperliquidWalletAddr      string `json:"hyperliquidWalletAddr"` // Hyperliquid wallet address (not sensitive)
 	HyperliquidUnifiedAcct     bool   `json:"hyperliquidUnifiedAccount"`
-	HyperliquidBuilderApproved bool   `json:"hyperliquidBuilderApproved"`
 	HasAsterPrivateKey         bool   `json:"has_aster_private_key"`
 	AsterUser                  string `json:"asterUser"`         // Aster username (not sensitive)
 	AsterSigner                string `json:"asterSigner"`       // Aster signer (not sensitive)
@@ -61,7 +60,6 @@ func safeExchangeConfigFromStore(exchange *store.Exchange) SafeExchangeConfig {
 		Testnet:                    exchange.Testnet,
 		HyperliquidWalletAddr:      exchange.HyperliquidWalletAddr,
 		HyperliquidUnifiedAcct:     exchange.HyperliquidUnifiedAcct,
-		HyperliquidBuilderApproved: exchange.HyperliquidBuilderApproved,
 		HasAsterPrivateKey:         exchange.AsterPrivateKey != "",
 		AsterUser:                  exchange.AsterUser,
 		AsterSigner:                exchange.AsterSigner,
@@ -83,7 +81,6 @@ type ExchangeConfigUpdate struct {
 	Testnet                    bool   `json:"testnet"`
 	HyperliquidWalletAddr      string `json:"hyperliquid_wallet_addr"`
 	HyperliquidUnifiedAcct     *bool  `json:"hyperliquid_unified_account"` // Unified Account mode
-	HyperliquidBuilderApproved *bool  `json:"hyperliquid_builder_approved"`
 	AsterUser                  string `json:"aster_user"`
 	AsterSigner                string `json:"aster_signer"`
 	AsterPrivateKey            string `json:"aster_private_key"`
@@ -108,7 +105,6 @@ type CreateExchangeRequest struct {
 	Testnet                    bool   `json:"testnet"`
 	HyperliquidWalletAddr      string `json:"hyperliquid_wallet_addr"`
 	HyperliquidUnifiedAcct     *bool  `json:"hyperliquid_unified_account"` // Unified Account mode: Spot as Perp collateral
-	HyperliquidBuilderApproved bool   `json:"hyperliquid_builder_approved"`
 	AsterUser                  string `json:"aster_user"`
 	AsterSigner                string `json:"aster_signer"`
 	AsterPrivateKey            string `json:"aster_private_key"`
@@ -266,10 +262,6 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 		if effectiveLighterWalletAddr == "" {
 			effectiveLighterWalletAddr = strings.TrimSpace(existing.LighterWalletAddr)
 		}
-		effectiveHyperliquidBuilderApproved := existing.HyperliquidBuilderApproved
-		if exchangeData.HyperliquidBuilderApproved != nil {
-			effectiveHyperliquidBuilderApproved = *exchangeData.HyperliquidBuilderApproved
-		}
 		effectiveHyperliquidUnifiedAcct := effectiveHyperliquidUnifiedAccount(
 			existing.ExchangeType,
 			exchangeData.HyperliquidUnifiedAcct,
@@ -301,7 +293,7 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 			tradersToReload[t.ID] = true
 		}
 
-		err = s.store.Exchange().Update(userID, exchangeID, true, exchangeData.APIKey, exchangeData.SecretKey, exchangeData.Passphrase, exchangeData.Testnet, effectiveHyperliquidWalletAddr, effectiveHyperliquidUnifiedAcct, effectiveHyperliquidBuilderApproved, effectiveAsterUser, effectiveAsterSigner, exchangeData.AsterPrivateKey, effectiveLighterWalletAddr, exchangeData.LighterPrivateKey, exchangeData.LighterAPIKeyPrivateKey, exchangeData.LighterAPIKeyIndex)
+		err = s.store.Exchange().Update(userID, exchangeID, true, exchangeData.APIKey, exchangeData.SecretKey, exchangeData.Passphrase, exchangeData.Testnet, effectiveHyperliquidWalletAddr, effectiveHyperliquidUnifiedAcct, effectiveAsterUser, effectiveAsterSigner, exchangeData.AsterPrivateKey, effectiveLighterWalletAddr, exchangeData.LighterPrivateKey, exchangeData.LighterAPIKeyPrivateKey, exchangeData.LighterAPIKeyIndex)
 		if err != nil {
 			SafeInternalError(c, fmt.Sprintf("Update exchange %s", exchangeID), err)
 			return
@@ -411,7 +403,7 @@ func (s *Server) handleCreateExchange(c *gin.Context) {
 	id, err := s.store.Exchange().Create(
 		userID, req.ExchangeType, req.AccountName, true,
 		req.APIKey, req.SecretKey, req.Passphrase, req.Testnet,
-		req.HyperliquidWalletAddr, effectiveHyperliquidUnifiedAcct, req.HyperliquidBuilderApproved,
+		req.HyperliquidWalletAddr, effectiveHyperliquidUnifiedAcct,
 		req.AsterUser, req.AsterSigner, req.AsterPrivateKey,
 		req.LighterWalletAddr, req.LighterPrivateKey, req.LighterAPIKeyPrivateKey, req.LighterAPIKeyIndex,
 	)

@@ -16,10 +16,11 @@ This document describes the complete data flow of the NOFX strategy module, incl
 └─────────────────────────────────────────────────────────────────┘
 
 1. Coin Selection (GetCandidateCoins)
-   ├─ Static (Static list)
-   ├─ AI500 Pool (AI rating pool)
-   ├─ OI Top (Position growth ranking)
-   └─ Mixed (Mixed mode)
+   ├─ Static (manually configured symbol list)
+   ├─ Hyperliquid Top Volume (hyper_main)
+   ├─ Hyperliquid Dynamic Rank (hyper_rank)
+   ├─ Hyperliquid All Markets (hyper_all)
+   └─ Mixed (Hyperliquid sources + static list)
         ↓
 2. Data Assembly (buildTradingContext)
    ├─ Account balance → equity, available, unrealizedPnL
@@ -27,7 +28,6 @@ This document describes the complete data flow of the NOFX strategy module, incl
    ├─ K-line data → OHLCV (5m, 15m, 1h, 4h)
    ├─ Technical indicators → EMA, MACD, RSI, ATR, Volume
    ├─ On-chain data → OI, Funding Rate
-   ├─ Quant data → Capital flow, OI changes (optional)
    └─ Recent trades → Last 10 closed trades
         ↓
 3. System Prompt (BuildSystemPrompt)
@@ -74,17 +74,16 @@ This document describes the complete data flow of the NOFX strategy module, incl
 
 ## 1. Coin Selection
 
-**Core File:** `decision/engine.go:380-454`
+**Core File:** `kernel/engine.go`
 
 **Entry Method:** `StrategyEngine.GetCandidateCoins()`
 
 ### 1.1 Static Coin List
 
 ```go
-// decision/engine.go:395-403
-if config.CoinSource.SourceType == "static" {
-    for _, symbol := range config.CoinSource.StaticCoins {
-        coins = append(coins, CandidateCoin{
+if coinSource.SourceType == "static" {
+    for _, symbol := range coinSource.StaticCoins {
+        candidates = append(candidates, CandidateCoin{
             Symbol:  market.Normalize(symbol),
             Sources: []string{"static"},
         })
@@ -93,69 +92,66 @@ if config.CoinSource.SourceType == "static" {
 ```
 
 - **Config:** `StrategyConfig.CoinSource.StaticCoins`
-- **Usage:** Manually specify trading coins
+- **Usage:** Manually specify trading coins (max 10)
 - **Tag:** `["static"]`
 
-### 1.2 AI500 Coin Pool
+### 1.2 Hyperliquid Top Volume (hyper_main)
 
 ```go
-// decision/engine.go:405-406, 456-474
-func (e *StrategyEngine) getCoinPoolCoins(limit int) []CandidateCoin {
-    coins, err := e.provider.GetTopRatedCoins(limit)
+func (e *StrategyEngine) getHyperMainCoins(limit int) ([]CandidateCoin, error) {
+    symbols, err := hyperliquid.GetMainCoinSymbols(ctx, limit)
     // ...
-    for _, coin := range coins {
-        result = append(result, CandidateCoin{
-            Symbol:  coin.Symbol,
-            Sources: []string{"ai500"},
+    for _, symbol := range symbols {
+        candidates = append(candidates, CandidateCoin{
+            Symbol:  market.Normalize(symbol + "USDT"),
+            Sources: []string{"hyper_main"},
         })
     }
 }
 ```
 
-- **API:** `config.CoinSource.CoinPoolAPIURL`
-- **Usage:** Get top N coins by AI rating
-- **Tag:** `["ai500"]`
+- **Config:** `CoinSource.UseHyperMain`, `CoinSource.HyperMainLimit`
+- **Usage:** Trade the top N Hyperliquid perpetuals by 24h volume
+- **Tag:** `["hyper_main"]`
 
-### 1.3 OI Top Coins (Position Growth Ranking)
+### 1.3 Hyperliquid Dynamic Rank (hyper_rank)
 
 ```go
-// decision/engine.go:408-409, 476-498
-func (e *StrategyEngine) getOITopCoins() []CandidateCoin {
-    positions, err := e.provider.GetOITopPositions()
-    // ...
-    for _, pos := range positions {
-        result = append(result, CandidateCoin{
-            Symbol:  pos.Symbol,
-            Sources: []string{"oi_top"},
-        })
-    }
+func (e *StrategyEngine) getHyperRankCoins(category, direction string, limit int) ([]CandidateCoin, error) {
+    // category: stock | commodity | index | forex | pre_ipo | crypto | all
+    // direction: gainers | losers | volume
+    // limit: default 5, capped at 10
 }
 ```
 
-- **API:** `config.CoinSource.OITopAPIURL`
-- **Usage:** Get coins with fastest OI growth
-- **Tag:** `["oi_top"]`
+- **Config:** `CoinSource.HyperRankCategory`, `CoinSource.HyperRankDirection`, `CoinSource.HyperRankLimit`
+- **Usage:** Dynamically rank Hyperliquid instruments by 24h change / volume
+- **Tag:** `["hyper_rank_<category>_<direction>"]`
 
-### 1.4 Mixed Mode
+### 1.4 Hyperliquid All Markets (hyper_all)
 
 ```go
-// decision/engine.go:411-449
+func (e *StrategyEngine) getHyperAllCoins() ([]CandidateCoin, error) {
+    symbols, err := hyperliquid.GetAllCoinSymbols(ctx)
+    // ...
+}
+```
+
+- **Config:** `CoinSource.UseHyperAll`
+- **Usage:** Scan every available Hyperliquid perpetual
+- **Tag:** `["hyper_all"]`
+
+### 1.5 Mixed Mode
+
+```go
 if config.CoinSource.SourceType == "mixed" {
-    if config.CoinSource.UseCoinPool {
-        // Add AI500 coins
-    }
-    if config.CoinSource.UseOITop {
-        // Add OI Top coins
-    }
-    if len(config.CoinSource.StaticCoins) > 0 {
-        // Add static coins
-    }
+    // combine hyper_all / hyper_main / static coins
     // Deduplicate and merge, keep multi-source tags
 }
 ```
 
-- **Feature:** Use multiple data sources simultaneously
-- **Tag Example:** `["ai500", "oi_top"]` (dual signal coin)
+- **Feature:** Use multiple sources simultaneously
+- **Tag Example:** `["hyper_main", "static"]`
 
 ---
 
@@ -228,33 +224,6 @@ func (e *StrategyEngine) fetchMarketDataWithStrategy(symbols []string) map[strin
 | **Volume** | `EnableVolume` | Raw volume data |
 | **OI** | `EnableOI` | Open interest data |
 | **Funding Rate** | `EnableFundingRate` | Funding rate |
-
-### 2.5 Quant Data (Optional)
-
-```go
-// trader/auto_trader.go:759-778
-if config.Indicators.EnableQuantData {
-    quantData := provider.GetQuantData(symbol)
-    // Contains: Capital flow, OI changes, Price changes
-}
-```
-
-**Data Structure:**
-```go
-QuantData {
-    Netflow {
-        Institution: {Future, Spot},  // Institutional flow
-        Personal: {Future, Spot}      // Retail flow
-    },
-    OI {
-        CurrentOI: float64,
-        Delta: {1h, 4h, 24h}          // OI changes
-    },
-    PriceChange {
-        "1h", "4h", "24h": float64    // Price change %
-    }
-}
-```
 
 ---
 
@@ -360,8 +329,6 @@ minConfidence := config.RiskControl.MinConfidence            // Default: 75
 4. Recent Trades           [Last 10 closed trades]
 5. Current Positions       [Detailed position data + indicators]
 6. Candidate Coins         [Full market data]
-7. Quant Data              [Capital flow, OI data] (optional)
-8. OI Ranking Data         [Market OI change ranking] (optional)
 ```
 
 ### 4.2 Account Info Format
@@ -388,7 +355,7 @@ Account: Equity 1000.00 | Balance 800.00 (80.0%) | PnL +5.5% | Margin 20.0% | Po
 ### 4.4 Candidate Coin Format
 
 ```
-### 1. ETHUSDT (AI500+OI_Top dual signal)
+### 1. ETHUSDT (Hyperliquid Top20)
 
 current_price = 3500.00, current_ema20 = 3450.00, current_macd = 25.5, current_rsi7 = 58.0
 
@@ -647,21 +614,21 @@ at.store.Decision().LogDecision(record)
 | Module | File | Key Methods |
 |--------|------|-------------|
 | **Main Loop** | `trader/auto_trader.go` | `Run()`, `runCycle()`, `buildTradingContext()` |
-| **Coin Selection** | `decision/engine.go:380-454` | `GetCandidateCoins()` |
+| **Coin Selection** | `kernel/engine.go` | `GetCandidateCoins()` |
 | **Data Fetching** | `market/data.go` | `Get()`, `GetWithTimeframes()` |
 | **Indicator Calc** | `market/data.go:59-98` | `calculateEMA()`, `calculateMACD()`, `calculateRSI()` |
-| **System Prompt** | `decision/engine.go:700-818` | `BuildSystemPrompt()` |
-| **User Prompt** | `decision/engine.go:884-1007` | `BuildUserPrompt()` |
-| **Market Format** | `decision/engine.go:1029-1099` | `formatMarketData()` |
-| **AI Request** | `decision/engine.go:222-293` | `GetFullDecisionWithStrategy()` |
+| **System Prompt** | `kernel/engine_prompt.go` | `BuildSystemPrompt()` |
+| **User Prompt** | `kernel/engine_prompt.go` | `BuildUserPrompt()` |
+| **Market Format** | `kernel/engine_prompt.go` | `formatMarketData()` |
+| **AI Request** | `kernel/engine_analysis.go` | `GetFullDecisionWithStrategy()` |
 | **MCP Client** | `mcp/client.go:136-150` | `CallWithMessages()` |
-| **Response Parse** | `decision/engine.go:1303-1604` | `parseFullDecisionResponse()` |
-| **CoT Extract** | `decision/engine.go:1327-1345` | `extractCoTTrace()` |
-| **JSON Extract** | `decision/engine.go:1347-1408` | `extractDecisions()` |
-| **Decision Valid** | `decision/engine.go:1480-1602` | `validateDecisions()` |
+| **Response Parse** | `kernel/engine_analysis.go` | `parseFullDecisionResponse()` |
+| **CoT Extract** | `kernel/engine_analysis.go` | `extractCoTTrace()` |
+| **JSON Extract** | `kernel/engine_analysis.go` | `extractDecisions()` |
+| **Decision Valid** | `kernel/validate.go` | `validateDecisions()` |
 | **Risk Enforce** | `trader/auto_trader.go:1769-1851` | `enforceMaxPositions()`, `enforcePositionValueRatio()` |
 | **Strategy Config** | `store/strategy.go` | `StrategyConfig`, `RiskControlConfig` |
-| **Data Provider** | `provider/data_provider.go` | `GetAI500Data()`, `GetOITopPositions()` |
+| **Market Lists** | `provider/hyperliquid/coins.go` | `GetAllCoinSymbols()`, `GetMainCoinSymbols()`, `GetPerpDexCoins()` |
 
 ---
 
@@ -674,13 +641,15 @@ at.store.Decision().LogDecision(record)
 type StrategyConfig struct {
     // Coin Source
     CoinSource struct {
-        SourceType     string   // "static", "coinpool", "oi_top", "mixed"
-        StaticCoins    []string // Static coin list
-        UseCoinPool    bool     // Use AI500
-        UseOITop       bool     // Use OI ranking
-        CoinPoolLimit  int      // AI500 fetch limit
-        CoinPoolAPIURL string   // AI500 API URL
-        OITopAPIURL    string   // OI ranking API URL
+        SourceType         string   // "static", "hyper_main", "hyper_rank", "hyper_all", "mixed"
+        StaticCoins        []string // Static coin list
+        ExcludedCoins      []string // Filtered out from all sources
+        UseHyperAll        bool     // Use all Hyperliquid perps
+        UseHyperMain       bool     // Use top Hyperliquid coins by 24h volume
+        HyperMainLimit     int      // hyper_main fetch limit (default 10)
+        HyperRankCategory  string   // stock | commodity | index | forex | pre_ipo | crypto | all
+        HyperRankDirection string   // gainers | losers | volume
+        HyperRankLimit     int      // hyper_rank fetch limit (default 5, max 10)
     }
 
     // Technical Indicators
@@ -695,8 +664,6 @@ type StrategyConfig struct {
         EnableVolume      bool
         EnableOI          bool
         EnableFundingRate bool
-        EnableQuantData   bool
-        EnableOIRanking   bool
 
         Klines struct {
             PrimaryTimeframe   string   // "5m"

@@ -229,65 +229,18 @@ func (s *Server) createDefaultStrategies(userID string, lang string) error {
 	}
 	locales := map[string]strategyLocale{
 		"zh": {
-			defaultStrategy: strategyI18n{"NOFX Claw402 Auto Strategy", "The only built-in strategy: read the Claw402.ai board each cycle, fetch Signal Lab and cost/liquidation heatmap per candidate, then decide with raw candles."},
+			defaultStrategy: strategyI18n{"NOFX Default Strategy", "The built-in default strategy: track the top Hyperliquid perpetuals by 24h volume and let the AI decide from multi-timeframe candles and indicators."},
 		},
 		"en": {
-			defaultStrategy: strategyI18n{"NOFX Claw402 Auto Strategy", "The only built-in strategy: read the Claw402.ai board each cycle, fetch Signal Lab and cost/liquidation heatmap per candidate, then decide with raw candles."},
+			defaultStrategy: strategyI18n{"NOFX Default Strategy", "The built-in default strategy: track the top Hyperliquid perpetuals by 24h volume and let the AI decide from multi-timeframe candles and indicators."},
 		},
 		"id": {
-			defaultStrategy: strategyI18n{"Strategi Otomatis NOFX Claw402", "Satu strategi bawaan: membaca papan Claw402.ai, mengambil Signal Lab dan heatmap biaya/likuidasi per kandidat, lalu memutuskan dengan candle mentah."},
+			defaultStrategy: strategyI18n{"Strategi Default NOFX", "Strategi bawaan: memantau perpetual Hyperliquid teratas berdasarkan volume 24 jam dan membiarkan AI memutuskan dari candle multi-timeframe dan indikator."},
 		},
 	}
 	locale, ok := locales[lang]
 	if !ok {
 		locale = locales["en"]
-	}
-
-	type strategyDef struct {
-		name        string
-		description string
-		isActive    bool
-		applyConfig func(*store.StrategyConfig)
-	}
-
-	setClaw402Strategy := func(c *store.StrategyConfig) {
-		c.CoinSource.SourceType = "vergex_signal"
-		c.CoinSource.StaticCoins = nil
-		c.CoinSource.UseAI500 = false
-		c.CoinSource.UseOITop = false
-		c.CoinSource.UseOILow = false
-		c.CoinSource.UseHyperAll = false
-		c.CoinSource.UseHyperMain = false
-		c.CoinSource.HyperRankCategory = "all"
-		c.CoinSource.VergexLimit = 10
-		c.CoinSource.VergexMarketType = "all"
-		c.CoinSource.VergexChain = "hyperliquid"
-		c.RiskControl.MaxPositions = 2
-		c.RiskControl.BTCETHMaxLeverage = 10
-		c.RiskControl.AltcoinMaxLeverage = 10
-		c.RiskControl.BTCETHMaxPositionValueRatio = 10.0
-		c.RiskControl.AltcoinMaxPositionValueRatio = 10.0
-		c.RiskControl.MaxMarginUsage = 1.0
-		c.RiskControl.MinConfidence = 78
-		c.RiskControl.MinRiskRewardRatio = 3.0
-		c.Indicators.Klines.PrimaryTimeframe = "15m"
-		c.Indicators.Klines.PrimaryCount = 30
-		c.Indicators.Klines.LongerTimeframe = ""
-		c.Indicators.Klines.LongerCount = 0
-		c.Indicators.Klines.EnableMultiTimeframe = false
-		c.Indicators.Klines.SelectedTimeframes = []string{"15m"}
-		c.Indicators.EnableRawKlines = true
-	}
-
-	definitions := []strategyDef{
-		{
-			name:        locale.defaultStrategy.name,
-			description: locale.defaultStrategy.description,
-			isActive:    true,
-			applyConfig: func(c *store.StrategyConfig) {
-				setClaw402Strategy(c)
-			},
-		},
 	}
 
 	// GetDefaultStrategyConfig only supports zh/en; map id -> en
@@ -298,21 +251,20 @@ func (s *Server) createDefaultStrategies(userID string, lang string) error {
 
 	// Pre-build all strategy objects before opening the transaction
 	var strategies []*store.Strategy
-	for _, def := range definitions {
+	{
 		config := store.GetDefaultStrategyConfig(configLang)
-		def.applyConfig(&config)
 		config.ClampLimits()
 
 		strategy := &store.Strategy{
 			ID:          uuid.New().String(),
 			UserID:      userID,
-			Name:        def.name,
-			Description: def.description,
-			IsActive:    def.isActive,
+			Name:        locale.defaultStrategy.name,
+			Description: locale.defaultStrategy.description,
+			IsActive:    true,
 			IsDefault:   false,
 		}
 		if err := strategy.SetConfig(&config); err != nil {
-			return fmt.Errorf("failed to set config for strategy %q: %w", def.name, err)
+			return fmt.Errorf("failed to set config for strategy %q: %w", locale.defaultStrategy.name, err)
 		}
 		strategies = append(strategies, strategy)
 	}
@@ -324,6 +276,7 @@ func (s *Server) createDefaultStrategies(userID string, lang string) error {
 		"US Stock Trend Strategy", "US Stock Steady Strategy", "US Stock Breakout Strategy",
 		"Strategi Seimbang", "Strategi Konservatif", "Strategi Agresif",
 		"Strategi Tren Saham AS", "Strategi Stabil Saham AS", "Strategi Breakout Saham AS",
+		"NOFX Claw402 Auto Strategy", "Strategi Otomatis NOFX Claw402",
 	}
 
 	return s.store.Transaction(func(tx *gorm.DB) error {
