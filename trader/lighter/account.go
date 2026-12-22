@@ -83,7 +83,7 @@ func (t *LighterTraderV2) getFullAccountInfo() (*AccountInfo, error) {
 }
 
 // GetBalance Get account balance (implements Trader interface)
-func (t *LighterTraderV2) GetBalance() (map[string]interface{}, error) {
+func (t *LighterTraderV2) GetBalance() (map[string]any, error) {
 	balance, err := t.GetAccountBalance()
 	if err != nil {
 		return nil, err
@@ -94,9 +94,9 @@ func (t *LighterTraderV2) GetBalance() (map[string]interface{}, error) {
 
 	// Return in standard format compatible with auto_types.go
 	// (totalEquity = totalWalletBalance + totalUnrealizedProfit)
-	return map[string]interface{}{
-		"totalWalletBalance":    walletBalance,           // Wallet balance (excluding unrealized PnL)
-		"totalUnrealizedProfit": balance.UnrealizedPnL,   // Unrealized PnL
+	return map[string]any{
+		"totalWalletBalance":    walletBalance,            // Wallet balance (excluding unrealized PnL)
+		"totalUnrealizedProfit": balance.UnrealizedPnL,    // Unrealized PnL
 		"availableBalance":      balance.AvailableBalance, // Available balance
 		// Keep additional fields for reference
 		"total_equity":       balance.TotalEquity,
@@ -173,16 +173,16 @@ func (t *LighterTraderV2) GetAccountBalance() (*AccountBalance, error) {
 }
 
 // GetPositions Get all positions (implements Trader interface)
-func (t *LighterTraderV2) GetPositions() ([]map[string]interface{}, error) {
+func (t *LighterTraderV2) GetPositions() ([]map[string]any, error) {
 	positions, err := t.GetPositionsRaw("")
 	if err != nil {
 		return nil, err
 	}
 
-	result := make([]map[string]interface{}, 0, len(positions))
+	result := make([]map[string]any, 0, len(positions))
 	for _, pos := range positions {
 		// Return in standard format compatible with auto_types.go
-		result = append(result, map[string]interface{}{
+		result = append(result, map[string]any{
 			"symbol":           pos.Symbol,
 			"side":             pos.Side,
 			"positionAmt":      pos.Size,             // Standard field name
@@ -221,7 +221,7 @@ func (t *LighterTraderV2) GetPositionsRaw(symbol string) ([]Position, error) {
 		}
 
 		// Parse fields from Lighter API response
-		size, _ := strconv.ParseFloat(lPos.Position, 64)        // API returns "position" not "size"
+		size, _ := strconv.ParseFloat(lPos.Position, 64)            // API returns "position" not "size"
 		entryPrice, _ := strconv.ParseFloat(lPos.AvgEntryPrice, 64) // API returns "avg_entry_price"
 		positionValue, _ := strconv.ParseFloat(lPos.PositionValue, 64)
 		liqPrice, _ := strconv.ParseFloat(lPos.LiquidationPrice, 64)
@@ -408,8 +408,8 @@ func (t *LighterTraderV2) GetOrderBook(symbol string, depth int) (bids, asks [][
 	var apiResp struct {
 		Code int `json:"code"`
 		Data struct {
-			Bids [][]interface{} `json:"bids"` // [[price, quantity], ...]
-			Asks [][]interface{} `json:"asks"` // [[price, quantity], ...]
+			Bids [][]any `json:"bids"` // [[price, quantity], ...]
+			Asks [][]any `json:"asks"` // [[price, quantity], ...]
 		} `json:"data"`
 	}
 
@@ -422,7 +422,7 @@ func (t *LighterTraderV2) GetOrderBook(symbol string, depth int) (bids, asks [][
 	}
 
 	// Helper to parse price/quantity from interface{}
-	parseFloat := func(v interface{}) float64 {
+	parseFloat := func(v any) float64 {
 		if f, ok := v.(float64); ok {
 			return f
 		}

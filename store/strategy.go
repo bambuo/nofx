@@ -530,7 +530,7 @@ type AIStrategyConfig struct {
 	Indicators     IndicatorConfig      `json:"indicators"`
 	CustomPrompt   string               `json:"custom_prompt,omitempty"`
 	RiskControl    RiskControlConfig    `json:"risk_control"`
-	PromptSections PromptSectionsConfig `json:"prompt_sections,omitempty"`
+	PromptSections PromptSectionsConfig `json:"prompt_sections"`
 }
 
 // PublishStrategyConfig contains settings shared by all strategy types.
@@ -903,7 +903,7 @@ func (s *StrategyStore) Create(strategy *Strategy) error {
 func (s *StrategyStore) Update(strategy *Strategy) error {
 	return s.db.Model(&Strategy{}).
 		Where("id = ? AND user_id = ?", strategy.ID, strategy.UserID).
-		Updates(map[string]interface{}{
+		Updates(map[string]any{
 			"name":           strategy.Name,
 			"description":    strategy.Description,
 			"config":         strategy.Config,

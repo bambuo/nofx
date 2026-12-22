@@ -11,7 +11,7 @@ import (
 )
 
 // GetBalance gets account balance
-func (t *OKXTrader) GetBalance() (map[string]interface{}, error) {
+func (t *OKXTrader) GetBalance() (map[string]any, error) {
 	// Check cache
 	t.balanceCacheMutex.RLock()
 	if t.cachedBalance != nil && time.Since(t.balanceCacheTime) < t.cacheDuration {
@@ -70,7 +70,7 @@ func (t *OKXTrader) GetBalance() (map[string]interface{}, error) {
 		return nil, err
 	}
 
-	result := map[string]interface{}{
+	result := map[string]any{
 		"totalWalletBalance":    totalEq,
 		"availableBalance":      usdtAvail,
 		"totalUnrealizedProfit": usdtUPL,
@@ -119,7 +119,7 @@ func (t *OKXTrader) SetLeverage(symbol string, leverage int) error {
 
 	// Set leverage for both long and short
 	for _, posSide := range []string{"long", "short"} {
-		body := map[string]interface{}{
+		body := map[string]any{
 			"instId":  instId,
 			"lever":   strconv.Itoa(leverage),
 			"mgnMode": marginMode,

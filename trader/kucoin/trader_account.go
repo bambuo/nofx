@@ -8,7 +8,7 @@ import (
 )
 
 // GetBalance gets account balance
-func (t *KuCoinTrader) GetBalance() (map[string]interface{}, error) {
+func (t *KuCoinTrader) GetBalance() (map[string]any, error) {
 	// Check cache
 	t.balanceCacheMutex.RLock()
 	if t.cachedBalance != nil && time.Since(t.balanceCacheTime) < t.cacheDuration {
@@ -37,12 +37,12 @@ func (t *KuCoinTrader) GetBalance() (map[string]interface{}, error) {
 		return nil, fmt.Errorf("failed to parse balance data: %w", err)
 	}
 
-	result := map[string]interface{}{
-		"totalWalletBalance":    account.MarginBalance,        // Wallet balance (without unrealized PnL)
+	result := map[string]any{
+		"totalWalletBalance":    account.MarginBalance, // Wallet balance (without unrealized PnL)
 		"availableBalance":      account.AvailableBalance,
 		"totalUnrealizedProfit": account.UnrealisedPNL,
 		"total_equity":          account.AccountEquity,
-		"totalEquity":           account.AccountEquity,        // For GetAccountInfo compatibility
+		"totalEquity":           account.AccountEquity, // For GetAccountInfo compatibility
 	}
 
 	logger.Infof("✓ KuCoin balance: Total equity=%.2f, Available=%.2f, Unrealized PnL=%.2f",

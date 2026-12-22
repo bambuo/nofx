@@ -18,10 +18,10 @@ func MaskSensitiveString(s string) string {
 // SanitizeModelConfigForLog Sanitize model configuration for log output.
 // Takes the same ModelConfigUpdate type used by the request handler so the two
 // can never drift out of sync.
-func SanitizeModelConfigForLog(models map[string]ModelConfigUpdate) map[string]interface{} {
-	safe := make(map[string]interface{})
+func SanitizeModelConfigForLog(models map[string]ModelConfigUpdate) map[string]any {
+	safe := make(map[string]any)
 	for modelID, cfg := range models {
-		safe[modelID] = map[string]interface{}{
+		safe[modelID] = map[string]any{
 			"enabled":           cfg.Enabled,
 			"api_key":           MaskSensitiveString(cfg.APIKey),
 			"custom_api_url":    cfg.CustomAPIURL,
@@ -36,10 +36,10 @@ func SanitizeModelConfigForLog(models map[string]ModelConfigUpdate) map[string]i
 // sensitive field is guaranteed to be masked — adding a field to the request
 // type without masking it here would not compile around this helper, but more
 // importantly keeps the masking exhaustive.
-func SanitizeExchangeConfigForLog(exchanges map[string]ExchangeConfigUpdate) map[string]interface{} {
-	safe := make(map[string]interface{})
+func SanitizeExchangeConfigForLog(exchanges map[string]ExchangeConfigUpdate) map[string]any {
+	safe := make(map[string]any)
 	for exchangeID, cfg := range exchanges {
-		safeExchange := map[string]interface{}{
+		safeExchange := map[string]any{
 			"enabled": cfg.Enabled,
 			"testnet": cfg.Testnet,
 		}

@@ -31,18 +31,18 @@ func (at *AutoTrader) logTag() string {
 	return fmt.Sprintf("[trader_id=%s]", at.id)
 }
 
-func (at *AutoTrader) logInfof(format string, args ...interface{}) {
-	values := append([]interface{}{at.logTag()}, args...)
+func (at *AutoTrader) logInfof(format string, args ...any) {
+	values := append([]any{at.logTag()}, args...)
 	logger.Infof("%s "+format, values...)
 }
 
-func (at *AutoTrader) logWarnf(format string, args ...interface{}) {
-	values := append([]interface{}{at.logTag()}, args...)
+func (at *AutoTrader) logWarnf(format string, args ...any) {
+	values := append([]any{at.logTag()}, args...)
 	logger.Warnf("%s "+format, values...)
 }
 
-func (at *AutoTrader) logErrorf(format string, args ...interface{}) {
-	values := append([]interface{}{at.logTag()}, args...)
+func (at *AutoTrader) logErrorf(format string, args ...any) {
+	values := append([]any{at.logTag()}, args...)
 	logger.Errorf("%s "+format, values...)
 }
 

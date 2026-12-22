@@ -13,14 +13,14 @@ import (
 )
 
 // GetBalance Get account balance
-func (t *AsterTrader) GetBalance() (map[string]interface{}, error) {
-	params := make(map[string]interface{})
+func (t *AsterTrader) GetBalance() (map[string]any, error) {
+	params := make(map[string]any)
 	body, err := t.request("GET", "/fapi/v3/balance", params)
 	if err != nil {
 		return nil, err
 	}
 
-	var balances []map[string]interface{}
+	var balances []map[string]any
 	if err := json.Unmarshal(body, &balances); err != nil {
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func (t *AsterTrader) GetBalance() (map[string]interface{}, error) {
 	if err != nil {
 		logger.Infof("⚠️  Failed to get position information: %v", err)
 		// fallback: use simple calculation when unable to get positions
-		return map[string]interface{}{
+		return map[string]any{
 			"totalWalletBalance":    crossWalletBalance,
 			"availableBalance":      availableBalance,
 			"totalUnrealizedProfit": crossUnPnl,
@@ -100,7 +100,7 @@ func (t *AsterTrader) GetBalance() (map[string]interface{}, error) {
 	totalEquity := availableBalance + totalMarginUsed
 	totalWalletBalance := totalEquity - realUnrealizedPnl
 
-	return map[string]interface{}{
+	return map[string]any{
 		"totalWalletBalance":    totalWalletBalance, // Wallet balance (excluding unrealized PnL)
 		"availableBalance":      availableBalance,   // Available balance
 		"totalUnrealizedProfit": realUnrealizedPnl,  // Unrealized PnL (accumulated from positions)
@@ -121,7 +121,7 @@ func (t *AsterTrader) GetMarketPrice(symbol string) (float64, error) {
 		return 0, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
 	}
 
-	var result map[string]interface{}
+	var result map[string]any
 	if err := json.Unmarshal(body, &result); err != nil {
 		return 0, err
 	}
@@ -214,7 +214,7 @@ func (t *AsterTrader) GetTrades(startTime time.Time, limit int) ([]types.TradeRe
 	}
 
 	// Build request params
-	params := map[string]interface{}{
+	params := map[string]any{
 		"startTime": startTime.UnixMilli(),
 		"limit":     limit,
 	}

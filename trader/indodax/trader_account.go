@@ -12,7 +12,7 @@ import (
 )
 
 // GetBalance gets account balance from Indodax
-func (t *IndodaxTrader) GetBalance() (map[string]interface{}, error) {
+func (t *IndodaxTrader) GetBalance() (map[string]any, error) {
 	// Check cache
 	t.cacheMutex.RLock()
 	if t.cachedBalance != nil && time.Since(t.balanceCacheTime) < t.cacheDuration {
@@ -31,12 +31,12 @@ func (t *IndodaxTrader) GetBalance() (map[string]interface{}, error) {
 	}
 
 	var result struct {
-		ServerTime  int64                  `json:"server_time"`
-		Balance     map[string]interface{} `json:"balance"`
-		BalanceHold map[string]interface{} `json:"balance_hold"`
-		UserID      string                 `json:"user_id"`
-		Name        string                 `json:"name"`
-		Email       string                 `json:"email"`
+		ServerTime  int64          `json:"server_time"`
+		Balance     map[string]any `json:"balance"`
+		BalanceHold map[string]any `json:"balance_hold"`
+		UserID      string         `json:"user_id"`
+		Name        string         `json:"name"`
+		Email       string         `json:"email"`
 	}
 
 	if err := json.Unmarshal(data, &result); err != nil {
@@ -48,7 +48,7 @@ func (t *IndodaxTrader) GetBalance() (map[string]interface{}, error) {
 	idrHold := parseFloat(result.BalanceHold["idr"])
 	totalIDR := idrBalance + idrHold
 
-	balance := map[string]interface{}{
+	balance := map[string]any{
 		"totalWalletBalance":    totalIDR,
 		"availableBalance":      idrBalance,
 		"totalUnrealizedProfit": 0.0,
@@ -84,7 +84,7 @@ func (t *IndodaxTrader) GetBalance() (map[string]interface{}, error) {
 
 // GetPositions returns currently held crypto balances as "positions"
 // Since Indodax is spot-only, each non-zero crypto balance is treated as a position
-func (t *IndodaxTrader) GetPositions() ([]map[string]interface{}, error) {
+func (t *IndodaxTrader) GetPositions() ([]map[string]any, error) {
 	// Check cache
 	t.cacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionCacheTime) < t.cacheDuration {
@@ -103,15 +103,15 @@ func (t *IndodaxTrader) GetPositions() ([]map[string]interface{}, error) {
 	}
 
 	var result struct {
-		Balance     map[string]interface{} `json:"balance"`
-		BalanceHold map[string]interface{} `json:"balance_hold"`
+		Balance     map[string]any `json:"balance"`
+		BalanceHold map[string]any `json:"balance_hold"`
 	}
 
 	if err := json.Unmarshal(data, &result); err != nil {
 		return nil, fmt.Errorf("failed to parse positions: %w", err)
 	}
 
-	var positions []map[string]interface{}
+	var positions []map[string]any
 
 	for currency, amountRaw := range result.Balance {
 		if currency == "idr" {
@@ -132,7 +132,7 @@ func (t *IndodaxTrader) GetPositions() ([]map[string]interface{}, error) {
 		// Calculate position value in IDR
 		notionalValue := totalAmount * markPrice
 
-		position := map[string]interface{}{
+		position := map[string]any{
 			"symbol":           strings.ToUpper(currency) + "IDR",
 			"side":             "LONG",
 			"positionAmt":      totalAmount,

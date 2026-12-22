@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -452,24 +453,19 @@ var XYZOtherSymbols = []string{
 // IsStockPerp checks if a symbol is a stock perpetual
 func IsStockPerp(symbol string) bool {
 	coin := NormalizeCoinBase(symbol)
-	for _, s := range StockPerpsSymbols {
-		if s == coin {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(StockPerpsSymbols, coin)
 }
 
 // IsXYZAsset checks if a symbol is on the xyz dex (stocks, forex, commodities).
 //
 // Detection is suffix-driven first, hardcoded-list second:
-//   1. `xyz:` prefix or `-USDC` suffix are unambiguous Hyperliquid signals —
-//      the only place those tokens originate is the Hyperliquid USDC board.
-//      This unblocks newly-listed stock perpetuals (QNT, ARM, ...) without
-//      requiring a code change every time Hyperliquid adds a ticker.
-//   2. Bare bases (e.g. "QNT" with no qualifying suffix) still fall back to
-//      the hardcoded StockPerpsSymbols / XYZOtherSymbols / display alias lists
-//      so callers passing pre-normalized base symbols continue to work.
+//  1. `xyz:` prefix or `-USDC` suffix are unambiguous Hyperliquid signals —
+//     the only place those tokens originate is the Hyperliquid USDC board.
+//     This unblocks newly-listed stock perpetuals (QNT, ARM, ...) without
+//     requiring a code change every time Hyperliquid adds a ticker.
+//  2. Bare bases (e.g. "QNT" with no qualifying suffix) still fall back to
+//     the hardcoded StockPerpsSymbols / XYZOtherSymbols / display alias lists
+//     so callers passing pre-normalized base symbols continue to work.
 func IsXYZAsset(symbol string) bool {
 	trimmed := strings.ToUpper(strings.TrimSpace(symbol))
 	if strings.HasPrefix(strings.ToLower(trimmed), "xyz:") || strings.HasSuffix(trimmed, "-USDC") {
@@ -477,16 +473,12 @@ func IsXYZAsset(symbol string) bool {
 	}
 	coin := NormalizeCoinBase(symbol)
 	// Check stock perps
-	for _, s := range StockPerpsSymbols {
-		if s == coin {
-			return true
-		}
+	if slices.Contains(StockPerpsSymbols, coin) {
+		return true
 	}
 	// Check other xyz assets
-	for _, s := range XYZOtherSymbols {
-		if s == coin {
-			return true
-		}
+	if slices.Contains(XYZOtherSymbols, coin) {
+		return true
 	}
 	// Check newer xyz assets that are represented by full display-name aliases in NOFX.
 	for _, s := range XYZDisplayNameToCoin {
@@ -506,16 +498,16 @@ func NormalizeCoinBase(symbol string) string {
 		return NormalizeXYZAlias(strings.TrimPrefix(symbol, "XYZ:"))
 	}
 	// Remove -USDC suffix
-	if strings.HasSuffix(symbol, "-USDC") {
-		return NormalizeXYZAlias(strings.TrimSuffix(symbol, "-USDC"))
+	if before, ok := strings.CutSuffix(symbol, "-USDC"); ok {
+		return NormalizeXYZAlias(before)
 	}
 	// Remove USDT suffix
-	if strings.HasSuffix(symbol, "USDT") {
-		return strings.TrimSuffix(symbol, "USDT")
+	if before, ok := strings.CutSuffix(symbol, "USDT"); ok {
+		return before
 	}
 	// Remove USD suffix
-	if strings.HasSuffix(symbol, "USD") {
-		return strings.TrimSuffix(symbol, "USD")
+	if before, ok := strings.CutSuffix(symbol, "USD"); ok {
+		return before
 	}
 	return NormalizeXYZAlias(symbol)
 }
@@ -524,12 +516,12 @@ func NormalizeCoinBase(symbol string) string {
 // Stock perps need xyz:SYMBOL format, crypto uses plain symbol.
 //
 // Decision order:
-//   1. `xyz:` prefix OR `-USDC` suffix on the original input ⇒ xyz asset
-//      (these tokens are Hyperliquid-specific, so the answer is unambiguous
-//      regardless of whether the base symbol appears in our hardcoded lists).
-//   2. After stripping suffixes, if the bare base matches a known xyz asset
-//      (stock perps, forex, commodities, display aliases) ⇒ also xyz.
-//   3. Otherwise crypto.
+//  1. `xyz:` prefix OR `-USDC` suffix on the original input ⇒ xyz asset
+//     (these tokens are Hyperliquid-specific, so the answer is unambiguous
+//     regardless of whether the base symbol appears in our hardcoded lists).
+//  2. After stripping suffixes, if the bare base matches a known xyz asset
+//     (stock perps, forex, commodities, display aliases) ⇒ also xyz.
+//  3. Otherwise crypto.
 func FormatCoinForAPI(symbol string) string {
 	trimmed := strings.TrimSpace(symbol)
 	upper := strings.ToUpper(trimmed)

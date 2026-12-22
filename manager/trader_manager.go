@@ -3,6 +3,7 @@ package manager
 import (
 	"context"
 	"fmt"
+	"maps"
 	"nofx/logger"
 	"nofx/store"
 	"nofx/trader"
@@ -21,7 +22,7 @@ func traderLogTag(traderID, traderName string) string {
 
 // CompetitionCache competition data cache
 type CompetitionCache struct {
-	data      map[string]interface{}
+	data      map[string]any
 	timestamp time.Time
 	mu        sync.RWMutex
 }
@@ -40,7 +41,7 @@ func NewTraderManager() *TraderManager {
 		traders:    make(map[string]*trader.AutoTrader),
 		loadErrors: make(map[string]error),
 		competitionCache: &CompetitionCache{
-			data: make(map[string]interface{}),
+			data: make(map[string]any),
 		},
 	}
 }
@@ -70,9 +71,7 @@ func (tm *TraderManager) GetAllTraders() map[string]*trader.AutoTrader {
 	defer tm.mu.RUnlock()
 
 	result := make(map[string]*trader.AutoTrader)
-	for id, t := range tm.traders {
-		result[id] = t
-	}
+	maps.Copy(result, tm.traders)
 	return result
 }
 
@@ -159,12 +158,12 @@ func (tm *TraderManager) AutoStartRunningTraders(st *store.Store) {
 }
 
 // GetComparisonData retrieves comparison data
-func (tm *TraderManager) GetComparisonData() (map[string]interface{}, error) {
+func (tm *TraderManager) GetComparisonData() (map[string]any, error) {
 	tm.mu.RLock()
 	defer tm.mu.RUnlock()
 
-	comparison := make(map[string]interface{})
-	traders := make([]map[string]interface{}, 0, len(tm.traders))
+	comparison := make(map[string]any)
+	traders := make([]map[string]any, 0, len(tm.traders))
 
 	for _, t := range tm.traders {
 		account, err := t.GetAccountInfo()
@@ -174,7 +173,7 @@ func (tm *TraderManager) GetComparisonData() (map[string]interface{}, error) {
 
 		status := t.GetStatus()
 
-		traders = append(traders, map[string]interface{}{
+		traders = append(traders, map[string]any{
 			"trader_id":       t.GetID(),
 			"trader_name":     t.GetName(),
 			"ai_model":        t.GetAIModel(),
@@ -196,15 +195,13 @@ func (tm *TraderManager) GetComparisonData() (map[string]interface{}, error) {
 }
 
 // GetCompetitionData retrieves competition data (all traders across platform)
-func (tm *TraderManager) GetCompetitionData() (map[string]interface{}, error) {
+func (tm *TraderManager) GetCompetitionData() (map[string]any, error) {
 	// Check if cache is valid (within 30 seconds)
 	tm.competitionCache.mu.RLock()
 	if time.Since(tm.competitionCache.timestamp) < 30*time.Second && len(tm.competitionCache.data) > 0 {
 		// Return cached data
-		cachedData := make(map[string]interface{})
-		for k, v := range tm.competitionCache.data {
-			cachedData[k] = v
-		}
+		cachedData := make(map[string]any)
+		maps.Copy(cachedData, tm.competitionCache.data)
 		tm.competitionCache.mu.RUnlock()
 		logger.Infof("📋 Returning competition data cache (cache age: %.1fs)", time.Since(tm.competitionCache.timestamp).Seconds())
 		return cachedData, nil
@@ -250,7 +247,7 @@ func (tm *TraderManager) GetCompetitionData() (map[string]interface{}, error) {
 		traders = traders[:limit]
 	}
 
-	comparison := make(map[string]interface{})
+	comparison := make(map[string]any)
 	comparison["traders"] = traders
 	comparison["count"] = len(traders)
 	comparison["total_count"] = totalCount // Total number of traders
@@ -265,10 +262,10 @@ func (tm *TraderManager) GetCompetitionData() (map[string]interface{}, error) {
 }
 
 // getConcurrentTraderData concurrently fetches data for multiple traders
-func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) []map[string]interface{} {
+func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) []map[string]any {
 	type traderResult struct {
 		index int
-		data  map[string]interface{}
+		data  map[string]any
 	}
 
 	// Create result channel
@@ -282,7 +279,7 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 			defer cancel()
 
 			// Use channel for timeout control
-			accountChan := make(chan map[string]interface{}, 1)
+			accountChan := make(chan map[string]any, 1)
 			errorChan := make(chan error, 1)
 
 			go func() {
@@ -295,12 +292,12 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 			}()
 
 			status := trader.GetStatus()
-			var traderData map[string]interface{}
+			var traderData map[string]any
 
 			select {
 			case account := <-accountChan:
 				// Successfully got account info
-				traderData = map[string]interface{}{
+				traderData = map[string]any{
 					"trader_id":              trader.GetID(),
 					"trader_name":            trader.GetName(),
 					"ai_model":               trader.GetAIModel(),
@@ -316,7 +313,7 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 			case err := <-errorChan:
 				// Failed to get account info
 				logger.Infof("⚠️ Failed to get account info for trader %s (%s/%s): %v", trader.GetName(), trader.GetID(), trader.GetExchange(), err)
-				traderData = map[string]interface{}{
+				traderData = map[string]any{
 					"trader_id":              trader.GetID(),
 					"trader_name":            trader.GetName(),
 					"ai_model":               trader.GetAIModel(),
@@ -333,7 +330,7 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 			case <-ctx.Done():
 				// Timeout
 				logger.Infof("⏰ Timeout (10s) getting account info for trader %s (%s/%s)", trader.GetName(), trader.GetID(), trader.GetExchange())
-				traderData = map[string]interface{}{
+				traderData = map[string]any{
 					"trader_id":              trader.GetID(),
 					"trader_name":            trader.GetName(),
 					"ai_model":               trader.GetAIModel(),
@@ -354,8 +351,8 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 	}
 
 	// Collect all results
-	results := make([]map[string]interface{}, len(traders))
-	for i := 0; i < len(traders); i++ {
+	results := make([]map[string]any, len(traders))
+	for range traders {
 		result := <-resultChan
 		results[result.index] = result.data
 	}
@@ -364,7 +361,7 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 }
 
 // GetTopTradersData retrieves top 5 traders data (for performance comparison)
-func (tm *TraderManager) GetTopTradersData() (map[string]interface{}, error) {
+func (tm *TraderManager) GetTopTradersData() (map[string]any, error) {
 	// Reuse competition data cache, as top 5 is filtered from all data
 	competitionData, err := tm.GetCompetitionData()
 	if err != nil {
@@ -372,7 +369,7 @@ func (tm *TraderManager) GetTopTradersData() (map[string]interface{}, error) {
 	}
 
 	// Extract top 5 from competition data
-	allTraders, ok := competitionData["traders"].([]map[string]interface{})
+	allTraders, ok := competitionData["traders"].([]map[string]any)
 	if !ok {
 		return nil, fmt.Errorf("invalid competition data format")
 	}
@@ -384,7 +381,7 @@ func (tm *TraderManager) GetTopTradersData() (map[string]interface{}, error) {
 		topTraders = allTraders[:limit]
 	}
 
-	result := map[string]interface{}{
+	result := map[string]any{
 		"traders": topTraders,
 		"count":   len(topTraders),
 	}

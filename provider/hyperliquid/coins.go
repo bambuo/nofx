@@ -284,10 +284,7 @@ func (p *CoinProvider) GetMainCoins(ctx context.Context, limit int) ([]CoinInfo,
 	}
 
 	// Return top N coins
-	count := limit
-	if count > len(p.allCoins) {
-		count = len(p.allCoins)
-	}
+	count := min(limit, len(p.allCoins))
 
 	result := make([]CoinInfo, count)
 	copy(result, p.allCoins[:count])

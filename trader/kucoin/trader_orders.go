@@ -12,7 +12,7 @@ import (
 )
 
 // OpenLong opens long position
-func (t *KuCoinTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *KuCoinTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// Cancel old orders
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
@@ -31,7 +31,7 @@ func (t *KuCoinTrader) OpenLong(symbol string, quantity float64, leverage int) (
 		return nil, fmt.Errorf("failed to calculate lots: %w", err)
 	}
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"clientOid":  fmt.Sprintf("nfx%d", time.Now().UnixNano()),
 		"symbol":     kcSymbol,
 		"side":       "buy",
@@ -60,7 +60,7 @@ func (t *KuCoinTrader) OpenLong(symbol string, quantity float64, leverage int) (
 	// Query order to get fill price
 	fillPrice := t.queryOrderFillPrice(result.OrderId)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId":   result.OrderId,
 		"symbol":    symbol,
 		"status":    "FILLED",
@@ -69,7 +69,7 @@ func (t *KuCoinTrader) OpenLong(symbol string, quantity float64, leverage int) (
 }
 
 // OpenShort opens short position
-func (t *KuCoinTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *KuCoinTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// Cancel old orders
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
@@ -88,7 +88,7 @@ func (t *KuCoinTrader) OpenShort(symbol string, quantity float64, leverage int) 
 		return nil, fmt.Errorf("failed to calculate lots: %w", err)
 	}
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"clientOid":  fmt.Sprintf("nfx%d", time.Now().UnixNano()),
 		"symbol":     kcSymbol,
 		"side":       "sell",
@@ -117,7 +117,7 @@ func (t *KuCoinTrader) OpenShort(symbol string, quantity float64, leverage int) 
 	// Query order to get fill price
 	fillPrice := t.queryOrderFillPrice(result.OrderId)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId":   result.OrderId,
 		"symbol":    symbol,
 		"status":    "FILLED",
@@ -151,7 +151,7 @@ func (t *KuCoinTrader) queryOrderFillPrice(orderId string) float64 {
 }
 
 // CloseLong closes long position
-func (t *KuCoinTrader) CloseLong(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *KuCoinTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
 	// Invalidate position cache and get fresh positions
 	t.InvalidatePositionCache()
 	positions, err := t.GetPositions()
@@ -176,7 +176,7 @@ func (t *KuCoinTrader) CloseLong(symbol string, quantity float64) (map[string]in
 	}
 
 	if !posFound || actualQty == 0 {
-		return map[string]interface{}{
+		return map[string]any{
 			"status":  "NO_POSITION",
 			"message": fmt.Sprintf("No long position found for %s on KuCoin", symbol),
 		}, nil
@@ -195,7 +195,7 @@ func (t *KuCoinTrader) CloseLong(symbol string, quantity float64) (map[string]in
 		return nil, fmt.Errorf("failed to calculate lots: %w", err)
 	}
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"clientOid":  fmt.Sprintf("nfx%d", time.Now().UnixNano()),
 		"symbol":     kcSymbol,
 		"side":       "sell",
@@ -226,7 +226,7 @@ func (t *KuCoinTrader) CloseLong(symbol string, quantity float64) (map[string]in
 		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
 	}
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": result.OrderId,
 		"symbol":  symbol,
 		"status":  "FILLED",
@@ -234,7 +234,7 @@ func (t *KuCoinTrader) CloseLong(symbol string, quantity float64) (map[string]in
 }
 
 // CloseShort closes short position
-func (t *KuCoinTrader) CloseShort(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *KuCoinTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
 	// Invalidate position cache and get fresh positions
 	t.InvalidatePositionCache()
 	positions, err := t.GetPositions()
@@ -259,7 +259,7 @@ func (t *KuCoinTrader) CloseShort(symbol string, quantity float64) (map[string]i
 	}
 
 	if !posFound || actualQty == 0 {
-		return map[string]interface{}{
+		return map[string]any{
 			"status":  "NO_POSITION",
 			"message": fmt.Sprintf("No short position found for %s on KuCoin", symbol),
 		}, nil
@@ -278,7 +278,7 @@ func (t *KuCoinTrader) CloseShort(symbol string, quantity float64) (map[string]i
 		return nil, fmt.Errorf("failed to calculate lots: %w", err)
 	}
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"clientOid":  fmt.Sprintf("nfx%d", time.Now().UnixNano()),
 		"symbol":     kcSymbol,
 		"side":       "buy",
@@ -309,7 +309,7 @@ func (t *KuCoinTrader) CloseShort(symbol string, quantity float64) (map[string]i
 		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
 	}
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": result.OrderId,
 		"symbol":  symbol,
 		"status":  "FILLED",
@@ -356,7 +356,7 @@ func (t *KuCoinTrader) SetStopLoss(symbol string, positionSide string, quantity,
 		stop = "up" // Short position: stop loss triggers when price goes up
 	}
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"clientOid":     fmt.Sprintf("nfxsl%d", time.Now().UnixNano()),
 		"symbol":        kcSymbol,
 		"side":          side,
@@ -396,7 +396,7 @@ func (t *KuCoinTrader) SetTakeProfit(symbol string, positionSide string, quantit
 		stop = "down" // Short position: take profit triggers when price goes down
 	}
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"clientOid":     fmt.Sprintf("nfxtp%d", time.Now().UnixNano()),
 		"symbol":        kcSymbol,
 		"side":          side,
@@ -526,7 +526,7 @@ func (t *KuCoinTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 func (t *KuCoinTrader) SetLeverage(symbol string, leverage int) error {
 	kcSymbol := t.convertSymbol(symbol)
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"symbol":   kcSymbol,
 		"leverage": fmt.Sprintf("%d", leverage),
 	}
@@ -562,7 +562,7 @@ func (t *KuCoinTrader) FormatQuantity(symbol string, quantity float64) (string, 
 }
 
 // GetOrderStatus gets order status
-func (t *KuCoinTrader) GetOrderStatus(symbol string, orderID string) (map[string]interface{}, error) {
+func (t *KuCoinTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
 	path := fmt.Sprintf("%s/%s", kucoinOrderPath, orderID)
 	data, err := t.doRequest("GET", path, nil)
 	if err != nil {
@@ -591,7 +591,7 @@ func (t *KuCoinTrader) GetOrderStatus(symbol string, orderID string) (map[string
 		status = "CANCELED"
 	}
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId":     order.Id,
 		"symbol":      t.convertSymbolBack(order.Symbol),
 		"status":      status,

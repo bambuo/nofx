@@ -11,7 +11,7 @@ import (
 )
 
 // GetBalance retrieves account balance
-func (t *GateTrader) GetBalance() (map[string]interface{}, error) {
+func (t *GateTrader) GetBalance() (map[string]any, error) {
 	// Check cache
 	t.balanceCacheMutex.RLock()
 	if t.cachedBalance != nil && time.Since(t.balanceCacheTime) < t.cacheDuration {
@@ -40,7 +40,7 @@ func (t *GateTrader) GetBalance() (map[string]interface{}, error) {
 		return nil, err
 	}
 
-	result := map[string]interface{}{
+	result := map[string]any{
 		"totalWalletBalance":    total,
 		"availableBalance":      available,
 		"totalUnrealizedProfit": unrealizedPnl,
@@ -56,7 +56,7 @@ func (t *GateTrader) GetBalance() (map[string]interface{}, error) {
 }
 
 // GetPositions retrieves all open positions
-func (t *GateTrader) GetPositions() ([]map[string]interface{}, error) {
+func (t *GateTrader) GetPositions() ([]map[string]any, error) {
 	// Check cache
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
@@ -72,7 +72,7 @@ func (t *GateTrader) GetPositions() ([]map[string]interface{}, error) {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
 
-	var result []map[string]interface{}
+	var result []map[string]any
 	for _, pos := range positions {
 		if pos.Size == 0 {
 			continue // Skip empty positions
@@ -110,7 +110,7 @@ func (t *GateTrader) GetPositions() ([]map[string]interface{}, error) {
 			side = "short"
 		}
 
-		result = append(result, map[string]interface{}{
+		result = append(result, map[string]any{
 			"symbol":           pos.Contract,
 			"positionAmt":      positionAmt,
 			"entryPrice":       entryPrice,

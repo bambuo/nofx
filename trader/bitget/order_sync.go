@@ -38,7 +38,7 @@ func (t *BitgetTrader) GetTrades(startTime time.Time, limit int) ([]BitgetTrade,
 		limit = 100 // Bitget max limit is 100
 	}
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"productType": "USDT-FUTURES",
 		"startTime":   fmt.Sprintf("%d", startTime.UnixMilli()),
 		"limit":       fmt.Sprintf("%d", limit),

@@ -10,7 +10,7 @@ func calculateEMA(klines []Kline, period int) float64 {
 
 	// Calculate SMA as initial EMA
 	sum := 0.0
-	for i := 0; i < period; i++ {
+	for i := range period {
 		sum += klines[i].Close
 	}
 	ema := sum / float64(period)
@@ -153,10 +153,7 @@ func calculateDonchian(klines []Kline, period int) (upper, lower float64) {
 	}
 
 	// Use all available klines if period > len(klines)
-	start := len(klines) - period
-	if start < 0 {
-		start = 0
-	}
+	start := max(len(klines)-period, 0)
 
 	upper = klines[start].High
 	lower = klines[start].Low

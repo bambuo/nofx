@@ -41,8 +41,8 @@ type IndodaxTrader struct {
 	pairCacheTime  time.Time
 
 	// Cache for balance
-	cachedBalance     map[string]interface{}
-	cachedPositions   []map[string]interface{}
+	cachedBalance     map[string]any
+	cachedPositions   []map[string]any
 	balanceCacheTime  time.Time
 	positionCacheTime time.Time
 	cacheDuration     time.Duration
@@ -202,8 +202,8 @@ func (t *IndodaxTrader) convertSymbol(symbol string) string {
 
 	// Try to split by known base currencies
 	for _, base := range []string{"idr", "btc", "usdt"} {
-		if strings.HasSuffix(s, base) {
-			traded := strings.TrimSuffix(s, base)
+		if before, ok := strings.CutSuffix(s, base); ok {
+			traded := before
 			if traded != "" {
 				return traded + "_" + base
 			}
@@ -298,7 +298,7 @@ func (t *IndodaxTrader) clearCache() {
 }
 
 // parseFloat safely parses a float from interface{}
-func parseFloat(v interface{}) float64 {
+func parseFloat(v any) float64 {
 	if v == nil {
 		return 0
 	}

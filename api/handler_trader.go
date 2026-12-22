@@ -339,8 +339,8 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 	// commodities, indices, FX, Pre-IPO) are user-facing SYMBOL-USDC pairs,
 	// while standard crypto/perp markets keep the legacy USDT suffix format.
 	if req.TradingSymbols != "" {
-		symbols := strings.Split(req.TradingSymbols, ",")
-		for _, symbol := range symbols {
+		symbols := strings.SplitSeq(req.TradingSymbols, ",")
+		for symbol := range symbols {
 			symbol = strings.TrimSpace(symbol)
 			if !isSupportedTraderSymbol(symbol) {
 				SafeBadRequestWithDetails(c, traderCreationRequestError(

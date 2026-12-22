@@ -391,7 +391,7 @@ func TestGetTopTradersDataEmpty(t *testing.T) {
 	if got := result["count"]; got != 0 {
 		t.Errorf("count = %v, want 0", got)
 	}
-	traders, ok := result["traders"].([]map[string]interface{})
+	traders, ok := result["traders"].([]map[string]any)
 	if !ok {
 		t.Fatalf("traders has type %T, want []map[string]interface{}", result["traders"])
 	}
@@ -419,7 +419,7 @@ func TestConcurrentAccess(t *testing.T) {
 
 	const traderCount = 16
 	ids := make([]string, 0, traderCount)
-	for i := 0; i < traderCount; i++ {
+	for i := range traderCount {
 		id := fmt.Sprintf("trader-%d", i)
 		ids = append(ids, id)
 		insertTrader(tm, id, newIdleTrader())
@@ -433,11 +433,11 @@ func TestConcurrentAccess(t *testing.T) {
 	var wg sync.WaitGroup
 
 	// Readers: GetTrader / GetLoadError
-	for g := 0; g < goroutinesPerKind; g++ {
+	for g := range goroutinesPerKind {
 		wg.Add(1)
 		go func(seed int) {
 			defer wg.Done()
-			for i := 0; i < iterations; i++ {
+			for i := range iterations {
 				id := ids[(seed+i)%traderCount]
 				_, _ = tm.GetTrader(id)
 				_ = tm.GetLoadError(id)
@@ -446,23 +446,21 @@ func TestConcurrentAccess(t *testing.T) {
 	}
 
 	// Readers: GetAllTraders / GetTraderIDs
-	for g := 0; g < goroutinesPerKind; g++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for i := 0; i < iterations; i++ {
+	for range goroutinesPerKind {
+		wg.Go(func() {
+			for range iterations {
 				_ = tm.GetAllTraders()
 				_ = tm.GetTraderIDs()
 			}
-		}()
+		})
 	}
 
 	// Writers: RemoveTrader (including repeated removal of the same ID)
-	for g := 0; g < goroutinesPerKind; g++ {
+	for g := range goroutinesPerKind {
 		wg.Add(1)
 		go func(seed int) {
 			defer wg.Done()
-			for i := 0; i < iterations; i++ {
+			for i := range iterations {
 				tm.RemoveTrader(ids[(seed+i)%traderCount])
 			}
 		}(g)

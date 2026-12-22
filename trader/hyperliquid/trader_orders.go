@@ -29,7 +29,7 @@ func (t *HyperliquidTrader) placeOrder(order hyperliquid.CreateOrderRequest) err
 }
 
 // OpenLong opens a long position (supports both crypto and xyz dex)
-func (t *HyperliquidTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *HyperliquidTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// First cancel all pending orders for this coin
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel old pending orders: %v", err)
@@ -93,7 +93,7 @@ func (t *HyperliquidTrader) OpenLong(symbol string, quantity float64, leverage i
 
 	logger.Infof("✓ Long position opened successfully: %s quantity: %.4f", symbol, quantity)
 
-	result := make(map[string]interface{})
+	result := make(map[string]any)
 	result["orderId"] = 0
 	result["symbol"] = symbol
 	result["status"] = "FILLED"
@@ -102,7 +102,7 @@ func (t *HyperliquidTrader) OpenLong(symbol string, quantity float64, leverage i
 }
 
 // OpenShort opens a short position (supports both crypto and xyz dex)
-func (t *HyperliquidTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *HyperliquidTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// First cancel all pending orders for this coin
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel old pending orders: %v", err)
@@ -166,7 +166,7 @@ func (t *HyperliquidTrader) OpenShort(symbol string, quantity float64, leverage 
 
 	logger.Infof("✓ Short position opened successfully: %s quantity: %.4f", symbol, quantity)
 
-	result := make(map[string]interface{})
+	result := make(map[string]any)
 	result["orderId"] = 0
 	result["symbol"] = symbol
 	result["status"] = "FILLED"
@@ -175,7 +175,7 @@ func (t *HyperliquidTrader) OpenShort(symbol string, quantity float64, leverage 
 }
 
 // CloseLong closes a long position (supports both crypto and xyz dex)
-func (t *HyperliquidTrader) CloseLong(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *HyperliquidTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
 	// Hyperliquid symbol format
 	coin := convertSymbolToHyperliquid(symbol)
 	isXyz := strings.HasPrefix(coin, "xyz:")
@@ -253,7 +253,7 @@ func (t *HyperliquidTrader) CloseLong(symbol string, quantity float64) (map[stri
 		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
 	}
 
-	result := make(map[string]interface{})
+	result := make(map[string]any)
 	result["orderId"] = 0
 	result["symbol"] = symbol
 	result["status"] = "FILLED"
@@ -262,7 +262,7 @@ func (t *HyperliquidTrader) CloseLong(symbol string, quantity float64) (map[stri
 }
 
 // CloseShort closes a short position (supports both crypto and xyz dex)
-func (t *HyperliquidTrader) CloseShort(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *HyperliquidTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
 	// Hyperliquid symbol format
 	coin := convertSymbolToHyperliquid(symbol)
 	isXyz := strings.HasPrefix(coin, "xyz:")
@@ -340,7 +340,7 @@ func (t *HyperliquidTrader) CloseShort(symbol string, quantity float64) (map[str
 		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
 	}
 
-	result := make(map[string]interface{})
+	result := make(map[string]any)
 	result["orderId"] = 0
 	result["symbol"] = symbol
 	result["status"] = "FILLED"
@@ -441,7 +441,7 @@ func (t *HyperliquidTrader) CancelStopOrders(symbol string) error {
 // cancelXyzOrders cancels all pending orders for xyz dex assets (stocks, forex, commodities)
 func (t *HyperliquidTrader) cancelXyzOrders(coin string) error {
 	// Query xyz dex open orders
-	reqBody := map[string]interface{}{
+	reqBody := map[string]any{
 		"type": "openOrders",
 		"user": t.walletAddr,
 		"dex":  "xyz",
@@ -511,9 +511,9 @@ func (t *HyperliquidTrader) cancelXyzOrder(oid int64) error {
 	// Get asset index for this order (we need it for cancel action)
 	// For cancel, we construct a cancel action with the oid
 
-	action := map[string]interface{}{
+	action := map[string]any{
 		"type": "cancel",
-		"cancels": []map[string]interface{}{
+		"cancels": []map[string]any{
 			{
 				"a": oid, // asset index not needed for cancel by oid in xyz dex
 				"o": oid,
@@ -623,7 +623,7 @@ func (t *HyperliquidTrader) placeXyzOrder(coin string, isBuy bool, size float64,
 	// Round size to correct precision
 	szDecimals := t.getXyzSzDecimals(coin)
 	multiplier := 1.0
-	for i := 0; i < szDecimals; i++ {
+	for range szDecimals {
 		multiplier *= 10.0
 	}
 	roundedSize := float64(int(size*multiplier+0.5)) / multiplier
@@ -653,7 +653,7 @@ func (t *HyperliquidTrader) placeXyzOrder(coin string, isBuy bool, size float64,
 	action := hyperliquid.OrderAction{
 		Type:     "order",
 		Orders:   []hyperliquid.OrderWire{orderWire},
-		Grouping: "na",
+		Grouping: hyperliquid.NewOrderGroupingNA(),
 	}
 
 	// Sign the action
@@ -783,7 +783,7 @@ func (t *HyperliquidTrader) placeXyzTriggerOrder(coin string, isBuy bool, size f
 	// Round size to correct precision
 	szDecimals := t.getXyzSzDecimals(coin)
 	multiplier := 1.0
-	for i := 0; i < szDecimals; i++ {
+	for range szDecimals {
 		multiplier *= 10.0
 	}
 	roundedSize := float64(int(size*multiplier+0.5)) / multiplier
@@ -816,7 +816,7 @@ func (t *HyperliquidTrader) placeXyzTriggerOrder(coin string, isBuy bool, size f
 	action := hyperliquid.OrderAction{
 		Type:     "order",
 		Orders:   []hyperliquid.OrderWire{orderWire},
-		Grouping: "na",
+		Grouping: hyperliquid.NewOrderGroupingNA(),
 	}
 
 	// Sign the action

@@ -22,7 +22,7 @@ import (
 // Inherits TraderTestSuite and adds Aster specific mock logic
 type AsterTraderTestSuite struct {
 	*testutil.TraderTestSuite // Embeds base test suite
-	mockServer              *httptest.Server
+	mockServer                *httptest.Server
 }
 
 // NewAsterTraderTestSuite creates Aster test suite
@@ -32,12 +32,12 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 		// Return different mock responses based on URL path
 		path := r.URL.Path
 
-		var respBody interface{}
+		var respBody any
 
 		switch {
 		// Mock GetBalance - /fapi/v3/balance (returns array)
 		case path == "/fapi/v3/balance":
-			respBody = []map[string]interface{}{
+			respBody = []map[string]any{
 				{
 					"asset":              "USDT",
 					"walletBalance":      "10000.00",
@@ -54,7 +54,7 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 
 		// Mock GetPositions - /fapi/v3/positionRisk
 		case path == "/fapi/v3/positionRisk":
-			respBody = []map[string]interface{}{
+			respBody = []map[string]any{
 				{
 					"symbol":           "BTCUSDT",
 					"positionAmt":      "0.5",
@@ -81,28 +81,28 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 			} else if symbol == "INVALIDUSDT" {
 				// Return error response
 				w.WriteHeader(http.StatusBadRequest)
-				json.NewEncoder(w).Encode(map[string]interface{}{
+				json.NewEncoder(w).Encode(map[string]any{
 					"code": -1121,
 					"msg":  "Invalid symbol",
 				})
 				return
 			}
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"symbol": symbol,
 				"price":  price,
 			}
 
 		// Mock ExchangeInfo - /fapi/v3/exchangeInfo
 		case path == "/fapi/v3/exchangeInfo":
-			respBody = map[string]interface{}{
-				"symbols": []map[string]interface{}{
+			respBody = map[string]any{
+				"symbols": []map[string]any{
 					{
 						"symbol":             "BTCUSDT",
 						"pricePrecision":     1,
 						"quantityPrecision":  3,
 						"baseAssetPrecision": 8,
 						"quotePrecision":     8,
-						"filters": []map[string]interface{}{
+						"filters": []map[string]any{
 							{
 								"filterType": "PRICE_FILTER",
 								"tickSize":   "0.1",
@@ -119,7 +119,7 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 						"quantityPrecision":  3,
 						"baseAssetPrecision": 8,
 						"quotePrecision":     8,
-						"filters": []map[string]interface{}{
+						"filters": []map[string]any{
 							{
 								"filterType": "PRICE_FILTER",
 								"tickSize":   "0.01",
@@ -137,7 +137,7 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 		case (path == "/fapi/v1/order" || path == "/fapi/v3/order") && r.Method == "POST":
 			// Parse parameters from request to determine symbol
 			bodyBytes, _ := io.ReadAll(r.Body)
-			var orderParams map[string]interface{}
+			var orderParams map[string]any
 			json.Unmarshal(bodyBytes, &orderParams)
 
 			symbol := "BTCUSDT"
@@ -145,7 +145,7 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 				symbol = s
 			}
 
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"orderId": 123456,
 				"symbol":  symbol,
 				"status":  "FILLED",
@@ -155,7 +155,7 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 
 		// Mock CancelOrder - /fapi/v1/order (DELETE)
 		case path == "/fapi/v1/order" && r.Method == "DELETE":
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"orderId": 123456,
 				"symbol":  "BTCUSDT",
 				"status":  "CANCELED",
@@ -163,25 +163,25 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 
 		// Mock ListOpenOrders - /fapi/v1/openOrders and /fapi/v3/openOrders
 		case path == "/fapi/v1/openOrders" || path == "/fapi/v3/openOrders":
-			respBody = []map[string]interface{}{}
+			respBody = []map[string]any{}
 
 		// Mock SetLeverage - /fapi/v1/leverage
 		case path == "/fapi/v1/leverage":
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"leverage": 10,
 				"symbol":   "BTCUSDT",
 			}
 
 		// Mock SetMarginMode - /fapi/v1/marginType
 		case path == "/fapi/v1/marginType":
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"code": 200,
 				"msg":  "success",
 			}
 
 		// Default: empty response
 		default:
-			respBody = map[string]interface{}{}
+			respBody = map[string]any{}
 		}
 
 		// Serialize response

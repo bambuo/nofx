@@ -7,6 +7,8 @@ package kernel
 // Ensures AI can fully understand data formats regardless of language.
 // ============================================================================
 
+import "strings"
+
 const (
 	SchemaVersion = "1.0.0"
 )
@@ -221,11 +223,11 @@ var DataDictionary = map[string]map[string]BilingualFieldDef{
 
 // BilingualRuleDef defines a trading rule with bilingual description and reason
 type BilingualRuleDef struct {
-	Value    interface{} // rule value
-	DescZH   string      // Chinese description
-	DescEN   string      // English description
-	ReasonZH string      // Chinese reason
-	ReasonEN string      // English reason
+	Value    any    // rule value
+	DescZH   string // Chinese description
+	DescEN   string // English description
+	ReasonZH string // Chinese reason
+	ReasonEN string // English reason
 }
 
 // GetDesc returns the description based on language
@@ -320,14 +322,14 @@ var TradingRules = struct {
 
 	PositionControl: map[string]BilingualRuleDef{
 		"ScaleIn": {
-			Value:    map[string]interface{}{"enabled": true, "max_additions": 2, "price_requirement": 0.01},
+			Value:    map[string]any{"enabled": true, "max_additions": 2, "price_requirement": 0.01},
 			DescZH:   "Only add to winning positions, max 2 additions, price must be 1% above avg cost",
 			DescEN:   "Only add to winning positions, max 2 additions, price must be 1% above avg cost",
 			ReasonZH: "Add to winners, never average down losers",
 			ReasonEN: "Add to winners, never average down losers",
 		},
 		"ScaleOut": {
-			Value: []map[string]interface{}{
+			Value: []map[string]any{
 				{"pnl": 0.03, "close_pct": 0.33},
 				{"pnl": 0.05, "close_pct": 0.50},
 				{"pnl": 0.08, "close_pct": 1.00},
@@ -452,80 +454,82 @@ func GetSchemaPrompt(lang Language) string {
 
 // getSchemaPromptZH generates the Chinese prompt
 func getSchemaPromptZH() string {
-	prompt := "# 📖 Data Dictionary & Trading Rules\n\n"
-	prompt += "## 📊 Field Definitions\n\n"
+	var prompt strings.Builder
+	prompt.WriteString("# 📖 Data Dictionary & Trading Rules\n\n")
+	prompt.WriteString("## 📊 Field Definitions\n\n")
 
 	// Account metrics
-	prompt += "### Account Metrics\n"
+	prompt.WriteString("### Account Metrics\n")
 	for key, field := range DataDictionary["AccountMetrics"] {
-		prompt += formatFieldDefZH(key, field)
+		prompt.WriteString(formatFieldDefZH(key, field))
 	}
 
 	// Trade metrics
-	prompt += "\n### Trade Metrics\n"
+	prompt.WriteString("\n### Trade Metrics\n")
 	for key, field := range DataDictionary["TradeMetrics"] {
-		prompt += formatFieldDefZH(key, field)
+		prompt.WriteString(formatFieldDefZH(key, field))
 	}
 
 	// Position metrics
-	prompt += "\n### Position Metrics\n"
+	prompt.WriteString("\n### Position Metrics\n")
 	for key, field := range DataDictionary["PositionMetrics"] {
-		prompt += formatFieldDefZH(key, field)
+		prompt.WriteString(formatFieldDefZH(key, field))
 	}
 
 	// Market data
-	prompt += "\n### Market Data\n"
+	prompt.WriteString("\n### Market Data\n")
 	for key, field := range DataDictionary["MarketData"] {
-		prompt += formatFieldDefZH(key, field)
+		prompt.WriteString(formatFieldDefZH(key, field))
 	}
 
 	// OI interpretation
-	prompt += "\n## 💹 Open Interest (OI) Change Interpretation\n\n"
-	prompt += "- **OI Up + Price Up**: " + OIInterpretation.OIUp_PriceUp.ZH + "\n"
-	prompt += "- **OI Up + Price Down**: " + OIInterpretation.OIUp_PriceDown.ZH + "\n"
-	prompt += "- **OI Down + Price Up**: " + OIInterpretation.OIDown_PriceUp.ZH + "\n"
-	prompt += "- **OI Down + Price Down**: " + OIInterpretation.OIDown_PriceDown.ZH + "\n"
+	prompt.WriteString("\n## 💹 Open Interest (OI) Change Interpretation\n\n")
+	prompt.WriteString("- **OI Up + Price Up**: " + OIInterpretation.OIUp_PriceUp.ZH + "\n")
+	prompt.WriteString("- **OI Up + Price Down**: " + OIInterpretation.OIUp_PriceDown.ZH + "\n")
+	prompt.WriteString("- **OI Down + Price Up**: " + OIInterpretation.OIDown_PriceUp.ZH + "\n")
+	prompt.WriteString("- **OI Down + Price Down**: " + OIInterpretation.OIDown_PriceDown.ZH + "\n")
 
-	return prompt
+	return prompt.String()
 }
 
 // getSchemaPromptEN generates the English prompt
 func getSchemaPromptEN() string {
-	prompt := "# 📖 Data Dictionary & Trading Rules\n\n"
-	prompt += "## 📊 Field Definitions\n\n"
+	var prompt strings.Builder
+	prompt.WriteString("# 📖 Data Dictionary & Trading Rules\n\n")
+	prompt.WriteString("## 📊 Field Definitions\n\n")
 
 	// Account Metrics
-	prompt += "### Account Metrics\n"
+	prompt.WriteString("### Account Metrics\n")
 	for key, field := range DataDictionary["AccountMetrics"] {
-		prompt += formatFieldDefEN(key, field)
+		prompt.WriteString(formatFieldDefEN(key, field))
 	}
 
 	// Trade Metrics
-	prompt += "\n### Trade Metrics\n"
+	prompt.WriteString("\n### Trade Metrics\n")
 	for key, field := range DataDictionary["TradeMetrics"] {
-		prompt += formatFieldDefEN(key, field)
+		prompt.WriteString(formatFieldDefEN(key, field))
 	}
 
 	// Position Metrics
-	prompt += "\n### Position Metrics\n"
+	prompt.WriteString("\n### Position Metrics\n")
 	for key, field := range DataDictionary["PositionMetrics"] {
-		prompt += formatFieldDefEN(key, field)
+		prompt.WriteString(formatFieldDefEN(key, field))
 	}
 
 	// Market Data
-	prompt += "\n### Market Data\n"
+	prompt.WriteString("\n### Market Data\n")
 	for key, field := range DataDictionary["MarketData"] {
-		prompt += formatFieldDefEN(key, field)
+		prompt.WriteString(formatFieldDefEN(key, field))
 	}
 
 	// OI Interpretation
-	prompt += "\n## 💹 Open Interest (OI) Change Interpretation\n\n"
-	prompt += "- **OI Up + Price Up**: " + OIInterpretation.OIUp_PriceUp.EN + "\n"
-	prompt += "- **OI Up + Price Down**: " + OIInterpretation.OIUp_PriceDown.EN + "\n"
-	prompt += "- **OI Down + Price Up**: " + OIInterpretation.OIDown_PriceUp.EN + "\n"
-	prompt += "- **OI Down + Price Down**: " + OIInterpretation.OIDown_PriceDown.EN + "\n"
+	prompt.WriteString("\n## 💹 Open Interest (OI) Change Interpretation\n\n")
+	prompt.WriteString("- **OI Up + Price Up**: " + OIInterpretation.OIUp_PriceUp.EN + "\n")
+	prompt.WriteString("- **OI Up + Price Down**: " + OIInterpretation.OIUp_PriceDown.EN + "\n")
+	prompt.WriteString("- **OI Down + Price Up**: " + OIInterpretation.OIDown_PriceUp.EN + "\n")
+	prompt.WriteString("- **OI Down + Price Down**: " + OIInterpretation.OIDown_PriceDown.EN + "\n")
 
-	return prompt
+	return prompt.String()
 }
 
 // formatFieldDefZH formats a field definition in Chinese

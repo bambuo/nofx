@@ -19,7 +19,7 @@ func (s *Server) handleTraderList(c *gin.Context) {
 		return
 	}
 
-	result := make([]map[string]interface{}, 0, len(traders))
+	result := make([]map[string]any, 0, len(traders))
 	for _, trader := range traders {
 		// Get real-time running status
 		isRunning := trader.IsRunning
@@ -40,7 +40,7 @@ func (s *Server) handleTraderList(c *gin.Context) {
 
 		// Return complete AIModelID (e.g. "admin_deepseek"), don't truncate
 		// Frontend needs complete ID to verify model exists (consistent with handleGetTraderConfig)
-		result = append(result, map[string]interface{}{
+		result = append(result, map[string]any{
 			"trader_id":           trader.ID,
 			"trader_name":         trader.Name,
 			"ai_model":            trader.AIModelID, // Use complete ID
@@ -85,7 +85,7 @@ func (s *Server) handleGetTraderConfig(c *gin.Context) {
 	// Return complete model ID without conversion, consistent with frontend model list
 	aiModelID := traderConfig.AIModelID
 
-	result := map[string]interface{}{
+	result := map[string]any{
 		"trader_id":             traderConfig.ID,
 		"trader_name":           traderConfig.Name,
 		"ai_model":              aiModelID,
@@ -287,7 +287,7 @@ func (s *Server) handleTrades(c *gin.Context) {
 
 	// Filter by symbol if specified
 	if symbol != "" {
-		var result []interface{}
+		var result []any
 		for _, trade := range allTrades {
 			if trade.Symbol == symbol {
 				result = append(result, trade)

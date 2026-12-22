@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -41,8 +42,8 @@ func init() {
 
 // SSRFError represents a Server-Side Request Forgery attempt
 type SSRFError struct {
-	URL     string
-	Reason  string
+	URL    string
+	Reason string
 }
 
 func (e *SSRFError) Error() string {
@@ -116,10 +117,8 @@ func ValidateURL(rawURL string) error {
 		"metadata.google",
 		"instance-data",
 	}
-	for _, blocked := range blockedHosts {
-		if lowerHost == blocked {
-			return &SSRFError{URL: rawURL, Reason: fmt.Sprintf("blocked hostname: %s", host)}
-		}
+	if slices.Contains(blockedHosts, lowerHost) {
+		return &SSRFError{URL: rawURL, Reason: fmt.Sprintf("blocked hostname: %s", host)}
 	}
 
 	// Resolve the hostname to IP addresses

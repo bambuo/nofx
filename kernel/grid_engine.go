@@ -608,11 +608,3 @@ func BuildGridContextFromMarketData(mktData *market.Data, config *store.GridStra
 
 	return ctx
 }
-
-// Helper function for max
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}

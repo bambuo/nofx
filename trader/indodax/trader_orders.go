@@ -12,7 +12,7 @@ import (
 )
 
 // OpenLong opens a spot buy order
-func (t *IndodaxTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *IndodaxTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	t.clearCache()
 
 	pair := t.convertSymbol(symbol)
@@ -37,14 +37,14 @@ func (t *IndodaxTrader) OpenLong(symbol string, quantity float64, leverage int) 
 		return nil, fmt.Errorf("failed to place buy order: %w", err)
 	}
 
-	var result map[string]interface{}
+	var result map[string]any
 	if err := json.Unmarshal(data, &result); err != nil {
 		return nil, fmt.Errorf("failed to parse trade response: %w", err)
 	}
 
 	logger.Infof("[Indodax] Buy order placed: %s qty=%.8f price=%.0f", symbol, quantity, price)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": result["order_id"],
 		"symbol":  symbol,
 		"side":    "BUY",
@@ -55,12 +55,12 @@ func (t *IndodaxTrader) OpenLong(symbol string, quantity float64, leverage int) 
 }
 
 // OpenShort is not supported on Indodax (spot-only exchange)
-func (t *IndodaxTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *IndodaxTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	return nil, fmt.Errorf("short selling is not supported on Indodax (spot-only exchange)")
 }
 
 // CloseLong closes a spot position by selling
-func (t *IndodaxTrader) CloseLong(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *IndodaxTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
 	t.clearCache()
 
 	pair := t.convertSymbol(symbol)
@@ -98,14 +98,14 @@ func (t *IndodaxTrader) CloseLong(symbol string, quantity float64) (map[string]i
 		return nil, fmt.Errorf("failed to place sell order: %w", err)
 	}
 
-	var result map[string]interface{}
+	var result map[string]any
 	if err := json.Unmarshal(data, &result); err != nil {
 		return nil, fmt.Errorf("failed to parse trade response: %w", err)
 	}
 
 	logger.Infof("[Indodax] Sell order placed: %s qty=%.8f price=%.0f", symbol, quantity, price)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": result["order_id"],
 		"symbol":  symbol,
 		"side":    "SELL",
@@ -116,7 +116,7 @@ func (t *IndodaxTrader) CloseLong(symbol string, quantity float64) (map[string]i
 }
 
 // CloseShort is not supported on Indodax (spot-only exchange)
-func (t *IndodaxTrader) CloseShort(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *IndodaxTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
 	return nil, fmt.Errorf("short selling is not supported on Indodax (spot-only exchange)")
 }
 
@@ -246,7 +246,7 @@ func (t *IndodaxTrader) FormatQuantity(symbol string, quantity float64) (string,
 }
 
 // GetOrderStatus gets the status of a specific order
-func (t *IndodaxTrader) GetOrderStatus(symbol string, orderID string) (map[string]interface{}, error) {
+func (t *IndodaxTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
 	pair := t.convertSymbol(symbol)
 
 	params := url.Values{}
@@ -288,7 +288,7 @@ func (t *IndodaxTrader) GetOrderStatus(symbol string, orderID string) (map[strin
 
 	price, _ := strconv.ParseFloat(result.Order.Price, 64)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"status":      status,
 		"avgPrice":    price,
 		"executedQty": 0.0, // Indodax doesn't return executed qty in getOrder

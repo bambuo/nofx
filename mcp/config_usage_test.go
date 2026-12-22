@@ -109,7 +109,7 @@ func TestConfig_Temperature_IsUsed(t *testing.T) {
 	}
 
 	// Parse request body
-	var body map[string]interface{}
+	var body map[string]any
 	decoder := json.NewDecoder(requests[0].Body)
 	if err := decoder.Decode(&body); err != nil {
 		t.Fatalf("failed to decode request body: %v", err)

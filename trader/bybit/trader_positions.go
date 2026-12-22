@@ -10,7 +10,7 @@ import (
 )
 
 // GetPositions retrieves all positions
-func (t *BybitTrader) GetPositions() ([]map[string]interface{}, error) {
+func (t *BybitTrader) GetPositions() ([]map[string]any, error) {
 	// Check cache
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
@@ -21,7 +21,7 @@ func (t *BybitTrader) GetPositions() ([]map[string]interface{}, error) {
 	t.positionsCacheMutex.RUnlock()
 
 	// Call API
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category":   "linear",
 		"settleCoin": "USDT",
 	}
@@ -35,17 +35,17 @@ func (t *BybitTrader) GetPositions() ([]map[string]interface{}, error) {
 		return nil, fmt.Errorf("Bybit API error: %s", result.RetMsg)
 	}
 
-	resultData, ok := result.Result.(map[string]interface{})
+	resultData, ok := result.Result.(map[string]any)
 	if !ok {
 		return nil, fmt.Errorf("Bybit positions return format error")
 	}
 
-	list, _ := resultData["list"].([]interface{})
+	list, _ := resultData["list"].([]any)
 
-	var positions []map[string]interface{}
+	var positions []map[string]any
 
 	for _, item := range list {
-		pos, ok := item.(map[string]interface{})
+		pos, ok := item.(map[string]any)
 		if !ok {
 			continue
 		}
@@ -98,7 +98,7 @@ func (t *BybitTrader) GetPositions() ([]map[string]interface{}, error) {
 
 		logger.Infof("[Bybit] GetPositions converted: symbol=%v, rawSide=%s -> side=%s", pos["symbol"], positionSide, side)
 
-		position := map[string]interface{}{
+		position := map[string]any{
 			"symbol":           pos["symbol"],
 			"side":             side,
 			"positionAmt":      positionAmt,

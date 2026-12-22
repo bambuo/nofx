@@ -305,7 +305,7 @@ func TestLighterCancelAllOrders(t *testing.T) {
 	}
 
 	// Create 2 limit orders
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		limitPrice := marketPrice * (0.75 - float64(i)*0.05) // 75%, 70% of market
 		_, err := trader.CreateOrder("ETH", false, 0.01, limitPrice, "limit", false)
 		skipIfJurisdictionRestricted(t, err)

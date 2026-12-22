@@ -54,12 +54,12 @@ type KuCoinTrader struct {
 	serverTimeMutex  sync.RWMutex
 
 	// Balance cache
-	cachedBalance     map[string]interface{}
+	cachedBalance     map[string]any
 	balanceCacheTime  time.Time
 	balanceCacheMutex sync.RWMutex
 
 	// Positions cache
-	cachedPositions     []map[string]interface{}
+	cachedPositions     []map[string]any
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 
@@ -193,7 +193,7 @@ func (t *KuCoinTrader) signPartner(timestamp string) string {
 }
 
 // doRequest executes HTTP request
-func (t *KuCoinTrader) doRequest(method, path string, body interface{}) ([]byte, error) {
+func (t *KuCoinTrader) doRequest(method, path string, body any) ([]byte, error) {
 	var bodyBytes []byte
 	var err error
 
@@ -274,8 +274,8 @@ func (t *KuCoinTrader) convertSymbolBack(kcSymbol string) string {
 	// Remove M suffix
 	sym := strings.TrimSuffix(kcSymbol, "M")
 	// Convert XBT back to BTC
-	if strings.HasPrefix(sym, "XBT") {
-		sym = "BTC" + strings.TrimPrefix(sym, "XBT")
+	if after, ok := strings.CutPrefix(sym, "XBT"); ok {
+		sym = "BTC" + after
 	}
 	return sym
 }

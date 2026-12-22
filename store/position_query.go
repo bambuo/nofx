@@ -22,8 +22,8 @@ type TraderStats struct {
 }
 
 // GetPositionStats gets position statistics
-func (s *PositionStore) GetPositionStats(traderID string) (map[string]interface{}, error) {
-	stats := make(map[string]interface{})
+func (s *PositionStore) GetPositionStats(traderID string) (map[string]any, error) {
+	stats := make(map[string]any)
 
 	type result struct {
 		Total    int

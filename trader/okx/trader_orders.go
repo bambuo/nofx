@@ -10,7 +10,7 @@ import (
 )
 
 // OpenLong opens long position
-func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// Cancel old orders
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
@@ -45,7 +45,7 @@ func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map
 
 	marginMode := t.marginMode()
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"instId":  instId,
 		"tdMode":  marginMode,
 		"side":    "buy",
@@ -83,7 +83,7 @@ func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map
 	logger.Infof("✓ OKX opened long position successfully: %s size: %s", symbol, szStr)
 	logger.Infof("  Order ID: %s", orders[0].OrdId)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": orders[0].OrdId,
 		"symbol":  symbol,
 		"status":  "FILLED",
@@ -91,7 +91,7 @@ func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map
 }
 
 // OpenShort opens short position
-func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// Cancel old orders
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
@@ -126,7 +126,7 @@ func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (ma
 
 	marginMode := t.marginMode()
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"instId":  instId,
 		"tdMode":  marginMode,
 		"side":    "sell",
@@ -164,7 +164,7 @@ func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (ma
 	logger.Infof("✓ OKX opened short position successfully: %s size: %s", symbol, szStr)
 	logger.Infof("  Order ID: %s", orders[0].OrdId)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": orders[0].OrdId,
 		"symbol":  symbol,
 		"status":  "FILLED",
@@ -172,7 +172,7 @@ func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (ma
 }
 
 // CloseLong closes long position
-func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
 	instId := t.convertSymbol(symbol)
 
 	// Get instrument info for contract conversion
@@ -213,7 +213,7 @@ func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]inter
 
 	if !posFound || actualQty == 0 {
 		logger.Infof("🔍 OKX CloseLong: NO position found for %s LONG", symbol)
-		return map[string]interface{}{
+		return map[string]any{
 			"status":  "NO_POSITION",
 			"message": fmt.Sprintf("No long position found for %s on OKX", symbol),
 		}, nil
@@ -232,7 +232,7 @@ func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]inter
 	logger.Infof("🔻 OKX close long: symbol=%s, instId=%s, quantity=%.6f, ctVal=%.6f, contracts=%.2f, szStr=%s, posMode=%s, mgnMode=%s",
 		symbol, instId, quantity, inst.CtVal, contracts, szStr, t.positionMode, posMgnMode)
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"instId":  instId,
 		"tdMode":  posMgnMode, // Use position's actual margin mode (cross or isolated)
 		"side":    "sell",
@@ -277,7 +277,7 @@ func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]inter
 		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
 	}
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": orders[0].OrdId,
 		"symbol":  symbol,
 		"status":  "FILLED",
@@ -285,7 +285,7 @@ func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]inter
 }
 
 // CloseShort closes short position
-func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
 	instId := t.convertSymbol(symbol)
 
 	// Get instrument info for contract conversion
@@ -321,7 +321,7 @@ func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]inte
 	}
 
 	if !posFound || actualQty == 0 {
-		return map[string]interface{}{
+		return map[string]any{
 			"status":  "NO_POSITION",
 			"message": fmt.Sprintf("No short position found for %s on OKX", symbol),
 		}, nil
@@ -345,7 +345,7 @@ func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]inte
 	logger.Infof("🔻 OKX close short: symbol=%s, quantity=%.6f, ctVal=%.6f, contracts=%.2f, szStr=%s, posMode=%s, mgnMode=%s",
 		symbol, quantity, inst.CtVal, contracts, szStr, t.positionMode, posMgnMode)
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"instId":  instId,
 		"tdMode":  posMgnMode, // Use position's actual margin mode (cross or isolated)
 		"side":    "buy",
@@ -393,7 +393,7 @@ func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]inte
 		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
 	}
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": orders[0].OrdId,
 		"symbol":  symbol,
 		"status":  "FILLED",
@@ -424,7 +424,7 @@ func (t *OKXTrader) SetStopLoss(symbol string, positionSide string, quantity, st
 
 	marginMode := t.marginMode()
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"instId":      instId,
 		"tdMode":      marginMode,
 		"side":        side,
@@ -469,7 +469,7 @@ func (t *OKXTrader) SetTakeProfit(symbol string, positionSide string, quantity, 
 
 	marginMode := t.marginMode()
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"instId":      instId,
 		"tdMode":      marginMode,
 		"side":        side,
@@ -522,7 +522,7 @@ func (t *OKXTrader) cancelAlgoOrders(symbol string, orderType string) error {
 
 	canceledCount := 0
 	for _, order := range orders {
-		body := []map[string]interface{}{
+		body := []map[string]any{
 			{
 				"algoId": order.AlgoId,
 				"instId": order.InstId,
@@ -566,7 +566,7 @@ func (t *OKXTrader) CancelAllOrders(symbol string) error {
 
 	// Batch cancel
 	for _, order := range orders {
-		body := map[string]interface{}{
+		body := map[string]any{
 			"instId": order.InstId,
 			"ordId":  order.OrdId,
 		}
@@ -593,7 +593,7 @@ func (t *OKXTrader) CancelStopOrders(symbol string) error {
 }
 
 // GetOrderStatus gets order status
-func (t *OKXTrader) GetOrderStatus(symbol string, orderID string) (map[string]interface{}, error) {
+func (t *OKXTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
 	instId := t.convertSymbol(symbol)
 	path := fmt.Sprintf("/api/v5/trade/order?instId=%s&ordId=%s", instId, orderID)
 
@@ -651,7 +651,7 @@ func (t *OKXTrader) GetOrderStatus(symbol string, orderID string) (map[string]in
 		status = order.State
 	}
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId":     order.OrdId,
 		"symbol":      symbol,
 		"status":      status,
@@ -837,7 +837,7 @@ func (t *OKXTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitO
 
 	marginMode := t.marginMode()
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"instId":  instId,
 		"tdMode":  marginMode,
 		"side":    side,
@@ -900,7 +900,7 @@ func (t *OKXTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitO
 func (t *OKXTrader) CancelOrder(symbol, orderID string) error {
 	instId := t.convertSymbol(symbol)
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"instId": instId,
 		"ordId":  orderID,
 	}

@@ -29,12 +29,12 @@ func NewGateTraderTestSuite(t *testing.T) *GateTraderTestSuite {
 	// Create mock HTTP server
 	mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
-		var respBody interface{}
+		var respBody any
 
 		switch {
 		// Mock GetBalance - /api/v4/futures/usdt/accounts
 		case strings.Contains(path, "/futures/usdt/accounts"):
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"total":          "10000.00",
 				"unrealised_pnl": "100.50",
 				"available":      "8000.00",
@@ -43,7 +43,7 @@ func NewGateTraderTestSuite(t *testing.T) *GateTraderTestSuite {
 
 		// Mock GetPositions - /api/v4/futures/usdt/positions
 		case strings.Contains(path, "/futures/usdt/positions"):
-			respBody = []map[string]interface{}{
+			respBody = []map[string]any{
 				{
 					"contract":       "BTC_USDT",
 					"size":           500,
@@ -57,7 +57,7 @@ func NewGateTraderTestSuite(t *testing.T) *GateTraderTestSuite {
 
 		// Mock GetContract - /api/v4/futures/usdt/contracts/{contract}
 		case strings.Contains(path, "/futures/usdt/contracts/"):
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"name":              "BTC_USDT",
 				"quanto_multiplier": "0.001",
 				"order_price_round": "0.1",
@@ -65,7 +65,7 @@ func NewGateTraderTestSuite(t *testing.T) *GateTraderTestSuite {
 
 		// Mock ListFuturesContracts - /api/v4/futures/usdt/contracts
 		case strings.Contains(path, "/futures/usdt/contracts"):
-			respBody = []map[string]interface{}{
+			respBody = []map[string]any{
 				{
 					"name":              "BTC_USDT",
 					"quanto_multiplier": "0.001",
@@ -88,7 +88,7 @@ func NewGateTraderTestSuite(t *testing.T) *GateTraderTestSuite {
 			if contract == "ETH_USDT" {
 				price = "3000.00"
 			}
-			respBody = []map[string]interface{}{
+			respBody = []map[string]any{
 				{
 					"contract": contract,
 					"last":     price,
@@ -97,7 +97,7 @@ func NewGateTraderTestSuite(t *testing.T) *GateTraderTestSuite {
 
 		// Mock CreateFuturesOrder - /api/v4/futures/usdt/orders (POST)
 		case strings.Contains(path, "/futures/usdt/orders") && r.Method == "POST":
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"id":         123456,
 				"contract":   "BTC_USDT",
 				"size":       100,
@@ -108,11 +108,11 @@ func NewGateTraderTestSuite(t *testing.T) *GateTraderTestSuite {
 
 		// Mock ListFuturesOrders - /api/v4/futures/usdt/orders
 		case strings.Contains(path, "/futures/usdt/orders"):
-			respBody = []map[string]interface{}{}
+			respBody = []map[string]any{}
 
 		// Mock GetFuturesOrder - /api/v4/futures/usdt/orders/{order_id}
 		case strings.Contains(path, "/futures/usdt/orders/"):
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"id":          123456,
 				"contract":    "BTC_USDT",
 				"size":        100,
@@ -127,21 +127,21 @@ func NewGateTraderTestSuite(t *testing.T) *GateTraderTestSuite {
 
 		// Mock UpdatePositionLeverage
 		case strings.Contains(path, "/futures/usdt/positions/") && strings.Contains(path, "/leverage"):
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"leverage": 10,
 			}
 
 		// Mock ListPriceTriggeredOrders
 		case strings.Contains(path, "/futures/usdt/price_orders"):
-			respBody = []map[string]interface{}{}
+			respBody = []map[string]any{}
 
 		// Mock ListPositionClose
 		case strings.Contains(path, "/futures/usdt/position_close"):
-			respBody = []map[string]interface{}{}
+			respBody = []map[string]any{}
 
 		// Default: empty response
 		default:
-			respBody = map[string]interface{}{}
+			respBody = map[string]any{}
 		}
 
 		w.Header().Set("Content-Type", "application/json")
@@ -311,8 +311,8 @@ func TestGateTrader_ClearCache(t *testing.T) {
 	gt := NewGateTrader("test", "test")
 
 	// Set some cached data
-	gt.cachedBalance = map[string]interface{}{"test": "data"}
-	gt.cachedPositions = []map[string]interface{}{{"test": "data"}}
+	gt.cachedBalance = map[string]any{"test": "data"}
+	gt.cachedPositions = []map[string]any{{"test": "data"}}
 
 	// Clear cache
 	gt.clearCache()

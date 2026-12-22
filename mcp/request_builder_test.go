@@ -329,7 +329,7 @@ func TestClient_CallWithRequest_Success(t *testing.T) {
 	}
 
 	// Parse request body to verify parameters
-	var body map[string]interface{}
+	var body map[string]any
 	decoder := json.NewDecoder(requests[0].Body)
 	if err := decoder.Decode(&body); err != nil {
 		t.Fatalf("failed to decode request body: %v", err)
@@ -341,7 +341,7 @@ func TestClient_CallWithRequest_Success(t *testing.T) {
 	}
 
 	// Verify messages
-	messages, ok := body["messages"].([]interface{})
+	messages, ok := body["messages"].([]any)
 	if !ok || len(messages) != 2 {
 		t.Error("messages not correctly formatted")
 	}
@@ -483,10 +483,10 @@ func TestClient_CallWithRequest_MultiRound(t *testing.T) {
 
 	// Verify request body contains all messages
 	requests := mockHTTP.GetRequests()
-	var body map[string]interface{}
+	var body map[string]any
 	json.NewDecoder(requests[0].Body).Decode(&body)
 
-	messages := body["messages"].([]interface{})
+	messages := body["messages"].([]any)
 	if len(messages) != 4 {
 		t.Errorf("expected 4 messages in request, got %d", len(messages))
 	}
@@ -522,10 +522,10 @@ func TestClient_CallWithRequest_WithTools(t *testing.T) {
 
 	// Verify request body contains tools
 	requests := mockHTTP.GetRequests()
-	var body map[string]interface{}
+	var body map[string]any
 	json.NewDecoder(requests[0].Body).Decode(&body)
 
-	tools, ok := body["tools"].([]interface{})
+	tools, ok := body["tools"].([]any)
 	if !ok || len(tools) == 0 {
 		t.Error("tools should be present in request")
 	}
@@ -578,7 +578,7 @@ func TestClient_CallWithRequest_UsesClientModel(t *testing.T) {
 
 	// Verify DeepSeek's model is used
 	requests := mockHTTP.GetRequests()
-	var body map[string]interface{}
+	var body map[string]any
 	json.NewDecoder(requests[0].Body).Decode(&body)
 
 	if body["model"] != DefaultDeepSeekModel {

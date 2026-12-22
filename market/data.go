@@ -7,6 +7,7 @@ import (
 	"math"
 	"nofx/logger"
 	"nofx/provider/hyperliquid"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -158,13 +159,7 @@ func GetWithTimeframes(symbol string, timeframes []string, primaryTimeframe stri
 	}
 
 	// Ensure primary timeframe is in the list
-	hasPrimary := false
-	for _, tf := range timeframes {
-		if tf == primaryTimeframe {
-			hasPrimary = true
-			break
-		}
-	}
+	hasPrimary := slices.Contains(timeframes, primaryTimeframe)
 	if !hasPrimary {
 		timeframes = append([]string{primaryTimeframe}, timeframes...)
 	}
@@ -547,8 +542,8 @@ func IsXyzDexAsset(symbol string) bool {
 	// Remove any prefix/suffix
 	base = strings.TrimPrefix(base, "XYZ:")
 	for _, suffix := range []string{"USDT", "USD", "-USDC"} {
-		if strings.HasSuffix(base, suffix) {
-			base = strings.TrimSuffix(base, suffix)
+		if before, ok := strings.CutSuffix(base, suffix); ok {
+			base = before
 			break
 		}
 	}
@@ -582,7 +577,7 @@ func Normalize(symbol string) string {
 }
 
 // parseFloat parses float value
-func parseFloat(v interface{}) (float64, error) {
+func parseFloat(v any) (float64, error) {
 	switch val := v.(type) {
 	case string:
 		return strconv.ParseFloat(val, 64)
@@ -634,9 +629,9 @@ func priceChangeFromSeries(series []Kline, duration time.Duration) float64 {
 	}
 	last := series[len(series)-1]
 	target := last.CloseTime - duration.Milliseconds()
-	for i := len(series) - 1; i >= 0; i-- {
-		if series[i].CloseTime <= target {
-			price := series[i].Close
+	for _, serie := range slices.Backward(series) {
+		if serie.CloseTime <= target {
+			price := serie.Close
 			if price > 0 {
 				return ((last.Close - price) / price) * 100
 			}

@@ -10,7 +10,7 @@ import (
 )
 
 // GetBalance gets account balance (with cache)
-func (t *FuturesTrader) GetBalance() (map[string]interface{}, error) {
+func (t *FuturesTrader) GetBalance() (map[string]any, error) {
 	// First check if cache is valid
 	t.balanceCacheMutex.RLock()
 	if t.cachedBalance != nil && time.Since(t.balanceCacheTime) < t.cacheDuration {
@@ -29,7 +29,7 @@ func (t *FuturesTrader) GetBalance() (map[string]interface{}, error) {
 		return nil, fmt.Errorf("failed to get account info: %w", err)
 	}
 
-	result := make(map[string]interface{})
+	result := make(map[string]any)
 	for field, value := range map[string]string{
 		"totalWalletBalance":    account.TotalWalletBalance,
 		"availableBalance":      account.AvailableBalance,

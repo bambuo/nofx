@@ -40,9 +40,9 @@ type GridConfigModel struct {
 	TrendResumeThreshold int  `json:"trend_resume_threshold" gorm:"default:70"`
 
 	// Box indicator periods (1h candles)
-	ShortBoxPeriod int `json:"short_box_period" gorm:"default:72"`  // 3 days
-	MidBoxPeriod   int `json:"mid_box_period" gorm:"default:240"`   // 10 days
-	LongBoxPeriod  int `json:"long_box_period" gorm:"default:500"`  // 21 days
+	ShortBoxPeriod int `json:"short_box_period" gorm:"default:72"` // 3 days
+	MidBoxPeriod   int `json:"mid_box_period" gorm:"default:240"`  // 10 days
+	LongBoxPeriod  int `json:"long_box_period" gorm:"default:500"` // 21 days
 
 	// Effective leverage limits by regime level
 	NarrowRegimeLeverage   int `json:"narrow_regime_leverage" gorm:"default:2"`
@@ -83,14 +83,14 @@ type GridInstanceModel struct {
 	StoppedAt *time.Time `json:"stopped_at,omitempty"`
 	UpdatedAt time.Time  `json:"updated_at" gorm:"autoUpdateTime"`
 
-	CurrentUpperPrice   float64 `json:"current_upper_price"`
-	CurrentLowerPrice   float64 `json:"current_lower_price"`
-	CurrentGridSpacing  float64 `json:"current_grid_spacing"`
-	ActiveLevelCount    int     `json:"active_level_count"`
-	CurrentRegime       string  `json:"current_regime"`
-	RegimeScore         int     `json:"regime_score"`
+	CurrentUpperPrice   float64   `json:"current_upper_price"`
+	CurrentLowerPrice   float64   `json:"current_lower_price"`
+	CurrentGridSpacing  float64   `json:"current_grid_spacing"`
+	ActiveLevelCount    int       `json:"active_level_count"`
+	CurrentRegime       string    `json:"current_regime"`
+	RegimeScore         int       `json:"regime_score"`
 	LastRegimeCheck     time.Time `json:"last_regime_check"`
-	ConsecutiveTrending int     `json:"consecutive_trending"`
+	ConsecutiveTrending int       `json:"consecutive_trending"`
 
 	// Current regime level (narrow/standard/wide/volatile/trending)
 	CurrentRegimeLevel string `json:"current_regime_level" gorm:"default:standard"`
@@ -113,9 +113,9 @@ type GridInstanceModel struct {
 	PositionReductionPct float64 `json:"position_reduction_pct" gorm:"default:0"` // 0 = normal, 50 = reduced
 
 	// Grid direction adjustment state
-	CurrentDirection       string    `json:"current_direction" gorm:"default:neutral"`
-	DirectionChangedAt     time.Time `json:"direction_changed_at"`
-	DirectionChangeCount   int       `json:"direction_change_count" gorm:"default:0"`
+	CurrentDirection     string    `json:"current_direction" gorm:"default:neutral"`
+	DirectionChangedAt   time.Time `json:"direction_changed_at"`
+	DirectionChangeCount int       `json:"direction_change_count" gorm:"default:0"`
 
 	TotalProfit     float64   `json:"total_profit" gorm:"default:0"`
 	TotalFees       float64   `json:"total_fees" gorm:"default:0"`
@@ -493,7 +493,7 @@ func (s *GridStore) LoadGridRegimeHistory(instanceID string, limit int) ([]GridR
 // ==================== Statistics Operations ====================
 
 // GetGridInstanceStatistics returns statistics for an instance
-func (s *GridStore) GetGridInstanceStatistics(instanceID string) (map[string]interface{}, error) {
+func (s *GridStore) GetGridInstanceStatistics(instanceID string) (map[string]any, error) {
 	var instance GridInstanceModel
 	if err := s.db.Where("id = ?", instanceID).First(&instance).Error; err != nil {
 		return nil, err
@@ -526,7 +526,7 @@ func (s *GridStore) GetGridInstanceStatistics(instanceID string) (map[string]int
 		winRate = float64(instance.WinningTrades) / float64(instance.TotalTrades) * 100
 	}
 
-	return map[string]interface{}{
+	return map[string]any{
 		"instance_id":         instance.ID,
 		"state":               instance.State,
 		"started_at":          instance.StartedAt,
@@ -548,7 +548,7 @@ func (s *GridStore) GetGridInstanceStatistics(instanceID string) (map[string]int
 }
 
 // GetGridPerformanceMetrics returns performance metrics for a time period
-func (s *GridStore) GetGridPerformanceMetrics(instanceID string, from, to time.Time) (map[string]interface{}, error) {
+func (s *GridStore) GetGridPerformanceMetrics(instanceID string, from, to time.Time) (map[string]any, error) {
 	// Count trades in period
 	var tradeCounts struct {
 		TotalFills int64
@@ -580,7 +580,7 @@ func (s *GridStore) GetGridPerformanceMetrics(instanceID string, from, to time.T
 			instanceID, from, to).
 		Count(&regimeChanges)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"period_start":   from,
 		"period_end":     to,
 		"total_fills":    tradeCounts.TotalFills,

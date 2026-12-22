@@ -13,7 +13,7 @@ import (
 )
 
 // OpenLong opens a long position
-func (t *BybitTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *BybitTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	logger.Infof("[Bybit] ===== OpenLong called: symbol=%s, qty=%.6f, leverage=%d =====", symbol, quantity, leverage)
 
 	// First cancel all pending orders for this symbol (clean up old orders)
@@ -33,7 +33,7 @@ func (t *BybitTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 	// Use FormatQuantity to format quantity
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category":    "linear",
 		"symbol":      symbol,
 		"side":        "Buy",
@@ -56,7 +56,7 @@ func (t *BybitTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 }
 
 // OpenShort opens a short position
-func (t *BybitTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *BybitTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	logger.Infof("[Bybit] ===== OpenShort called: symbol=%s, qty=%.6f, leverage=%d =====", symbol, quantity, leverage)
 
 	// First cancel all pending orders for this symbol (clean up old orders)
@@ -76,7 +76,7 @@ func (t *BybitTrader) OpenShort(symbol string, quantity float64, leverage int) (
 	// Use FormatQuantity to format quantity
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category":    "linear",
 		"symbol":      symbol,
 		"side":        "Sell",
@@ -99,7 +99,7 @@ func (t *BybitTrader) OpenShort(symbol string, quantity float64, leverage int) (
 }
 
 // CloseLong closes a long position
-func (t *BybitTrader) CloseLong(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *BybitTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
 	// If quantity = 0, get current position quantity
 	if quantity == 0 {
 		positions, err := t.GetPositions()
@@ -122,7 +122,7 @@ func (t *BybitTrader) CloseLong(symbol string, quantity float64) (map[string]int
 	// Use FormatQuantity to format quantity
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category":    "linear",
 		"symbol":      symbol,
 		"side":        "Sell", // Close long with Sell
@@ -144,7 +144,7 @@ func (t *BybitTrader) CloseLong(symbol string, quantity float64) (map[string]int
 }
 
 // CloseShort closes a short position
-func (t *BybitTrader) CloseShort(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *BybitTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
 	// If quantity = 0, get current position quantity
 	if quantity == 0 {
 		positions, err := t.GetPositions()
@@ -167,7 +167,7 @@ func (t *BybitTrader) CloseShort(symbol string, quantity float64) (map[string]in
 	// Use FormatQuantity to format quantity
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category":    "linear",
 		"symbol":      symbol,
 		"side":        "Buy", // Close short with Buy
@@ -190,7 +190,7 @@ func (t *BybitTrader) CloseShort(symbol string, quantity float64) (map[string]in
 
 // SetLeverage sets leverage
 func (t *BybitTrader) SetLeverage(symbol string, leverage int) error {
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category":     "linear",
 		"symbol":       symbol,
 		"buyLeverage":  fmt.Sprintf("%d", leverage),
@@ -220,7 +220,7 @@ func (t *BybitTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 		tradeMode = 0 // Cross margin
 	}
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category":  "linear",
 		"symbol":    symbol,
 		"tradeMode": tradeMode,
@@ -243,7 +243,7 @@ func (t *BybitTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 
 // GetMarketPrice retrieves market price
 func (t *BybitTrader) GetMarketPrice(symbol string) (float64, error) {
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category": "linear",
 		"symbol":   symbol,
 	}
@@ -257,18 +257,18 @@ func (t *BybitTrader) GetMarketPrice(symbol string) (float64, error) {
 		return 0, fmt.Errorf("API error: %s", result.RetMsg)
 	}
 
-	resultData, ok := result.Result.(map[string]interface{})
+	resultData, ok := result.Result.(map[string]any)
 	if !ok {
 		return 0, fmt.Errorf("return format error")
 	}
 
-	list, _ := resultData["list"].([]interface{})
+	list, _ := resultData["list"].([]any)
 
 	if len(list) == 0 {
 		return 0, fmt.Errorf("price data not found for %s", symbol)
 	}
 
-	ticker, _ := list[0].(map[string]interface{})
+	ticker, _ := list[0].(map[string]any)
 	lastPriceStr, _ := ticker["lastPrice"].(string)
 	lastPrice, err := strconv.ParseFloat(lastPriceStr, 64)
 	if err != nil {
@@ -299,7 +299,7 @@ func (t *BybitTrader) SetStopLoss(symbol string, positionSide string, quantity, 
 	// Use FormatQuantity to format quantity
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category":         "linear",
 		"symbol":           symbol,
 		"side":             side,
@@ -345,7 +345,7 @@ func (t *BybitTrader) SetTakeProfit(symbol string, positionSide string, quantity
 	// Use FormatQuantity to format quantity
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category":         "linear",
 		"symbol":           symbol,
 		"side":             side,
@@ -382,7 +382,7 @@ func (t *BybitTrader) CancelTakeProfitOrders(symbol string) error {
 
 // CancelAllOrders cancels all pending orders
 func (t *BybitTrader) CancelAllOrders(symbol string) error {
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category": "linear",
 		"symbol":   symbol,
 	}
@@ -408,7 +408,7 @@ func (t *BybitTrader) CancelStopOrders(symbol string) error {
 
 func (t *BybitTrader) cancelConditionalOrders(symbol string, orderType string) error {
 	// First get all conditional orders
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category":    "linear",
 		"symbol":      symbol,
 		"orderFilter": "StopOrder", // Conditional orders
@@ -423,16 +423,16 @@ func (t *BybitTrader) cancelConditionalOrders(symbol string, orderType string) e
 		return nil // No orders
 	}
 
-	resultData, ok := result.Result.(map[string]interface{})
+	resultData, ok := result.Result.(map[string]any)
 	if !ok {
 		return nil
 	}
 
-	list, _ := resultData["list"].([]interface{})
+	list, _ := resultData["list"].([]any)
 
 	// Cancel matching orders
 	for _, item := range list {
-		order, ok := item.(map[string]interface{})
+		order, ok := item.(map[string]any)
 		if !ok {
 			continue
 		}
@@ -450,7 +450,7 @@ func (t *BybitTrader) cancelConditionalOrders(symbol string, orderType string) e
 		}
 
 		if shouldCancel && orderId != "" {
-			cancelParams := map[string]interface{}{
+			cancelParams := map[string]any{
 				"category": "linear",
 				"symbol":   symbol,
 				"orderId":  orderId,
@@ -463,8 +463,8 @@ func (t *BybitTrader) cancelConditionalOrders(symbol string, orderType string) e
 }
 
 // GetOrderStatus retrieves order status
-func (t *BybitTrader) GetOrderStatus(symbol string, orderID string) (map[string]interface{}, error) {
-	params := map[string]interface{}{
+func (t *BybitTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
+	params := map[string]any{
 		"category": "linear",
 		"symbol":   symbol,
 		"orderId":  orderID,
@@ -479,17 +479,17 @@ func (t *BybitTrader) GetOrderStatus(symbol string, orderID string) (map[string]
 		return nil, fmt.Errorf("API error: %s", result.RetMsg)
 	}
 
-	resultData, ok := result.Result.(map[string]interface{})
+	resultData, ok := result.Result.(map[string]any)
 	if !ok {
 		return nil, fmt.Errorf("return format error")
 	}
 
-	list, _ := resultData["list"].([]interface{})
+	list, _ := resultData["list"].([]any)
 	if len(list) == 0 {
 		return nil, fmt.Errorf("order %s not found", orderID)
 	}
 
-	order, _ := list[0].(map[string]interface{})
+	order, _ := list[0].(map[string]any)
 
 	// Parse order data
 	status, _ := order["orderStatus"].(string)
@@ -514,7 +514,7 @@ func (t *BybitTrader) GetOrderStatus(symbol string, orderID string) (map[string]
 		unifiedStatus = "PARTIALLY_FILLED"
 	}
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId":     orderID,
 		"status":      unifiedStatus,
 		"avgPrice":    avgPrice,
@@ -528,7 +528,7 @@ func (t *BybitTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	var result []types.OpenOrder
 
 	// Get conditional orders (stop-loss, take-profit)
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category":    "linear",
 		"symbol":      symbol,
 		"orderFilter": "StopOrder",
@@ -540,11 +540,11 @@ func (t *BybitTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	}
 
 	if resp.RetCode == 0 {
-		resultData, ok := resp.Result.(map[string]interface{})
+		resultData, ok := resp.Result.(map[string]any)
 		if ok {
-			list, _ := resultData["list"].([]interface{})
+			list, _ := resultData["list"].([]any)
 			for _, item := range list {
-				order, ok := item.(map[string]interface{})
+				order, ok := item.(map[string]any)
 				if !ok {
 					continue
 				}
@@ -609,7 +609,7 @@ func (t *BybitTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 		side = "Sell"
 	}
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category":    "linear",
 		"symbol":      req.Symbol,
 		"side":        side,
@@ -635,7 +635,7 @@ func (t *BybitTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 	// Parse result
 	orderID := ""
 	if result.RetCode == 0 {
-		if resultData, ok := result.Result.(map[string]interface{}); ok {
+		if resultData, ok := result.Result.(map[string]any); ok {
 			if id, ok := resultData["orderId"].(string); ok {
 				orderID = id
 			}
@@ -662,7 +662,7 @@ func (t *BybitTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 // CancelOrder cancels a specific order by ID
 // Implements GridTrader interface
 func (t *BybitTrader) CancelOrder(symbol, orderID string) error {
-	params := map[string]interface{}{
+	params := map[string]any{
 		"category": "linear",
 		"symbol":   symbol,
 		"orderId":  orderID,

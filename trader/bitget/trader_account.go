@@ -11,7 +11,7 @@ import (
 )
 
 // GetBalance gets account balance
-func (t *BitgetTrader) GetBalance() (map[string]interface{}, error) {
+func (t *BitgetTrader) GetBalance() (map[string]any, error) {
 	// Check cache
 	t.balanceCacheMutex.RLock()
 	if t.cachedBalance != nil && time.Since(t.balanceCacheTime) < t.cacheDuration {
@@ -20,7 +20,7 @@ func (t *BitgetTrader) GetBalance() (map[string]interface{}, error) {
 	}
 	t.balanceCacheMutex.RUnlock()
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"productType": "USDT-FUTURES",
 	}
 
@@ -58,7 +58,7 @@ func (t *BitgetTrader) GetBalance() (map[string]interface{}, error) {
 		}
 	}
 
-	result := map[string]interface{}{
+	result := map[string]any{
 		"totalWalletBalance":    totalEquity - unrealizedPnL,
 		"availableBalance":      availableBalance,
 		"totalUnrealizedProfit": unrealizedPnL,
@@ -83,7 +83,7 @@ func (t *BitgetTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 		marginMode = "crossed"
 	}
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
 		"marginCoin":  "USDT",
@@ -110,7 +110,7 @@ func (t *BitgetTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 func (t *BitgetTrader) SetLeverage(symbol string, leverage int) error {
 	symbol = t.convertSymbol(symbol)
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
 		"marginCoin":  "USDT",
@@ -134,7 +134,7 @@ func (t *BitgetTrader) SetLeverage(symbol string, leverage int) error {
 func (t *BitgetTrader) GetMarketPrice(symbol string) (float64, error) {
 	symbol = t.convertSymbol(symbol)
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
 	}

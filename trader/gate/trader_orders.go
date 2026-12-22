@@ -40,7 +40,7 @@ func (t *GateTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 }
 
 // OpenLong opens a long position
-func (t *GateTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *GateTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
 	// Cancel old orders first
@@ -90,7 +90,7 @@ func (t *GateTrader) OpenLong(symbol string, quantity float64, leverage int) (ma
 
 	logger.Infof("  [Gate] Opened long position: orderId=%d, fillPrice=%.4f", result.Id, fillPrice)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId":   fmt.Sprintf("%d", result.Id),
 		"symbol":    t.revertSymbol(symbol),
 		"status":    "FILLED",
@@ -100,7 +100,7 @@ func (t *GateTrader) OpenLong(symbol string, quantity float64, leverage int) (ma
 }
 
 // OpenShort opens a short position
-func (t *GateTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *GateTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
 	// Cancel old orders first
@@ -149,7 +149,7 @@ func (t *GateTrader) OpenShort(symbol string, quantity float64, leverage int) (m
 
 	logger.Infof("  [Gate] Opened short position: orderId=%d, fillPrice=%.4f", result.Id, fillPrice)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId":   fmt.Sprintf("%d", result.Id),
 		"symbol":    t.revertSymbol(symbol),
 		"status":    "FILLED",
@@ -159,7 +159,7 @@ func (t *GateTrader) OpenShort(symbol string, quantity float64, leverage int) (m
 }
 
 // CloseLong closes a long position
-func (t *GateTrader) CloseLong(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *GateTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
 	// If quantity is 0, get current position
@@ -217,7 +217,7 @@ func (t *GateTrader) CloseLong(symbol string, quantity float64) (map[string]inte
 
 	logger.Infof("  [Gate] Closed long position: orderId=%d, fillPrice=%.4f", result.Id, fillPrice)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId":   fmt.Sprintf("%d", result.Id),
 		"symbol":    t.revertSymbol(symbol),
 		"status":    "FILLED",
@@ -227,7 +227,7 @@ func (t *GateTrader) CloseLong(symbol string, quantity float64) (map[string]inte
 }
 
 // CloseShort closes a short position
-func (t *GateTrader) CloseShort(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *GateTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
 	// If quantity is 0, get current position
@@ -290,7 +290,7 @@ func (t *GateTrader) CloseShort(symbol string, quantity float64) (map[string]int
 
 	logger.Infof("  [Gate] Closed short position: orderId=%d, fillPrice=%.4f", result.Id, fillPrice)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId":   fmt.Sprintf("%d", result.Id),
 		"symbol":    t.revertSymbol(symbol),
 		"status":    "FILLED",
@@ -503,7 +503,7 @@ func (t *GateTrader) FormatQuantity(symbol string, quantity float64) (string, er
 }
 
 // GetOrderStatus gets the status of an order
-func (t *GateTrader) GetOrderStatus(symbol string, orderID string) (map[string]interface{}, error) {
+func (t *GateTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
 	order, _, err := t.client.FuturesApi.GetFuturesOrder(t.ctx, "usdt", orderID)
@@ -549,7 +549,7 @@ func (t *GateTrader) GetOrderStatus(symbol string, orderID string) (map[string]i
 	// Convert contract count to actual token quantity
 	executedQty := math.Abs(float64(order.Size-order.Left)) * quantoMultiplier
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId":     orderID,
 		"symbol":      t.revertSymbol(symbol),
 		"status":      status,

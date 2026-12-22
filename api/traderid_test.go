@@ -18,7 +18,7 @@ func TestTraderIDUniqueness(t *testing.T) {
 	traderIDs := make(map[string]bool)
 	const numTraders = 100
 
-	for i := 0; i < numTraders; i++ {
+	for range numTraders {
 		// Simulate traderID generation logic from api/server.go:497
 		traderID := generateTraderID(exchangeID, aiModelID)
 
@@ -109,7 +109,7 @@ func TestTraderIDNoCollision(t *testing.T) {
 	uniqueIDs := make(map[string]bool, iterations)
 
 	// Simulate high concurrency scenario
-	for i := 0; i < iterations; i++ {
+	for i := range iterations {
 		id := generateTraderID("binance", "gpt-4")
 		if uniqueIDs[id] {
 			t.Fatalf("Collision detected after %d iterations: %s", i+1, id)

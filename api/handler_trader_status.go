@@ -247,7 +247,7 @@ func (s *Server) handleClosePosition(c *gin.Context) {
 	}
 
 	// Execute close position operation
-	var result map[string]interface{}
+	var result map[string]any
 	var closeErr error
 
 	if req.Side == "LONG" {
@@ -326,7 +326,7 @@ func (s *Server) syncOrdersAfterManualClose(exchangeTrader trader.Trader, trader
 }
 
 // recordClosePositionOrder Record close position order to database (Lighter version - direct FILLED status)
-func (s *Server) recordClosePositionOrder(traderID, exchangeID, exchangeType, symbol, side string, quantity, exitPrice float64, result map[string]interface{}) {
+func (s *Server) recordClosePositionOrder(traderID, exchangeID, exchangeType, symbol, side string, quantity, exitPrice float64, result map[string]any) {
 	// Skip for exchanges with OrderSync - let the background sync handle it to avoid duplicates
 	switch exchangeType {
 	case "binance", "lighter", "hyperliquid", "bybit", "okx", "bitget", "aster", "gate":
@@ -448,7 +448,7 @@ func (s *Server) pollAndUpdateOrderStatus(orderRecordID int64, traderID, exchang
 	}
 
 	// For other exchanges, poll GetOrderStatus
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		status, err := tempTrader.GetOrderStatus(symbol, orderID)
 		if err != nil {
 			logger.Infof("  ⚠️ GetOrderStatus failed (attempt %d/5): %v", i+1, err)

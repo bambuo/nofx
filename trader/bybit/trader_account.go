@@ -15,7 +15,7 @@ import (
 )
 
 // GetBalance retrieves account balance
-func (t *BybitTrader) GetBalance() (map[string]interface{}, error) {
+func (t *BybitTrader) GetBalance() (map[string]any, error) {
 	// Check cache
 	t.balanceCacheMutex.RLock()
 	if t.cachedBalance != nil && time.Since(t.balanceCacheTime) < t.cacheDuration {
@@ -26,7 +26,7 @@ func (t *BybitTrader) GetBalance() (map[string]interface{}, error) {
 	t.balanceCacheMutex.RUnlock()
 
 	// Call API
-	params := map[string]interface{}{
+	params := map[string]any{
 		"accountType": "UNIFIED",
 	}
 
@@ -40,17 +40,17 @@ func (t *BybitTrader) GetBalance() (map[string]interface{}, error) {
 	}
 
 	// Extract balance information
-	resultData, ok := result.Result.(map[string]interface{})
+	resultData, ok := result.Result.(map[string]any)
 	if !ok {
 		return nil, fmt.Errorf("Bybit balance return format error")
 	}
 
-	list, _ := resultData["list"].([]interface{})
+	list, _ := resultData["list"].([]any)
 
 	var totalEquity, availableBalance, totalWalletBalance, totalPerpUPL float64 = 0, 0, 0, 0
 
 	if len(list) > 0 {
-		account, _ := list[0].(map[string]interface{})
+		account, _ := list[0].(map[string]any)
 		var parseErr error
 		if equityStr, ok := account["totalEquity"].(string); ok {
 			if totalEquity, parseErr = types.ParseFloatField("totalEquity", equityStr); parseErr != nil {
@@ -81,7 +81,7 @@ func (t *BybitTrader) GetBalance() (map[string]interface{}, error) {
 		totalWalletBalance = totalEquity
 	}
 
-	balance := map[string]interface{}{
+	balance := map[string]any{
 		"totalEquity":           totalEquity,
 		"totalWalletBalance":    totalWalletBalance,
 		"availableBalance":      availableBalance,
@@ -149,9 +149,9 @@ func (t *BybitTrader) getClosedPnLViaHTTP(startTime time.Time, limit int) ([]typ
 	}
 
 	var result struct {
-		RetCode int                    `json:"retCode"`
-		RetMsg  string                 `json:"retMsg"`
-		Result  map[string]interface{} `json:"result"`
+		RetCode int            `json:"retCode"`
+		RetMsg  string         `json:"retMsg"`
+		Result  map[string]any `json:"result"`
 	}
 
 	if err := json.Unmarshal(body, &result); err != nil {
@@ -166,17 +166,17 @@ func (t *BybitTrader) getClosedPnLViaHTTP(startTime time.Time, limit int) ([]typ
 }
 
 // parseClosedPnLResult parses the closed PnL result from Bybit API
-func (t *BybitTrader) parseClosedPnLResult(resultData interface{}) ([]types.ClosedPnLRecord, error) {
-	data, ok := resultData.(map[string]interface{})
+func (t *BybitTrader) parseClosedPnLResult(resultData any) ([]types.ClosedPnLRecord, error) {
+	data, ok := resultData.(map[string]any)
 	if !ok {
 		return nil, fmt.Errorf("invalid result format")
 	}
 
-	list, _ := data["list"].([]interface{})
+	list, _ := data["list"].([]any)
 	var records []types.ClosedPnLRecord
 
 	for _, item := range list {
-		pnl, ok := item.(map[string]interface{})
+		pnl, ok := item.(map[string]any)
 		if !ok {
 			continue
 		}

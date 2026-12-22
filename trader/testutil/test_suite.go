@@ -72,12 +72,12 @@ func (s *TraderTestSuite) TestGetBalance() {
 	tests := []struct {
 		name      string
 		wantError bool
-		validate  func(*testing.T, map[string]interface{})
+		validate  func(*testing.T, map[string]any)
 	}{
 		{
 			name:      "Successfully get balance",
 			wantError: false,
-			validate: func(t *testing.T, result map[string]interface{}) {
+			validate: func(t *testing.T, result map[string]any) {
 				assert.NotNil(t, result)
 				assert.Contains(t, result, "totalWalletBalance")
 				assert.Contains(t, result, "availableBalance")
@@ -105,12 +105,12 @@ func (s *TraderTestSuite) TestGetPositions() {
 	tests := []struct {
 		name      string
 		wantError bool
-		validate  func(*testing.T, []map[string]interface{})
+		validate  func(*testing.T, []map[string]any)
 	}{
 		{
 			name:      "Successfully get position list",
 			wantError: false,
-			validate: func(t *testing.T, positions []map[string]interface{}) {
+			validate: func(t *testing.T, positions []map[string]any) {
 				assert.NotNil(t, positions)
 				// Positions can be empty array
 				for _, pos := range positions {
@@ -326,7 +326,7 @@ func (s *TraderTestSuite) TestOpenLong() {
 		quantity  float64
 		leverage  int
 		wantError bool
-		validate  func(*testing.T, map[string]interface{})
+		validate  func(*testing.T, map[string]any)
 	}{
 		{
 			name:      "Successfully open long",
@@ -334,7 +334,7 @@ func (s *TraderTestSuite) TestOpenLong() {
 			quantity:  0.01,
 			leverage:  10,
 			wantError: false,
-			validate: func(t *testing.T, result map[string]interface{}) {
+			validate: func(t *testing.T, result map[string]any) {
 				assert.NotNil(t, result)
 				assert.Contains(t, result, "symbol")
 				assert.Equal(t, "BTCUSDT", result["symbol"])
@@ -346,7 +346,7 @@ func (s *TraderTestSuite) TestOpenLong() {
 			quantity:  0.004, // Increased to 0.004 to meet Binance Futures minimum order value of 10 USDT (0.004 * 3000 = 12 USDT)
 			leverage:  5,
 			wantError: false,
-			validate: func(t *testing.T, result map[string]interface{}) {
+			validate: func(t *testing.T, result map[string]any) {
 				assert.NotNil(t, result)
 			},
 		},
@@ -375,7 +375,7 @@ func (s *TraderTestSuite) TestOpenShort() {
 		quantity  float64
 		leverage  int
 		wantError bool
-		validate  func(*testing.T, map[string]interface{})
+		validate  func(*testing.T, map[string]any)
 	}{
 		{
 			name:      "Successfully open short",
@@ -383,7 +383,7 @@ func (s *TraderTestSuite) TestOpenShort() {
 			quantity:  0.01,
 			leverage:  10,
 			wantError: false,
-			validate: func(t *testing.T, result map[string]interface{}) {
+			validate: func(t *testing.T, result map[string]any) {
 				assert.NotNil(t, result)
 				assert.Contains(t, result, "symbol")
 				assert.Equal(t, "BTCUSDT", result["symbol"])
@@ -395,7 +395,7 @@ func (s *TraderTestSuite) TestOpenShort() {
 			quantity:  0.004, // Increased to 0.004 to meet Binance Futures minimum order value of 10 USDT (0.004 * 3000 = 12 USDT)
 			leverage:  5,
 			wantError: false,
-			validate: func(t *testing.T, result map[string]interface{}) {
+			validate: func(t *testing.T, result map[string]any) {
 				assert.NotNil(t, result)
 			},
 		},
@@ -423,14 +423,14 @@ func (s *TraderTestSuite) TestCloseLong() {
 		symbol    string
 		quantity  float64
 		wantError bool
-		validate  func(*testing.T, map[string]interface{})
+		validate  func(*testing.T, map[string]any)
 	}{
 		{
 			name:      "Close specified quantity",
 			symbol:    "BTCUSDT",
 			quantity:  0.01,
 			wantError: false,
-			validate: func(t *testing.T, result map[string]interface{}) {
+			validate: func(t *testing.T, result map[string]any) {
 				assert.NotNil(t, result)
 				assert.Contains(t, result, "symbol")
 			},
@@ -466,14 +466,14 @@ func (s *TraderTestSuite) TestCloseShort() {
 		symbol    string
 		quantity  float64
 		wantError bool
-		validate  func(*testing.T, map[string]interface{})
+		validate  func(*testing.T, map[string]any)
 	}{
 		{
 			name:      "Close specified quantity",
 			symbol:    "BTCUSDT",
 			quantity:  0.01,
 			wantError: false,
-			validate: func(t *testing.T, result map[string]interface{}) {
+			validate: func(t *testing.T, result map[string]any) {
 				assert.NotNil(t, result)
 				assert.Contains(t, result, "symbol")
 			},

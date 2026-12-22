@@ -13,7 +13,7 @@ func TestIPRateLimiterBurstThenThrottle(t *testing.T) {
 	now := time.Unix(1_700_000_000, 0)
 
 	// First 3 requests in the same instant are allowed (the burst).
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if !l.allow("1.2.3.4", now) {
 			t.Fatalf("request %d in burst should be allowed", i+1)
 		}

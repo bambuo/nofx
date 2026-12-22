@@ -55,10 +55,9 @@ func (s *Server) handleLatestDecisions(c *gin.Context) {
 	limit := 5
 	if limitStr := c.Query("limit"); limitStr != "" {
 		if parsedLimit, err := strconv.Atoi(limitStr); err == nil && parsedLimit > 0 {
-			limit = parsedLimit
-			if limit > 100 {
-				limit = 100 // Max 100 to prevent abuse
-			}
+			limit = min(parsedLimit,
+				// Max 100 to prevent abuse
+				100)
 		}
 	}
 
@@ -150,7 +149,7 @@ func (s *Server) handleEquityHistory(c *gin.Context) {
 	}
 
 	if len(snapshots) == 0 {
-		c.JSON(http.StatusOK, []interface{}{})
+		c.JSON(http.StatusOK, []any{})
 		return
 	}
 
@@ -229,7 +228,7 @@ func equitySnapshotAvailableBalance(snap *store.EquitySnapshot) float64 {
 	return snap.Balance
 }
 
-func floatFromMap(values map[string]interface{}, key string) float64 {
+func floatFromMap(values map[string]any, key string) float64 {
 	if value, ok := values[key].(float64); ok {
 		return value
 	}
@@ -251,11 +250,11 @@ func (s *Server) handlePublicTraderList(c *gin.Context) {
 	// Get traders array
 	tradersData, exists := competition["traders"]
 	if !exists {
-		c.JSON(http.StatusOK, []map[string]interface{}{})
+		c.JSON(http.StatusOK, []map[string]any{})
 		return
 	}
 
-	traders, ok := tradersData.([]map[string]interface{})
+	traders, ok := tradersData.([]map[string]any)
 	if !ok {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error": "Trader data format error",
@@ -264,9 +263,9 @@ func (s *Server) handlePublicTraderList(c *gin.Context) {
 	}
 
 	// Return trader basic information, filter sensitive information
-	result := make([]map[string]interface{}, 0, len(traders))
+	result := make([]map[string]any, 0, len(traders))
 	for _, trader := range traders {
-		result = append(result, map[string]interface{}{
+		result = append(result, map[string]any{
 			"trader_id":       trader["trader_id"],
 			"trader_name":     trader["trader_name"],
 			"ai_model":        trader["ai_model"],
@@ -325,7 +324,7 @@ func (s *Server) handleEquityHistoryBatch(c *gin.Context) {
 				return
 			}
 
-			traders, ok := topTraders["traders"].([]map[string]interface{})
+			traders, ok := topTraders["traders"].([]map[string]any)
 			if !ok {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "Trader data format error"})
 				return
@@ -377,9 +376,9 @@ func (s *Server) handleEquityHistoryBatch(c *gin.Context) {
 // Query directly from database, not dependent on trader in memory (so historical data can be retrieved after restart)
 // Also appends current real-time data point to ensure chart matches leaderboard
 // hours: filter by last N hours (0 = use default limit of 500 records)
-func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[string]interface{} {
-	result := make(map[string]interface{})
-	histories := make(map[string]interface{})
+func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[string]any {
+	result := make(map[string]any)
+	histories := make(map[string]any)
 	errors := make(map[string]string)
 
 	// Use a single consistent timestamp for all real-time data points
@@ -429,7 +428,7 @@ func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[s
 		}
 
 		// Build return rate historical data with PnL percentage
-		history := make([]map[string]interface{}, 0, len(snapshots)+1)
+		history := make([]map[string]any, 0, len(snapshots)+1)
 		var lastSnapshotTime time.Time
 		for _, snap := range snapshots {
 			totalPnL := snap.TotalEquity - initialBalance
@@ -439,7 +438,7 @@ func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[s
 				pnlPct = totalPnL / initialBalance * 100
 			}
 
-			history = append(history, map[string]interface{}{
+			history = append(history, map[string]any{
 				"timestamp":         snap.Timestamp,
 				"total_equity":      snap.TotalEquity,
 				"available_balance": equitySnapshotAvailableBalance(snap),
@@ -466,7 +465,7 @@ func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[s
 						pnlPct = (totalEquity - initialBalance) / initialBalance * 100
 					}
 
-					history = append(history, map[string]interface{}{
+					history = append(history, map[string]any{
 						"timestamp":         now,
 						"total_equity":      totalEquity,
 						"available_balance": floatFromMap(accountInfo, "available_balance"),
@@ -508,7 +507,7 @@ func (s *Server) handleGetPublicTraderConfig(c *gin.Context) {
 	status := trader.GetStatus()
 
 	// Only return public configuration information, not including sensitive data like API keys
-	result := map[string]interface{}{
+	result := map[string]any{
 		"trader_id":   trader.GetID(),
 		"trader_name": trader.GetName(),
 		"ai_model":    trader.GetAIModel(),

@@ -8,7 +8,7 @@ import (
 // generateTestKlines generates test K-line data
 func generateTestKlines(count int) []Kline {
 	klines := make([]Kline, count)
-	for i := 0; i < count; i++ {
+	for i := range count {
 		// Generate simulated price data with some fluctuation
 		basePrice := 100.0
 		variance := float64(i%10) * 0.5
@@ -76,10 +76,7 @@ func TestCalculateIntradaySeries_VolumeCollection(t *testing.T) {
 			// Verify Volume data correctness
 			if len(data.Volume) > 0 {
 				// Calculate expected start index
-				start := tt.klineCount - 10
-				if start < 0 {
-					start = 0
-				}
+				start := max(tt.klineCount-10, 0)
 
 				// Verify first Volume value
 				expectedFirstVolume := klines[start].Volume
@@ -559,7 +556,7 @@ func TestCalculateDonchian_InvalidPeriod(t *testing.T) {
 func TestCalculateBoxData(t *testing.T) {
 	// Create synthetic kline data
 	klines := make([]Kline, 500)
-	for i := 0; i < 500; i++ {
+	for i := range 500 {
 		basePrice := 100.0
 		klines[i] = Kline{
 			High:  basePrice + float64(i%10),

@@ -15,7 +15,7 @@ import (
 type capturedRequest struct {
 	Method string
 	Path   string
-	Body   map[string]interface{}
+	Body   map[string]any
 }
 
 type recordingTransport struct {
@@ -23,7 +23,7 @@ type recordingTransport struct {
 }
 
 func (rt *recordingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	var body map[string]interface{}
+	var body map[string]any
 	if req.Body != nil {
 		data, _ := io.ReadAll(req.Body)
 		if len(data) > 0 && strings.HasPrefix(strings.TrimSpace(string(data)), "{") {

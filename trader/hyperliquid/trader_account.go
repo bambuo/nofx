@@ -14,7 +14,7 @@ import (
 )
 
 // GetBalance gets account balance
-func (t *HyperliquidTrader) GetBalance() (map[string]interface{}, error) {
+func (t *HyperliquidTrader) GetBalance() (map[string]any, error) {
 	logger.Infof("🔄 Calling Hyperliquid API to get account balance...")
 
 	// Step 1: Query Spot account balance
@@ -40,12 +40,12 @@ func (t *HyperliquidTrader) GetBalance() (map[string]interface{}, error) {
 	}
 
 	// Parse balance information (MarginSummary fields are all strings)
-	result := make(map[string]interface{})
+	result := make(map[string]any)
 
 	// Step 3: Dynamically select correct summary based on margin mode (CrossMarginSummary or MarginSummary)
 	var accountValue, totalMarginUsed float64
 	var summaryType string
-	var summary interface{}
+	var summary any
 
 	var parseErr error
 	if t.isCrossMargin {
@@ -296,7 +296,7 @@ type xyzAssetPosition struct {
 // getXYZDexBalance queries the xyz dex balance (stock perps, forex, commodities)
 func (t *HyperliquidTrader) getXYZDexBalance() (accountValue float64, unrealizedPnl float64, positions []xyzAssetPosition, err error) {
 	// Build request for xyz dex clearinghouse state
-	reqBody := map[string]interface{}{
+	reqBody := map[string]any{
 		"type": "clearinghouseState",
 		"user": t.walletAddr,
 		"dex":  "xyz",
@@ -449,7 +449,7 @@ func (t *HyperliquidTrader) getXyzMarketPrice(coin string) (float64, error) {
 // GetOrderStatus gets order status
 // Hyperliquid uses IOC orders, usually filled or cancelled immediately
 // For completed orders, need to query historical records
-func (t *HyperliquidTrader) GetOrderStatus(symbol string, orderID string) (map[string]interface{}, error) {
+func (t *HyperliquidTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
 	// Hyperliquid's IOC orders are completed almost immediately
 	// If order was placed through this system, returned status will be FILLED
 	// Try to query open orders to determine if still pending
@@ -459,7 +459,7 @@ func (t *HyperliquidTrader) GetOrderStatus(symbol string, orderID string) (map[s
 	openOrders, err := t.exchange.Info().OpenOrders(t.ctx, t.walletAddr)
 	if err != nil {
 		// If query fails, assume order is completed
-		return map[string]interface{}{
+		return map[string]any{
 			"orderId":     orderID,
 			"status":      "FILLED",
 			"avgPrice":    0.0,
@@ -472,7 +472,7 @@ func (t *HyperliquidTrader) GetOrderStatus(symbol string, orderID string) (map[s
 	for _, order := range openOrders {
 		if order.Coin == coin && fmt.Sprintf("%d", order.Oid) == orderID {
 			// Order is still pending
-			return map[string]interface{}{
+			return map[string]any{
 				"orderId":     orderID,
 				"status":      "NEW",
 				"avgPrice":    0.0,
@@ -484,7 +484,7 @@ func (t *HyperliquidTrader) GetOrderStatus(symbol string, orderID string) (map[s
 
 	// Order not in open list, meaning completed or cancelled
 	// Hyperliquid IOC orders not in open list are usually filled
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId":     orderID,
 		"status":      "FILLED",
 		"avgPrice":    0.0, // Hyperliquid does not directly return execution price, need to get from position info
@@ -550,7 +550,7 @@ func (t *HyperliquidTrader) GetClosedPnL(startTime time.Time, limit int) ([]type
 func (t *HyperliquidTrader) GetTrades(startTime time.Time, limit int) ([]types.TradeRecord, error) {
 	// Use UserFillsByTime API
 	startTimeMs := startTime.UnixMilli()
-	fills, err := t.exchange.Info().UserFillsByTime(t.ctx, t.walletAddr, startTimeMs, nil, nil)
+	fills, err := t.exchange.Info().UserFillsByTime(t.ctx, t.walletAddr, startTimeMs, nil, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user fills: %w", err)
 	}

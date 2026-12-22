@@ -9,7 +9,7 @@ import (
 )
 
 // GetPositions gets all positions
-func (t *OKXTrader) GetPositions() ([]map[string]interface{}, error) {
+func (t *OKXTrader) GetPositions() ([]map[string]any, error) {
 	// Check cache
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
@@ -45,7 +45,7 @@ func (t *OKXTrader) GetPositions() ([]map[string]interface{}, error) {
 	}
 
 	logger.Infof("🔍 OKX raw positions response: %d positions", len(positions))
-	var result []map[string]interface{}
+	var result []map[string]any
 	for _, pos := range positions {
 		logger.Infof("🔍 OKX raw position: instId=%s, posSide=%s, pos=%s, mgnMode=%s", pos.InstId, pos.PosSide, pos.Pos, pos.MgnMode)
 		contractCount, _ := strconv.ParseFloat(pos.Pos, 64)
@@ -92,7 +92,7 @@ func (t *OKXTrader) GetPositions() ([]map[string]interface{}, error) {
 			mgnMode = "cross"
 		}
 
-		posMap := map[string]interface{}{
+		posMap := map[string]any{
 			"symbol":           symbol,
 			"positionAmt":      posAmt,
 			"entryPrice":       entryPrice,

@@ -23,7 +23,7 @@ import (
 // Inherits TraderTestSuite and adds Binance Futures specific mock logic
 type BinanceFuturesTestSuite struct {
 	*testutil.TraderTestSuite // Embeds base test suite
-	mockServer              *httptest.Server
+	mockServer                *httptest.Server
 }
 
 // NewBinanceFuturesTestSuite Creates Binance Futures test suite
@@ -33,12 +33,12 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 		// Return different mock responses based on URL path
 		path := r.URL.Path
 
-		var respBody interface{}
+		var respBody any
 
 		switch {
 		// Mock GetBalance - /fapi/v2/balance
 		case path == "/fapi/v2/balance":
-			respBody = []map[string]interface{}{
+			respBody = []map[string]any{
 				{
 					"accountAlias":       "test",
 					"asset":              "USDT",
@@ -52,11 +52,11 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 
 		// Mock GetAccount - /fapi/v2/account
 		case path == "/fapi/v2/account":
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"totalWalletBalance":    "10000.00",
 				"availableBalance":      "8000.00",
 				"totalUnrealizedProfit": "100.50",
-				"assets": []map[string]interface{}{
+				"assets": []map[string]any{
 					{
 						"asset":                  "USDT",
 						"walletBalance":          "10000.00",
@@ -76,7 +76,7 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 
 		// Mock GetPositions - /fapi/v2/positionRisk
 		case path == "/fapi/v2/positionRisk":
-			respBody = []map[string]interface{}{
+			respBody = []map[string]any{
 				{
 					"symbol":           "BTCUSDT",
 					"positionAmt":      "0.5",
@@ -94,14 +94,14 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 			symbol := r.URL.Query().Get("symbol")
 			if symbol == "" {
 				// Return all prices
-				respBody = []map[string]interface{}{
+				respBody = []map[string]any{
 					{"Symbol": "BTCUSDT", "Price": "50000.00", "Time": 1234567890},
 					{"Symbol": "ETHUSDT", "Price": "3000.00", "Time": 1234567890},
 				}
 			} else if symbol == "INVALIDUSDT" {
 				// Return error
 				w.WriteHeader(http.StatusBadRequest)
-				json.NewEncoder(w).Encode(map[string]interface{}{
+				json.NewEncoder(w).Encode(map[string]any{
 					"code": -1121,
 					"msg":  "Invalid symbol.",
 				})
@@ -112,7 +112,7 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 				if symbol == "ETHUSDT" {
 					price = "3000.00"
 				}
-				respBody = []map[string]interface{}{
+				respBody = []map[string]any{
 					{
 						"Symbol": symbol,
 						"Price":  price,
@@ -123,8 +123,8 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 
 		// Mock ExchangeInfo - /fapi/v1/exchangeInfo
 		case path == "/fapi/v1/exchangeInfo":
-			respBody = map[string]interface{}{
-				"symbols": []map[string]interface{}{
+			respBody = map[string]any{
+				"symbols": []map[string]any{
 					{
 						"symbol":             "BTCUSDT",
 						"status":             "TRADING",
@@ -134,7 +134,7 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 						"quantityPrecision":  3,
 						"baseAssetPrecision": 8,
 						"quotePrecision":     8,
-						"filters": []map[string]interface{}{
+						"filters": []map[string]any{
 							{
 								"filterType": "PRICE_FILTER",
 								"minPrice":   "0.01",
@@ -158,7 +158,7 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 						"quantityPrecision":  3,
 						"baseAssetPrecision": 8,
 						"quotePrecision":     8,
-						"filters": []map[string]interface{}{
+						"filters": []map[string]any{
 							{
 								"filterType": "PRICE_FILTER",
 								"minPrice":   "0.01",
@@ -182,7 +182,7 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 			if symbol == "" {
 				symbol = "BTCUSDT"
 			}
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"orderId":       123456,
 				"symbol":        symbol,
 				"status":        "FILLED",
@@ -204,7 +204,7 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 
 		// Mock CancelOrder - /fapi/v1/order (DELETE)
 		case path == "/fapi/v1/order" && r.Method == "DELETE":
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"orderId": 123456,
 				"symbol":  r.URL.Query().Get("symbol"),
 				"status":  "CANCELED",
@@ -212,11 +212,11 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 
 		// Mock ListOpenOrders - /fapi/v1/openOrders
 		case path == "/fapi/v1/openOrders":
-			respBody = []map[string]interface{}{}
+			respBody = []map[string]any{}
 
 		// Mock CancelAllOrders - /fapi/v1/allOpenOrders (DELETE)
 		case path == "/fapi/v1/allOpenOrders" && r.Method == "DELETE":
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"code": 200,
 				"msg":  "The operation of cancel all open order is done.",
 			}
@@ -230,7 +230,7 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 				// Note: here we return an integer directly, not a string
 				fmt.Sscanf(leverageStr, "%d", &leverage)
 			}
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"leverage":         leverage,
 				"maxNotionalValue": "1000000",
 				"symbol":           r.FormValue("symbol"),
@@ -238,27 +238,27 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 
 		// Mock SetMarginType - /fapi/v1/marginType
 		case path == "/fapi/v1/marginType":
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"code": 200,
 				"msg":  "success",
 			}
 
 		// Mock ChangePositionMode - /fapi/v1/positionSide/dual
 		case path == "/fapi/v1/positionSide/dual":
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"code": 200,
 				"msg":  "success",
 			}
 
 		// Mock ServerTime - /fapi/v1/time
 		case path == "/fapi/v1/time":
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"serverTime": 1234567890000,
 			}
 
 		// Default: empty response
 		default:
-			respBody = map[string]interface{}{}
+			respBody = map[string]any{}
 		}
 
 		// Serialize response
@@ -323,20 +323,20 @@ func TestNewFuturesTrader(t *testing.T) {
 	mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 
-		var respBody interface{}
+		var respBody any
 
 		switch path {
 		case "/fapi/v1/time":
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"serverTime": 1234567890000,
 			}
 		case "/fapi/v1/positionSide/dual":
-			respBody = map[string]interface{}{
+			respBody = map[string]any{
 				"code": 200,
 				"msg":  "success",
 			}
 		default:
-			respBody = map[string]interface{}{}
+			respBody = map[string]any{}
 		}
 
 		w.Header().Set("Content-Type", "application/json")
@@ -406,7 +406,7 @@ func TestCalculatePositionSize(t *testing.T) {
 func TestGetBrOrderID(t *testing.T) {
 	// Test 3 times to ensure each generated ID is unique
 	ids := make(map[string]bool)
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		id := getBrOrderID()
 
 		// Check format

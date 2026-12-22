@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"math/big"
 	"net/http"
@@ -103,10 +104,10 @@ func (t *AsterTrader) getPrecision(symbol string) (SymbolPrecision, error) {
 	body, _ := io.ReadAll(resp.Body)
 	var info struct {
 		Symbols []struct {
-			Symbol            string                   `json:"symbol"`
-			PricePrecision    int                      `json:"pricePrecision"`
-			QuantityPrecision int                      `json:"quantityPrecision"`
-			Filters           []map[string]interface{} `json:"filters"`
+			Symbol            string           `json:"symbol"`
+			PricePrecision    int              `json:"pricePrecision"`
+			QuantityPrecision int              `json:"quantityPrecision"`
+			Filters           []map[string]any `json:"filters"`
 		} `json:"symbols"`
 	}
 
@@ -208,7 +209,7 @@ func (t *AsterTrader) formatFloatWithPrecision(value float64, precision int) str
 }
 
 // normalizeAndStringify Normalize parameters and serialize to JSON string (sorted by key)
-func (t *AsterTrader) normalizeAndStringify(params map[string]interface{}) (string, error) {
+func (t *AsterTrader) normalizeAndStringify(params map[string]any) (string, error) {
 	normalized, err := t.normalize(params)
 	if err != nil {
 		return "", err
@@ -221,15 +222,15 @@ func (t *AsterTrader) normalizeAndStringify(params map[string]interface{}) (stri
 }
 
 // normalize Recursively normalize parameters (sorted by key, all values converted to strings)
-func (t *AsterTrader) normalize(v interface{}) (interface{}, error) {
+func (t *AsterTrader) normalize(v any) (any, error) {
 	switch val := v.(type) {
-	case map[string]interface{}:
+	case map[string]any:
 		keys := make([]string, 0, len(val))
 		for k := range val {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		newMap := make(map[string]interface{}, len(keys))
+		newMap := make(map[string]any, len(keys))
 		for _, k := range keys {
 			nv, err := t.normalize(val[k])
 			if err != nil {
@@ -238,8 +239,8 @@ func (t *AsterTrader) normalize(v interface{}) (interface{}, error) {
 			newMap[k] = nv
 		}
 		return newMap, nil
-	case []interface{}:
-		out := make([]interface{}, 0, len(val))
+	case []any:
+		out := make([]any, 0, len(val))
 		for _, it := range val {
 			nv, err := t.normalize(it)
 			if err != nil {
@@ -265,7 +266,7 @@ func (t *AsterTrader) normalize(v interface{}) (interface{}, error) {
 }
 
 // sign Sign request parameters
-func (t *AsterTrader) sign(params map[string]interface{}, nonce uint64) error {
+func (t *AsterTrader) sign(params map[string]any, nonce uint64) error {
 	// Add timestamp and receive window
 	params["recvWindow"] = "50000"
 	params["timestamp"] = strconv.FormatInt(time.Now().UnixNano()/int64(time.Millisecond), 10)
@@ -326,17 +327,15 @@ func (t *AsterTrader) sign(params map[string]interface{}, nonce uint64) error {
 }
 
 // request Send HTTP request (with retry mechanism)
-func (t *AsterTrader) request(method, endpoint string, params map[string]interface{}) ([]byte, error) {
+func (t *AsterTrader) request(method, endpoint string, params map[string]any) ([]byte, error) {
 	const maxRetries = 3
 	var lastErr error
 
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		// Generate new nonce and signature for each retry
 		nonce := t.genNonce()
-		paramsCopy := make(map[string]interface{})
-		for k, v := range params {
-			paramsCopy[k] = v
-		}
+		paramsCopy := make(map[string]any)
+		maps.Copy(paramsCopy, params)
 
 		// Sign
 		if err := t.sign(paramsCopy, nonce); err != nil {
@@ -369,7 +368,7 @@ func (t *AsterTrader) request(method, endpoint string, params map[string]interfa
 }
 
 // doRequest Execute actual HTTP request
-func (t *AsterTrader) doRequest(method, endpoint string, params map[string]interface{}) ([]byte, error) {
+func (t *AsterTrader) doRequest(method, endpoint string, params map[string]any) ([]byte, error) {
 	fullURL := t.baseURL + endpoint
 	method = strings.ToUpper(method)
 

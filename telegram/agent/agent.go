@@ -209,7 +209,7 @@ func (a *Agent) Run(userMessage string, onChunk func(string)) string {
 
 	turnMsgs := []mcp.Message{mcp.NewUserMessage(firstUserContent)}
 
-	for i := 0; i < maxIterations; i++ {
+	for i := range maxIterations {
 		req, err := mcp.NewRequestBuilder().
 			WithSystemPrompt(a.systemPrompt).
 			AddConversationHistory(turnMsgs).

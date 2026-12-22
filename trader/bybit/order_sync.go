@@ -88,7 +88,7 @@ func (t *BybitTrader) getTradesViaHTTP(startTime time.Time, limit int) ([]BybitT
 		RetCode int    `json:"retCode"`
 		RetMsg  string `json:"retMsg"`
 		Result  struct {
-			List []map[string]interface{} `json:"list"`
+			List []map[string]any `json:"list"`
 		} `json:"result"`
 	}
 
@@ -104,7 +104,7 @@ func (t *BybitTrader) getTradesViaHTTP(startTime time.Time, limit int) ([]BybitT
 }
 
 // parseTradesResult parses the execution list result from Bybit API
-func (t *BybitTrader) parseTradesResult(list []map[string]interface{}) ([]BybitTrade, error) {
+func (t *BybitTrader) parseTradesResult(list []map[string]any) ([]BybitTrade, error) {
 	var trades []BybitTrade
 
 	for _, item := range list {

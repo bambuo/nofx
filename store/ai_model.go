@@ -191,7 +191,7 @@ func (s *AIModelStore) UpdateWithName(userID, id, name string, enabled bool, api
 	err := s.db.Where("user_id = ? AND id = ?", userID, id).First(&existingModel).Error
 	if err == nil {
 		// Update existing model
-		updates := map[string]interface{}{
+		updates := map[string]any{
 			"enabled":           enabled,
 			"custom_api_url":    customAPIURL,
 			"custom_model_name": customModelName,
@@ -212,7 +212,7 @@ func (s *AIModelStore) UpdateWithName(userID, id, name string, enabled bool, api
 	err = s.db.Where("user_id = ? AND provider = ?", userID, provider).First(&existingModel).Error
 	if err == nil {
 		logger.Warnf("⚠️ Using legacy provider matching to update model: %s -> %s", provider, existingModel.ID)
-		updates := map[string]interface{}{
+		updates := map[string]any{
 			"enabled":           enabled,
 			"custom_api_url":    customAPIURL,
 			"custom_model_name": customModelName,

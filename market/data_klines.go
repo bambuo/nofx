@@ -174,10 +174,7 @@ func calculateTimeframeSeries(klines []Kline, timeframe string, count int) *Time
 	}
 
 	// Get latest N data points based on count from config
-	start := len(klines) - count
-	if start < 0 {
-		start = 0
-	}
+	start := max(len(klines)-count, 0)
 
 	for i := start; i < len(klines); i++ {
 		// Store full OHLCV kline data
@@ -250,16 +247,10 @@ func calculatePriceChangeByBars(klines []Kline, timeframe string, targetMinutes 
 	}
 
 	// Calculate how many K-lines to look back
-	barsBack := targetMinutes / tfMinutes
-	if barsBack < 1 {
-		barsBack = 1
-	}
+	barsBack := max(targetMinutes/tfMinutes, 1)
 
 	currentPrice := klines[len(klines)-1].Close
-	idx := len(klines) - 1 - barsBack
-	if idx < 0 {
-		idx = 0
-	}
+	idx := max(len(klines)-1-barsBack, 0)
 
 	oldPrice := klines[idx].Close
 	if oldPrice > 0 {
@@ -316,10 +307,7 @@ func calculateIntradaySeries(klines []Kline) *IntradayData {
 	}
 
 	// Get latest 10 data points
-	start := len(klines) - 10
-	if start < 0 {
-		start = 0
-	}
+	start := max(len(klines)-10, 0)
 
 	for i := start; i < len(klines); i++ {
 		data.MidPrices = append(data.MidPrices, klines[i].Close)
@@ -381,10 +369,7 @@ func calculateLongerTermData(klines []Kline) *LongerTermData {
 	}
 
 	// Calculate MACD and RSI series
-	start := len(klines) - 10
-	if start < 0 {
-		start = 0
-	}
+	start := max(len(klines)-10, 0)
 
 	for i := start; i < len(klines); i++ {
 		if i >= 25 {

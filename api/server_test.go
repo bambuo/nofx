@@ -177,7 +177,7 @@ func TestGetTraderConfigResponse_SystemPromptTemplate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Simulate handleGetTraderConfig return value construction logic (fixed implementation)
-			result := map[string]interface{}{
+			result := map[string]any{
 				"trader_id":              tt.traderConfig.ID,
 				"trader_name":            tt.traderConfig.Name,
 				"ai_model":               tt.traderConfig.AIModelID,
@@ -268,7 +268,7 @@ func TestTraderListResponse_SystemPromptTemplate(t *testing.T) {
 	}
 
 	// Construct API response object (consistent with logic in api/server.go)
-	response := map[string]interface{}{
+	response := map[string]any{
 		"trader_id":              trader.ID,
 		"trader_name":            trader.Name,
 		"ai_model":               trader.AIModelID,
@@ -292,7 +292,7 @@ func TestTraderListResponse_SystemPromptTemplate(t *testing.T) {
 // TestPublicTraderListResponse_SystemPromptTemplate Test whether trader object returned by handlePublicTraderList API contains system_prompt_template field
 func TestPublicTraderListResponse_SystemPromptTemplate(t *testing.T) {
 	// Simulate trader data returned by getConcurrentTraderData
-	traderData := map[string]interface{}{
+	traderData := map[string]any{
 		"trader_id":              "trader-002",
 		"trader_name":            "Public Trader",
 		"ai_model":               "claude",
@@ -307,7 +307,7 @@ func TestPublicTraderListResponse_SystemPromptTemplate(t *testing.T) {
 	}
 
 	// Construct API response object (consistent with logic in api/server.go handlePublicTraderList)
-	response := map[string]interface{}{
+	response := map[string]any{
 		"trader_id":              traderData["trader_id"],
 		"trader_name":            traderData["trader_name"],
 		"ai_model":               traderData["ai_model"],

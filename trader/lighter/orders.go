@@ -92,7 +92,7 @@ func (t *LighterTraderV2) CancelAllOrders(symbol string) error {
 }
 
 // GetOrderStatus Get order status (implements Trader interface)
-func (t *LighterTraderV2) GetOrderStatus(symbol string, orderID string) (map[string]interface{}, error) {
+func (t *LighterTraderV2) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
 	// LIGHTER market orders are usually filled immediately
 	// Try to query order status
 	if err := t.ensureAuthToken(); err != nil {
@@ -146,7 +146,7 @@ func (t *LighterTraderV2) GetOrderStatus(symbol string, orderID string) (map[str
 		unifiedStatus = "CANCELED"
 	}
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId":     order.OrderID,
 		"status":      unifiedStatus,
 		"avgPrice":    order.Price,
@@ -245,9 +245,9 @@ func (t *LighterTraderV2) GetActiveOrders(symbol string) ([]OrderResponse, error
 
 	// Parse response - Lighter API uses "orders" field, not "data"
 	var apiResp struct {
-		Code    int              `json:"code"`
-		Message string           `json:"message"`
-		Orders  []OrderResponse  `json:"orders"`
+		Code    int             `json:"code"`
+		Message string          `json:"message"`
+		Orders  []OrderResponse `json:"orders"`
 	}
 
 	if err := json.Unmarshal(body, &apiResp); err != nil {
@@ -277,7 +277,7 @@ func (t *LighterTraderV2) CancelOrder(symbol, orderID string) error {
 	if err != nil {
 		return fmt.Errorf("failed to get market index: %w", err)
 	}
-	marketIndex := uint8(marketIndexU16) // SDK expects uint8
+	marketIndex := int64(marketIndexU16)
 
 	// Try to parse orderID as numeric order_index first
 	orderIndex, err := strconv.ParseInt(orderID, 10, 64)

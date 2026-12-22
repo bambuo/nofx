@@ -162,8 +162,8 @@ func (s *Server) getKlinesFromCoinank(symbol, interval, exchange string, limit i
 	apiSymbol := symbol
 	if coinankExchange == coinank_enum.Okex {
 		// Convert BTCUSDT -> BTC-USDT-SWAP
-		if strings.HasSuffix(symbol, "USDT") {
-			base := strings.TrimSuffix(symbol, "USDT")
+		if before, ok := strings.CutSuffix(symbol, "USDT"); ok {
+			base := before
 			apiSymbol = fmt.Sprintf("%s-USDT-SWAP", base)
 		}
 	}

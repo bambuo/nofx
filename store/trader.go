@@ -109,7 +109,7 @@ func (s *TraderStore) Update(trader *Trader) error {
 	fmt.Printf("📝 TraderStore.Update: ID=%s, Name=%s, AIModelID=%s, StrategyID=%s\n",
 		trader.ID, trader.Name, trader.AIModelID, trader.StrategyID)
 
-	updates := map[string]interface{}{
+	updates := map[string]any{
 		"name":                   trader.Name,
 		"ai_model_id":            trader.AIModelID,
 		"exchange_id":            trader.ExchangeID,
@@ -153,7 +153,7 @@ func (s *TraderStore) UpdateInitialBalance(userID, id string, newBalance float64
 func (s *TraderStore) UpdateCustomPrompt(userID, id string, customPrompt string, overrideBase bool) error {
 	return s.db.Model(&Trader{}).
 		Where("id = ? AND user_id = ?", id, userID).
-		Updates(map[string]interface{}{
+		Updates(map[string]any{
 			"custom_prompt":        customPrompt,
 			"override_base_prompt": overrideBase,
 		}).Error

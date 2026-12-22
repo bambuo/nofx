@@ -19,8 +19,8 @@ type TestScenario struct {
 
 // TestTrade represents a single trade in a test scenario
 type TestTrade struct {
-	Action      string  // open_long, close_short, etc.
-	Side        string  // LONG or SHORT
+	Action      string // open_long, close_short, etc.
+	Side        string // LONG or SHORT
 	Symbol      string
 	Quantity    float64
 	Price       float64
@@ -221,7 +221,7 @@ func TestPositionAccumulationBug(t *testing.T) {
 
 	// Simulate many trades that should cancel out
 	// This tests that we don't accumulate positions incorrectly
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		// Open Long
 		err := posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,

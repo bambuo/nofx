@@ -27,16 +27,14 @@ func TestMetaConcurrentAccess(t *testing.T) {
 	var wg sync.WaitGroup
 
 	// Test concurrent reads (getSzDecimals)
-	for i := 0; i < concurrency; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range concurrency {
+		wg.Go(func() {
 			// This should not cause race conditions
 			decimals := ht.getSzDecimals("BTC")
 			if decimals != 5 {
 				t.Errorf("Expected decimals 5, got %d", decimals)
 			}
-		}()
+		})
 	}
 
 	wg.Wait()
@@ -58,16 +56,14 @@ func TestMetaConcurrentReadWrite(t *testing.T) {
 	concurrency := 50
 
 	// Concurrent readers
-	for i := 0; i < concurrency; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range concurrency {
+		wg.Go(func() {
 			ht.getSzDecimals("BTC")
-		}()
+		})
 	}
 
 	// Concurrent writers (simulating meta refresh)
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		wg.Add(1)
 		go func(iteration int) {
 			defer wg.Done()
@@ -159,17 +155,15 @@ func TestMetaMutex_NoRaceCondition(t *testing.T) {
 	iterations := 1000
 
 	// Massive concurrent reads
-	for i := 0; i < iterations; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range iterations {
+		wg.Go(func() {
 			ht.getSzDecimals("BTC")
 			ht.getSzDecimals("ETH")
-		}()
+		})
 	}
 
 	// Concurrent writes
-	for i := 0; i < 100; i++ {
+	for i := range 100 {
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()

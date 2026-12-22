@@ -140,8 +140,8 @@ func (client *Client) SetAPIKey(apiKey, apiURL, customModel string) {
 	client.APIKey = apiKey
 
 	// Check if URL ends with #, if so use full URL (without appending /chat/completions)
-	if strings.HasSuffix(apiURL, "#") {
-		client.BaseURL = strings.TrimSuffix(apiURL, "#")
+	if before, ok := strings.CutSuffix(apiURL, "#"); ok {
+		client.BaseURL = before
 		client.UseFullURL = true
 	} else {
 		client.BaseURL = apiURL
@@ -230,7 +230,7 @@ func (client *Client) BuildMCPRequestBody(systemPrompt, userPrompt string) map[s
 	}
 
 	// Build request body
-	requestBody := map[string]interface{}{
+	requestBody := map[string]any{
 		"model":       client.Model,
 		"messages":    messages,
 		"temperature": client.Cfg.Temperature, // Use configured temperature
@@ -638,7 +638,7 @@ func (client *Client) BuildRequestBodyFromRequest(req *Request) map[string]any {
 	}
 
 	// Build basic request body
-	requestBody := map[string]interface{}{
+	requestBody := map[string]any{
 		"model":    req.Model,
 		"messages": messages,
 	}

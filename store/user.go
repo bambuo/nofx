@@ -106,7 +106,7 @@ func (s *UserStore) GetAll() ([]User, error) {
 
 // UpdatePassword updates password
 func (s *UserStore) UpdatePassword(userID, passwordHash string) error {
-	return s.db.Model(&User{}).Where("id = ?", userID).Updates(map[string]interface{}{
+	return s.db.Model(&User{}).Where("id = ?", userID).Updates(map[string]any{
 		"password_hash": passwordHash,
 		"updated_at":    time.Now().UTC(),
 	}).Error

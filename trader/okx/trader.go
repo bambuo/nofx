@@ -51,12 +51,12 @@ type OKXTrader struct {
 	httpClient *http.Client
 
 	// Balance cache
-	cachedBalance     map[string]interface{}
+	cachedBalance     map[string]any
 	balanceCacheTime  time.Time
 	balanceCacheMutex sync.RWMutex
 
 	// Positions cache
-	cachedPositions     []map[string]interface{}
+	cachedPositions     []map[string]any
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 
@@ -204,7 +204,7 @@ func (t *OKXTrader) sign(timestamp, method, requestPath, body string) string {
 }
 
 // doRequest executes HTTP request
-func (t *OKXTrader) doRequest(method, path string, body interface{}) ([]byte, error) {
+func (t *OKXTrader) doRequest(method, path string, body any) ([]byte, error) {
 	var bodyBytes []byte
 	var err error
 

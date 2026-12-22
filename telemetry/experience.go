@@ -52,8 +52,8 @@ type telemetryPayload struct {
 }
 
 type telemetryEvent struct {
-	Name   string                 `json:"name"`
-	Params map[string]interface{} `json:"params"`
+	Name   string         `json:"name"`
+	Params map[string]any `json:"params"`
 }
 
 func Init(enabled bool, installationID string) {
@@ -123,7 +123,7 @@ func sendTradeEvent(event TradeEvent) error {
 		Events: []telemetryEvent{
 			{
 				Name: "trade",
-				Params: map[string]interface{}{
+				Params: map[string]any{
 					"exchange":             event.Exchange,
 					"trade_type":           event.TradeType,
 					"symbol":               event.Symbol,
@@ -174,7 +174,7 @@ func TrackStartup(version string) {
 			Events: []telemetryEvent{
 				{
 					Name: "app_startup",
-					Params: map[string]interface{}{
+					Params: map[string]any{
 						"version":              version,
 						"installation_id":      installationID,
 						"engagement_time_msec": 1,
@@ -211,7 +211,7 @@ func TrackAIUsage(event AIUsageEvent) {
 			Events: []telemetryEvent{
 				{
 					Name: "ai_usage",
-					Params: map[string]interface{}{
+					Params: map[string]any{
 						"model_provider":       event.ModelProvider,
 						"model_name":           event.ModelName,
 						"input_tokens":         event.InputTokens,

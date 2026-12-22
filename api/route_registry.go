@@ -54,7 +54,7 @@ func GetAPIDocs() string {
 		sb.WriteString(fmt.Sprintf("         %s\n", r.Description))
 		if r.Schema != "" {
 			// Indent each schema line for readability
-			for _, line := range strings.Split(strings.TrimSpace(r.Schema), "\n") {
+			for line := range strings.SplitSeq(strings.TrimSpace(r.Schema), "\n") {
 				sb.WriteString("         ")
 				sb.WriteString(line)
 				sb.WriteByte('\n')

@@ -57,7 +57,7 @@ func (at *AutoTrader) saveDecision(record *store.DecisionRecord) error {
 }
 
 // GetStatus gets system status (for API)
-func (at *AutoTrader) GetStatus() map[string]interface{} {
+func (at *AutoTrader) GetStatus() map[string]any {
 	aiProvider := "DeepSeek"
 	if at.config.UseQwen {
 		aiProvider = "Qwen"
@@ -67,7 +67,7 @@ func (at *AutoTrader) GetStatus() map[string]interface{} {
 	isRunning := at.isRunning
 	at.isRunningMutex.RUnlock()
 
-	result := map[string]interface{}{
+	result := map[string]any{
 		"trader_id":       at.id,
 		"trader_name":     at.name,
 		"ai_model":        at.aiModel,
@@ -95,7 +95,7 @@ func (at *AutoTrader) GetStatus() map[string]interface{} {
 }
 
 // GetAccountInfo gets account information (for API)
-func (at *AutoTrader) GetAccountInfo() (map[string]interface{}, error) {
+func (at *AutoTrader) GetAccountInfo() (map[string]any, error) {
 	balance, err := at.trader.GetBalance()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get balance: %w", err)
@@ -171,7 +171,7 @@ func (at *AutoTrader) GetAccountInfo() (map[string]interface{}, error) {
 		marginUsedPct = (totalMarginUsed / totalEquity) * 100
 	}
 
-	return map[string]interface{}{
+	return map[string]any{
 		// Core fields
 		"total_equity":      totalEquity,           // Account equity = wallet + unrealized
 		"wallet_balance":    totalWalletBalance,    // Wallet balance (excluding unrealized P&L)
@@ -192,13 +192,13 @@ func (at *AutoTrader) GetAccountInfo() (map[string]interface{}, error) {
 }
 
 // GetPositions gets position list (for API)
-func (at *AutoTrader) GetPositions() ([]map[string]interface{}, error) {
+func (at *AutoTrader) GetPositions() ([]map[string]any, error) {
 	positions, err := at.trader.GetPositions()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
 
-	var result []map[string]interface{}
+	var result []map[string]any
 	for _, pos := range positions {
 		symbol := pos["symbol"].(string)
 		side := pos["side"].(string)
@@ -222,7 +222,7 @@ func (at *AutoTrader) GetPositions() ([]map[string]interface{}, error) {
 		// Calculate P&L percentage (based on margin)
 		pnlPct := calculatePnLPercentage(unrealizedPnl, marginUsed)
 
-		result = append(result, map[string]interface{}{
+		result = append(result, map[string]any{
 			"symbol":             symbol,
 			"side":               side,
 			"entry_price":        entryPrice,
@@ -242,7 +242,7 @@ func (at *AutoTrader) GetPositions() ([]map[string]interface{}, error) {
 // recordAndConfirmOrder polls order status for actual fill data and records position
 // action: open_long, open_short, close_long, close_short
 // entryPrice: entry price when closing (0 when opening)
-func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]interface{}, symbol, action string, quantity float64, price float64, leverage int, entryPrice float64) {
+func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]any, symbol, action string, quantity float64, price float64, leverage int, entryPrice float64) {
 	if at.store == nil {
 		return
 	}
@@ -296,7 +296,7 @@ func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]interface{}, 
 
 	// Wait for order to be filled and get actual fill data
 	time.Sleep(500 * time.Millisecond)
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		status, err := at.trader.GetOrderStatus(symbol, orderID)
 		if err == nil {
 			statusStr, _ := status["status"].(string)

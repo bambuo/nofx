@@ -214,7 +214,7 @@ func TestIndodaxTrader_SpotOnlyRestrictions(t *testing.T) {
 func TestIndodaxTrader_ParseFloat(t *testing.T) {
 	tests := []struct {
 		name     string
-		input    interface{}
+		input    any
 		expected float64
 	}{
 		{"float64", 123.45, 123.45},
@@ -241,8 +241,8 @@ func TestIndodaxTrader_ClearCache(t *testing.T) {
 	trader := NewIndodaxTrader("test", "test")
 
 	// Set some cached data
-	trader.cachedBalance = map[string]interface{}{"test": "data"}
-	trader.cachedPositions = []map[string]interface{}{{"test": "data"}}
+	trader.cachedBalance = map[string]any{"test": "data"}
+	trader.cachedPositions = []map[string]any{{"test": "data"}}
 
 	// Clear cache
 	trader.clearCache()

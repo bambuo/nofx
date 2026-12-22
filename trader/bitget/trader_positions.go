@@ -9,7 +9,7 @@ import (
 )
 
 // GetPositions gets all positions
-func (t *BitgetTrader) GetPositions() ([]map[string]interface{}, error) {
+func (t *BitgetTrader) GetPositions() ([]map[string]any, error) {
 	// Check cache
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
@@ -18,7 +18,7 @@ func (t *BitgetTrader) GetPositions() ([]map[string]interface{}, error) {
 	}
 	t.positionsCacheMutex.RUnlock()
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"productType": "USDT-FUTURES",
 		"marginCoin":  "USDT",
 	}
@@ -47,7 +47,7 @@ func (t *BitgetTrader) GetPositions() ([]map[string]interface{}, error) {
 		return nil, fmt.Errorf("failed to parse position data: %w", err)
 	}
 
-	var result []map[string]interface{}
+	var result []map[string]any
 	for _, pos := range positions {
 		total, _ := strconv.ParseFloat(pos.Total, 64)
 		if total == 0 {
@@ -68,7 +68,7 @@ func (t *BitgetTrader) GetPositions() ([]map[string]interface{}, error) {
 			side = "short"
 		}
 
-		posMap := map[string]interface{}{
+		posMap := map[string]any{
 			"symbol":           pos.Symbol,
 			"positionAmt":      total,
 			"entryPrice":       entryPrice,
@@ -101,7 +101,7 @@ func (t *BitgetTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.Clo
 		limit = 100
 	}
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"productType": "USDT-FUTURES",
 		"startTime":   fmt.Sprintf("%d", startTime.UnixMilli()),
 		"limit":       fmt.Sprintf("%d", limit),

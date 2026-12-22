@@ -6,7 +6,7 @@ import (
 )
 
 // SafeFloat64 Safely extract float64 value from map
-func SafeFloat64(data map[string]interface{}, key string) (float64, error) {
+func SafeFloat64(data map[string]any, key string) (float64, error) {
 	value, ok := data[key]
 	if !ok {
 		return 0, fmt.Errorf("key '%s' not found", key)
@@ -34,7 +34,7 @@ func SafeFloat64(data map[string]interface{}, key string) (float64, error) {
 }
 
 // SafeString Safely extract string value from map
-func SafeString(data map[string]interface{}, key string) (string, error) {
+func SafeString(data map[string]any, key string) (string, error) {
 	value, ok := data[key]
 	if !ok {
 		return "", fmt.Errorf("key '%s' not found", key)
@@ -51,7 +51,7 @@ func SafeString(data map[string]interface{}, key string) (string, error) {
 }
 
 // SafeInt Safely extract int value from map
-func SafeInt(data map[string]interface{}, key string) (int, error) {
+func SafeInt(data map[string]any, key string) (int, error) {
 	value, ok := data[key]
 	if !ok {
 		return 0, fmt.Errorf("key '%s' not found", key)

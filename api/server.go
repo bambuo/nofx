@@ -72,7 +72,7 @@ func corsMiddleware() gin.HandlerFunc {
 	var allowlist map[string]struct{}
 	if !allowAny {
 		allowlist = make(map[string]struct{})
-		for _, o := range strings.Split(raw, ",") {
+		for o := range strings.SplitSeq(raw, ",") {
 			o = strings.TrimSpace(o)
 			if o == "" {
 				continue

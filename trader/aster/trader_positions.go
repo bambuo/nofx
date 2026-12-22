@@ -9,19 +9,19 @@ import (
 )
 
 // GetPositions Get position information
-func (t *AsterTrader) GetPositions() ([]map[string]interface{}, error) {
-	params := make(map[string]interface{})
+func (t *AsterTrader) GetPositions() ([]map[string]any, error) {
+	params := make(map[string]any)
 	body, err := t.request("GET", "/fapi/v3/positionRisk", params)
 	if err != nil {
 		return nil, err
 	}
 
-	var positions []map[string]interface{}
+	var positions []map[string]any
 	if err := json.Unmarshal(body, &positions); err != nil {
 		return nil, err
 	}
 
-	result := []map[string]interface{}{}
+	result := []map[string]any{}
 	for _, pos := range positions {
 		posAmtStr, ok := pos["positionAmt"].(string)
 		if !ok {
@@ -47,7 +47,7 @@ func (t *AsterTrader) GetPositions() ([]map[string]interface{}, error) {
 		}
 
 		// Return same field names as Binance
-		result = append(result, map[string]interface{}{
+		result = append(result, map[string]any{
 			"symbol":           pos["symbol"],
 			"side":             side,
 			"positionAmt":      posAmt,
@@ -71,7 +71,7 @@ func (t *AsterTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 		marginType = "ISOLATED"
 	}
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol":     symbol,
 		"marginType": marginType,
 	}
@@ -111,7 +111,7 @@ func (t *AsterTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 
 // SetLeverage Set leverage multiplier
 func (t *AsterTrader) SetLeverage(symbol string, leverage int) error {
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol":   symbol,
 		"leverage": leverage,
 	}

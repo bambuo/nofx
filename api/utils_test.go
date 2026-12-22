@@ -61,7 +61,7 @@ func TestSanitizeModelConfigForLog(t *testing.T) {
 
 	result := SanitizeModelConfigForLog(models)
 
-	deepseekConfig, ok := result["deepseek"].(map[string]interface{})
+	deepseekConfig, ok := result["deepseek"].(map[string]any)
 	if !ok {
 		t.Fatal("deepseek config not found or wrong type")
 	}
@@ -114,7 +114,7 @@ func TestSanitizeExchangeConfigForLog(t *testing.T) {
 	result := SanitizeExchangeConfigForLog(exchanges)
 
 	// Check Binance configuration
-	binanceConfig, ok := result["binance"].(map[string]interface{})
+	binanceConfig, ok := result["binance"].(map[string]any)
 	if !ok {
 		t.Fatal("binance config not found or wrong type")
 	}
@@ -138,7 +138,7 @@ func TestSanitizeExchangeConfigForLog(t *testing.T) {
 	}
 
 	// Check OKX passphrase is masked (regression: previously not covered)
-	okxConfig, ok := result["okx"].(map[string]interface{})
+	okxConfig, ok := result["okx"].(map[string]any)
 	if !ok {
 		t.Fatal("okx config not found or wrong type")
 	}
@@ -151,7 +151,7 @@ func TestSanitizeExchangeConfigForLog(t *testing.T) {
 	}
 
 	// Check Lighter API key private key is masked (regression: previously not covered)
-	lighterConfig, ok := result["lighter"].(map[string]interface{})
+	lighterConfig, ok := result["lighter"].(map[string]any)
 	if !ok {
 		t.Fatal("lighter config not found or wrong type")
 	}
@@ -164,7 +164,7 @@ func TestSanitizeExchangeConfigForLog(t *testing.T) {
 	}
 
 	// Check Hyperliquid configuration
-	hlConfig, ok := result["hyperliquid"].(map[string]interface{})
+	hlConfig, ok := result["hyperliquid"].(map[string]any)
 	if !ok {
 		t.Fatal("hyperliquid config not found or wrong type")
 	}

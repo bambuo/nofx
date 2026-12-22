@@ -20,10 +20,10 @@ type GateTrader struct {
 	ctx       context.Context
 
 	// Cache fields
-	cachedBalance       map[string]interface{}
+	cachedBalance       map[string]any
 	balanceCacheTime    time.Time
 	balanceCacheMutex   sync.RWMutex
-	cachedPositions     []map[string]interface{}
+	cachedPositions     []map[string]any
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 	contractsCache      map[string]*gateapi.Contract
@@ -65,8 +65,8 @@ func (t *GateTrader) convertSymbol(symbol string) string {
 		return symbol
 	}
 	// Convert BTCUSDT to BTC_USDT
-	if strings.HasSuffix(symbol, "USDT") {
-		base := strings.TrimSuffix(symbol, "USDT")
+	if before, ok := strings.CutSuffix(symbol, "USDT"); ok {
+		base := before
 		return base + "_USDT"
 	}
 	return symbol

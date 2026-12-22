@@ -18,28 +18,28 @@ type ExchangeStore struct {
 
 // Exchange exchange configuration
 type Exchange struct {
-	ID                         string                 `gorm:"primaryKey" json:"id"`
-	ExchangeType               string                 `gorm:"column:exchange_type;not null;default:''" json:"exchange_type"`
-	AccountName                string                 `gorm:"column:account_name;not null;default:''" json:"account_name"`
-	UserID                     string                 `gorm:"column:user_id;not null;default:default;index" json:"user_id"`
-	Name                       string                 `gorm:"not null" json:"name"`
-	Type                       string                 `gorm:"not null" json:"type"` // "cex" or "dex"
-	Enabled                    bool                   `gorm:"default:false" json:"enabled"`
-	APIKey                     crypto.EncryptedString `gorm:"column:api_key;default:''" json:"apiKey"`
-	SecretKey                  crypto.EncryptedString `gorm:"column:secret_key;default:''" json:"secretKey"`
-	Passphrase                 crypto.EncryptedString `gorm:"column:passphrase;default:''" json:"passphrase"`
-	Testnet                    bool                   `gorm:"default:false" json:"testnet"`
-	HyperliquidWalletAddr      string                 `gorm:"column:hyperliquid_wallet_addr;default:''" json:"hyperliquidWalletAddr"`
-	HyperliquidUnifiedAcct     bool                   `gorm:"column:hyperliquid_unified_account;default:true" json:"hyperliquidUnifiedAccount"` // Unified Account mode (Spot as collateral)
-	AsterUser                  string                 `gorm:"column:aster_user;default:''" json:"asterUser"`
-	AsterSigner                string                 `gorm:"column:aster_signer;default:''" json:"asterSigner"`
-	AsterPrivateKey            crypto.EncryptedString `gorm:"column:aster_private_key;default:''" json:"asterPrivateKey"`
-	LighterWalletAddr          string                 `gorm:"column:lighter_wallet_addr;default:''" json:"lighterWalletAddr"`
-	LighterPrivateKey          crypto.EncryptedString `gorm:"column:lighter_private_key;default:''" json:"lighterPrivateKey"`
-	LighterAPIKeyPrivateKey    crypto.EncryptedString `gorm:"column:lighter_api_key_private_key;default:''" json:"lighterAPIKeyPrivateKey"`
-	LighterAPIKeyIndex         int                    `gorm:"column:lighter_api_key_index;default:0" json:"lighterAPIKeyIndex"`
-	CreatedAt                  time.Time              `json:"created_at"`
-	UpdatedAt                  time.Time              `json:"updated_at"`
+	ID                      string                 `gorm:"primaryKey" json:"id"`
+	ExchangeType            string                 `gorm:"column:exchange_type;not null;default:''" json:"exchange_type"`
+	AccountName             string                 `gorm:"column:account_name;not null;default:''" json:"account_name"`
+	UserID                  string                 `gorm:"column:user_id;not null;default:default;index" json:"user_id"`
+	Name                    string                 `gorm:"not null" json:"name"`
+	Type                    string                 `gorm:"not null" json:"type"` // "cex" or "dex"
+	Enabled                 bool                   `gorm:"default:false" json:"enabled"`
+	APIKey                  crypto.EncryptedString `gorm:"column:api_key;default:''" json:"apiKey"`
+	SecretKey               crypto.EncryptedString `gorm:"column:secret_key;default:''" json:"secretKey"`
+	Passphrase              crypto.EncryptedString `gorm:"column:passphrase;default:''" json:"passphrase"`
+	Testnet                 bool                   `gorm:"default:false" json:"testnet"`
+	HyperliquidWalletAddr   string                 `gorm:"column:hyperliquid_wallet_addr;default:''" json:"hyperliquidWalletAddr"`
+	HyperliquidUnifiedAcct  bool                   `gorm:"column:hyperliquid_unified_account;default:true" json:"hyperliquidUnifiedAccount"` // Unified Account mode (Spot as collateral)
+	AsterUser               string                 `gorm:"column:aster_user;default:''" json:"asterUser"`
+	AsterSigner             string                 `gorm:"column:aster_signer;default:''" json:"asterSigner"`
+	AsterPrivateKey         crypto.EncryptedString `gorm:"column:aster_private_key;default:''" json:"asterPrivateKey"`
+	LighterWalletAddr       string                 `gorm:"column:lighter_wallet_addr;default:''" json:"lighterWalletAddr"`
+	LighterPrivateKey       crypto.EncryptedString `gorm:"column:lighter_private_key;default:''" json:"lighterPrivateKey"`
+	LighterAPIKeyPrivateKey crypto.EncryptedString `gorm:"column:lighter_api_key_private_key;default:''" json:"lighterAPIKeyPrivateKey"`
+	LighterAPIKeyIndex      int                    `gorm:"column:lighter_api_key_index;default:0" json:"lighterAPIKeyIndex"`
+	CreatedAt               time.Time              `json:"created_at"`
+	UpdatedAt               time.Time              `json:"updated_at"`
 }
 
 func (Exchange) TableName() string { return "exchanges" }
@@ -159,7 +159,7 @@ func (s *ExchangeStore) migrateToMultiAccount() error {
 			// Update the exchange record
 			if err := tx.Model(&Exchange{}).
 				Where("id = ? AND user_id = ?", oldID, r.UserID).
-				Updates(map[string]interface{}{
+				Updates(map[string]any{
 					"id":            newID,
 					"exchange_type": oldID,
 					"account_name":  "Default",
@@ -245,26 +245,26 @@ func (s *ExchangeStore) Create(userID, exchangeType, accountName string, enabled
 		userID, exchangeType, accountName, id)
 
 	exchange := &Exchange{
-		ID:                         id,
-		ExchangeType:               exchangeType,
-		AccountName:                accountName,
-		UserID:                     userID,
-		Name:                       name,
-		Type:                       typ,
-		Enabled:                    true,
-		APIKey:                     crypto.EncryptedString(apiKey),
-		SecretKey:                  crypto.EncryptedString(secretKey),
-		Passphrase:                 crypto.EncryptedString(passphrase),
-		Testnet:                    testnet,
-		HyperliquidWalletAddr:      hyperliquidWalletAddr,
-		HyperliquidUnifiedAcct:     hyperliquidUnifiedAcct,
-		AsterUser:                  asterUser,
-		AsterSigner:                asterSigner,
-		AsterPrivateKey:            crypto.EncryptedString(asterPrivateKey),
-		LighterWalletAddr:          lighterWalletAddr,
-		LighterPrivateKey:          crypto.EncryptedString(lighterPrivateKey),
-		LighterAPIKeyPrivateKey:    crypto.EncryptedString(lighterApiKeyPrivateKey),
-		LighterAPIKeyIndex:         lighterApiKeyIndex,
+		ID:                      id,
+		ExchangeType:            exchangeType,
+		AccountName:             accountName,
+		UserID:                  userID,
+		Name:                    name,
+		Type:                    typ,
+		Enabled:                 true,
+		APIKey:                  crypto.EncryptedString(apiKey),
+		SecretKey:               crypto.EncryptedString(secretKey),
+		Passphrase:              crypto.EncryptedString(passphrase),
+		Testnet:                 testnet,
+		HyperliquidWalletAddr:   hyperliquidWalletAddr,
+		HyperliquidUnifiedAcct:  hyperliquidUnifiedAcct,
+		AsterUser:               asterUser,
+		AsterSigner:             asterSigner,
+		AsterPrivateKey:         crypto.EncryptedString(asterPrivateKey),
+		LighterWalletAddr:       lighterWalletAddr,
+		LighterPrivateKey:       crypto.EncryptedString(lighterPrivateKey),
+		LighterAPIKeyPrivateKey: crypto.EncryptedString(lighterApiKeyPrivateKey),
+		LighterAPIKeyIndex:      lighterApiKeyIndex,
 	}
 
 	if err := s.db.Create(exchange).Error; err != nil {
@@ -280,7 +280,7 @@ func (s *ExchangeStore) Update(userID, id string, enabled bool, apiKey, secretKe
 
 	logger.Debugf("🔧 ExchangeStore.Update: userID=%s, id=%s", userID, id)
 
-	updates := map[string]interface{}{
+	updates := map[string]any{
 		"enabled":                     true,
 		"testnet":                     testnet,
 		"hyperliquid_wallet_addr":     hyperliquidWalletAddr,
@@ -326,7 +326,7 @@ func (s *ExchangeStore) Update(userID, id string, enabled bool, apiKey, secretKe
 func (s *ExchangeStore) UpdateAccountName(userID, id, accountName string) error {
 	result := s.db.Model(&Exchange{}).
 		Where("id = ? AND user_id = ?", id, userID).
-		Updates(map[string]interface{}{
+		Updates(map[string]any{
 			"account_name": accountName,
 			"updated_at":   time.Now().UTC(),
 		})

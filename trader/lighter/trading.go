@@ -17,7 +17,7 @@ import (
 )
 
 // OpenLong Open long position (implements Trader interface)
-func (t *LighterTraderV2) OpenLong(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *LighterTraderV2) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	if t.txClient == nil {
 		return nil, fmt.Errorf("TxClient not initialized, please set API Key first")
 	}
@@ -48,7 +48,7 @@ func (t *LighterTraderV2) OpenLong(symbol string, quantity float64, leverage int
 
 	logger.Infof("✓ LIGHTER opened long successfully: %s @ %.2f", symbol, marketPrice)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": orderResult["orderId"],
 		"symbol":  symbol,
 		"side":    "long",
@@ -58,7 +58,7 @@ func (t *LighterTraderV2) OpenLong(symbol string, quantity float64, leverage int
 }
 
 // OpenShort Open short position (implements Trader interface)
-func (t *LighterTraderV2) OpenShort(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *LighterTraderV2) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	if t.txClient == nil {
 		return nil, fmt.Errorf("TxClient not initialized, please set API Key first")
 	}
@@ -89,7 +89,7 @@ func (t *LighterTraderV2) OpenShort(symbol string, quantity float64, leverage in
 
 	logger.Infof("✓ LIGHTER opened short successfully: %s @ %.2f", symbol, marketPrice)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": orderResult["orderId"],
 		"symbol":  symbol,
 		"side":    "short",
@@ -99,7 +99,7 @@ func (t *LighterTraderV2) OpenShort(symbol string, quantity float64, leverage in
 }
 
 // CloseLong Close long position (implements Trader interface)
-func (t *LighterTraderV2) CloseLong(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *LighterTraderV2) CloseLong(symbol string, quantity float64) (map[string]any, error) {
 	if t.txClient == nil {
 		return nil, fmt.Errorf("TxClient not initialized")
 	}
@@ -111,7 +111,7 @@ func (t *LighterTraderV2) CloseLong(symbol string, quantity float64) (map[string
 			return nil, fmt.Errorf("failed to get position: %w", err)
 		}
 		if pos == nil || pos.Size == 0 {
-			return map[string]interface{}{
+			return map[string]any{
 				"symbol": symbol,
 				"status": "NO_POSITION",
 			}, nil
@@ -135,7 +135,7 @@ func (t *LighterTraderV2) CloseLong(symbol string, quantity float64) (map[string
 	txHash, _ := orderResult["orderId"].(string)
 	logger.Infof("✓ LIGHTER closed long successfully: %s (tx: %s)", symbol, txHash)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": txHash,
 		"symbol":  symbol,
 		"status":  "FILLED",
@@ -143,7 +143,7 @@ func (t *LighterTraderV2) CloseLong(symbol string, quantity float64) (map[string
 }
 
 // CloseShort Close short position (implements Trader interface)
-func (t *LighterTraderV2) CloseShort(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *LighterTraderV2) CloseShort(symbol string, quantity float64) (map[string]any, error) {
 	if t.txClient == nil {
 		return nil, fmt.Errorf("TxClient not initialized")
 	}
@@ -155,7 +155,7 @@ func (t *LighterTraderV2) CloseShort(symbol string, quantity float64) (map[strin
 			return nil, fmt.Errorf("failed to get position: %w", err)
 		}
 		if pos == nil || pos.Size == 0 {
-			return map[string]interface{}{
+			return map[string]any{
 				"symbol": symbol,
 				"status": "NO_POSITION",
 			}, nil
@@ -179,7 +179,7 @@ func (t *LighterTraderV2) CloseShort(symbol string, quantity float64) (map[strin
 	txHash, _ := orderResult["orderId"].(string)
 	logger.Infof("✓ LIGHTER closed short successfully: %s (tx: %s)", symbol, txHash)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": txHash,
 		"symbol":  symbol,
 		"status":  "FILLED",
@@ -187,7 +187,7 @@ func (t *LighterTraderV2) CloseShort(symbol string, quantity float64) (map[strin
 }
 
 // CreateOrder Create order (market or limit) - uses official SDK for signing
-func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float64, price float64, orderType string, reduceOnly bool) (map[string]interface{}, error) {
+func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float64, price float64, orderType string, reduceOnly bool) (map[string]any, error) {
 	if t.txClient == nil {
 		return nil, fmt.Errorf("TxClient not initialized")
 	}
@@ -197,7 +197,7 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 	if err != nil {
 		return nil, fmt.Errorf("failed to get market info: %w", err)
 	}
-	marketIndex := uint8(marketInfo.MarketID) // SDK expects uint8
+	marketIndex := int64(marketInfo.MarketID)
 
 	// Build order request
 	// Use ClientOrderIndex=0 for market orders (same as web UI)
@@ -322,11 +322,11 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 
 // SendTxResponse Send transaction response
 type SendTxResponse struct {
-	Code                    int                    `json:"code"`
-	Message                 string                 `json:"message"`
-	TxHash                  string                 `json:"tx_hash"`
-	PredictedExecutionTime  int64                  `json:"predicted_execution_time_ms"`
-	Data                    map[string]interface{} `json:"data"`
+	Code                   int            `json:"code"`
+	Message                string         `json:"message"`
+	TxHash                 string         `json:"tx_hash"`
+	PredictedExecutionTime int64          `json:"predicted_execution_time_ms"`
+	Data                   map[string]any `json:"data"`
 }
 
 // CreateOrderTxInfoAPI Order transaction info with CamelCase JSON tags (matching SDK) + hex signature
@@ -349,7 +349,7 @@ type CreateOrderTxInfoAPI struct {
 }
 
 // submitOrder Submit signed order to LIGHTER API using multipart/form-data
-func (t *LighterTraderV2) submitOrder(txType int, txInfo string) (map[string]interface{}, error) {
+func (t *LighterTraderV2) submitOrder(txType int, txInfo string) (map[string]any, error) {
 	// Build multipart form data (Lighter API requires form-data, not JSON)
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
@@ -429,7 +429,7 @@ func (t *LighterTraderV2) submitOrder(txType int, txInfo string) (map[string]int
 
 	logger.Infof("✓ Order submitted to LIGHTER - tx_hash: %s", txHash)
 
-	result := map[string]interface{}{
+	result := map[string]any{
 		"tx_hash": txHash,
 		"status":  "submitted",
 		"orderId": txHash, // Use tx_hash as orderId initially
@@ -637,7 +637,7 @@ func (t *LighterTraderV2) SetLeverage(symbol string, leverage int) error {
 	if err != nil {
 		return fmt.Errorf("failed to get market info: %w", err)
 	}
-	marketIndex := uint8(marketInfo.MarketID)
+	marketIndex := int64(marketInfo.MarketID)
 
 	// Calculate InitialMarginFraction from leverage
 	// leverage = 100 / margin_fraction_percent
@@ -694,7 +694,7 @@ func (t *LighterTraderV2) SetMarginMode(symbol string, isCrossMargin bool) error
 	if err != nil {
 		return fmt.Errorf("failed to get market info: %w", err)
 	}
-	marketIndex := uint8(marketInfo.MarketID)
+	marketIndex := int64(marketInfo.MarketID)
 
 	// Determine margin mode value
 	var marginMode uint8 = 0 // cross
@@ -749,7 +749,7 @@ func (t *LighterTraderV2) SetMarginMode(symbol string, isCrossMargin bool) error
 
 // CreateStopOrder Create stop-loss or take-profit order with TriggerPrice
 // Order types: "stop_loss" (type=2), "take_profit" (type=4)
-func (t *LighterTraderV2) CreateStopOrder(symbol string, isAsk bool, quantity float64, triggerPrice float64, orderType string) (map[string]interface{}, error) {
+func (t *LighterTraderV2) CreateStopOrder(symbol string, isAsk bool, quantity float64, triggerPrice float64, orderType string) (map[string]any, error) {
 	if t.txClient == nil {
 		return nil, fmt.Errorf("TxClient not initialized")
 	}
@@ -759,7 +759,7 @@ func (t *LighterTraderV2) CreateStopOrder(symbol string, isAsk bool, quantity fl
 	if err != nil {
 		return nil, fmt.Errorf("failed to get market info: %w", err)
 	}
-	marketIndex := uint8(marketInfo.MarketID)
+	marketIndex := int64(marketInfo.MarketID)
 
 	// Build order request
 	clientOrderIndex := time.Now().UnixMilli() % 281474976710655
@@ -850,7 +850,7 @@ func boolToUint8(b bool) uint8 {
 // pow10 returns 10^n as int64
 func pow10(n int) int64 {
 	result := int64(1)
-	for i := 0; i < n; i++ {
+	for range n {
 		result *= 10
 	}
 	return result

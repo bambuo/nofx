@@ -11,7 +11,7 @@ import (
 )
 
 // GetPositions gets all positions (with cache)
-func (t *FuturesTrader) GetPositions() ([]map[string]interface{}, error) {
+func (t *FuturesTrader) GetPositions() ([]map[string]any, error) {
 	// First check if cache is valid
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
@@ -29,14 +29,14 @@ func (t *FuturesTrader) GetPositions() ([]map[string]interface{}, error) {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
 
-	var result []map[string]interface{}
+	var result []map[string]any
 	for _, pos := range positions {
 		posAmt, _ := strconv.ParseFloat(pos.PositionAmt, 64)
 		if posAmt == 0 {
 			continue // Skip positions with zero amount
 		}
 
-		posMap := make(map[string]interface{})
+		posMap := make(map[string]any)
 		posMap["symbol"] = pos.Symbol
 		posMap["positionAmt"], _ = strconv.ParseFloat(pos.PositionAmt, 64)
 		posMap["entryPrice"], _ = strconv.ParseFloat(pos.EntryPrice, 64)
@@ -287,4 +287,3 @@ func (t *FuturesTrader) FormatPrice(symbol string, price float64) (string, error
 	format := fmt.Sprintf("%%.%df", precision)
 	return fmt.Sprintf(format, price), nil
 }
-

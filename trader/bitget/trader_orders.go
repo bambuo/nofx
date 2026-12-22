@@ -10,7 +10,7 @@ import (
 )
 
 // OpenLong opens long position
-func (t *BitgetTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *BitgetTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
 	// Cancel old orders first
@@ -26,7 +26,7 @@ func (t *BitgetTrader) OpenLong(symbol string, quantity float64, leverage int) (
 	// Format quantity
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
 		"marginMode":  "crossed",
@@ -58,7 +58,7 @@ func (t *BitgetTrader) OpenLong(symbol string, quantity float64, leverage int) (
 
 	logger.Infof("✓ Bitget opened long position successfully: %s", symbol)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": order.OrderId,
 		"symbol":  symbol,
 		"status":  "FILLED",
@@ -66,7 +66,7 @@ func (t *BitgetTrader) OpenLong(symbol string, quantity float64, leverage int) (
 }
 
 // OpenShort opens short position
-func (t *BitgetTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *BitgetTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
 	// Cancel old orders first
@@ -82,7 +82,7 @@ func (t *BitgetTrader) OpenShort(symbol string, quantity float64, leverage int) 
 	// Format quantity
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
 		"marginMode":  "crossed",
@@ -114,7 +114,7 @@ func (t *BitgetTrader) OpenShort(symbol string, quantity float64, leverage int) 
 
 	logger.Infof("✓ Bitget opened short position successfully: %s", symbol)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": order.OrderId,
 		"symbol":  symbol,
 		"status":  "FILLED",
@@ -122,7 +122,7 @@ func (t *BitgetTrader) OpenShort(symbol string, quantity float64, leverage int) 
 }
 
 // CloseLong closes long position
-func (t *BitgetTrader) CloseLong(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *BitgetTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
 	// If quantity is 0, get current position
@@ -145,7 +145,7 @@ func (t *BitgetTrader) CloseLong(symbol string, quantity float64) (map[string]in
 	// Format quantity
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
 		"marginMode":  "crossed",
@@ -177,7 +177,7 @@ func (t *BitgetTrader) CloseLong(symbol string, quantity float64) (map[string]in
 
 	logger.Infof("✓ Bitget closed long position successfully: %s", symbol)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": order.OrderId,
 		"symbol":  symbol,
 		"status":  "FILLED",
@@ -185,7 +185,7 @@ func (t *BitgetTrader) CloseLong(symbol string, quantity float64) (map[string]in
 }
 
 // CloseShort closes short position
-func (t *BitgetTrader) CloseShort(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *BitgetTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
 	// If quantity is 0, get current position
@@ -213,7 +213,7 @@ func (t *BitgetTrader) CloseShort(symbol string, quantity float64) (map[string]i
 	// Format quantity
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
 		"marginMode":  "crossed",
@@ -245,7 +245,7 @@ func (t *BitgetTrader) CloseShort(symbol string, quantity float64) (map[string]i
 
 	logger.Infof("✓ Bitget closed short position successfully: %s", symbol)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": order.OrderId,
 		"symbol":  symbol,
 		"status":  "FILLED",
@@ -266,7 +266,7 @@ func (t *BitgetTrader) SetStopLoss(symbol string, positionSide string, quantity,
 
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"planType":     "loss_plan",
 		"symbol":       symbol,
 		"productType":  "USDT-FUTURES",
@@ -305,7 +305,7 @@ func (t *BitgetTrader) SetTakeProfit(symbol string, positionSide string, quantit
 
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"planType":     "profit_plan",
 		"symbol":       symbol,
 		"productType":  "USDT-FUTURES",
@@ -345,7 +345,7 @@ func (t *BitgetTrader) cancelPlanOrders(symbol string, planType string) error {
 	symbol = t.convertSymbol(symbol)
 
 	// Get pending plan orders
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
 		"planType":    planType,
@@ -368,7 +368,7 @@ func (t *BitgetTrader) cancelPlanOrders(symbol string, planType string) error {
 
 	// Cancel each order
 	for _, order := range orders.EntrustedList {
-		body := map[string]interface{}{
+		body := map[string]any{
 			"symbol":      symbol,
 			"productType": "USDT-FUTURES",
 			"marginCoin":  "USDT",
@@ -385,7 +385,7 @@ func (t *BitgetTrader) CancelAllOrders(symbol string) error {
 	symbol = t.convertSymbol(symbol)
 
 	// Get pending orders
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
 	}
@@ -407,7 +407,7 @@ func (t *BitgetTrader) CancelAllOrders(symbol string) error {
 
 	// Cancel each order
 	for _, order := range orders.EntrustedList {
-		body := map[string]interface{}{
+		body := map[string]any{
 			"symbol":      symbol,
 			"productType": "USDT-FUTURES",
 			"marginCoin":  "USDT",
@@ -431,10 +431,10 @@ func (t *BitgetTrader) CancelStopOrders(symbol string) error {
 }
 
 // GetOrderStatus gets order status
-func (t *BitgetTrader) GetOrderStatus(symbol string, orderID string) (map[string]interface{}, error) {
+func (t *BitgetTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
 		"orderId":     orderID,
@@ -446,15 +446,15 @@ func (t *BitgetTrader) GetOrderStatus(symbol string, orderID string) (map[string
 	}
 
 	var order struct {
-		OrderId      string `json:"orderId"`
-		State        string `json:"state"`        // filled, canceled, partially_filled, new
-		PriceAvg     string `json:"priceAvg"`     // Average fill price
-		BaseVolume   string `json:"baseVolume"`   // Filled quantity
-		Fee          string `json:"fee"`          // Fee
-		Side         string `json:"side"`
-		OrderType    string `json:"orderType"`
-		CTime        string `json:"cTime"`
-		UTime        string `json:"uTime"`
+		OrderId    string `json:"orderId"`
+		State      string `json:"state"`      // filled, canceled, partially_filled, new
+		PriceAvg   string `json:"priceAvg"`   // Average fill price
+		BaseVolume string `json:"baseVolume"` // Filled quantity
+		Fee        string `json:"fee"`        // Fee
+		Side       string `json:"side"`
+		OrderType  string `json:"orderType"`
+		CTime      string `json:"cTime"`
+		UTime      string `json:"uTime"`
 	}
 
 	if err := json.Unmarshal(data, &order); err != nil {
@@ -480,7 +480,7 @@ func (t *BitgetTrader) GetOrderStatus(symbol string, orderID string) (map[string
 		status = order.State
 	}
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId":     order.OrderId,
 		"symbol":      symbol,
 		"status":      status,
@@ -500,7 +500,7 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	var result []types.OpenOrder
 
 	// 1. Get pending limit orders
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
 	}
@@ -512,15 +512,15 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	if err == nil && data != nil {
 		var orders struct {
 			EntrustedList []struct {
-				OrderId      string `json:"orderId"`
-				Symbol       string `json:"symbol"`
-				Side         string `json:"side"`         // buy/sell
-				TradeSide    string `json:"tradeSide"`    // open/close
-				PosSide      string `json:"posSide"`      // long/short
-				OrderType    string `json:"orderType"`    // limit/market
-				Price        string `json:"price"`
-				Size         string `json:"size"`
-				State        string `json:"state"`
+				OrderId   string `json:"orderId"`
+				Symbol    string `json:"symbol"`
+				Side      string `json:"side"`      // buy/sell
+				TradeSide string `json:"tradeSide"` // open/close
+				PosSide   string `json:"posSide"`   // long/short
+				OrderType string `json:"orderType"` // limit/market
+				Price     string `json:"price"`
+				Size      string `json:"size"`
+				State     string `json:"state"`
 			} `json:"entrustedList"`
 		}
 		if err := json.Unmarshal(data, &orders); err == nil {
@@ -549,7 +549,7 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 
 	// 2. Get pending plan orders (stop-loss/take-profit)
 	// Bitget V2 API requires planType parameter: profit_loss for SL/TP orders
-	planParams := map[string]interface{}{
+	planParams := map[string]any{
 		"productType": "USDT-FUTURES",
 		"planType":    "profit_loss",
 	}
@@ -645,7 +645,7 @@ func (t *BitgetTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Lim
 		side = "sell"
 	}
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
 		"marginMode":  "crossed",
@@ -699,7 +699,7 @@ func (t *BitgetTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Lim
 func (t *BitgetTrader) CancelOrder(symbol, orderID string) error {
 	symbol = t.convertSymbol(symbol)
 
-	body := map[string]interface{}{
+	body := map[string]any{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
 		"orderId":     orderID,

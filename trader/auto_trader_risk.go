@@ -2,6 +2,7 @@ package trader
 
 import (
 	"fmt"
+	"maps"
 	"nofx/logger"
 	"nofx/market"
 	"strings"
@@ -10,9 +11,7 @@ import (
 
 // startDrawdownMonitor starts drawdown monitoring
 func (at *AutoTrader) startDrawdownMonitor() {
-	at.monitorWg.Add(1)
-	go func() {
-		defer at.monitorWg.Done()
+	at.monitorWg.Go(func() {
 
 		ticker := time.NewTicker(1 * time.Minute) // Check every minute
 		defer ticker.Stop()
@@ -28,7 +27,7 @@ func (at *AutoTrader) startDrawdownMonitor() {
 				return
 			}
 		}
-	}()
+	})
 }
 
 // checkPositionDrawdown checks position drawdown situation
@@ -142,9 +141,7 @@ func (at *AutoTrader) GetPeakPnLCache() map[string]float64 {
 
 	// Return a copy of the cache
 	cache := make(map[string]float64)
-	for k, v := range at.peakPnLCache {
-		cache[k] = v
-	}
+	maps.Copy(cache, at.peakPnLCache)
 	return cache
 }
 

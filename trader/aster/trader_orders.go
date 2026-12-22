@@ -18,7 +18,7 @@ const (
 )
 
 // OpenLong Open long position
-func (t *AsterTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *AsterTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// Cancel all pending orders before opening position to prevent position stacking from residual orders
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel pending orders (continuing to open position): %v", err)
@@ -67,7 +67,7 @@ func (t *AsterTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 	logger.Infof("  📏 Precision handling: price %.8f -> %s (precision=%d), quantity %.8f -> %s (precision=%d)",
 		limitPrice, priceStr, prec.PricePrecision, quantity, qtyStr, prec.QuantityPrecision)
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol":       symbol,
 		"positionSide": "BOTH",
 		"type":         "LIMIT",
@@ -82,7 +82,7 @@ func (t *AsterTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 		return nil, err
 	}
 
-	var result map[string]interface{}
+	var result map[string]any
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, err
 	}
@@ -91,7 +91,7 @@ func (t *AsterTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 }
 
 // OpenShort Open short position
-func (t *AsterTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *AsterTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// Cancel all pending orders before opening position to prevent position stacking from residual orders
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel pending orders (continuing to open position): %v", err)
@@ -140,7 +140,7 @@ func (t *AsterTrader) OpenShort(symbol string, quantity float64, leverage int) (
 	logger.Infof("  📏 Precision handling: price %.8f -> %s (precision=%d), quantity %.8f -> %s (precision=%d)",
 		limitPrice, priceStr, prec.PricePrecision, quantity, qtyStr, prec.QuantityPrecision)
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol":       symbol,
 		"positionSide": "BOTH",
 		"type":         "LIMIT",
@@ -155,7 +155,7 @@ func (t *AsterTrader) OpenShort(symbol string, quantity float64, leverage int) (
 		return nil, err
 	}
 
-	var result map[string]interface{}
+	var result map[string]any
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, err
 	}
@@ -164,7 +164,7 @@ func (t *AsterTrader) OpenShort(symbol string, quantity float64, leverage int) (
 }
 
 // CloseLong Close long position
-func (t *AsterTrader) CloseLong(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *AsterTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
 	// If quantity is 0, get current position quantity
 	if quantity == 0 {
 		positions, err := t.GetPositions()
@@ -215,7 +215,7 @@ func (t *AsterTrader) CloseLong(symbol string, quantity float64) (map[string]int
 	logger.Infof("  📏 Precision handling: price %.8f -> %s (precision=%d), quantity %.8f -> %s (precision=%d)",
 		limitPrice, priceStr, prec.PricePrecision, quantity, qtyStr, prec.QuantityPrecision)
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol":       symbol,
 		"positionSide": "BOTH",
 		"type":         "LIMIT",
@@ -230,7 +230,7 @@ func (t *AsterTrader) CloseLong(symbol string, quantity float64) (map[string]int
 		return nil, err
 	}
 
-	var result map[string]interface{}
+	var result map[string]any
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, err
 	}
@@ -246,7 +246,7 @@ func (t *AsterTrader) CloseLong(symbol string, quantity float64) (map[string]int
 }
 
 // CloseShort Close short position
-func (t *AsterTrader) CloseShort(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *AsterTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
 	// If quantity is 0, get current position quantity
 	if quantity == 0 {
 		positions, err := t.GetPositions()
@@ -298,7 +298,7 @@ func (t *AsterTrader) CloseShort(symbol string, quantity float64) (map[string]in
 	logger.Infof("  📏 Precision handling: price %.8f -> %s (precision=%d), quantity %.8f -> %s (precision=%d)",
 		limitPrice, priceStr, prec.PricePrecision, quantity, qtyStr, prec.QuantityPrecision)
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol":       symbol,
 		"positionSide": "BOTH",
 		"type":         "LIMIT",
@@ -313,7 +313,7 @@ func (t *AsterTrader) CloseShort(symbol string, quantity float64) (map[string]in
 		return nil, err
 	}
 
-	var result map[string]interface{}
+	var result map[string]any
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, err
 	}
@@ -355,7 +355,7 @@ func (t *AsterTrader) SetStopLoss(symbol string, positionSide string, quantity, 
 	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
 	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol":       symbol,
 		"positionSide": "BOTH",
 		"type":         "STOP_MARKET",
@@ -396,7 +396,7 @@ func (t *AsterTrader) SetTakeProfit(symbol string, positionSide string, quantity
 	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
 	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol":       symbol,
 		"positionSide": "BOTH",
 		"type":         "TAKE_PROFIT_MARKET",
@@ -413,7 +413,7 @@ func (t *AsterTrader) SetTakeProfit(symbol string, positionSide string, quantity
 // CancelStopLossOrders Cancel stop-loss orders only (does not affect take-profit orders)
 func (t *AsterTrader) CancelStopLossOrders(symbol string) error {
 	// Get all open orders for this symbol
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol": symbol,
 	}
 
@@ -422,7 +422,7 @@ func (t *AsterTrader) CancelStopLossOrders(symbol string) error {
 		return fmt.Errorf("failed to get open orders: %w", err)
 	}
 
-	var orders []map[string]interface{}
+	var orders []map[string]any
 	if err := json.Unmarshal(body, &orders); err != nil {
 		return fmt.Errorf("failed to parse order data: %w", err)
 	}
@@ -437,7 +437,7 @@ func (t *AsterTrader) CancelStopLossOrders(symbol string) error {
 		if orderType == "STOP_MARKET" || orderType == "STOP" {
 			orderID, _ := order["orderId"].(float64)
 			positionSide, _ := order["positionSide"].(string)
-			cancelParams := map[string]interface{}{
+			cancelParams := map[string]any{
 				"symbol":  symbol,
 				"orderId": int64(orderID),
 			}
@@ -472,7 +472,7 @@ func (t *AsterTrader) CancelStopLossOrders(symbol string) error {
 // CancelTakeProfitOrders Cancel take-profit orders only (does not affect stop-loss orders)
 func (t *AsterTrader) CancelTakeProfitOrders(symbol string) error {
 	// Get all open orders for this symbol
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol": symbol,
 	}
 
@@ -481,7 +481,7 @@ func (t *AsterTrader) CancelTakeProfitOrders(symbol string) error {
 		return fmt.Errorf("failed to get open orders: %w", err)
 	}
 
-	var orders []map[string]interface{}
+	var orders []map[string]any
 	if err := json.Unmarshal(body, &orders); err != nil {
 		return fmt.Errorf("failed to parse order data: %w", err)
 	}
@@ -496,7 +496,7 @@ func (t *AsterTrader) CancelTakeProfitOrders(symbol string) error {
 		if orderType == "TAKE_PROFIT_MARKET" || orderType == "TAKE_PROFIT" {
 			orderID, _ := order["orderId"].(float64)
 			positionSide, _ := order["positionSide"].(string)
-			cancelParams := map[string]interface{}{
+			cancelParams := map[string]any{
 				"symbol":  symbol,
 				"orderId": int64(orderID),
 			}
@@ -530,7 +530,7 @@ func (t *AsterTrader) CancelTakeProfitOrders(symbol string) error {
 
 // CancelAllOrders Cancel all orders
 func (t *AsterTrader) CancelAllOrders(symbol string) error {
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol": symbol,
 	}
 
@@ -541,7 +541,7 @@ func (t *AsterTrader) CancelAllOrders(symbol string) error {
 // CancelStopOrders Cancel take-profit/stop-loss orders for this symbol (used to adjust TP/SL positions)
 func (t *AsterTrader) CancelStopOrders(symbol string) error {
 	// Get all open orders for this symbol
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol": symbol,
 	}
 
@@ -550,7 +550,7 @@ func (t *AsterTrader) CancelStopOrders(symbol string) error {
 		return fmt.Errorf("failed to get open orders: %w", err)
 	}
 
-	var orders []map[string]interface{}
+	var orders []map[string]any
 	if err := json.Unmarshal(body, &orders); err != nil {
 		return fmt.Errorf("failed to parse order data: %w", err)
 	}
@@ -567,7 +567,7 @@ func (t *AsterTrader) CancelStopOrders(symbol string) error {
 			orderType == "TAKE_PROFIT" {
 
 			orderID, _ := order["orderId"].(float64)
-			cancelParams := map[string]interface{}{
+			cancelParams := map[string]any{
 				"symbol":  symbol,
 				"orderId": int64(orderID),
 			}
@@ -603,8 +603,8 @@ func (t *AsterTrader) FormatQuantity(symbol string, quantity float64) (string, e
 }
 
 // GetOrderStatus Get order status
-func (t *AsterTrader) GetOrderStatus(symbol string, orderID string) (map[string]interface{}, error) {
-	params := map[string]interface{}{
+func (t *AsterTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
+	params := map[string]any{
 		"symbol":  symbol,
 		"orderId": orderID,
 	}
@@ -614,13 +614,13 @@ func (t *AsterTrader) GetOrderStatus(symbol string, orderID string) (map[string]
 		return nil, fmt.Errorf("failed to get order status: %w", err)
 	}
 
-	var result map[string]interface{}
+	var result map[string]any
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, fmt.Errorf("failed to parse order response: %w", err)
 	}
 
 	// Standardize return fields
-	response := map[string]interface{}{
+	response := map[string]any{
 		"orderId":    result["orderId"],
 		"symbol":     result["symbol"],
 		"status":     result["status"],
@@ -653,7 +653,7 @@ func (t *AsterTrader) GetOrderStatus(symbol string, orderID string) (map[string]
 
 // GetOpenOrders gets all open/pending orders for a symbol
 func (t *AsterTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol": symbol,
 	}
 
@@ -729,7 +729,7 @@ func (t *AsterTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 		side = "SELL"
 	}
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol":       req.Symbol,
 		"positionSide": "BOTH",
 		"type":         "LIMIT",
@@ -749,7 +749,7 @@ func (t *AsterTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 		return nil, fmt.Errorf("failed to place limit order: %w", err)
 	}
 
-	var result map[string]interface{}
+	var result map[string]any
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, fmt.Errorf("failed to parse order response: %w", err)
 	}
@@ -781,7 +781,7 @@ func (t *AsterTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 
 // CancelOrder cancels a specific order by order ID
 func (t *AsterTrader) CancelOrder(symbol, orderID string) error {
-	params := map[string]interface{}{
+	params := map[string]any{
 		"symbol":  symbol,
 		"orderId": orderID,
 	}

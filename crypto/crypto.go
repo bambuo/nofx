@@ -416,7 +416,7 @@ type EncryptedString string
 
 // Scan implements sql.Scanner - called when reading from database
 // Automatically decrypts the value
-func (es *EncryptedString) Scan(value interface{}) error {
+func (es *EncryptedString) Scan(value any) error {
 	if value == nil {
 		*es = ""
 		return nil

@@ -11,7 +11,7 @@ import (
 )
 
 // OpenLong opens a long position
-func (t *FuturesTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *FuturesTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// First cancel all pending orders for this symbol (clean up old stop-loss and take-profit orders)
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
@@ -58,7 +58,7 @@ func (t *FuturesTrader) OpenLong(symbol string, quantity float64, leverage int) 
 	logger.Infof("✓ Opened long position successfully: %s quantity: %s", symbol, quantityStr)
 	logger.Infof("  Order ID: %d", order.OrderID)
 
-	result := make(map[string]interface{})
+	result := make(map[string]any)
 	result["orderId"] = order.OrderID
 	result["symbol"] = order.Symbol
 	result["status"] = order.Status
@@ -66,7 +66,7 @@ func (t *FuturesTrader) OpenLong(symbol string, quantity float64, leverage int) 
 }
 
 // OpenShort opens a short position
-func (t *FuturesTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]interface{}, error) {
+func (t *FuturesTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// First cancel all pending orders for this symbol (clean up old stop-loss and take-profit orders)
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
@@ -113,7 +113,7 @@ func (t *FuturesTrader) OpenShort(symbol string, quantity float64, leverage int)
 	logger.Infof("✓ Opened short position successfully: %s quantity: %s", symbol, quantityStr)
 	logger.Infof("  Order ID: %d", order.OrderID)
 
-	result := make(map[string]interface{})
+	result := make(map[string]any)
 	result["orderId"] = order.OrderID
 	result["symbol"] = order.Symbol
 	result["status"] = order.Status
@@ -121,7 +121,7 @@ func (t *FuturesTrader) OpenShort(symbol string, quantity float64, leverage int)
 }
 
 // CloseLong closes a long position
-func (t *FuturesTrader) CloseLong(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *FuturesTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
 	// If quantity is 0, get current position quantity
 	if quantity == 0 {
 		positions, err := t.GetPositions()
@@ -168,7 +168,7 @@ func (t *FuturesTrader) CloseLong(symbol string, quantity float64) (map[string]i
 		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
 	}
 
-	result := make(map[string]interface{})
+	result := make(map[string]any)
 	result["orderId"] = order.OrderID
 	result["symbol"] = order.Symbol
 	result["status"] = order.Status
@@ -176,7 +176,7 @@ func (t *FuturesTrader) CloseLong(symbol string, quantity float64) (map[string]i
 }
 
 // CloseShort closes a short position
-func (t *FuturesTrader) CloseShort(symbol string, quantity float64) (map[string]interface{}, error) {
+func (t *FuturesTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
 	// If quantity is 0, get current position quantity
 	if quantity == 0 {
 		positions, err := t.GetPositions()
@@ -223,7 +223,7 @@ func (t *FuturesTrader) CloseShort(symbol string, quantity float64) (map[string]
 		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
 	}
 
-	result := make(map[string]interface{})
+	result := make(map[string]any)
 	result["orderId"] = order.OrderID
 	result["symbol"] = order.Symbol
 	result["status"] = order.Status
@@ -719,7 +719,7 @@ func (t *FuturesTrader) SetTakeProfit(symbol string, positionSide string, quanti
 }
 
 // GetOrderStatus gets order status
-func (t *FuturesTrader) GetOrderStatus(symbol string, orderID string) (map[string]interface{}, error) {
+func (t *FuturesTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
 	// Convert orderID to int64
 	orderIDInt, err := strconv.ParseInt(orderID, 10, 64)
 	if err != nil {
@@ -738,7 +738,7 @@ func (t *FuturesTrader) GetOrderStatus(symbol string, orderID string) (map[strin
 	avgPrice, _ := strconv.ParseFloat(order.AvgPrice, 64)
 	executedQty, _ := strconv.ParseFloat(order.ExecutedQuantity, 64)
 
-	result := map[string]interface{}{
+	result := map[string]any{
 		"orderId":     order.OrderID,
 		"symbol":      order.Symbol,
 		"status":      string(order.Status),

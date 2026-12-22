@@ -197,7 +197,7 @@ func (s *PositionStore) Create(pos *TraderPosition) error {
 // ClosePosition closes position
 func (s *PositionStore) ClosePosition(id int64, exitPrice float64, exitOrderID string, realizedPnL float64, fee float64, closeReason string) error {
 	nowMs := time.Now().UTC().UnixMilli()
-	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]interface{}{
+	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]any{
 		"exit_price":    exitPrice,
 		"exit_order_id": exitOrderID,
 		"exit_time":     nowMs,
@@ -229,7 +229,7 @@ func (s *PositionStore) UpdatePositionQuantityAndPrice(id int64, addQty float64,
 	newFee := pos.Fee + addFee
 	nowMs := time.Now().UTC().UnixMilli()
 
-	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]interface{}{
+	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]any{
 		"quantity":       newQty,
 		"entry_quantity": newEntryQty,
 		"entry_price":    newEntryPrice,
@@ -266,7 +266,7 @@ func (s *PositionStore) ReducePositionQuantity(id int64, reduceQty float64, exit
 	const QUANTITY_TOLERANCE = 0.0001
 	if newQty <= QUANTITY_TOLERANCE {
 		// Auto-close: set status to CLOSED
-		return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]interface{}{
+		return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]any{
 			"quantity":     0,
 			"fee":          newFee,
 			"exit_price":   newExitPrice,
@@ -278,7 +278,7 @@ func (s *PositionStore) ReducePositionQuantity(id int64, reduceQty float64, exit
 		}).Error
 	}
 
-	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]interface{}{
+	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]any{
 		"quantity":     newQty,
 		"fee":          newFee,
 		"exit_price":   newExitPrice,
@@ -290,7 +290,7 @@ func (s *PositionStore) ReducePositionQuantity(id int64, reduceQty float64, exit
 // UpdatePositionExchangeInfo updates exchange_id and exchange_type
 func (s *PositionStore) UpdatePositionExchangeInfo(id int64, exchangeID, exchangeType string) error {
 	nowMs := time.Now().UTC().UnixMilli()
-	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]interface{}{
+	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]any{
 		"exchange_id":   exchangeID,
 		"exchange_type": exchangeType,
 		"updated_at":    nowMs,
@@ -310,7 +310,7 @@ func (s *PositionStore) ClosePositionFully(id int64, exitPrice float64, exitOrde
 		quantity = pos.EntryQuantity
 	}
 
-	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]interface{}{
+	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]any{
 		"quantity":      quantity,
 		"exit_price":    exitPrice,
 		"exit_order_id": exitOrderID,
@@ -363,8 +363,8 @@ func (s *PositionStore) GetOpenPositionBySymbol(traderID, symbol, side string) (
 
 	if err == gorm.ErrRecordNotFound {
 		// Try without USDT suffix for backward compatibility
-		if strings.HasSuffix(symbol, "USDT") {
-			baseSymbol := strings.TrimSuffix(symbol, "USDT")
+		if before, ok := strings.CutSuffix(symbol, "USDT"); ok {
+			baseSymbol := before
 			err = s.db.Where("trader_id = ? AND symbol = ? AND UPPER(side) = UPPER(?) AND status = ?", traderID, baseSymbol, side, "OPEN").
 				Order("entry_time DESC").
 				First(&pos).Error
@@ -389,7 +389,7 @@ func (s *PositionStore) closedPositionsByTraderFilters(traderIDs []string, trade
 	query := s.db.Where("status = ?", "CLOSED")
 
 	conditions := make([]string, 0, len(traderIDs)+len(traderIDPatterns))
-	args := make([]interface{}, 0, len(traderIDs)+len(traderIDPatterns))
+	args := make([]any, 0, len(traderIDs)+len(traderIDPatterns))
 
 	cleanTraderIDs := make([]string, 0, len(traderIDs))
 	for _, traderID := range traderIDs {
@@ -548,7 +548,7 @@ func (s *PositionStore) CreateOpenPosition(pos *TraderPosition) error {
 // ClosePositionWithAccurateData closes a position with accurate data from exchange
 // exitTimeMs is Unix milliseconds UTC
 func (s *PositionStore) ClosePositionWithAccurateData(id int64, exitPrice float64, exitOrderID string, exitTimeMs int64, realizedPnL float64, fee float64, closeReason string) error {
-	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]interface{}{
+	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]any{
 		"exit_price":    exitPrice,
 		"exit_order_id": exitOrderID,
 		"exit_time":     exitTimeMs,

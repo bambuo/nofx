@@ -12,7 +12,7 @@ import (
 // Go launches fn in a new goroutine with automatic panic recovery.
 // If fn panics, the panic is logged (with stack trace) but the process
 // continues running. An optional onPanic callback receives the recovered value.
-func Go(fn func(), onPanic ...func(recovered interface{})) {
+func Go(fn func(), onPanic ...func(recovered any)) {
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
@@ -36,11 +36,11 @@ func Go(fn func(), onPanic ...func(recovered interface{})) {
 }
 
 // GoNamed is like Go but tags the log line with a human-readable name.
-func GoNamed(name string, fn func(), onPanic ...func(recovered interface{})) {
+func GoNamed(name string, fn func(), onPanic ...func(recovered any)) {
 	Go(func() {
 		fn()
-	}, append([]func(interface{}){
-		func(r interface{}) {
+	}, append([]func(any){
+		func(r any) {
 			logger.Errorf("🔥 [%s] goroutine panicked: %v", name, r)
 		},
 	}, onPanic...)...)

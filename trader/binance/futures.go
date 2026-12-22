@@ -48,12 +48,12 @@ type FuturesTrader struct {
 	client *futures.Client
 
 	// Balance cache
-	cachedBalance     map[string]interface{}
+	cachedBalance     map[string]any
 	balanceCacheTime  time.Time
 	balanceCacheMutex sync.RWMutex
 
 	// Position cache
-	cachedPositions     []map[string]interface{}
+	cachedPositions     []map[string]any
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 

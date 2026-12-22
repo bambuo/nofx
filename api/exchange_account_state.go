@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -91,9 +92,7 @@ func (c *ExchangeAccountStateCache) Invalidate(userID string) {
 
 func cloneExchangeAccountStates(states map[string]ExchangeAccountState) map[string]ExchangeAccountState {
 	cloned := make(map[string]ExchangeAccountState, len(states))
-	for id, state := range states {
-		cloned[id] = state
-	}
+	maps.Copy(cloned, states)
 	return cloned
 }
 
@@ -128,15 +127,12 @@ func (s *Server) getExchangeAccountStates(userID string) (map[string]ExchangeAcc
 	var mu sync.Mutex
 
 	for _, exchangeCfg := range exchanges {
-		exchangeCfg := exchangeCfg
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			state := probeExchangeAccountState(exchangeCfg, userID)
 			mu.Lock()
 			states[exchangeCfg.ID] = state
 			mu.Unlock()
-		}()
+		})
 	}
 
 	wg.Wait()
@@ -263,12 +259,12 @@ func buildExchangeProbeTrader(exchangeCfg *store.Exchange, userID string) (trade
 	}
 }
 
-func extractExchangeTotalEquity(balanceInfo map[string]interface{}) (float64, bool) {
+func extractExchangeTotalEquity(balanceInfo map[string]any) (float64, bool) {
 	return extractFirstNumeric(balanceInfo,
 		"total_equity", "totalEquity", "totalWalletBalance", "wallet_balance", "totalEq", "balance")
 }
 
-func extractFirstNumeric(values map[string]interface{}, keys ...string) (float64, bool) {
+func extractFirstNumeric(values map[string]any, keys ...string) (float64, bool) {
 	for _, key := range keys {
 		raw, ok := values[key]
 		if !ok {

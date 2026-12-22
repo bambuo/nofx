@@ -126,25 +126,18 @@ func NewHyperliquidTrader(privateKeyHex string, walletAddr string, testnet bool,
 	ctx := context.Background()
 
 	// Create Exchange client (Exchange includes Info functionality).
-	// v0.36 signature: ctx, privateKey, baseURL, meta, vaultAddr, accountAddr,
-	// spotMeta, perpDexs, ...opts. nil values are auto-fetched on first use.
-	// v0.36 fixed the spot-meta indexing panic that crashed earlier versions
-	// when Hyperliquid added new spot tokens whose Tokens[0] index pointed
-	// past the Tokens array end.
-	// The constructor still panics if any auto-fetch fails, so it runs inside
-	// initExchangeClient which converts the panic into a returned error.
-	exchange, err := initExchangeClient(func() *hyperliquid.Exchange {
-		return hyperliquid.NewExchange(
-			ctx,
-			privateKey,
-			apiURL,
-			nil,        // Meta — fetched automatically
-			"",         // vault address (empty for personal account)
-			walletAddr, // wallet address
-			nil,        // SpotMeta — fetched automatically
-			nil,        // perpDexs — fetched automatically
-		)
-	})
+	// nil meta/spotMeta/perpDexs are auto-fetched; NewExchange returns an
+	// error if any of those API calls fail.
+	exchange, err := hyperliquid.NewExchange(
+		ctx,
+		privateKey,
+		apiURL,
+		nil,        // Meta — fetched automatically
+		"",         // vault address (empty for personal account)
+		walletAddr, // wallet address
+		nil,        // SpotMeta — fetched automatically
+		nil,        // perpDexs — fetched automatically
+	)
 	if err != nil {
 		return nil, fmt.Errorf("Hyperliquid API is temporarily unavailable, please retry: %w", err)
 	}
@@ -244,7 +237,7 @@ func (t *HyperliquidTrader) roundToSzDecimals(coin string, quantity float64) flo
 
 	// Calculate multiplier (10^szDecimals)
 	multiplier := 1.0
-	for i := 0; i < szDecimals; i++ {
+	for range szDecimals {
 		multiplier *= 10.0
 	}
 
@@ -281,7 +274,7 @@ func (t *HyperliquidTrader) roundPriceToSigfigs(price float64) float64 {
 	}
 
 	// Apply significant figures precision
-	for i := 0; i < sigfigs-1; i++ {
+	for range sigfigs - 1 {
 		multiplier *= 10
 	}
 

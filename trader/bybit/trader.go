@@ -22,12 +22,12 @@ type BybitTrader struct {
 	secretKey string
 
 	// Balance cache
-	cachedBalance     map[string]interface{}
+	cachedBalance     map[string]any
 	balanceCacheTime  time.Time
 	balanceCacheMutex sync.RWMutex
 
 	// Position cache
-	cachedPositions     []map[string]interface{}
+	cachedPositions     []map[string]any
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 
@@ -182,19 +182,19 @@ func (t *BybitTrader) clearCache() {
 	t.positionsCacheMutex.Unlock()
 }
 
-func (t *BybitTrader) parseOrderResult(result *bybit.ServerResponse) (map[string]interface{}, error) {
+func (t *BybitTrader) parseOrderResult(result *bybit.ServerResponse) (map[string]any, error) {
 	if result.RetCode != 0 {
 		return nil, fmt.Errorf("order placement failed: %s", result.RetMsg)
 	}
 
-	resultData, ok := result.Result.(map[string]interface{})
+	resultData, ok := result.Result.(map[string]any)
 	if !ok {
 		return nil, fmt.Errorf("return format error")
 	}
 
 	orderId, _ := resultData["orderId"].(string)
 
-	return map[string]interface{}{
+	return map[string]any{
 		"orderId": orderId,
 		"status":  "NEW",
 	}, nil

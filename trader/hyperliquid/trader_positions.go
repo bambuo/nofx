@@ -8,14 +8,14 @@ import (
 )
 
 // GetPositions gets all positions (including xyz dex positions)
-func (t *HyperliquidTrader) GetPositions() ([]map[string]interface{}, error) {
+func (t *HyperliquidTrader) GetPositions() ([]map[string]any, error) {
 	// Get account status
 	accountState, err := t.exchange.Info().UserState(t.ctx, t.walletAddr)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
 
-	var result []map[string]interface{}
+	var result []map[string]any
 
 	// Iterate through all perp positions
 	for _, assetPos := range accountState.AssetPositions {
@@ -28,7 +28,7 @@ func (t *HyperliquidTrader) GetPositions() ([]map[string]interface{}, error) {
 			continue // Skip positions with zero amount
 		}
 
-		posMap := make(map[string]interface{})
+		posMap := make(map[string]any)
 
 		// Normalize symbol format (Hyperliquid uses "BTC", we convert to "BTCUSDT")
 		symbol := position.Coin + "USDT"
@@ -82,7 +82,7 @@ func (t *HyperliquidTrader) GetPositions() ([]map[string]interface{}, error) {
 				continue
 			}
 
-			posMap := make(map[string]interface{})
+			posMap := make(map[string]any)
 
 			// xyz dex positions - the API returns coin names with xyz: prefix (e.g., "xyz:SILVER")
 			// Only add prefix if not already present

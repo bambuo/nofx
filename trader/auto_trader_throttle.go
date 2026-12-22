@@ -19,12 +19,12 @@ const (
 	// directional pair from re-establishing after positions close. A tight value
 	// here (e.g. 2) starves the strategy: once a couple opens fire, every later
 	// cycle is blocked and the book drains to flat. Keep it generous.
-	autopilotMaxOpensPerHour        = 30
-	autopilotMaxOpensPerCycle       = 6
-	earlyCloseStopLossBypassPct     = -2.5
-	earlyCloseTakeProfitBypassPct   = 5.0
-	noiseCloseLossFloorPct          = -1.0
-	noiseCloseProfitCeilingPct      = 2.0
+	autopilotMaxOpensPerHour      = 30
+	autopilotMaxOpensPerCycle     = 6
+	earlyCloseStopLossBypassPct   = -2.5
+	earlyCloseTakeProfitBypassPct = 5.0
+	noiseCloseLossFloorPct        = -1.0
+	noiseCloseProfitCeilingPct    = 2.0
 )
 
 func isOpenAction(action string) bool {
@@ -109,10 +109,7 @@ func (at *AutoTrader) openThrottleReason(decision kernel.Decision, ctx *kernel.C
 
 	if order := at.findRecentCloseOrder(symbol, time.Now().Add(-autopilotReentryCooldown)); order != nil {
 		age := time.Since(time.UnixMilli(order.CreatedAt))
-		remaining := autopilotReentryCooldown - age
-		if remaining < 0 {
-			remaining = 0
-		}
+		remaining := max(autopilotReentryCooldown-age, 0)
 		return fmt.Sprintf("trade throttle: %s was closed %s ago; wait %s before re-entry", symbol, roundDuration(age), roundDuration(remaining))
 	}
 
@@ -141,10 +138,7 @@ func (at *AutoTrader) closeThrottleReason(decision kernel.Decision, ctx *kernel.
 		return ""
 	}
 
-	heldFor := time.Since(time.UnixMilli(entryTime))
-	if heldFor < 0 {
-		heldFor = 0
-	}
+	heldFor := max(time.Since(time.UnixMilli(entryTime)), 0)
 	if heldFor >= autopilotMinHoldDuration {
 		if heldFor >= autopilotNoiseCloseHoldDuration ||
 			pnlPct <= noiseCloseLossFloorPct ||

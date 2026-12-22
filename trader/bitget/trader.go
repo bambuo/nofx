@@ -42,12 +42,12 @@ type BitgetTrader struct {
 	httpClient *http.Client
 
 	// Balance cache
-	cachedBalance     map[string]interface{}
+	cachedBalance     map[string]any
 	balanceCacheTime  time.Time
 	balanceCacheMutex sync.RWMutex
 
 	// Positions cache
-	cachedPositions     []map[string]interface{}
+	cachedPositions     []map[string]any
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 
@@ -108,7 +108,7 @@ func NewBitgetTrader(apiKey, secretKey, passphrase string) *BitgetTrader {
 
 // setPositionMode sets one-way position mode
 func (t *BitgetTrader) setPositionMode() error {
-	body := map[string]interface{}{
+	body := map[string]any{
 		"productType": "USDT-FUTURES",
 		"posMode":     "one_way_mode",
 	}
@@ -135,7 +135,7 @@ func (t *BitgetTrader) sign(timestamp, method, requestPath, body string) string 
 }
 
 // doRequest executes HTTP request
-func (t *BitgetTrader) doRequest(method, path string, body interface{}) ([]byte, error) {
+func (t *BitgetTrader) doRequest(method, path string, body any) ([]byte, error) {
 	var bodyBytes []byte
 	var err error
 	var queryString string
@@ -143,7 +143,7 @@ func (t *BitgetTrader) doRequest(method, path string, body interface{}) ([]byte,
 	if body != nil {
 		if method == "GET" {
 			// For GET requests, body is query parameters
-			if params, ok := body.(map[string]interface{}); ok {
+			if params, ok := body.(map[string]any); ok {
 				var parts []string
 				for k, v := range params {
 					parts = append(parts, fmt.Sprintf("%s=%v", k, v))
@@ -229,7 +229,7 @@ func (t *BitgetTrader) getContract(symbol string) (*BitgetContract, error) {
 	}
 	t.contractsCacheMutex.RUnlock()
 
-	params := map[string]interface{}{
+	params := map[string]any{
 		"productType": "USDT-FUTURES",
 		"symbol":      symbol,
 	}
