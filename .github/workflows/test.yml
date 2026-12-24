@@ -2,9 +2,9 @@ name: Test
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, '20260106']
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, '20260106']
 
 jobs:
   backend-tests:

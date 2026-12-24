@@ -6,10 +6,12 @@ on:
     branches:
       - dev
       - main
+      - '20260106'
   push:
     branches:
       - dev
       - main
+      - '20260106'
 
 permissions:
   contents: read
