@@ -163,6 +163,10 @@ func (t *KuCoinTrader) CloseLong(symbol string, quantity float64) (map[string]an
 	if err != nil {
 		return nil, fmt.Errorf("failed to calculate lots: %w", err)
 	}
+	contract, err := t.getContract(symbol)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get contract: %w", err)
+	}
 
 	body := map[string]any{
 		"clientOid":  fmt.Sprintf("nfx%d", time.Now().UnixNano()),
@@ -188,18 +192,8 @@ func (t *KuCoinTrader) CloseLong(symbol string, quantity float64) (map[string]an
 		return nil, fmt.Errorf("failed to parse order response: %w", err)
 	}
 
-	logger.Infof("✓ KuCoin closed long position: %s", symbol)
-
-	// Cancel pending orders
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
-	}
-
-	return map[string]any{
-		"orderId": result.OrderId,
-		"symbol":  symbol,
-		"status":  "FILLED",
-	}, nil
+	logger.Infof("✓ KuCoin closed long position submitted: %s", symbol)
+	return t.openOrderResult(symbol, result.OrderId, lots, contract.Multiplier)
 }
 
 // CloseShort closes short position
@@ -246,6 +240,10 @@ func (t *KuCoinTrader) CloseShort(symbol string, quantity float64) (map[string]a
 	if err != nil {
 		return nil, fmt.Errorf("failed to calculate lots: %w", err)
 	}
+	contract, err := t.getContract(symbol)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get contract: %w", err)
+	}
 
 	body := map[string]any{
 		"clientOid":  fmt.Sprintf("nfx%d", time.Now().UnixNano()),
@@ -271,18 +269,8 @@ func (t *KuCoinTrader) CloseShort(symbol string, quantity float64) (map[string]a
 		return nil, fmt.Errorf("failed to parse order response: %w", err)
 	}
 
-	logger.Infof("✓ KuCoin closed short position: %s", symbol)
-
-	// Cancel pending orders
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
-	}
-
-	return map[string]any{
-		"orderId": result.OrderId,
-		"symbol":  symbol,
-		"status":  "FILLED",
-	}, nil
+	logger.Infof("✓ KuCoin closed short position submitted: %s", symbol)
+	return t.openOrderResult(symbol, result.OrderId, lots, contract.Multiplier)
 }
 
 // GetMarketPrice gets market price

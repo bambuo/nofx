@@ -359,6 +359,19 @@ func (t *AsterTrader) CloseShort(symbol string, quantity float64) (map[string]an
 	return executionResult(result)
 }
 
+func protectiveOrderParams(symbol, orderType, side, stopPrice, quantity string) map[string]any {
+	return map[string]any{
+		"symbol":       symbol,
+		"positionSide": "BOTH",
+		"type":         orderType,
+		"side":         side,
+		"stopPrice":    stopPrice,
+		"quantity":     quantity,
+		"timeInForce":  "GTC",
+		"reduceOnly":   "true",
+	}
+}
+
 // SetStopLoss Set stop loss
 func (t *AsterTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
 	side := "SELL"
@@ -386,15 +399,7 @@ func (t *AsterTrader) SetStopLoss(symbol string, positionSide string, quantity, 
 	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
 	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
 
-	params := map[string]any{
-		"symbol":       symbol,
-		"positionSide": "BOTH",
-		"type":         "STOP_MARKET",
-		"side":         side,
-		"stopPrice":    priceStr,
-		"quantity":     qtyStr,
-		"timeInForce":  "GTC",
-	}
+	params := protectiveOrderParams(symbol, "STOP_MARKET", side, priceStr, qtyStr)
 
 	_, err = t.request("POST", "/fapi/v3/order", params)
 	return err
@@ -427,15 +432,7 @@ func (t *AsterTrader) SetTakeProfit(symbol string, positionSide string, quantity
 	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
 	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
 
-	params := map[string]any{
-		"symbol":       symbol,
-		"positionSide": "BOTH",
-		"type":         "TAKE_PROFIT_MARKET",
-		"side":         side,
-		"stopPrice":    priceStr,
-		"quantity":     qtyStr,
-		"timeInForce":  "GTC",
-	}
+	params := protectiveOrderParams(symbol, "TAKE_PROFIT_MARKET", side, priceStr, qtyStr)
 
 	_, err = t.request("POST", "/fapi/v3/order", params)
 	return err

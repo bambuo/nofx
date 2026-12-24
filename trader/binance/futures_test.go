@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,12 +25,17 @@ import (
 type BinanceFuturesTestSuite struct {
 	*testutil.TraderTestSuite // Embeds base test suite
 	mockServer                *httptest.Server
+	cancelAllCalls            *atomic.Int32
 }
 
 // NewBinanceFuturesTestSuite Creates Binance Futures test suite
 func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
+	cancelAllCalls := &atomic.Int32{}
 	// Create mock HTTP server
 	mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "DELETE" && r.URL.Path == "/fapi/v1/allOpenOrders" {
+			cancelAllCalls.Add(1)
+		}
 		// Return different mock responses based on URL path
 		path := r.URL.Path
 
@@ -283,6 +289,7 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 	return &BinanceFuturesTestSuite{
 		TraderTestSuite: baseSuite,
 		mockServer:      mockServer,
+		cancelAllCalls:  cancelAllCalls,
 	}
 }
 
@@ -418,5 +425,21 @@ func TestGetBrOrderID(t *testing.T) {
 		// Check uniqueness
 		assert.False(t, ids[id], "order ID should be unique")
 		ids[id] = true
+	}
+}
+
+func TestBinanceCloseKeepsOtherOrdersAndReportsFill(t *testing.T) {
+	suite := NewBinanceFuturesTestSuite(t)
+	defer suite.Cleanup()
+	suite.cancelAllCalls.Store(0)
+	result, err := suite.Trader.CloseLong("BTCUSDT", 0.1)
+	if err != nil {
+		t.Fatalf("CloseLong failed: %v", err)
+	}
+	if got := suite.cancelAllCalls.Load(); got != 0 {
+		t.Fatalf("close issued %d cancel-all requests; remaining protection must stay live", got)
+	}
+	if result["executedQty"] != 0.1 {
+		t.Fatalf("close did not preserve execution report: %#v", result)
 	}
 }

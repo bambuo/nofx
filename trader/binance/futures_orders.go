@@ -173,17 +173,7 @@ func (t *FuturesTrader) CloseLong(symbol string, quantity float64) (map[string]a
 	}
 
 	logger.Infof("✓ Closed long position successfully: %s quantity: %s", symbol, quantityStr)
-
-	// After closing position, cancel all pending orders for this symbol (stop-loss and take-profit orders)
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
-	}
-
-	result := make(map[string]any)
-	result["orderId"] = order.OrderID
-	result["symbol"] = order.Symbol
-	result["status"] = order.Status
-	return result, nil
+	return marketOrderResult(order), nil
 }
 
 // CloseShort closes a short position
@@ -228,17 +218,7 @@ func (t *FuturesTrader) CloseShort(symbol string, quantity float64) (map[string]
 	}
 
 	logger.Infof("✓ Closed short position successfully: %s quantity: %s", symbol, quantityStr)
-
-	// After closing position, cancel all pending orders for this symbol (stop-loss and take-profit orders)
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
-	}
-
-	result := make(map[string]any)
-	result["orderId"] = order.OrderID
-	result["symbol"] = order.Symbol
-	result["status"] = order.Status
-	return result, nil
+	return marketOrderResult(order), nil
 }
 
 // CancelStopLossOrders cancels only stop-loss orders (doesn't affect take-profit orders)

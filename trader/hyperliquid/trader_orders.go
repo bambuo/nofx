@@ -311,11 +311,8 @@ func (t *HyperliquidTrader) submitClose(symbol, coin string, buy bool, quantity,
 	if err != nil {
 		return nil, err
 	}
-	if result["executedQty"] == quantity {
-		if err := t.CancelAllOrders(symbol); err != nil {
-			logger.Warnf("Cancel orders after close: %v", err)
-		}
-	}
+	// Keep existing protection live: closing one grid level must not cancel
+	// orders that protect remaining exposure. The next open cleans old orders.
 	return result, nil
 }
 

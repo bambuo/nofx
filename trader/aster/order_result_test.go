@@ -20,3 +20,13 @@ func TestIOCExecutionResultUsesActualFill(t *testing.T) {
 	_, err = executionResult(map[string]any{"orderId": 9, "status": "EXPIRED", "executedQty": "0"})
 	require.Error(t, err)
 }
+
+func TestProtectiveOrdersAreReduceOnly(t *testing.T) {
+	for _, orderType := range []string{"STOP_MARKET", "TAKE_PROFIT_MARKET"} {
+		params := protectiveOrderParams("BTCUSDT", orderType, "SELL", "49000", "0.5")
+		require.Equal(t, "true", params["reduceOnly"])
+		require.Equal(t, "BOTH", params["positionSide"])
+		require.Equal(t, "GTC", params["timeInForce"])
+		require.Equal(t, orderType, params["type"])
+	}
+}
