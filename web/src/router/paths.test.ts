@@ -12,6 +12,7 @@ describe('router paths helpers', () => {
     expect(getCurrentPageForPath(ROUTES.traders)).toBe('traders')
     expect(getCurrentPageForPath(ROUTES.dashboard)).toBe('trader')
     expect(getCurrentPageForPath(ROUTES.strategy)).toBe('strategy')
+    expect(getCurrentPageForPath(ROUTES.assistant)).toBe('assistant')
   })
 
   it('builds dashboard path with optional trader query', () => {

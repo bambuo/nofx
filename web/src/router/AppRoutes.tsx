@@ -23,6 +23,7 @@ import { FAQPage } from '../pages/FAQPage'
 import { LandingPage } from '../pages/LandingPage'
 import { SettingsPage } from '../pages/SettingsPage'
 import { StrategyStudioPage } from '../pages/StrategyStudioPage'
+import AssistantPage from '../pages/AssistantPage'
 import { TerminalDashboard } from '../components/terminal/TerminalDashboard'
 import { useAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -435,6 +436,22 @@ export function AppRoutes() {
               </AppChrome>
             ) : (
               <LandingPage />
+            )
+          }
+        />
+        <Route
+          path={ROUTES.assistant}
+          element={
+            isAuthenticated ? (
+              <AppChrome
+                currentPage="assistant"
+                showFooter={false}
+                animateContent
+              >
+                <AssistantPage />
+              </AppChrome>
+            ) : (
+              <Navigate to={ROUTES.login} replace />
             )
           }
         />

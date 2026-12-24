@@ -6,6 +6,7 @@ export type Page =
   | 'faq'
   | 'login'
   | 'register'
+  | 'assistant'
 
 export const ROUTES = {
   home: '/',
@@ -19,6 +20,7 @@ export const ROUTES = {
   traders: '/traders',
   dashboard: '/dashboard',
   strategy: '/strategy',
+  assistant: '/assistant',
 } as const
 
 export const PAGE_PATHS: Record<Page, string> = {
@@ -26,6 +28,7 @@ export const PAGE_PATHS: Record<Page, string> = {
   traders: ROUTES.traders,
   trader: ROUTES.dashboard,
   strategy: ROUTES.strategy,
+  assistant: ROUTES.assistant,
   faq: ROUTES.faq,
   login: ROUTES.login,
   register: ROUTES.register,
@@ -55,6 +58,8 @@ export function getCurrentPageForPath(pathname: string): Page | undefined {
       return 'register'
     case ROUTES.competition:
       return 'competition'
+    case ROUTES.assistant:
+      return 'assistant'
     default:
       return undefined
   }

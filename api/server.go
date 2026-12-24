@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	assistantpkg "nofx/assistant"
 	"nofx/auth"
 	"nofx/crypto"
 	"nofx/logger"
@@ -26,8 +27,9 @@ type Server struct {
 	exchangeAccountStateCache *ExchangeAccountStateCache
 	httpServer                *http.Server
 	port                      int
-	telegramReloadCh          chan<- struct{} // signal Telegram bot to reload
-	authLimiter               *ipRateLimiter  // per-IP throttle for login/register
+	telegramReloadCh          chan<- struct{}       // signal Telegram bot to reload
+	authLimiter               *ipRateLimiter        // per-IP throttle for login/register
+	assistant                 *assistantpkg.Service // ADK-backed conversational assistant
 }
 
 // NewServer Creates API server
@@ -54,6 +56,13 @@ func NewServer(traderManager *manager.TraderManager, st *store.Store, cryptoServ
 		// attempt every 6s (10/min) sustained per IP. Generous for a human,
 		// hostile to online password brute-force.
 		authLimiter: newIPRateLimiter(1.0/6.0, 8),
+	}
+	assistantService, err := assistantpkg.NewService(st, traderManager)
+	if err != nil {
+		logger.Errorf("[Assistant] failed to initialize ADK runtime: %v", err)
+	} else {
+		s.assistant = assistantService
+		logger.Info("🤖 NOFXi assistant initialized (Google ADK Go v2)")
 	}
 
 	// Setup routes
@@ -190,6 +199,18 @@ func (s *Server) setupRoutes() {
 		// Routes requiring authentication
 		protected := api.Group("/", s.authMiddleware())
 		{
+			// NOFXi conversational assistant (ADK runtime, persisted sessions,
+			// user-scoped typed tools and explicitly confirmed actions).
+			s.route(protected, "GET", "/assistant/config", "Get NOFXi assistant model options", s.handleAssistantConfig)
+			s.route(protected, "GET", "/assistant/sessions", "List current user's assistant conversations", s.handleAssistantSessions)
+			s.route(protected, "GET", "/assistant/sessions/:id", "Get assistant conversation messages", s.handleAssistantSessionMessages)
+			s.route(protected, "GET", "/assistant/sessions/:id/actions", "List assistant action previews for a conversation", s.handleAssistantSessionActions)
+			s.route(protected, "DELETE", "/assistant/sessions/:id", "Delete an assistant conversation", s.handleAssistantSessionDelete)
+			s.route(protected, "POST", "/assistant/chat", "Send a message to the NOFXi assistant", s.handleAssistantChat)
+			s.route(protected, "GET", "/assistant/actions/:id", "Get a pending assistant action", s.handleAssistantAction)
+			s.route(protected, "POST", "/assistant/actions/:id/confirm", "Confirm and execute a pending assistant action", s.handleAssistantActionConfirm)
+			s.route(protected, "POST", "/assistant/actions/:id/cancel", "Cancel a pending assistant action", s.handleAssistantActionCancel)
+
 			// Logout (add to blacklist)
 			s.route(protected, "POST", "/logout", "Logout (blacklist token)", s.handleLogout)
 

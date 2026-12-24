@@ -21,6 +21,7 @@ export const translations = {
     configNav: 'Config',
     dashboardNav: 'Dashboard',
     strategyNav: 'Strategy',
+    assistantNav: 'NOFXi',
     faqNav: 'FAQ',
 
     // Footer
@@ -1378,6 +1379,7 @@ export const translations = {
     configNav: '配置',
     dashboardNav: '看板',
     strategyNav: '策略',
+    assistantNav: 'NOFXi 助手',
     faqNav: '常见问题',
 
     // Footer
@@ -2659,6 +2661,7 @@ export const translations = {
     configNav: 'Konfigurasi',
     dashboardNav: 'Dasbor',
     strategyNav: 'Strategi',
+    assistantNav: 'Asisten NOFXi',
     faqNav: 'FAQ',
 
     // Footer

@@ -99,6 +99,13 @@ export default function HeaderBar({
                 hidden?: boolean
               }[] = [
                 {
+                  page: 'assistant',
+                  path: ROUTES.assistant,
+                  label: t('assistantNav', language),
+                  requiresAuth: true,
+                  badge: 'ADK',
+                },
+                {
                   page: 'traders',
                   path: ROUTES.traders,
                   label: t('configNav', language),
@@ -392,6 +399,13 @@ export default function HeaderBar({
                     badge?: string
                     hidden?: boolean
                   }[] = [
+                    {
+                      page: 'assistant',
+                      path: ROUTES.assistant,
+                      label: t('assistantNav', language),
+                      requiresAuth: true,
+                      badge: 'ADK',
+                    },
                     {
                       page: 'traders',
                       path: ROUTES.traders,
