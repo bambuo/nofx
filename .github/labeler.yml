@@ -1,7 +1,7 @@
-# Auto-labeler configuration
-# Automatically adds labels based on changed files
+# 自动标签配置
+# 根据变更文件自动添加标签
 
-# Area: Frontend
+# 领域：前端
 'area: frontend':
   - changed-files:
     - any-glob-to-any-file:
@@ -12,7 +12,7 @@
       - '*.js'
       - '*.css'
 
-# Area: Backend
+# 领域：后端
 'area: backend':
   - changed-files:
     - any-glob-to-any-file:
@@ -23,7 +23,7 @@
       - 'internal/**/*'
       - 'pkg/**/*'
 
-# Area: Exchange
+# 领域：交易所
 'area: exchange':
   - changed-files:
     - any-glob-to-any-file:
@@ -35,7 +35,7 @@
       - '**/okx*.go'
       - '**/bybit*.go'
 
-# Area: AI
+# 领域：AI
 'area: ai':
   - changed-files:
     - any-glob-to-any-file:
@@ -46,7 +46,7 @@
       - '**/openai*.go'
       - '**/claude*.go'
 
-# Area: API
+# 领域：API
 'area: api':
   - changed-files:
     - any-glob-to-any-file:
@@ -55,7 +55,7 @@
       - '**/handler*.go'
       - '**/router*.go'
 
-# Area: Security
+# 领域：安全
 'area: security':
   - changed-files:
     - any-glob-to-any-file:
@@ -65,7 +65,7 @@
       - '**/crypto*.go'
       - 'SECURITY.md'
 
-# Area: Database
+# 领域：数据库
 'area: database':
   - changed-files:
     - any-glob-to-any-file:
@@ -75,7 +75,7 @@
       - '**/*.sql'
       - '**/schema*.go'
 
-# Area: UI/UX
+# 领域：UI/UX
 'area: ui/ux':
   - changed-files:
     - any-glob-to-any-file:
@@ -84,7 +84,7 @@
       - '**/*.css'
       - '**/style*.ts'
 
-# Area: Deployment
+# 领域：部署
 'area: deployment':
   - changed-files:
     - any-glob-to-any-file:
@@ -94,7 +94,7 @@
       - 'start.sh'
       - '**/*deploy*.md'
 
-# Type: Documentation
+# 类型：文档
 'type: documentation':
   - changed-files:
     - any-glob-to-any-file:
@@ -105,7 +105,7 @@
       - 'CONTRIBUTING.md'
       - 'CODE_OF_CONDUCT.md'
 
-# Type: Test
+# 类型：测试
 'type: test':
   - changed-files:
     - any-glob-to-any-file:
@@ -115,7 +115,7 @@
       - '**/*.test.tsx'
       - '**/*.spec.ts'
 
-# Dependencies
+# 依赖
 'dependencies':
   - changed-files:
     - any-glob-to-any-file:

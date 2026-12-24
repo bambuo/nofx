@@ -11,9 +11,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// TestPublicDecryptRouteNotRegistered is a security regression test: the
-// unauthenticated POST /api/crypto/decrypt route was a decryption oracle and
-// must never be re-registered. A built server's router must not route to it.
+// TestPublicDecryptRouteNotRegistered 是安全回归测试：
+// 未认证的 POST /api/crypto/decrypt 路由曾是解密预言机，
+// 绝不能重新注册。已构建服务器的路由器不得路由到它。
 func TestPublicDecryptRouteNotRegistered(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	s := &Server{router: gin.New()}
@@ -25,7 +25,7 @@ func TestPublicDecryptRouteNotRegistered(t *testing.T) {
 		}
 	}
 
-	// Also assert at the HTTP layer that the route is not handled.
+	// 还在 HTTP 层断言该路由未被处理。
 	req := httptest.NewRequest(http.MethodPost, "/api/crypto/decrypt", nil)
 	w := httptest.NewRecorder()
 	s.router.ServeHTTP(w, req)
@@ -34,7 +34,7 @@ func TestPublicDecryptRouteNotRegistered(t *testing.T) {
 	}
 }
 
-// TestUpdateTraderRequest_SystemPromptTemplate Test whether SystemPromptTemplate field exists when updating trader
+// TestUpdateTraderRequest_SystemPromptTemplate 测试更新交易员时是否存在 SystemPromptTemplate 字段
 func TestUpdateTraderRequest_SystemPromptTemplate(t *testing.T) {
 	tests := []struct {
 		name                   string
@@ -99,20 +99,20 @@ func TestUpdateTraderRequest_SystemPromptTemplate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Test whether UpdateTraderRequest struct can correctly parse system_prompt_template field
+			// 测试 UpdateTraderRequest 结构体是否正确解析 system_prompt_template 字段
 			var req UpdateTraderRequest
 			err := json.Unmarshal([]byte(tt.requestJSON), &req)
 			if err != nil {
 				t.Fatalf("Failed to unmarshal JSON: %v", err)
 			}
 
-			// Verify SystemPromptTemplate field is correctly read
+			// 验证 SystemPromptTemplate 字段被正确读取
 			if req.SystemPromptTemplate != tt.expectedPromptTemplate {
 				t.Errorf("Expected SystemPromptTemplate=%q, got %q",
 					tt.expectedPromptTemplate, req.SystemPromptTemplate)
 			}
 
-			// Verify other fields are also correctly parsed
+			// 验证其他字段也被正确解析
 			if req.Name != "Test Trader" {
 				t.Errorf("Name not parsed correctly")
 			}
@@ -123,7 +123,7 @@ func TestUpdateTraderRequest_SystemPromptTemplate(t *testing.T) {
 	}
 }
 
-// TestGetTraderConfigResponse_SystemPromptTemplate Test whether return value contains system_prompt_template when getting trader config
+// TestGetTraderConfigResponse_SystemPromptTemplate 测试获取交易员配置时返回值是否包含 system_prompt_template
 func TestGetTraderConfigResponse_SystemPromptTemplate(t *testing.T) {
 	tests := []struct {
 		name             string
@@ -176,7 +176,7 @@ func TestGetTraderConfigResponse_SystemPromptTemplate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Simulate handleGetTraderConfig return value construction logic (fixed implementation)
+			// 模拟 handleGetTraderConfig 返回值构造逻辑（修复后的实现）
 			result := map[string]any{
 				"trader_id":              tt.traderConfig.ID,
 				"trader_name":            tt.traderConfig.Name,
@@ -194,7 +194,7 @@ func TestGetTraderConfigResponse_SystemPromptTemplate(t *testing.T) {
 				"is_running":             tt.traderConfig.IsRunning,
 			}
 
-			// Check if response contains system_prompt_template
+			// 检查响应是否包含 system_prompt_template
 			if _, exists := result["system_prompt_template"]; !exists {
 				t.Errorf("Response is missing 'system_prompt_template' field")
 			} else {
@@ -205,7 +205,7 @@ func TestGetTraderConfigResponse_SystemPromptTemplate(t *testing.T) {
 				}
 			}
 
-			// Verify other fields are correct
+			// 验证其他字段正确
 			if result["trader_id"] != tt.traderConfig.ID {
 				t.Errorf("trader_id mismatch")
 			}
@@ -216,7 +216,7 @@ func TestGetTraderConfigResponse_SystemPromptTemplate(t *testing.T) {
 	}
 }
 
-// TestUpdateTraderRequest_CompleteFields Verify UpdateTraderRequest struct definition completeness
+// TestUpdateTraderRequest_CompleteFields 验证 UpdateTraderRequest 结构体定义完整性
 func TestUpdateTraderRequest_CompleteFields(t *testing.T) {
 	jsonData := `{
 		"name": "Test Trader",
@@ -239,7 +239,7 @@ func TestUpdateTraderRequest_CompleteFields(t *testing.T) {
 		t.Fatalf("Failed to unmarshal JSON: %v", err)
 	}
 
-	// Verify basic fields are correctly parsed
+	// 验证基础字段被正确解析
 	if req.Name != "Test Trader" {
 		t.Errorf("Name mismatch: got %q", req.Name)
 	}
@@ -247,15 +247,15 @@ func TestUpdateTraderRequest_CompleteFields(t *testing.T) {
 		t.Errorf("AIModelID mismatch: got %q", req.AIModelID)
 	}
 
-	// Verify SystemPromptTemplate field has been correctly added to struct
+	// 验证 SystemPromptTemplate 字段已正确加入结构体
 	if req.SystemPromptTemplate != "nof1" {
 		t.Errorf("SystemPromptTemplate mismatch: expected %q, got %q", "nof1", req.SystemPromptTemplate)
 	}
 }
 
-// TestTraderListResponse_SystemPromptTemplate Test whether trader object returned by handleTraderList API contains system_prompt_template field
+// TestTraderListResponse_SystemPromptTemplate 测试 handleTraderList API 返回的交易员对象是否包含 system_prompt_template 字段
 func TestTraderListResponse_SystemPromptTemplate(t *testing.T) {
-	// Simulate trader object construction in handleTraderList
+	// 模拟 handleTraderList 中交易员对象的构造
 	trader := &store.Trader{
 		ID:                   "trader-001",
 		UserID:               "user-1",
@@ -267,7 +267,7 @@ func TestTraderListResponse_SystemPromptTemplate(t *testing.T) {
 		IsRunning:            true,
 	}
 
-	// Construct API response object (consistent with logic in api/server.go)
+	// 构造 API 响应对象（与 api/server.go 中的逻辑一致）
 	response := map[string]any{
 		"trader_id":              trader.ID,
 		"trader_name":            trader.Name,
@@ -278,20 +278,20 @@ func TestTraderListResponse_SystemPromptTemplate(t *testing.T) {
 		"system_prompt_template": trader.SystemPromptTemplate,
 	}
 
-	// Verify system_prompt_template field exists
+	// 验证 system_prompt_template 字段存在
 	if _, exists := response["system_prompt_template"]; !exists {
 		t.Errorf("Trader list response is missing 'system_prompt_template' field")
 	}
 
-	// Verify system_prompt_template value is correct
+	// 验证 system_prompt_template 值正确
 	if response["system_prompt_template"] != "nof1" {
 		t.Errorf("Expected system_prompt_template='nof1', got %v", response["system_prompt_template"])
 	}
 }
 
-// TestPublicTraderListResponse_SystemPromptTemplate Test whether trader object returned by handlePublicTraderList API contains system_prompt_template field
+// TestPublicTraderListResponse_SystemPromptTemplate 测试 handlePublicTraderList API 返回的交易员对象是否包含 system_prompt_template 字段
 func TestPublicTraderListResponse_SystemPromptTemplate(t *testing.T) {
-	// Simulate trader data returned by getConcurrentTraderData
+	// 模拟 getConcurrentTraderData 返回的交易员数据
 	traderData := map[string]any{
 		"trader_id":              "trader-002",
 		"trader_name":            "Public Trader",
@@ -306,7 +306,7 @@ func TestPublicTraderListResponse_SystemPromptTemplate(t *testing.T) {
 		"system_prompt_template": "default",
 	}
 
-	// Construct API response object (consistent with logic in api/server.go handlePublicTraderList)
+	// 构造 API 响应对象（与 api/server.go 中 handlePublicTraderList 的逻辑一致）
 	response := map[string]any{
 		"trader_id":              traderData["trader_id"],
 		"trader_name":            traderData["trader_name"],
@@ -320,12 +320,12 @@ func TestPublicTraderListResponse_SystemPromptTemplate(t *testing.T) {
 		"system_prompt_template": traderData["system_prompt_template"],
 	}
 
-	// Verify system_prompt_template field exists
+	// 验证 system_prompt_template 字段存在
 	if _, exists := response["system_prompt_template"]; !exists {
 		t.Errorf("Public trader list response is missing 'system_prompt_template' field")
 	}
 
-	// Verify system_prompt_template value is correct
+	// 验证 system_prompt_template 值正确
 	if response["system_prompt_template"] != "default" {
 		t.Errorf("Expected system_prompt_template='default', got %v", response["system_prompt_template"])
 	}

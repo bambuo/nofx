@@ -25,7 +25,7 @@ export function FAQSidebar({
       <div className="space-y-6">
         {categories.map((category) => (
           <div key={category.id} className="nofx-glass p-4 rounded-xl border border-[rgba(26,24,19,0.14)]">
-            {/* Category Title */}
+            {/* 分类标题 */}
             <div className="flex items-center gap-2 mb-3 px-3">
               <category.icon className="w-5 h-5 text-nofx-gold" />
               <h3 className="text-sm font-bold uppercase tracking-wide text-nofx-gold">
@@ -33,7 +33,7 @@ export function FAQSidebar({
               </h3>
             </div>
 
-            {/* Category Items */}
+            {/* 分类条目 */}
             <ul className="space-y-1">
               {category.items.map((item) => {
                 const isActive = activeItemId === item.id

@@ -1,93 +1,58 @@
-# Pull Request - General
+# Pull Request：通用
 
-> **💡 Tip:** Recommended PR title format `type(scope): description`
-> Example: `feat(trader): add new strategy` | `fix(api): resolve auth issue` | `docs(readme): update`
+> **💡 提示：** 推荐标题格式为 `type(scope): description`，例如 `feat(trader): add new strategy`、`fix(api): resolve auth issue` 或 `docs(readme): update`。
 
----
+## 📝 描述
 
-## 📝 Description
+## 🎯 改动类型
 
+- [ ] 🐛 缺陷修复
+- [ ] ✨ 新功能
+- [ ] 💥 破坏性变更
+- [ ] 📝 文档更新
+- [ ] 🎨 代码样式调整
+- [ ] ♻️ 重构
+- [ ] ⚡ 性能优化
+- [ ] ✅ 测试更新
+- [ ] 🔧 构建或配置修改
+- [ ] 🔒 安全修复
 
----
+## 🔗 关联 Issue
 
-## 🎯 Type of Change
+- 关闭 #
+- 相关 #
 
-- [ ] 🐛 Bug fix
-- [ ] ✨ New feature
-- [ ] 💥 Breaking change
-- [ ] 📝 Documentation update
-- [ ] 🎨 Code style update
-- [ ] ♻️ Refactoring
-- [ ] ⚡ Performance improvement
-- [ ] ✅ Test update
-- [ ] 🔧 Build/config change
-- [ ] 🔒 Security fix
+## 📋 修改内容
 
----
+## 🧪 测试
 
-## 🔗 Related Issues
+- [ ] 已在本地测试
+- [ ] 测试通过
+- [ ] 已确认现有功能未受影响
 
-- Closes #
-- Related to #
+**测试详情：**
 
----
+## ✅ 检查清单
 
-## 📋 Changes Made
+- [ ] 代码符合项目风格
+- [ ] 已完成自查
+- [ ] 复杂逻辑已添加注释
+- [ ] 没有新增警告或错误
+- [ ] 已更新相关文档和行内注释
+- [ ] 提交信息符合约定格式
+- [ ] 已基于最新 `dev` 分支变基
+- [ ] 不存在合并冲突
 
--
--
+## 🔒 安全（如适用）
 
----
+- [ ] 未硬编码 API Key 或密钥
+- [ ] 已正确校验用户输入
+- [ ] 不涉及
 
-## 🧪 Testing
+## 📚 补充说明
 
-- [ ] Tested locally
-- [ ] Tests pass
-- [ ] Verified no existing functionality broke
+提交本 PR 即确认：
 
-**Test details:**
-
-
----
-
-## ✅ Checklist
-
-### Code Quality
-- [ ] Code follows project style
-- [ ] Self-review completed
-- [ ] Comments added for complex logic
-- [ ] No new warnings or errors
-
-### Documentation
-- [ ] Updated relevant documentation
-- [ ] Added inline comments where necessary
-
-### Git
-- [ ] Commits follow conventional format
-- [ ] Rebased on latest `dev` branch
-- [ ] No merge conflicts
-
----
-
-## 🔒 Security (if applicable)
-
-- [ ] No API keys or secrets hardcoded
-- [ ] User inputs properly validated
-- [ ] N/A
-
----
-
-## 📚 Additional Notes
-
-
----
-
-**By submitting this PR, I confirm:**
-
-- [ ] I have read the [Contributing Guidelines](../../CONTRIBUTING.md)
-- [ ] I agree to the [Code of Conduct](../../CODE_OF_CONDUCT.md)
-- [ ] My contribution is licensed under AGPL-3.0
-
----
-
-🌟 **Thank you for your contribution!**
+- [ ] 已阅读[贡献指南](../../CONTRIBUTING.md)
+- [ ] 同意遵守[行为准则](../../CODE_OF_CONDUCT.md)
+- [ ] 贡献将按 AGPL-3.0 许可发布

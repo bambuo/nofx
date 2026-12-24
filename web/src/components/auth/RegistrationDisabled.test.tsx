@@ -14,7 +14,7 @@ vi.mock('react-router-dom', async () => {
   }
 })
 
-// Mock useLanguage hook
+// 模拟 useLanguage hook
 vi.mock('../../contexts/LanguageContext', async () => {
   const actual = await vi.importActual('../../contexts/LanguageContext')
   return {
@@ -24,10 +24,10 @@ vi.mock('../../contexts/LanguageContext', async () => {
 })
 
 /**
- * RegistrationDisabled Component Tests
+ * RegistrationDisabled 组件测试
  *
- * Tests the component that displays when registration is disabled
- * This is part of the registration toggle feature
+ * 测试禁用注册时显示的组件
+ * 这是注册开关功能的一部分
  */
 describe('RegistrationDisabled Component', () => {
   const renderComponent = () => {
@@ -89,14 +89,14 @@ describe('RegistrationDisabled Component', () => {
     it('should have correct background color', () => {
       const { container } = renderComponent()
       const mainDiv = container.firstChild as HTMLElement
-      // Browser converts hex to rgb (cream paper theme)
+      // 浏览器将十六进制转换为 rgb（奶油纸主题）
       expect(mainDiv.style.background).toMatch(/rgb\(241,\s*236,\s*226\)|#F1ECE2/i)
     })
 
     it('should have correct text color', () => {
       const { container } = renderComponent()
       const mainDiv = container.firstChild as HTMLElement
-      // Browser converts hex to rgb (ink text)
+      // 浏览器将十六进制转换为 rgb（墨色文本）
       expect(mainDiv.style.color).toMatch(/rgb\(26,\s*24,\s*19\)|#1A1813/i)
     })
 

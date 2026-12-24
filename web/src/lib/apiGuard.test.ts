@@ -1,16 +1,16 @@
 import { describe, it, expect } from 'vitest'
 
 /**
- * PR #669 test: prevent a null token from causing unauthorized API calls
+ * PR #669 测试：防止 null token 导致未授权 API 调用
  *
- * Problem: when the user is not signed in (user/token is null), SWR still fires an API request using an empty key
- * Fix: add a `user && token` check in the SWR key; return null when not signed in to block the API call
+ * 问题：用户未登录（user/token 为 null）时，SWR 仍使用空 key 发起 API 请求
+ * 修复：在 SWR key 中添加 `user && token` 检查；未登录时返回 null 阻止 API 调用
  */
 
 describe('API Guard Logic (PR #669)', () => {
   /**
-   * Test SWR key generation logic
-   * Core fix: the key must include a user && token check
+   * 测试 SWR key 生成逻辑
+   * 核心修复：key 必须包含 user && token 检查
    */
   describe('SWR key generation', () => {
     it('should return null when user is null', () => {
@@ -59,7 +59,7 @@ describe('API Guard Logic (PR #669)', () => {
       const user = { id: '1', email: 'test@example.com' }
       const token = 'valid-token'
       const traderId = '123'
-      const currentPage: string = 'competition' // Not 'trader', so key should be null
+      const currentPage: string = 'competition' // 不是 'trader'，因此 key 应为 null
 
       const key =
         user && token && currentPage === 'trader' && traderId
@@ -99,8 +99,8 @@ describe('API Guard Logic (PR #669)', () => {
   })
 
   /**
-   * Test the conditional logic across different API endpoints
-   * Every endpoint that requires authentication should check user && token
+   * 测试不同 API 端点的条件逻辑
+   * 每个需要身份验证的端点都应检查 user && token
    */
   describe('multiple API endpoints', () => {
     it('should guard status API', () => {
@@ -199,8 +199,8 @@ describe('API Guard Logic (PR #669)', () => {
   })
 
   /**
-   * Test the conditional logic of the EquityChart component
-   * PR #669 also fixed the same issue in EquityChart
+   * 测试 EquityChart 组件的条件逻辑
+   * PR #669 也修复了 EquityChart 中的相同问题
    */
   describe('EquityChart API guard', () => {
     it('should return null key when user is not authenticated', () => {
@@ -241,7 +241,7 @@ describe('API Guard Logic (PR #669)', () => {
   })
 
   /**
-   * Test edge cases and special values
+   * 测试边界情况和特殊值
    */
   describe('edge cases', () => {
     it('should treat empty string token as falsy', () => {
@@ -303,7 +303,7 @@ describe('API Guard Logic (PR #669)', () => {
     it('should handle numeric traderId', () => {
       const user = { id: '1', email: 'test@example.com' }
       const token = 'valid-token'
-      const traderId = 123 // number rather than string
+      const traderId = 123 // 数字而非字符串
       const currentPage = 'trader'
 
       const key =
@@ -325,12 +325,12 @@ describe('API Guard Logic (PR #669)', () => {
           ? `status-${traderId}`
           : null
 
-      expect(key).toBeNull() // 0 is falsy
+      expect(key).toBeNull() // 0 在布尔判断中为假
     })
   })
 
   /**
-   * Test the logic flow that prevents API calls
+   * 测试阻止 API 调用的逻辑流程
    */
   describe('API call prevention flow', () => {
     it('should prevent API call when key is null', () => {
@@ -348,11 +348,11 @@ describe('API Guard Logic (PR #669)', () => {
     })
 
     it('should simulate SWR behavior with null key', () => {
-      // SWR will not fire a request when the key is null
+      // key 为 null 时 SWR 不会发起请求
       const key = null
       const fetcher = (k: string) => `API response for ${k}`
 
-      // Simulate SWR behavior: do not call the fetcher when the key is null
+      // 模拟 SWR 行为：key 为 null 时不调用 fetcher
       const data = key ? fetcher(key) : undefined
 
       expect(data).toBeUndefined()

@@ -85,7 +85,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
     }
   }
 
-  // Toggle wallet address visibility for a trader
+  // 切换交易员钱包地址可见性
   const toggleTraderAddressVisibility = (traderId: string) => {
     setVisibleTraderAddresses((prev) => {
       const next = new Set(prev)
@@ -98,7 +98,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
     })
   }
 
-  // Toggle wallet address visibility for an exchange
+  // 切换交易所钱包地址可见性
   const toggleExchangeAddressVisibility = (exchangeId: string) => {
     setVisibleExchangeAddresses((prev) => {
       const next = new Set(prev)
@@ -111,7 +111,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
     })
   }
 
-  // Copy wallet address to clipboard
+  // 复制钱包地址到剪贴板
   const handleCopyAddress = async (id: string, address: string) => {
     try {
       await navigator.clipboard.writeText(address)
@@ -656,7 +656,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
   return (
     <DeepVoidBackground className="py-8" disableAnimation>
       <div className="w-full px-4 md:px-8 space-y-8 animate-fade-in">
-        {/* Header - Terminal Style */}
+        {/* 头部 —— 终端风格 */}
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-nofx-gold/20 pb-6">
           <div className="flex items-center gap-4">
             <div className="relative group">
@@ -727,7 +727,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
           </div>
         </div>
 
-        {/* Configuration Status Grid */}
+        {/* 配置状态网格 */}
         <ConfigStatusGrid
           configuredModels={configuredModels}
           configuredExchanges={configuredExchanges}
@@ -744,7 +744,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
           onCopyAddress={handleCopyAddress}
         />
 
-        {/* Traders List */}
+        {/* 交易员列表 */}
         <TradersList
           traders={traders}
           isLoading={isTradersLoading}
@@ -764,7 +764,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
           onCopyAddress={handleCopyAddress}
         />
 
-        {/* Create Trader Modal */}
+        {/* 创建交易员弹窗 */}
         {showCreateModal && (
           <TraderConfigModal
             isOpen={showCreateModal}
@@ -776,7 +776,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
           />
         )}
 
-        {/* Edit Trader Modal */}
+        {/* 编辑交易员弹窗 */}
         {showEditModal && editingTrader && (
           <TraderConfigModal
             isOpen={showEditModal}
@@ -792,7 +792,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
           />
         )}
 
-        {/* Model Configuration Modal */}
+        {/* 模型配置弹窗 */}
         {showModelModal && (
           <ModelConfigModal
             allModels={supportedModels}
@@ -810,7 +810,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
           />
         )}
 
-        {/* Exchange Configuration Modal */}
+        {/* 交易所配置弹窗 */}
         {showExchangeModal && (
           <ExchangeConfigModal
             allExchanges={allExchanges}
@@ -827,7 +827,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
           />
         )}
 
-        {/* Telegram Bot Modal */}
+        {/* Telegram 机器人弹窗 */}
         {showTelegramModal && (
           <TelegramConfigModal
             onClose={() => setShowTelegramModal(false)}

@@ -7,7 +7,7 @@ import (
 	"strconv"
 )
 
-// NetPositions Net long & Net short
+// NetPositions 净多头与净空头
 func (c *CoinankClient) NetPositions(ctx context.Context, exchange coinank_enum.Exchange,
 	symbol string, interval coinank_enum.Interval, endTime int64, size int) ([]NetPositionsResponse, error) {
 	paramsMap := make(map[string]string, 5)
@@ -35,12 +35,12 @@ func (c *CoinankClient) NetPositions(ctx context.Context, exchange coinank_enum.
 }
 
 type NetPositionsResponse struct {
-	Begin          int64  `json:"begin"` // begin timestamp
+	Begin          int64  `json:"begin"` // 开始时间戳
 	Interval       string `json:"interval"`
-	NetLongsHigh   int    `json:"netLongsHigh"`   // net long high
-	NetLongsClose  int    `json:"netLongsClose"`  // net long close
-	NetLongsLow    int    `json:"netLongsLow"`    // net long close
-	NetShortsClose int    `json:"netShortsClose"` // net short close
-	NetShortsHigh  int    `json:"netShortsHigh"`  // net short high
-	NetShortsLow   int    `json:"netShortsLow"`   // net short low
+	NetLongsHigh   int    `json:"netLongsHigh"`   // 净多头最高值
+	NetLongsClose  int    `json:"netLongsClose"`  // 净多头收盘值
+	NetLongsLow    int    `json:"netLongsLow"`    // 净多头收盘值
+	NetShortsClose int    `json:"netShortsClose"` // 净空头收盘值
+	NetShortsHigh  int    `json:"netShortsHigh"`  // 净空头最高值
+	NetShortsLow   int    `json:"netShortsLow"`   // 净空头最低值
 }

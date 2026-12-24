@@ -62,13 +62,13 @@ export default function DeploymentHub({ language }: { language: Language }) {
 
     return (
         <section className="py-24 bg-nofx-bg relative overflow-hidden border-t border-[rgba(26,24,19,0.14)]">
-            {/* Background Grids */}
+            {/* 背景网格 */}
             <div className="absolute inset-0 bg-[linear-gradient(to_right,#1a181310_1px,transparent_1px),linear-gradient(to_bottom,#1a181310_1px,transparent_1px)] bg-[size:24px_24px]"></div>
 
             <div className="max-w-7xl mx-auto px-6 relative z-10">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
 
-                    {/* Left Column: Context */}
+                    {/* 左列：背景说明 */}
                     <div className="space-y-8">
                         <div className="flex items-center gap-2 text-nofx-gold font-mono text-xs tracking-[0.2em] uppercase">
                             <Server className="w-4 h-4" /> {copy.eyebrow}
@@ -97,18 +97,18 @@ export default function DeploymentHub({ language }: { language: Language }) {
                         </div>
                     </div>
 
-                    {/* Right Column: Terminal */}
+                    {/* 右列：终端 */}
                     <motion.div
                         initial={{ opacity: 0, x: 50 }}
                         whileInView={{ opacity: 1, x: 0 }}
                         viewport={{ once: true }}
                         className="relative"
                     >
-                        {/* Glow effect */}
+                        {/* 辉光效果 */}
                         <div className="absolute -inset-1 bg-nofx-gold/10 rounded-xl blur-xl opacity-50"></div>
 
                         <div className="relative rounded-xl overflow-hidden bg-nofx-bg-lighter border border-[rgba(26,24,19,0.14)] shadow-lg">
-                            {/* Terminal Header */}
+                            {/* 终端头部 */}
                             <div className="flex items-center justify-between px-4 py-3 bg-nofx-bg-deeper border-b border-[rgba(26,24,19,0.14)]">
                                 <div className="flex gap-2">
                                     <div className="w-3 h-3 rounded-full bg-nofx-danger/80"></div>
@@ -121,7 +121,7 @@ export default function DeploymentHub({ language }: { language: Language }) {
                                 </div>
                             </div>
 
-                            {/* Terminal Content */}
+                            {/* 终端内容 */}
                             <div className="p-8 font-mono text-sm md:text-base bg-nofx-bg-lighter min-h-[200px] flex flex-col justify-center">
                                 <div className="mb-2 text-nofx-text-muted text-xs tracking-wide">{copy.terminalComment}</div>
                                 <div

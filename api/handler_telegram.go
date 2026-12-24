@@ -6,11 +6,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// handleGetTelegramConfig returns current Telegram bot configuration and binding status
+// handleGetTelegramConfig 返回当前 Telegram 机器人配置和绑定状态
 func (s *Server) handleGetTelegramConfig(c *gin.Context) {
 	cfg, err := s.store.TelegramConfig().Get()
 	if err != nil {
-		// Not configured yet - return empty state
+		// 尚未配置 —— 返回空状态
 		c.JSON(http.StatusOK, gin.H{
 			"configured":   false,
 			"is_bound":     false,
@@ -20,7 +20,7 @@ func (s *Server) handleGetTelegramConfig(c *gin.Context) {
 		return
 	}
 
-	// Mask bot token for security (show only last 6 chars)
+	// 为安全起见对机器人令牌脱敏（仅显示最后 6 个字符）
 	tokenMasked := ""
 	if cfg.BotToken != "" {
 		if len(cfg.BotToken) > 6 {
@@ -40,7 +40,7 @@ func (s *Server) handleGetTelegramConfig(c *gin.Context) {
 	})
 }
 
-// handleUpdateTelegramConfig saves bot token (+ optional model ID) and triggers bot hot-reload
+// handleUpdateTelegramConfig 保存机器人令牌（及可选模型 ID）并触发热重载
 func (s *Server) handleUpdateTelegramConfig(c *gin.Context) {
 	var req struct {
 		BotToken string `json:"bot_token"`
@@ -60,7 +60,7 @@ func (s *Server) handleUpdateTelegramConfig(c *gin.Context) {
 		return
 	}
 
-	// Signal bot hot-reload if channel is available
+	// 如果通道可用，通知机器人热重载
 	if s.telegramReloadCh != nil {
 		select {
 		case s.telegramReloadCh <- struct{}{}:
@@ -71,7 +71,7 @@ func (s *Server) handleUpdateTelegramConfig(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Bot token saved. Bot will reload automatically."})
 }
 
-// handleUnbindTelegram removes Telegram user binding
+// handleUnbindTelegram 移除 Telegram 用户绑定
 func (s *Server) handleUnbindTelegram(c *gin.Context) {
 	if err := s.store.TelegramConfig().Unbind(); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to unbind"})
@@ -80,7 +80,7 @@ func (s *Server) handleUnbindTelegram(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": "Telegram binding removed"})
 }
 
-// handleUpdateTelegramModel updates only the AI model used for Telegram replies (no token re-entry needed)
+// handleUpdateTelegramModel 仅更新 Telegram 回复所用的 AI 模型（无需重新输入令牌）
 func (s *Server) handleUpdateTelegramModel(c *gin.Context) {
 	var req struct {
 		ModelID string `json:"model_id"`

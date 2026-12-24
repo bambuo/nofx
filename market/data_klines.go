@@ -12,11 +12,11 @@ import (
 	"time"
 )
 
-// Note: Kline data now uses free/open API (coinank_api.Kline) which doesn't require authentication
+// 注意：K 线数据现使用免费/开放 API（coinank_api.Kline），无需身份验证
 
-// getKlinesFromCoinAnk fetches kline data from CoinAnk API (replacement for WSMonitorCli)
+// getKlinesFromCoinAnk 从 CoinAnk API 获取 K 线数据（替代 WSMonitorCli）
 func getKlinesFromCoinAnk(symbol, interval, exchange string, limit int) ([]Kline, error) {
-	// Map interval string to coinank enum
+	// 将 interval 字符串映射到 coinank 枚举
 	var coinankInterval coinank_enum.Interval
 	switch interval {
 	case "1m":
@@ -51,7 +51,7 @@ func getKlinesFromCoinAnk(symbol, interval, exchange string, limit int) ([]Kline
 		return nil, fmt.Errorf("unsupported interval: %s", interval)
 	}
 
-	// Map exchange string to coinank enum
+	// 将 exchange 字符串映射到 coinank 枚举
 	var coinankExchange coinank_enum.Exchange
 	switch strings.ToLower(exchange) {
 	case "binance":
@@ -69,17 +69,17 @@ func getKlinesFromCoinAnk(symbol, interval, exchange string, limit int) ([]Kline
 	case "aster":
 		coinankExchange = coinank_enum.Aster
 	default:
-		// Default to Binance for unknown exchanges
+		// 未知交易所默认使用 Binance
 		coinankExchange = coinank_enum.Binance
 	}
 
-	// Call CoinAnk free/open API (no authentication required)
+	// 调用 CoinAnk 免费/开放 API（无需身份验证）
 	ctx := context.Background()
 	ts := time.Now().UnixMilli()
-	// Use "To" side to search backward from current time (get historical klines)
+	// 使用 "To" 侧从当前时间向前查找（获取历史 K 线）
 	coinankKlines, err := coinank_api.Kline(ctx, symbol, coinankExchange, ts, coinank_enum.To, limit, coinankInterval)
 	if err != nil || len(coinankKlines) == 0 {
-		// If exchange-specific data fails or returns empty, fallback to Binance
+		// 如果交易所专用数据失败或为空，回退到 Binance
 		if coinankExchange != coinank_enum.Binance {
 			if err != nil {
 				logger.Warnf("⚠️ CoinAnk %s data failed, falling back to Binance: %v", exchange, err)
@@ -95,7 +95,7 @@ func getKlinesFromCoinAnk(symbol, interval, exchange string, limit int) ([]Kline
 		}
 	}
 
-	// Convert coinank kline format to market.Kline format
+	// 将 coinank K 线格式转换为 market.Kline 格式
 	klines := make([]Kline, len(coinankKlines))
 	for i, ck := range coinankKlines {
 		klines[i] = Kline{
@@ -112,14 +112,14 @@ func getKlinesFromCoinAnk(symbol, interval, exchange string, limit int) ([]Kline
 	return klines, nil
 }
 
-// getKlinesFromHyperliquid fetches kline data from Hyperliquid API for xyz dex assets
+// getKlinesFromHyperliquid 从 Hyperliquid API 获取 xyz dex 资产的 K 线数据
 func getKlinesFromHyperliquid(symbol, interval string, limit int) ([]Kline, error) {
-	// Pass the symbol AS-IS to GetCandles. It internally calls FormatCoinForAPI
-	// which handles the xyz: prefix correctly. Stripping the prefix here was a
-	// bug: if the base symbol (e.g. "QNT") was not in our hardcoded
-	// StockPerpsSymbols list, FormatCoinForAPI couldn't tell it was an xyz
-	// asset and the request hit the crypto perp endpoint instead — which
-	// returns 500 for stock symbols that have no crypto perp on Hyperliquid.
+	// 将 symbol 原样传给 GetCandles。它内部会调用 FormatCoinForAPI，
+	// 以正确处理 xyz: 前缀。此前在此处去掉前缀是一个
+	// 缺陷：如果基础 symbol（例如 "QNT"）不在硬编码的
+	// StockPerpsSymbols 列表中，FormatCoinForAPI 无法判断它是 xyz
+	// 资产，请求会错误地发往加密永续合约端点，而该端点对
+	// Hyperliquid 上没有加密永续合约的股票 symbol 会返回 500。
 	hlInterval := hyperliquid.MapTimeframe(interval)
 
 	client := hyperliquid.NewClient()
@@ -129,7 +129,7 @@ func getKlinesFromHyperliquid(symbol, interval string, limit int) ([]Kline, erro
 		return nil, fmt.Errorf("Hyperliquid API error: %w", err)
 	}
 
-	// Convert to market.Kline format
+	// 转换为 market.Kline 格式
 	klines := make([]Kline, len(candles))
 	for i, c := range candles {
 		open, _ := strconv.ParseFloat(c.Open, 64)
@@ -152,7 +152,7 @@ func getKlinesFromHyperliquid(symbol, interval string, limit int) ([]Kline, erro
 	return klines, nil
 }
 
-// calculateTimeframeSeries calculates series data for a single timeframe
+// calculateTimeframeSeries 计算单个时间周期的序列数据
 func calculateTimeframeSeries(klines []Kline, timeframe string, count int) *TimeframeSeriesData {
 	if count <= 0 {
 		count = 10 // default
@@ -173,11 +173,11 @@ func calculateTimeframeSeries(klines []Kline, timeframe string, count int) *Time
 		BOLLLower:   make([]float64, 0, count),
 	}
 
-	// Get latest N data points based on count from config
+	// 根据配置中的 count 获取最新 N 个数据点
 	start := max(len(klines)-count, 0)
 
 	for i := start; i < len(klines); i++ {
-		// Store full OHLCV kline data
+		// 存储完整 OHLCV K 线数据
 		data.Klines = append(data.Klines, KlineBar{
 			Time:   klines[i].OpenTime,
 			Open:   klines[i].Open,
@@ -187,29 +187,29 @@ func calculateTimeframeSeries(klines []Kline, timeframe string, count int) *Time
 			Volume: klines[i].Volume,
 		})
 
-		// Keep MidPrices and Volume for backward compatibility
+		// 保留 MidPrices 和 Volume 以向后兼容
 		data.MidPrices = append(data.MidPrices, klines[i].Close)
 		data.Volume = append(data.Volume, klines[i].Volume)
 
-		// Calculate EMA20 for each point
+		// 计算每个点的 EMA20
 		if i >= 19 {
 			ema20 := calculateEMA(klines[:i+1], 20)
 			data.EMA20Values = append(data.EMA20Values, ema20)
 		}
 
-		// Calculate EMA50 for each point
+		// 计算每个点的 EMA50
 		if i >= 49 {
 			ema50 := calculateEMA(klines[:i+1], 50)
 			data.EMA50Values = append(data.EMA50Values, ema50)
 		}
 
-		// Calculate MACD for each point
+		// 计算每个点的 MACD
 		if i >= 25 {
 			macd := calculateMACD(klines[:i+1])
 			data.MACDValues = append(data.MACDValues, macd)
 		}
 
-		// Calculate RSI for each point
+		// 计算每个点的 RSI
 		if i >= 7 {
 			rsi7 := calculateRSI(klines[:i+1], 7)
 			data.RSI7Values = append(data.RSI7Values, rsi7)
@@ -219,7 +219,7 @@ func calculateTimeframeSeries(klines []Kline, timeframe string, count int) *Time
 			data.RSI14Values = append(data.RSI14Values, rsi14)
 		}
 
-		// Calculate Bollinger Bands (period 20, std dev multiplier 2)
+		// 计算布林带（周期 20，标准差倍数 2）
 		if i >= 19 {
 			upper, middle, lower := calculateBOLL(klines[:i+1], 20, 2.0)
 			data.BOLLUpper = append(data.BOLLUpper, upper)
@@ -228,25 +228,25 @@ func calculateTimeframeSeries(klines []Kline, timeframe string, count int) *Time
 		}
 	}
 
-	// Calculate ATR14
+	// 计算 ATR14
 	data.ATR14 = calculateATR(klines, 14)
 
 	return data
 }
 
-// calculatePriceChangeByBars calculates how many K-lines to look back for price change based on timeframe
+// calculatePriceChangeByBars 根据时间周期计算价格变化需要回看多少根 K 线
 func calculatePriceChangeByBars(klines []Kline, timeframe string, targetMinutes int) float64 {
 	if len(klines) < 2 {
 		return 0
 	}
 
-	// Parse timeframe to minutes
+	// 将时间周期解析为分钟数
 	tfMinutes := parseTimeframeToMinutes(timeframe)
 	if tfMinutes <= 0 {
 		return 0
 	}
 
-	// Calculate how many K-lines to look back
+	// 计算需要回看的 K 线数量
 	barsBack := max(targetMinutes/tfMinutes, 1)
 
 	currentPrice := klines[len(klines)-1].Close
@@ -259,7 +259,7 @@ func calculatePriceChangeByBars(klines []Kline, timeframe string, targetMinutes 
 	return 0
 }
 
-// parseTimeframeToMinutes parses timeframe string to minutes
+// parseTimeframeToMinutes 将时间周期字符串解析为分钟数
 func parseTimeframeToMinutes(tf string) int {
 	switch tf {
 	case "1m":
@@ -295,7 +295,7 @@ func parseTimeframeToMinutes(tf string) int {
 	}
 }
 
-// calculateIntradaySeries calculates intraday series data
+// calculateIntradaySeries 计算日内序列数据
 func calculateIntradaySeries(klines []Kline) *IntradayData {
 	data := &IntradayData{
 		MidPrices:   make([]float64, 0, 10),
@@ -306,26 +306,26 @@ func calculateIntradaySeries(klines []Kline) *IntradayData {
 		Volume:      make([]float64, 0, 10),
 	}
 
-	// Get latest 10 data points
+	// 获取最新 10 个数据点
 	start := max(len(klines)-10, 0)
 
 	for i := start; i < len(klines); i++ {
 		data.MidPrices = append(data.MidPrices, klines[i].Close)
 		data.Volume = append(data.Volume, klines[i].Volume)
 
-		// Calculate EMA20 for each point
+		// 计算每个点的 EMA20
 		if i >= 19 {
 			ema20 := calculateEMA(klines[:i+1], 20)
 			data.EMA20Values = append(data.EMA20Values, ema20)
 		}
 
-		// Calculate MACD for each point
+		// 计算每个点的 MACD
 		if i >= 25 {
 			macd := calculateMACD(klines[:i+1])
 			data.MACDValues = append(data.MACDValues, macd)
 		}
 
-		// Calculate RSI for each point
+		// 计算每个点的 RSI
 		if i >= 7 {
 			rsi7 := calculateRSI(klines[:i+1], 7)
 			data.RSI7Values = append(data.RSI7Values, rsi7)
@@ -336,31 +336,31 @@ func calculateIntradaySeries(klines []Kline) *IntradayData {
 		}
 	}
 
-	// Calculate 3m ATR14
+	// 计算 3 分钟 ATR14
 	data.ATR14 = calculateATR(klines, 14)
 
 	return data
 }
 
-// calculateLongerTermData calculates longer-term data
+// calculateLongerTermData 计算较长期数据
 func calculateLongerTermData(klines []Kline) *LongerTermData {
 	data := &LongerTermData{
 		MACDValues:  make([]float64, 0, 10),
 		RSI14Values: make([]float64, 0, 10),
 	}
 
-	// Calculate EMA
+	// 计算 EMA
 	data.EMA20 = calculateEMA(klines, 20)
 	data.EMA50 = calculateEMA(klines, 50)
 
-	// Calculate ATR
+	// 计算 ATR
 	data.ATR3 = calculateATR(klines, 3)
 	data.ATR14 = calculateATR(klines, 14)
 
-	// Calculate volume
+	// 计算成交量
 	if len(klines) > 0 {
 		data.CurrentVolume = klines[len(klines)-1].Volume
-		// Calculate average volume
+		// 计算平均成交量
 		sum := 0.0
 		for _, k := range klines {
 			sum += k.Volume
@@ -368,7 +368,7 @@ func calculateLongerTermData(klines []Kline) *LongerTermData {
 		data.AverageVolume = sum / float64(len(klines))
 	}
 
-	// Calculate MACD and RSI series
+	// 计算 MACD 和 RSI 序列
 	start := max(len(klines)-10, 0)
 
 	for i := start; i < len(klines); i++ {
@@ -385,11 +385,11 @@ func calculateLongerTermData(klines []Kline) *LongerTermData {
 	return data
 }
 
-// GetBoxData fetches 1h klines and calculates box data for a symbol
+// GetBoxData 获取 1 小时 K 线并计算 symbol 的箱体数据
 func GetBoxData(symbol string) (*BoxData, error) {
 	symbol = Normalize(symbol)
 
-	// Fetch 500 1h klines
+	// 获取 500 根 1 小时 K 线
 	var klines []Kline
 	var err error
 

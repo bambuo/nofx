@@ -9,65 +9,65 @@ import (
 	"strings"
 )
 
-// insecureDefaultJWTSecret is the historical fallback value. Refusing to boot when
-// JWT_SECRET matches it (or is missing) prevents the server from silently signing
-// tokens with a well-known secret.
+// insecureDefaultJWTSecret 是历史遗留的默认回退值。当
+// JWT_SECRET 与之匹配（或缺失）时拒绝启动，可防止服务器在无提示的情况下使用
+// 众所周知的密钥签发令牌。
 const insecureDefaultJWTSecret = "default-jwt-secret-change-in-production"
 
-// minJWTSecretLength is the minimum byte length we accept for HS256 signing keys.
-// HS256 keys shorter than 32 bytes are brute-forceable.
+// minJWTSecretLength 是 HS256 签名密钥可接受的最小字节长度。
+// 短于 32 字节的 HS256 密钥可被暴力破解。
 const minJWTSecretLength = 32
 
-// Global configuration instance
+// 全局配置实例
 var global *Config
 
-// Config is the global configuration (loaded from .env)
-// Only contains truly global config, trading related config is at trader/strategy level
+// Config 是全局配置（从 .env 加载）
+// 仅包含真正的全局配置，交易相关配置位于 trader/strategy 层
 type Config struct {
-	// Service configuration
+	// 服务配置
 	APIServerPort int
 	JWTSecret     string
 
-	// Database configuration
-	DBType     string // sqlite or postgres
-	DBPath     string // SQLite database file path
-	DBHost     string // PostgreSQL host
-	DBPort     int    // PostgreSQL port
-	DBUser     string // PostgreSQL user
-	DBPassword string // PostgreSQL password
-	DBName     string // PostgreSQL database name
-	DBSSLMode  string // PostgreSQL SSL mode
+	// 数据库配置
+	DBType     string // sqlite 或 postgres
+	DBPath     string // SQLite 数据库文件路径
+	DBHost     string // PostgreSQL 主机
+	DBPort     int    // PostgreSQL 端口
+	DBUser     string // PostgreSQL 用户
+	DBPassword string // PostgreSQL 密码
+	DBName     string // PostgreSQL 数据库名
+	DBSSLMode  string // PostgreSQL SSL 模式
 
-	// Security configuration
-	// TransportEncryption enables browser-side encryption for API keys
-	// Requires HTTPS or localhost. Set to false for HTTP access via IP.
+	// 安全配置
+	// TransportEncryption 启用浏览器端 API 密钥加密
+	// 需要 HTTPS 或 localhost。通过 IP 进行 HTTP 访问时设为 false。
 	TransportEncryption bool
 
-	// Experience improvement (anonymous usage statistics)
-	// Helps us understand product usage and improve the experience
-	// Set EXPERIENCE_IMPROVEMENT=false to disable
+	// 体验改进（匿名使用统计）
+	// 帮助我们了解产品使用情况并改进体验
+	// 设置 EXPERIENCE_IMPROVEMENT=false 可禁用
 	ExperienceImprovement bool
 
-	// Market data provider API keys
-	AlpacaAPIKey    string // Alpaca API key for US stocks
-	AlpacaSecretKey string // Alpaca secret key
-	TwelveDataKey   string // TwelveData API key for forex & metals
+	// 行情数据供应商 API Key
+	AlpacaAPIKey    string // 用于美股的 Alpaca API 密钥
+	AlpacaSecretKey string // Alpaca 密钥
+	TwelveDataKey   string // 用于外汇和金属的 TwelveData API 密钥
 
 }
 
-// MustInit initializes global configuration or panics. Use from main() so the
-// process refuses to start under an insecure config (e.g. default JWT secret).
+// MustInit 初始化全局配置，失败时触发 panic。应在 main() 中调用，以便
+// 进程在不安全的配置下（例如默认 JWT 密钥）拒绝启动。
 func MustInit() {
 	if err := initConfig(); err != nil {
 		panic(fmt.Sprintf("config: %v", err))
 	}
 }
 
-// Init initializes global configuration (from .env). Prefer MustInit from main.
+// Init 从 .env 初始化全局配置。在 main 中优先使用 MustInit。
 func Init() {
 	if err := initConfig(); err != nil {
-		// Preserve historical fail-soft behavior for non-main callers (tests, tools);
-		// the process can still observe the error via Get() returning nil.
+		// 对测试、工具等非 main 调用方保留历史上的软失败行为；
+		// 调用方仍可通过 Get() 返回 nil 感知错误。
 		fmt.Fprintf(os.Stderr, "config init failed: %v\n", err)
 	}
 }
@@ -75,8 +75,8 @@ func Init() {
 func initConfig() error {
 	cfg := &Config{
 		APIServerPort:         8080,
-		ExperienceImprovement: true, // Default: enabled to help improve the product
-		// Database defaults
+		ExperienceImprovement: true, // 默认启用，用于帮助改进产品
+		// 数据库默认值
 		DBType:    "sqlite",
 		DBPath:    "data/data.db",
 		DBHost:    "localhost",
@@ -86,7 +86,7 @@ func initConfig() error {
 		DBSSLMode: "disable",
 	}
 
-	// Load from environment variables
+	// 从环境变量加载
 	if v := os.Getenv("JWT_SECRET"); v != "" {
 		cfg.JWTSecret = strings.TrimSpace(v)
 	}
@@ -106,24 +106,24 @@ func initConfig() error {
 		}
 	}
 
-	// Transport encryption: default false for easier deployment
-	// Set TRANSPORT_ENCRYPTION=true to enable (requires HTTPS or localhost)
+	// 传输加密：默认关闭，便于部署
+	// 设置 TRANSPORT_ENCRYPTION=true 启用（需要 HTTPS 或 localhost）
 	if v := os.Getenv("TRANSPORT_ENCRYPTION"); v != "" {
 		cfg.TransportEncryption = strings.ToLower(v) == "true"
 	}
 
-	// Experience improvement: anonymous usage statistics
-	// Default enabled, set EXPERIENCE_IMPROVEMENT=false to disable
+	// 体验改进：匿名使用统计
+	// 默认启用，设置 EXPERIENCE_IMPROVEMENT=false 可禁用
 	if v := os.Getenv("EXPERIENCE_IMPROVEMENT"); v != "" {
 		cfg.ExperienceImprovement = strings.ToLower(v) != "false"
 	}
 
-	// Market data provider API keys
+	// 行情数据供应商 API Key
 	cfg.AlpacaAPIKey = os.Getenv("ALPACA_API_KEY")
 	cfg.AlpacaSecretKey = os.Getenv("ALPACA_SECRET_KEY")
 	cfg.TwelveDataKey = os.Getenv("TWELVEDATA_API_KEY")
 
-	// Database configuration
+	// 数据库配置
 	if v := os.Getenv("DB_TYPE"); v != "" {
 		cfg.DBType = strings.ToLower(v)
 	}
@@ -153,10 +153,10 @@ func initConfig() error {
 
 	global = cfg
 
-	// Initialize experience improvement (installation ID will be set after database init)
+	// 初始化体验改进功能（安装 ID 将在数据库初始化后设置）
 	telemetry.Init(cfg.ExperienceImprovement, "")
 
-	// Set up AI token usage tracking callback
+	// 设置 AI token 用量追踪回调
 	mcp.TokenUsageCallback = func(usage mcp.TokenUsage) {
 		telemetry.TrackAIUsage(telemetry.AIUsageEvent{
 			ModelProvider: usage.Provider,
@@ -168,7 +168,7 @@ func initConfig() error {
 	return nil
 }
 
-// Get returns the global configuration
+// Get 返回全局配置
 func Get() *Config {
 	if global == nil {
 		Init()

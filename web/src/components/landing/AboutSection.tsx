@@ -27,7 +27,7 @@ export default function AboutSection({ language }: AboutSectionProps) {
 
   return (
     <section className="py-24 relative overflow-hidden" style={{ background: '#F1ECE2' }}>
-      {/* Background Decoration */}
+      {/* 背景装饰 */}
       <div
         className="absolute top-0 right-0 w-96 h-96 rounded-full blur-3xl opacity-30"
         style={{ background: 'radial-gradient(circle, rgba(224, 72, 59, 0.08) 0%, transparent 70%)' }}
@@ -35,7 +35,7 @@ export default function AboutSection({ language }: AboutSectionProps) {
 
       <div className="max-w-6xl mx-auto px-4">
         <div className="grid lg:grid-cols-2 gap-16 items-center">
-          {/* Left Content */}
+          {/* 左侧内容 */}
           <motion.div
             initial={{ opacity: 0, x: -30 }}
             whileInView={{ opacity: 1, x: 0 }}
@@ -63,7 +63,7 @@ export default function AboutSection({ language }: AboutSectionProps) {
               {t('nofxNotAnotherBot', language)} {t('nofxDescription1', language)}
             </p>
 
-            {/* Feature Pills */}
+            {/* 功能胶囊 */}
             <div className="flex flex-wrap gap-3">
               {features.map((feature, index) => (
                 <motion.div
@@ -97,7 +97,7 @@ export default function AboutSection({ language }: AboutSectionProps) {
             </div>
           </motion.div>
 
-          {/* Right - Terminal */}
+          {/* 右侧 —— 终端 */}
           <motion.div
             initial={{ opacity: 0, x: 30 }}
             whileInView={{ opacity: 1, x: 0 }}
@@ -112,7 +112,7 @@ export default function AboutSection({ language }: AboutSectionProps) {
                 boxShadow: '0 6px 24px rgba(26, 24, 19, 0.12)',
               }}
             >
-              {/* Terminal Header */}
+              {/* 终端头部 */}
               <div
                 className="flex items-center gap-2 px-4 py-3"
                 style={{ background: '#E8E2D5', borderBottom: '1px solid rgba(26, 24, 19, 0.14)' }}
@@ -125,7 +125,7 @@ export default function AboutSection({ language }: AboutSectionProps) {
                 <span className="text-xs ml-2" style={{ color: '#8A8478' }}>terminal</span>
               </div>
 
-              {/* Terminal Content */}
+              {/* 终端内容 */}
               <div className="p-6 font-mono text-sm space-y-2">
                 <div style={{ color: '#8A8478' }}>$ git clone https://github.com/NoFxAiOS/nofx.git</div>
                 <div style={{ color: '#8A8478' }}>$ cd nofx && chmod +x start.sh</div>

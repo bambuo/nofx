@@ -11,7 +11,7 @@ import (
 )
 
 // ============================================================
-// Test RequestBuilder Basic Features
+// 测试 RequestBuilder 基础功能
 // ============================================================
 
 func TestRequestBuilder_BasicUsage(t *testing.T) {
@@ -50,7 +50,7 @@ func TestRequestBuilder_EmptyMessages(t *testing.T) {
 }
 
 // ============================================================
-// Test Message Building Methods
+// 测试消息构建方法
 // ============================================================
 
 func TestRequestBuilder_MultipleMessages(t *testing.T) {
@@ -90,7 +90,7 @@ func TestRequestBuilder_AddConversationHistory(t *testing.T) {
 }
 
 // ============================================================
-// Test Parameter Control Methods
+// 测试参数控制方法
 // ============================================================
 
 func TestRequestBuilder_WithTemperature(t *testing.T) {
@@ -170,7 +170,7 @@ func TestRequestBuilder_WithStopSequences(t *testing.T) {
 }
 
 // ============================================================
-// Test Tool/Function Calling
+// 测试工具/函数调用
 // ============================================================
 
 func TestRequestBuilder_AddTool(t *testing.T) {
@@ -234,7 +234,7 @@ func TestRequestBuilder_AddFunction(t *testing.T) {
 }
 
 // ============================================================
-// Test Convenience Methods
+// 测试便捷方法
 // ============================================================
 
 func TestRequestBuilder_ForChat(t *testing.T) {
@@ -292,7 +292,7 @@ func TestRequestBuilder_ForCreativeWriting(t *testing.T) {
 }
 
 // ============================================================
-// Test CallWithRequest Integration
+// 测试 CallWithRequest 集成
 // ============================================================
 
 func TestClient_CallWithRequest_Success(t *testing.T) {
@@ -322,25 +322,25 @@ func TestClient_CallWithRequest_Success(t *testing.T) {
 		t.Errorf("expected 'Builder response', got '%s'", result)
 	}
 
-	// Verify request body
+	// 验证请求体
 	requests := mockHTTP.GetRequests()
 	if len(requests) != 1 {
 		t.Fatalf("expected 1 request, got %d", len(requests))
 	}
 
-	// Parse request body to verify parameters
+	// 解析请求体以验证参数
 	var body map[string]any
 	decoder := json.NewDecoder(requests[0].Body)
 	if err := decoder.Decode(&body); err != nil {
 		t.Fatalf("failed to decode request body: %v", err)
 	}
 
-	// Verify temperature
+	// 验证 temperature
 	if body["temperature"] != 0.8 {
 		t.Errorf("expected temperature 0.8, got %v", body["temperature"])
 	}
 
-	// Verify messages
+	// 验证消息
 	messages, ok := body["messages"].([]any)
 	if !ok || len(messages) != 2 {
 		t.Error("messages not correctly formatted")
@@ -462,7 +462,7 @@ func TestClient_CallWithRequest_MultiRound(t *testing.T) {
 		WithAPIKey("sk-test-key"),
 	)
 
-	// Build multi-round conversation
+	// 构建多轮对话
 	request := NewRequestBuilder().
 		AddSystemMessage("You are a trading advisor").
 		AddUserMessage("Analyze BTC").
@@ -481,7 +481,7 @@ func TestClient_CallWithRequest_MultiRound(t *testing.T) {
 		t.Errorf("expected 'Multi-round response', got '%s'", result)
 	}
 
-	// Verify request body contains all messages
+	// 验证请求体包含所有消息
 	requests := mockHTTP.GetRequests()
 	var body map[string]any
 	json.NewDecoder(requests[0].Body).Decode(&body)
@@ -520,7 +520,7 @@ func TestClient_CallWithRequest_WithTools(t *testing.T) {
 		t.Fatalf("should not error: %v", err)
 	}
 
-	// Verify request body contains tools
+	// 验证请求体包含工具
 	requests := mockHTTP.GetRequests()
 	var body map[string]any
 	json.NewDecoder(requests[0].Body).Decode(&body)
@@ -565,7 +565,7 @@ func TestClient_CallWithRequest_UsesClientModel(t *testing.T) {
 		WithLogger(mockLogger),
 	)
 
-	// Request does not set model, should use Client's model
+	// Request 未设置模型，应使用 Client 的模型
 	request := NewRequestBuilder().
 		WithUserPrompt("Hello").
 		MustBuild()
@@ -576,7 +576,7 @@ func TestClient_CallWithRequest_UsesClientModel(t *testing.T) {
 
 	client.CallWithRequest(request)
 
-	// Verify DeepSeek's model is used
+	// 验证使用了 DeepSeek 的模型
 	requests := mockHTTP.GetRequests()
 	var body map[string]any
 	json.NewDecoder(requests[0].Body).Decode(&body)

@@ -1,113 +1,71 @@
-# Pull Request - Frontend
+# Pull Request：前端
 
-> **💡 Tip:** Recommended PR title format `type(scope): description`
-> Example: `feat(ui): add dark mode toggle` | `fix(form): resolve validation bug`
+> **💡 提示：** 推荐标题格式为 `type(scope): description`，例如 `feat(ui): add dark mode toggle` 或 `fix(form): resolve validation bug`。
 
----
+## 📝 描述
 
-## 📝 Description
+## 🎯 改动类型
 
+- [ ] 🐛 缺陷修复
+- [ ] ✨ 新功能
+- [ ] 💥 破坏性变更
+- [ ] 🎨 代码样式调整
+- [ ] ♻️ 重构
+- [ ] ⚡ 性能优化
 
----
+## 🔗 关联 Issue
 
-## 🎯 Type of Change
+- 关闭 #
+- 相关 #
 
-- [ ] 🐛 Bug fix
-- [ ] ✨ New feature
-- [ ] 💥 Breaking change
-- [ ] 🎨 Code style update
-- [ ] ♻️ Refactoring
-- [ ] ⚡ Performance improvement
+## 📋 修改内容
 
----
+## 📸 截图或演示
 
-## 🔗 Related Issues
+<!-- UI 改动请提供修改前后的截图或视频演示 -->
 
-- Closes #
-- Related to #
+**修改前：**
 
----
+**修改后：**
 
-## 📋 Changes Made
+## 🧪 测试
 
--
--
+### 测试环境
 
----
+- **操作系统：**
+- **Node 版本：**
+- **浏览器：**
 
-## 📸 Screenshots / Demo
+### 手动测试
 
-<!-- For UI changes, include before/after screenshots or video demo -->
+- [ ] 已在开发模式测试
+- [ ] 已在生产构建测试
+- [ ] 已在多个浏览器测试
+- [ ] 已验证响应式布局
+- [ ] 已确认现有功能未受影响
 
-**Before:**
+## 🌐 国际化
 
+- [ ] 所有面向用户的文本均支持国际化
+- [ ] 已提供所需的语言版本
+- [ ] 不涉及
 
-**After:**
+## ✅ 检查清单
 
+- [ ] 代码符合项目风格
+- [ ] 已完成自查
+- [ ] 复杂逻辑已添加注释
+- [ ] `npm run build` 通过
+- [ ] `npm run lint` 通过
+- [ ] 控制台没有错误或警告
+- [ ] 已新增或更新组件测试，且测试通过
+- [ ] 已更新相关文档和 TypeScript 类型
+- [ ] 已提交符合约定格式的提交，并基于最新 `dev` 分支变基
 
----
+## 📚 补充说明
 
-## 🧪 Testing
+提交本 PR 即确认：
 
-### Test Environment
-- **OS:**
-- **Node Version:**
-- **Browser(s):**
-
-### Manual Testing
-- [ ] Tested in development mode
-- [ ] Tested production build
-- [ ] Tested on multiple browsers
-- [ ] Tested responsive design
-- [ ] Verified no existing functionality broke
-
----
-
-## 🌐 Internationalization
-
-- [ ] All user-facing text supports i18n
-- [ ] Both English and Chinese versions provided
-- [ ] N/A
-
----
-
-## ✅ Checklist
-
-### Code Quality
-- [ ] Code follows project style
-- [ ] Self-review completed
-- [ ] Comments added for complex logic
-- [ ] Code builds successfully (`npm run build`)
-- [ ] Ran `npm run lint`
-- [ ] No console errors or warnings
-
-### Testing
-- [ ] Component tests added/updated
-- [ ] Tests pass locally
-
-### Documentation
-- [ ] Updated relevant documentation
-- [ ] Updated type definitions (TypeScript)
-- [ ] Added JSDoc comments where necessary
-
-### Git
-- [ ] Commits follow conventional format
-- [ ] Rebased on latest `dev` branch
-- [ ] No merge conflicts
-
----
-
-## 📚 Additional Notes
-
-
----
-
-**By submitting this PR, I confirm:**
-
-- [ ] I have read the [Contributing Guidelines](../../CONTRIBUTING.md)
-- [ ] I agree to the [Code of Conduct](../../CODE_OF_CONDUCT.md)
-- [ ] My contribution is licensed under AGPL-3.0
-
----
-
-🌟 **Thank you for your contribution!**
+- [ ] 已阅读[贡献指南](../../CONTRIBUTING.md)
+- [ ] 同意遵守[行为准则](../../CODE_OF_CONDUCT.md)
+- [ ] 贡献将按 AGPL-3.0 许可发布

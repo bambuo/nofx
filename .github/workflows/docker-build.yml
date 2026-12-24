@@ -153,7 +153,7 @@ jobs:
         env:
           IMAGE_BASE: ${{ needs.prepare.outputs.image_base }}
         run: |
-          # Convert branch name: release/stable -> release-stable (matching Docker metadata action)
+          # 转换分支名：release/stable -> release-stable（与 Docker metadata action 保持一致）
           REF_NAME=$(echo "${{ github.ref_name }}" | sed 's/\//-/g')
           GHCR_IMAGE="${{ env.REGISTRY_GHCR }}/${IMAGE_BASE}/nofx-${{ matrix.image_suffix }}"
 
@@ -166,7 +166,7 @@ jobs:
             "${GHCR_IMAGE}:${REF_NAME}-amd64" \
             "${GHCR_IMAGE}:${REF_NAME}-arm64"
 
-          # Only main branch gets the 'latest' tag (not dev)
+          # 只有 main 分支获得 'latest' 标签（dev 不获得）
           if [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
             docker buildx imagetools create -t "${GHCR_IMAGE}:latest" \
               "${GHCR_IMAGE}:${REF_NAME}-amd64" \
@@ -174,7 +174,7 @@ jobs:
             echo "✅ Created latest tag (main branch only)"
           fi
 
-          # release/stable branch gets the 'stable' tag
+          # release/stable 分支获得 'stable' 标签
           if [[ "${{ github.ref }}" == "refs/heads/release/stable" ]]; then
             docker buildx imagetools create -t "${GHCR_IMAGE}:stable" \
               "${GHCR_IMAGE}:${REF_NAME}-amd64" \

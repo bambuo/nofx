@@ -10,7 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// handleTraderList Trader list
+// handleTraderList 交易员列表
 func (s *Server) handleTraderList(c *gin.Context) {
 	userID := c.GetString("user_id")
 	traders, err := s.store.Trader().List(userID)
@@ -21,7 +21,7 @@ func (s *Server) handleTraderList(c *gin.Context) {
 
 	result := make([]map[string]any, 0, len(traders))
 	for _, trader := range traders {
-		// Get real-time running status
+		// 获取实时运行状态
 		isRunning := trader.IsRunning
 		if at, err := s.traderManager.GetTrader(trader.ID); err == nil {
 			status := at.GetStatus()
@@ -30,7 +30,7 @@ func (s *Server) handleTraderList(c *gin.Context) {
 			}
 		}
 
-		// Get strategy name if strategy_id is set
+		// 如果设置了 strategy_id 则获取策略名称
 		var strategyName string
 		if trader.StrategyID != "" {
 			if strategy, err := s.store.Strategy().Get(userID, trader.StrategyID); err == nil {
@@ -38,12 +38,12 @@ func (s *Server) handleTraderList(c *gin.Context) {
 			}
 		}
 
-		// Return complete AIModelID (e.g. "admin_deepseek"), don't truncate
-		// Frontend needs complete ID to verify model exists (consistent with handleGetTraderConfig)
+		// 返回完整 AIModelID（例如 "admin_deepseek"），不要截断
+		// 前端需要完整 ID 验证模型存在（与 handleGetTraderConfig 一致）
 		result = append(result, map[string]any{
 			"trader_id":           trader.ID,
 			"trader_name":         trader.Name,
-			"ai_model":            trader.AIModelID, // Use complete ID
+			"ai_model":            trader.AIModelID, // 使用完整 ID
 			"exchange_id":         trader.ExchangeID,
 			"is_running":          isRunning,
 			"show_in_competition": trader.ShowInCompetition,
@@ -56,7 +56,7 @@ func (s *Server) handleTraderList(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
-// handleGetTraderConfig Get trader detailed configuration
+// handleGetTraderConfig 获取交易员详细配置
 func (s *Server) handleGetTraderConfig(c *gin.Context) {
 	userID := c.GetString("user_id")
 	traderID := c.Param("id")
@@ -73,7 +73,7 @@ func (s *Server) handleGetTraderConfig(c *gin.Context) {
 	}
 	traderConfig := fullCfg.Trader
 
-	// Get real-time running status
+	// 获取实时运行状态
 	isRunning := traderConfig.IsRunning
 	if at, err := s.traderManager.GetTrader(traderID); err == nil {
 		status := at.GetStatus()
@@ -82,7 +82,7 @@ func (s *Server) handleGetTraderConfig(c *gin.Context) {
 		}
 	}
 
-	// Return complete model ID without conversion, consistent with frontend model list
+	// 原样返回完整模型 ID，与前端模型列表一致
 	aiModelID := traderConfig.AIModelID
 
 	result := map[string]any{
@@ -107,7 +107,7 @@ func (s *Server) handleGetTraderConfig(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
-// handleStatus System status
+// handleStatus 系统状态
 func (s *Server) handleStatus(c *gin.Context) {
 	_, traderID, err := s.getTraderFromQuery(c)
 	if err != nil {
@@ -125,7 +125,7 @@ func (s *Server) handleStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, status)
 }
 
-// handleAccount Account information
+// handleAccount 账户信息
 func (s *Server) handleAccount(c *gin.Context) {
 	_, traderID, err := s.getTraderFromQuery(c)
 	if err != nil {
@@ -155,7 +155,7 @@ func (s *Server) handleAccount(c *gin.Context) {
 	c.JSON(http.StatusOK, account)
 }
 
-// handlePositions Position list
+// handlePositions 仓位列表
 func (s *Server) handlePositions(c *gin.Context) {
 	_, traderID, err := s.getTraderFromQuery(c)
 	if err != nil {
@@ -178,7 +178,7 @@ func (s *Server) handlePositions(c *gin.Context) {
 	c.JSON(http.StatusOK, positions)
 }
 
-// handlePositionHistory Historical closed positions with statistics
+// handlePositionHistory 带统计的已平仓历史
 func (s *Server) handlePositionHistory(c *gin.Context) {
 	_, traderID, err := s.getTraderFromQuery(c)
 	if err != nil {
@@ -192,14 +192,14 @@ func (s *Server) handlePositionHistory(c *gin.Context) {
 		return
 	}
 
-	// Get optional query parameters
+	// 获取可选查询参数
 	limitStr := c.DefaultQuery("limit", "100")
 	limit := 100
 	if l, err := strconv.Atoi(limitStr); err == nil && l > 0 && l <= 500 {
 		limit = l
 	}
 
-	// Get store
+	// 获取存储
 	store := trader.GetStore()
 	if store == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Store not available"})
@@ -221,20 +221,20 @@ func (s *Server) handlePositionHistory(c *gin.Context) {
 	traderIDs := []string{trader.GetID()}
 	var traderIDPatterns []string
 
-	// Get closed positions
+	// 获取已平仓仓位
 	positions, err := store.Position().GetClosedPositionsByTraderFilters(traderIDs, traderIDPatterns, limit)
 	if err != nil {
 		SafeInternalError(c, "Get position history", err)
 		return
 	}
 
-	// Get statistics
+	// 获取统计数据
 	stats, _ := store.Position().GetFullStatsByTraderFilters(traderIDs, traderIDPatterns)
 
-	// Get symbol stats
+	// 获取 symbol 统计
 	symbolStats, _ := store.Position().GetSymbolStatsByTraderFilters(traderIDs, traderIDPatterns, 10)
 
-	// Get direction stats
+	// 获取方向统计
 	directionStats, _ := store.Position().GetDirectionStatsByTraderFilters(traderIDs, traderIDPatterns)
 
 	c.JSON(http.StatusOK, gin.H{
@@ -245,7 +245,7 @@ func (s *Server) handlePositionHistory(c *gin.Context) {
 	})
 }
 
-// handleTrades Historical trades list
+// handleTrades 历史成交列表
 func (s *Server) handleTrades(c *gin.Context) {
 	_, traderID, err := s.getTraderFromQuery(c)
 	if err != nil {
@@ -259,7 +259,7 @@ func (s *Server) handleTrades(c *gin.Context) {
 		return
 	}
 
-	// Get optional query parameters
+	// 获取可选查询参数
 	symbol := c.Query("symbol")
 	limitStr := c.DefaultQuery("limit", "100")
 	limit := 100
@@ -267,12 +267,12 @@ func (s *Server) handleTrades(c *gin.Context) {
 		limit = l
 	}
 
-	// Normalize symbol (add USDT suffix if not present)
+	// 规范化 symbol（如果缺少 USDT 后缀则添加）
 	if symbol != "" {
 		symbol = market.Normalize(symbol)
 	}
 
-	// Get trades from store
+	// 从存储获取成交记录
 	store := trader.GetStore()
 	if store == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Store not available"})
@@ -285,7 +285,7 @@ func (s *Server) handleTrades(c *gin.Context) {
 		return
 	}
 
-	// Filter by symbol if specified
+	// 如果指定了交易对象则进行过滤
 	if symbol != "" {
 		var result []any
 		for _, trade := range allTrades {
@@ -300,7 +300,7 @@ func (s *Server) handleTrades(c *gin.Context) {
 	c.JSON(http.StatusOK, allTrades)
 }
 
-// handleOrders Order list (all orders including open, close, stop loss, take profit, etc.)
+// handleOrders 订单列表（所有订单，包括开仓、平仓、止损、止盈等）
 func (s *Server) handleOrders(c *gin.Context) {
 	_, traderID, err := s.getTraderFromQuery(c)
 	if err != nil {
@@ -314,28 +314,28 @@ func (s *Server) handleOrders(c *gin.Context) {
 		return
 	}
 
-	// Get optional query parameters
+	// 获取可选查询参数
 	symbol := c.Query("symbol")
-	statusFilter := c.Query("status") // NEW, FILLED, CANCELED, etc.
+	statusFilter := c.Query("status") // NEW、FILLED、CANCELED 等
 	limitStr := c.DefaultQuery("limit", "100")
 	limit := 100
 	if l, err := strconv.Atoi(limitStr); err == nil && l > 0 {
 		limit = l
 	}
 
-	// Normalize symbol (add USDT suffix if not present)
+	// 规范化 symbol（如果缺少 USDT 后缀则添加）
 	if symbol != "" {
 		symbol = market.Normalize(symbol)
 	}
 
-	// Get orders from store
+	// 从存储获取订单
 	store := trader.GetStore()
 	if store == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Store not available"})
 		return
 	}
 
-	// Get orders with filters applied at database level
+	// 在数据库层应用筛选获取订单
 	orders, err := store.Order().GetTraderOrdersFiltered(trader.GetID(), symbol, statusFilter, limit)
 	if err != nil {
 		SafeInternalError(c, "Get orders", err)
@@ -345,7 +345,7 @@ func (s *Server) handleOrders(c *gin.Context) {
 	c.JSON(http.StatusOK, orders)
 }
 
-// handleOrderFills Order fill details (all fills for a specific order)
+// handleOrderFills 订单成交详情（指定订单的所有成交）
 func (s *Server) handleOrderFills(c *gin.Context) {
 	orderIDStr := c.Param("id")
 	orderID, err := strconv.ParseInt(orderIDStr, 10, 64)
@@ -372,7 +372,7 @@ func (s *Server) handleOrderFills(c *gin.Context) {
 		return
 	}
 
-	// Get fills for this order, scoped to the trader (ownership boundary).
+	// 获取此订单的成交，限定到该交易员（所有权边界）。
 	fills, err := store.Order().GetOrderFills(traderID, orderID)
 	if err != nil {
 		SafeInternalError(c, "Get order fills", err)
@@ -382,7 +382,7 @@ func (s *Server) handleOrderFills(c *gin.Context) {
 	c.JSON(http.StatusOK, fills)
 }
 
-// handleOpenOrders Get open orders (pending SL/TP) from exchange
+// handleOpenOrders 从交易所获取挂单（待触发 SL/TP）
 func (s *Server) handleOpenOrders(c *gin.Context) {
 	_, traderID, err := s.getTraderFromQuery(c)
 	if err != nil {
@@ -396,17 +396,17 @@ func (s *Server) handleOpenOrders(c *gin.Context) {
 		return
 	}
 
-	// Get symbol parameter (required for exchange query)
+	// 获取 symbol 参数（交易所查询必需）
 	symbol := c.Query("symbol")
 	if symbol == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "symbol parameter is required"})
 		return
 	}
 
-	// Normalize symbol
+	// 规范化交易符号
 	symbol = market.Normalize(symbol)
 
-	// Get open orders from exchange
+	// 从交易所获取挂单
 	openOrders, err := trader.GetOpenOrders(symbol)
 	if err != nil {
 		SafeInternalError(c, "Get open orders", err)

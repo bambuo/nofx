@@ -1,8 +1,8 @@
 package mcp
 
-// Logger interface (abstract dependency)
-// Uses Printf-style method names for easy integration with mainstream logging libraries like logrus, zap, etc.
-// Default uses global logger package (see mcp/config.go)
+// Logger 接口（抽象依赖）
+// 使用 Printf 风格的方法名，便于与 logrus、zap 等主流日志库集成。
+// 默认使用全局 logger 包（参见 mcp/config.go）
 type Logger interface {
 	Debugf(format string, args ...any)
 	Infof(format string, args ...any)
@@ -10,7 +10,7 @@ type Logger interface {
 	Errorf(format string, args ...any)
 }
 
-// noopLogger no-op logger implementation (used in tests)
+// noopLogger 空操作日志实现（用于测试）
 type noopLogger struct{}
 
 func (l *noopLogger) Debugf(format string, args ...any) {}
@@ -18,7 +18,7 @@ func (l *noopLogger) Infof(format string, args ...any)  {}
 func (l *noopLogger) Warnf(format string, args ...any)  {}
 func (l *noopLogger) Errorf(format string, args ...any) {}
 
-// NewNoopLogger creates no-op logger (for testing)
+// NewNoopLogger 创建空操作日志器（用于测试）
 func NewNoopLogger() Logger {
 	return &noopLogger{}
 }

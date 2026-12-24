@@ -9,7 +9,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// Currency is an uppercase asset or settlement code such as USDT or USDC.
+// Currency 是大写的资产或结算代码，例如 USDT、USDC。
 type Currency string
 
 const CurrencyUnknown Currency = "UNKNOWN"
@@ -22,9 +22,8 @@ func ParseCurrency(value string) Currency {
 	return Currency(v)
 }
 
-// Money is an exact decimal amount tagged with its currency. Exchange adapters
-// populate the actual settlement currency; UNKNOWN is reserved for legacy
-// snapshots whose source format did not expose one.
+// Money 是带有币种标记的精确十进制金额。交易所适配器负责填写实际结算币种；
+// 旧格式快照未暴露币种时使用 UNKNOWN。
 type Money struct {
 	amount   decimal.Decimal
 	currency Currency
@@ -49,8 +48,7 @@ func (m Money) Add(other Money) (Money, error) {
 	return NewMoney(m.amount.Add(other.amount), m.currency), nil
 }
 
-// Quantity is a non-negative base-asset amount. Sign is represented by
-// PositionSide, not by a negative quantity.
+// Quantity 是非负的基础资产数量，方向由 PositionSide 表示，不使用负数表示。
 type Quantity struct {
 	value decimal.Decimal
 }
@@ -69,8 +67,7 @@ func (q Quantity) String() string              { return q.value.String() }
 func (q Quantity) Add(other Quantity) Quantity { return Quantity{value: q.value.Add(other.value)} }
 func (q Quantity) Sub(other Quantity) Quantity { return Quantity{value: q.value.Sub(other.value)} }
 
-// Price is a non-negative quote-currency price. Missing optional prices use
-// zero; callers decide whether zero is acceptable for the field.
+// Price 是非负的计价币价格。可选价格缺失时为零，由调用方判断该字段是否允许为零。
 type Price struct {
 	value decimal.Decimal
 }
@@ -87,8 +84,8 @@ func (p Price) Decimal() decimal.Decimal { return p.value }
 func (p Price) IsPositive() bool         { return p.value.IsPositive() }
 func (p Price) String() string           { return p.value.String() }
 
-// InstrumentID identifies the venue-local symbol used by execution. It keeps
-// venue and symbol together so two exchanges cannot silently share state.
+// InstrumentID 标识执行使用的交易所本地符号。场所与符号成对保存，
+// 避免不同交易所的错误共享状态。
 type InstrumentID struct {
 	Venue  string
 	Symbol string
@@ -105,8 +102,7 @@ func NewInstrumentID(venue, symbol string) (InstrumentID, error) {
 
 func (i InstrumentID) Key() string { return i.Venue + ":" + strings.ToUpper(i.Symbol) }
 
-// AccountSnapshot is venue-observed account state. It is a snapshot, not an
-// aggregate whose values should be edited in place.
+// AccountSnapshot 是交易所观测到的账户状态，属于只读快照，不应被原地修改。
 type AccountSnapshot struct {
 	Currency         Currency
 	TotalEquity      decimal.Decimal
@@ -117,8 +113,7 @@ type AccountSnapshot struct {
 	ObservedAt       time.Time
 }
 
-// PositionSnapshot is venue-observed exposure. Quantity is always positive;
-// direction is explicit in Side.
+// PositionSnapshot 是交易所观测到的仓位敞口。数量始终非负，方向由 Side 明确表示。
 type PositionSnapshot struct {
 	Instrument       InstrumentID
 	Side             PositionSide
@@ -133,8 +128,7 @@ type PositionSnapshot struct {
 	ObservedAt       time.Time
 }
 
-// OrderSide is the exchange order instruction. It is deliberately separate
-// from PositionSide.
+// OrderSide 是发送给交易所的订单方向，与表示仓位方向的 PositionSide 严格区分。
 type OrderSide string
 
 const (
@@ -168,8 +162,7 @@ const (
 	TimeInForceFOK TimeInForce = "FOK"
 )
 
-// OrderIntent is the canonical instruction sent to an execution venue. It is
-// immutable from the caller's perspective and carries an idempotency key.
+// OrderIntent 是发送到执行场所的规范指令，对调用方保持不可变，并携带幂等键。
 type OrderIntent struct {
 	ClientOrderID string
 	Instrument    InstrumentID
@@ -227,8 +220,8 @@ func NewMarketCloseIntent(venue, symbol, clientOrderID string, side PositionSide
 	}, nil
 }
 
-// OrderState is a total, venue-independent lifecycle. Unknown is an explicit
-// state: a timeout or lost acknowledgement must not be mistaken for rejection.
+// OrderState 是与交易所无关的完整生命周期。UNKNOWN 是显式状态，
+// 超时或丢失确认不能被误判为拒单。
 type OrderState string
 
 const (
@@ -276,9 +269,8 @@ func (s OrderState) IsTerminal() bool {
 	}
 }
 
-// OrderReport is a cumulative order snapshot returned by submit/query. A
-// partially filled terminal order can be FILLED or CANCELED/EXPIRED with a
-// nonzero cumulative fill; consumers must inspect both State and FilledQuantity.
+// OrderReport 是提交或查询返回的累计订单快照。已有部分成交的终态订单可能处于
+// FILLED、CANCELED 或 EXPIRED，并携带非零累计成交量；调用方必须同时检查 State 和 FilledQuantity。
 type OrderReport struct {
 	VenueOrderID      string
 	ClientOrderID     string
@@ -302,8 +294,8 @@ func (r OrderReport) HasVenueReference() bool {
 	return strings.TrimSpace(r.VenueOrderID) != "" || strings.TrimSpace(r.ClientOrderID) != "" || r.ClientOrderIndex > 0
 }
 
-// Fill is an incremental execution. ExchangeTradeID is the idempotency key for
-// persisting fills; cumulative quantities belong on OrderReport, not here.
+// Fill 是一次增量成交。ExchangeTradeID 是成交落库的幂等键；
+// 累计成交量属于 OrderReport，不属于 Fill。
 type Fill struct {
 	ExchangeTradeID string
 	OrderID         string
@@ -320,9 +312,8 @@ type Fill struct {
 	ExecutedAt      time.Time
 }
 
-// ExecutionVenue is the typed port used by the AI trading path. Existing
-// exchange implementations are adapted behind it while their native SDK/map
-// format remains private to the adapter.
+// ExecutionVenue 是 AI 交易路径使用的类型化端口。现有交易所实现通过适配器接入，
+// 原生 SDK 与 map 格式保持在适配器内部。
 type ExecutionVenue interface {
 	AccountSnapshot(context.Context) (AccountSnapshot, error)
 	Positions(context.Context) ([]PositionSnapshot, error)

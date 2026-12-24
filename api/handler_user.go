@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// handleLogout Add current token to blacklist
+// handleLogout 将当前令牌加入黑名单
 func (s *Server) handleLogout(c *gin.Context) {
 	authHeader := c.GetHeader("Authorization")
 	if authHeader == "" {
@@ -43,9 +43,9 @@ func (s *Server) handleLogout(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Logged out"})
 }
 
-// handleRegister Handle user registration request.
-// handleRegister allows registration only when no users exist yet (first-time setup).
-// This is a single-user system; subsequent registrations are permanently closed.
+// handleRegister 处理用户注册请求。
+// handleRegister 仅当尚无用户时允许注册（首次设置）。
+// 这是单用户系统；后续注册永久关闭。
 func (s *Server) handleRegister(c *gin.Context) {
 	userCount, err := s.store.User().Count()
 	if err != nil {
@@ -74,21 +74,21 @@ func (s *Server) handleRegister(c *gin.Context) {
 		lang = "en"
 	}
 
-	// Check if email already exists
+	// 检查 email 是否已存在
 	_, err = s.store.User().GetByEmail(req.Email)
 	if err == nil {
 		c.JSON(http.StatusConflict, gin.H{"error": "Email already registered"})
 		return
 	}
 
-	// Generate password hash
+	// 生成密码哈希
 	passwordHash, err := auth.HashPassword(req.Password)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Password processing failed"})
 		return
 	}
 
-	// Create user
+	// 创建用户
 	userID := uuid.New().String()
 	user := &store.User{
 		ID:           userID,
@@ -102,20 +102,20 @@ func (s *Server) handleRegister(c *gin.Context) {
 		return
 	}
 
-	// NOTE: Orphan record adoption was removed for security reasons. Previously,
-	// after a reset-account call, any new user would inherit the prior owner's
-	// wallet keys and exchange API credentials — a catastrophic IDOR/takeover
-	// path. Operators who need to migrate credentials across users must do so
-	// explicitly via export/import, never via implicit adoption on registration.
+	// 注意：出于安全原因，已移除孤儿记录接管机制。此前，
+	// reset-account 之后，任何新用户都会继承前一位所有者的
+	// 钱包密钥和交易所 API 凭据 —— 这是灾难性的 IDOR/账户接管
+	// 路径。需要跨用户迁移凭据的运维人员必须
+	// 通过导出/导入显式完成，绝不能在注册时隐式接管。
 
-	// Generate JWT token
+	// 生成 JWT 令牌
 	token, err := auth.GenerateJWT(user.ID, user.Email)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
 		return
 	}
 
-	// Initialize default model and exchange configs for user
+	// 为用户初始化默认模型和交易所配置
 	err = s.initUserDefaultConfigs(user.ID, lang)
 	if err != nil {
 		logger.Infof("Failed to initialize user default configs: %v", err)
@@ -129,14 +129,14 @@ func (s *Server) handleRegister(c *gin.Context) {
 	})
 }
 
-// dummyPasswordHash is a valid bcrypt hash of a throwaway value. It is compared
-// against when the submitted email does not exist so that login takes roughly
-// the same time whether or not the account exists — closing the timing side
-// channel that would otherwise let an attacker enumerate valid emails (a fast
-// "no such user" vs. a slow bcrypt compare). It is not a secret.
+// dummyPasswordHash 是临时值的有效 bcrypt 哈希。在提交的 email 不存在时
+// 会用它进行比较，使登录耗时大致
+// 相同，无论账户是否存在 —— 从而关闭时序侧
+// 信道，否则攻击者可枚举有效 email（快速返回
+// "no such user" 对比缓慢的 bcrypt 比较）。它不是机密。
 const dummyPasswordHash = "$2a$10$0iF0bCoQLJ6Ph1bF.MXwHOW.IMTxQjeEW.w38dctRQAB2kwB6ga1q"
 
-// handleLogin Handle user login request
+// handleLogin 处理用户登录请求
 func (s *Server) handleLogin(c *gin.Context) {
 	var req struct {
 		Email    string `json:"email" binding:"required,email"`
@@ -148,23 +148,23 @@ func (s *Server) handleLogin(c *gin.Context) {
 		return
 	}
 
-	// Get user information
+	// 获取用户信息
 	user, err := s.store.User().GetByEmail(req.Email)
 	if err != nil {
-		// Perform a dummy comparison so the response time does not reveal
-		// whether the email exists (anti user-enumeration), then fail uniformly.
+		// 执行一次虚拟比较，使响应时间不会泄露
+		// email 是否存在（防用户枚举），然后统一失败。
 		auth.CheckPassword(req.Password, dummyPasswordHash)
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Email or password incorrect"})
 		return
 	}
 
-	// Verify password
+	// 验证密码
 	if !auth.CheckPassword(req.Password, user.PasswordHash) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Email or password incorrect"})
 		return
 	}
 
-	// Issue token directly after password verification.
+	// 密码验证后直接签发令牌。
 	token, err := auth.GenerateJWT(user.ID, user.Email)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
@@ -179,7 +179,7 @@ func (s *Server) handleLogin(c *gin.Context) {
 	})
 }
 
-// handleChangePassword changes the password for the currently authenticated user.
+// handleChangePassword 修改当前已认证用户的密码。
 func (s *Server) handleChangePassword(c *gin.Context) {
 	userID := c.GetString("user_id")
 	var req struct {
@@ -201,20 +201,20 @@ func (s *Server) handleChangePassword(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Password updated"})
 }
 
-// NOTE: Password and account recovery used to live here as the public,
-// unauthenticated handlers handleResetPassword / handleResetAccount. They were
-// removed because an unauthenticated recovery endpoint is a remotely
-// exploitable auth-bypass on any public-facing deployment: the confirm phrase
-// was embedded in the frontend (and echoed back by the API), so it was friction
-// rather than authentication. Recovery now lives in the local CLI
-// (`nofx reset-password` / `nofx reset-account`, see cli.go), which requires
-// shell access to the host — something a remote attacker does not have.
+// 注意：密码和账户恢复过去作为公开且未认证的
+// handleResetPassword / handleResetAccount 处理器位于此处。它们已被
+// 移除，因为未认证的恢复端点在任何公网部署中都是可远程
+// 利用的认证绕过：确认短语嵌入在前端
+// （并由 API 回显），因此只是阻力
+// 而非身份验证。恢复功能现在位于本地 CLI
+// （`nofx reset-password` / `nofx reset-account`，见 cli.go），需要
+// 主机的 shell 访问权限 —— 远程攻击者不具备此权限。
 
-// initUserDefaultConfigs Initialize default configs for new user
+// initUserDefaultConfigs 为新用户初始化默认配置
 func (s *Server) initUserDefaultConfigs(userID string, lang string) error {
 	if err := s.createDefaultStrategies(userID, lang); err != nil {
 		logger.Warnf("Failed to create default strategies for user %s: %v", userID, err)
-		// Non-fatal: user can create strategies manually
+		// 非致命：用户可手动创建策略
 	}
 	logger.Infof("✓ User %s registration completed with default strategies", userID)
 	return nil
@@ -243,13 +243,13 @@ func (s *Server) createDefaultStrategies(userID string, lang string) error {
 		locale = locales["en"]
 	}
 
-	// GetDefaultStrategyConfig only supports zh/en; map id -> en
+	// GetDefaultStrategyConfig 仅支持 zh/en；将 id 映射为 en
 	configLang := lang
 	if lang == "id" {
 		configLang = "en"
 	}
 
-	// Pre-build all strategy objects before opening the transaction
+	// 开启事务前预先构建所有策略对象
 	var strategies []*store.Strategy
 	{
 		config := store.GetDefaultStrategyConfig(configLang)
@@ -280,8 +280,8 @@ func (s *Server) createDefaultStrategies(userID string, lang string) error {
 	}
 
 	return s.store.Transaction(func(tx *gorm.DB) error {
-		// Remove obsolete built-in risk-profile presets for this user. If a trader still
-		// references one of them, keep it to avoid breaking an existing running setup.
+		// 移除此用户过时的内置风险配置预设。如果仍有交易员
+		// 引用其中某项，则保留它，避免破坏现有运行配置。
 		deleteResult := tx.Where("user_id = ? AND name IN ? AND id NOT IN (SELECT strategy_id FROM traders WHERE user_id = ? AND strategy_id IS NOT NULL)", userID, legacyDefaultNames, userID).
 			Delete(&store.Strategy{})
 		if deleteResult.Error != nil {

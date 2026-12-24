@@ -12,12 +12,12 @@ import (
 	"gorm.io/gorm"
 )
 
-// AIModelStore AI model storage
+// AIModelStore AI 模型存储
 type AIModelStore struct {
 	db *gorm.DB
 }
 
-// AIModel AI model configuration
+// AIModel AI 模型配置
 type AIModel struct {
 	ID              string                 `gorm:"primaryKey" json:"id"`
 	UserID          string                 `gorm:"column:user_id;not null;default:default;index" json:"user_id"`
@@ -33,13 +33,13 @@ type AIModel struct {
 
 func (AIModel) TableName() string { return "ai_models" }
 
-// NewAIModelStore creates a new AIModelStore
+// NewAIModelStore 创建新的 AIModelStore
 func NewAIModelStore(db *gorm.DB) *AIModelStore {
 	return &AIModelStore{db: db}
 }
 
 func (s *AIModelStore) initTables() error {
-	// For PostgreSQL with existing table, skip AutoMigrate
+	// PostgreSQL 已存在表时跳过 AutoMigrate
 	if s.db.Dialector.Name() == "postgres" {
 		var tableExists int64
 		s.db.Raw(`SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'ai_models'`).Scan(&tableExists)
@@ -51,11 +51,11 @@ func (s *AIModelStore) initTables() error {
 }
 
 func (s *AIModelStore) initDefaultData() error {
-	// No longer pre-populate AI models - create on demand when user configures
+	// 不再预置 AI 模型 —— 在用户配置时按需创建
 	return nil
 }
 
-// List retrieves user's AI model list
+// List 获取用户的 AI 模型列表
 func (s *AIModelStore) List(userID string) ([]*AIModel, error) {
 	var models []*AIModel
 	err := s.db.Where("user_id = ?", userID).Order("id").Find(&models).Error
@@ -65,7 +65,7 @@ func (s *AIModelStore) List(userID string) ([]*AIModel, error) {
 	return models, nil
 }
 
-// Get retrieves a single AI model
+// Get 获取单个 AI 模型
 func (s *AIModelStore) Get(userID, modelID string) (*AIModel, error) {
 	if modelID == "" {
 		return nil, fmt.Errorf("model ID cannot be empty")
@@ -95,7 +95,7 @@ func (s *AIModelStore) Get(userID, modelID string) (*AIModel, error) {
 	return nil, gorm.ErrRecordNotFound
 }
 
-// GetByID retrieves an AI model by ID only
+// GetByID 仅按 ID 获取 AI 模型
 func (s *AIModelStore) GetByID(modelID string) (*AIModel, error) {
 	if modelID == "" {
 		return nil, fmt.Errorf("model ID cannot be empty")
@@ -109,7 +109,7 @@ func (s *AIModelStore) GetByID(modelID string) (*AIModel, error) {
 	return &model, nil
 }
 
-// GetDefault retrieves the default enabled AI model
+// GetDefault 获取默认启用的 AI 模型
 func (s *AIModelStore) GetDefault(userID string) (*AIModel, error) {
 	if userID == "" {
 		userID = "default"
@@ -143,8 +143,8 @@ func (s *AIModelStore) firstEnabledUsable(userID string) (*AIModel, error) {
 	return nil, gorm.ErrRecordNotFound
 }
 
-// GetAnyEnabled returns the first enabled AI model across all users.
-// Used by single-user features (e.g. Telegram bot) that need any working LLM client.
+// GetAnyEnabled 返回所有用户中第一个已启用的 AI 模型。
+// 供需要可用 LLM 客户端的单用户功能（例如 Telegram 机器人）使用。
 func (s *AIModelStore) GetAnyEnabled() (*AIModel, error) {
 	var models []AIModel
 	err := s.db.Where("enabled = ?", true).
@@ -179,18 +179,18 @@ func hasUsableAPIKey(model AIModel) bool {
 	return envKey != "" && strings.TrimSpace(os.Getenv(envKey)) != ""
 }
 
-// Update updates AI model, creates if not exists
-// IMPORTANT: If apiKey is empty string, the existing API key will be preserved (not overwritten)
+// Update 更新 AI 模型，不存在时创建
+// 重要：如果 apiKey 为空字符串，将保留现有 API 密钥（不会覆盖）
 func (s *AIModelStore) Update(userID, id string, enabled bool, apiKey, customAPIURL, customModelName string) error {
 	return s.UpdateWithName(userID, id, "", enabled, apiKey, customAPIURL, customModelName)
 }
 
 func (s *AIModelStore) UpdateWithName(userID, id, name string, enabled bool, apiKey, customAPIURL, customModelName string) error {
-	// Try exact ID match first
+	// 先尝试精确匹配 ID
 	var existingModel AIModel
 	err := s.db.Where("user_id = ? AND id = ?", userID, id).First(&existingModel).Error
 	if err == nil {
-		// Update existing model
+		// 更新现有模型
 		updates := map[string]any{
 			"enabled":           enabled,
 			"custom_api_url":    customAPIURL,
@@ -200,14 +200,14 @@ func (s *AIModelStore) UpdateWithName(userID, id, name string, enabled bool, api
 		if strings.TrimSpace(name) != "" {
 			updates["name"] = strings.TrimSpace(name)
 		}
-		// If apiKey is not empty, update it (encryption handled by crypto.EncryptedString)
+		// 如果 apiKey 非空则更新它（加密由 crypto.EncryptedString 处理）
 		if apiKey != "" {
 			updates["api_key"] = crypto.EncryptedString(apiKey)
 		}
 		return s.db.Model(&existingModel).Updates(updates).Error
 	}
 
-	// Try legacy logic compatibility: use id as provider to search
+	// 尝试兼容旧逻辑：使用 id 作为 provider 查询
 	provider := id
 	err = s.db.Where("user_id = ? AND provider = ?", userID, provider).First(&existingModel).Error
 	if err == nil {
@@ -227,7 +227,7 @@ func (s *AIModelStore) UpdateWithName(userID, id, name string, enabled bool, api
 		return s.db.Model(&existingModel).Updates(updates).Error
 	}
 
-	// Create new record
+	// 创建新记录
 	if provider == id && (provider == "deepseek" || provider == "qwen") {
 		provider = id
 	} else {
@@ -239,7 +239,7 @@ func (s *AIModelStore) UpdateWithName(userID, id, name string, enabled bool, api
 		}
 	}
 
-	// Try to get a sensible default name from an existing model with the same provider.
+	// 尝试从同一 provider 的现有模型获取合理的默认名称。
 	var refModel AIModel
 	defaultName := ""
 	if err := s.db.Where("provider = ?", provider).First(&refModel).Error; err == nil {
@@ -277,7 +277,7 @@ func (s *AIModelStore) UpdateWithName(userID, id, name string, enabled bool, api
 	return s.db.Create(newModel).Error
 }
 
-// Create creates an AI model configuration
+// Create 创建 AI 模型配置
 func (s *AIModelStore) Create(userID, id, name, provider string, enabled bool, apiKey, customAPIURL string) error {
 	model := &AIModel{
 		ID:           id,
@@ -288,11 +288,11 @@ func (s *AIModelStore) Create(userID, id, name, provider string, enabled bool, a
 		APIKey:       crypto.EncryptedString(apiKey),
 		CustomAPIURL: customAPIURL,
 	}
-	// Use FirstOrCreate to ignore if already exists
+	// 使用 FirstOrCreate，已存在时忽略
 	return s.db.Where("id = ?", id).FirstOrCreate(model).Error
 }
 
-// Delete removes a user-owned AI model configuration.
+// Delete 删除用户拥有的 AI 模型配置。
 func (s *AIModelStore) Delete(userID, id string) error {
 	result := s.db.Where("user_id = ? AND id = ?", userID, id).Delete(&AIModel{})
 	if result.Error != nil {

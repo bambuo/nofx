@@ -20,7 +20,7 @@ export function CompetitionPage() {
     'competition',
     api.getCompetition,
     {
-      refreshInterval: 15000, // Refresh every 15s (competition data does not need very frequent updates)
+      refreshInterval: 15000, // 每 15 秒刷新（竞赛数据无需过于频繁更新）
       revalidateOnFocus: false,
       dedupingInterval: 10000,
     }
@@ -33,8 +33,8 @@ export function CompetitionPage() {
       setIsModalOpen(true)
     } catch (error) {
       console.error('Failed to fetch trader config:', error)
-      // For logged-out users we do not show detailed config; this is expected behavior
-      // The competition page is mainly for viewing the leaderboard and basic info
+      // 未登录用户不显示详细配置；这是预期行为
+      // 竞赛页面主要用于查看排行榜和基本信息
     }
   }
 
@@ -70,12 +70,12 @@ export function CompetitionPage() {
     )
   }
 
-  // If data returns but there are no traders, show the empty state
+  // 如果返回数据但无交易员，显示空状态
   if (!competition.traders || competition.traders.length === 0) {
     return (
       <DeepVoidBackground className="py-8" disableAnimation>
         <div className="container mx-auto max-w-7xl px-4 md:px-8 space-y-8 animate-fade-in">
-          {/* Competition Header - compact */}
+          {/* 竞赛头部 —— 紧凑 */}
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 md:gap-0">
             <div className="flex items-center gap-3 md:gap-4">
               <div
@@ -103,7 +103,7 @@ export function CompetitionPage() {
             </div>
           </div>
 
-          {/* Empty State */}
+          {/* 空状态 */}
           <div className="bg-nofx-bg-lighter border border-nofx-gold/20 rounded-xl p-16 text-center">
             <Trophy
               className="w-16 h-16 mx-auto mb-4 text-nofx-text-muted"
@@ -120,18 +120,18 @@ export function CompetitionPage() {
     )
   }
 
-  // Sort by return percentage
+  // 按收益率排序
   const sortedTraders = [...competition.traders].sort(
     (a, b) => b.total_pnl_pct - a.total_pnl_pct
   )
 
-  // Find the leader
+  // 查找领先者
   const leader = sortedTraders[0]
 
   return (
     <DeepVoidBackground className="py-8" disableAnimation>
       <div className="w-full px-4 md:px-8 space-y-8 animate-fade-in">
-        {/* Competition Header - compact */}
+        {/* 竞赛头部 —— 紧凑 */}
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 md:gap-0">
           <div className="flex items-center gap-3 md:gap-4">
             <div
@@ -178,9 +178,9 @@ export function CompetitionPage() {
           </div>
         </div>
 
-        {/* Left/Right Split: Performance Chart + Leaderboard */}
+        {/* 左右分栏：表现图表 + 排行榜 */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Left: Performance Comparison Chart */}
+          {/* 左侧：表现对比图 */}
           <div
             className="bg-nofx-bg-lighter border border-nofx-gold/20 rounded-xl p-6 animate-slide-in hover:border-nofx-gold/40 transition-colors"
             style={{ animationDelay: '0.1s' }}
@@ -198,7 +198,7 @@ export function CompetitionPage() {
             <ComparisonChart traders={sortedTraders.slice(0, 10)} />
           </div>
 
-          {/* Right: Leaderboard */}
+          {/* 右侧：排行榜 */}
           <div
             className="bg-nofx-bg-lighter border border-nofx-gold/20 rounded-xl p-6 animate-slide-in hover:border-nofx-gold/40 transition-colors"
             style={{ animationDelay: '0.1s' }}
@@ -239,9 +239,9 @@ export function CompetitionPage() {
                     }}
                   >
                     <div className="flex items-center justify-between">
-                      {/* Rank & Avatar & Name */}
+                      {/* 排名、头像与名称 */}
                       <div className="flex items-center gap-3">
-                        {/* Rank Badge */}
+                        {/* 排名徽标 */}
                         <div
                           className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold"
                           style={{
@@ -257,7 +257,7 @@ export function CompetitionPage() {
                         >
                           {index + 1}
                         </div>
-                        {/* Punk Avatar */}
+                        {/* Punk 头像 */}
                         <PunkAvatar
                           seed={getTraderAvatar(trader.trader_id, trader.trader_name)}
                           size={36}
@@ -282,7 +282,7 @@ export function CompetitionPage() {
 
                       {/* Stats */}
                       <div className="flex items-center gap-2 md:gap-3 flex-wrap md:flex-nowrap">
-                        {/* Total Equity */}
+                        {/* 总净值 */}
                         <div className="text-right">
                           <div className="text-xs" style={{ color: '#8A8478' }}>
                             {t('equity', language)}
@@ -365,7 +365,7 @@ export function CompetitionPage() {
           </div>
         </div>
 
-        {/* Head-to-Head Stats */}
+        {/* 正面对比统计 */}
         {competition.traders.length === 2 && (
           <div
             className="bg-nofx-bg-lighter border border-nofx-gold/20 rounded-xl p-6 animate-slide-in"
@@ -381,7 +381,7 @@ export function CompetitionPage() {
                 const isWinning = index === 0
                 const opponent = sortedTraders[1 - index]
 
-                // Check if both values are valid numbers
+                // 检查两个值是否均为有效数字
                 const hasValidData =
                   trader.total_pnl_pct != null &&
                   opponent.total_pnl_pct != null &&
@@ -473,7 +473,7 @@ export function CompetitionPage() {
           </div>
         )}
 
-        {/* Trader Config View Modal */}
+        {/* 交易员配置查看弹窗 */}
         <TraderConfigViewModal
           isOpen={isModalOpen}
           onClose={closeModal}

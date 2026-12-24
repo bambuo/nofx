@@ -1,22 +1,22 @@
-# Dependencies
+# 依赖
 node_modules
 
-# Build outputs
+# 构建输出
 dist
 build
 *.tsbuildinfo
 
-# Config files
+# 配置文件
 pnpm-lock.yaml
 package-lock.json
 yarn.lock
 
-# Logs
+# 日志
 *.log
 
-# Coverage
+# 覆盖率报告
 coverage
 
-# IDE
+# IDE 相关
 .vscode
 .idea

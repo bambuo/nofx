@@ -11,7 +11,7 @@ import (
 )
 
 // ============================================================================
-// Decision Validation / Domain Proposal Construction
+// 决策校验 / 领域提议构建
 // ============================================================================
 
 func validateDecisions(decisions []Decision, accountEquity float64, btcEthLeverage, altcoinLeverage int, btcEthPosRatio, altcoinPosRatio float64) error {
@@ -45,9 +45,9 @@ func riskPolicyFromRiskControl(rc store.RiskControlConfig) tradingdomain.RiskPol
 	return tradingdomain.NewRiskPolicy(limits)
 }
 
-// buildDecisionProposals is the single boundary where flat AI DTOs become
-// validated domain proposals. The DTO is adjusted in place only so existing
-// audit/API output reflects the leverage and notional that were accepted.
+// buildDecisionProposals 是扁平 AI DTO 转换为
+// 经校验领域提议的唯一边界。原地调整 DTO 只是为了让现有
+// 审计/API 输出反映已接受的杠杆和名义价值。
 func buildDecisionProposals(decisions []Decision, accountEquity float64, policy tradingdomain.RiskPolicy) ([]tradingdomain.Proposal, error) {
 	proposals := make([]tradingdomain.Proposal, 0, len(decisions))
 	for i := range decisions {

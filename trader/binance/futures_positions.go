@@ -10,9 +10,9 @@ import (
 	"github.com/adshao/go-binance/v2/futures"
 )
 
-// GetPositions gets all positions (with cache)
+// GetPositions 获取所有仓位（带缓存）
 func (t *FuturesTrader) GetPositions() ([]map[string]any, error) {
-	// First check if cache is valid
+	// 先检查缓存是否有效
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
 		cacheAge := time.Since(t.positionsCacheTime)
@@ -25,9 +25,9 @@ func (t *FuturesTrader) GetPositions() ([]map[string]any, error) {
 	return t.GetFreshPositions()
 }
 
-// GetFreshPositions bypasses cached balances for order risk checks.
+// GetFreshPositions 绕过缓存，用于订单风险检查。
 func (t *FuturesTrader) GetFreshPositions() ([]map[string]any, error) {
-	// Cache expired or doesn't exist, call API
+	// 缓存已过期或不存在时调用 API
 	logger.Infof("🔄 Cache expired, calling Binance API to get position information...")
 	positions, err := t.client.NewGetPositionRiskService().Do(context.Background())
 	if err != nil {
@@ -38,7 +38,7 @@ func (t *FuturesTrader) GetFreshPositions() ([]map[string]any, error) {
 	for _, pos := range positions {
 		posAmt, _ := strconv.ParseFloat(pos.PositionAmt, 64)
 		if posAmt == 0 {
-			continue // Skip positions with zero amount
+			continue // 跳过数量为零的仓位
 		}
 
 		posMap := make(map[string]any)
@@ -49,9 +49,9 @@ func (t *FuturesTrader) GetFreshPositions() ([]map[string]any, error) {
 		posMap["unRealizedProfit"], _ = strconv.ParseFloat(pos.UnRealizedProfit, 64)
 		posMap["leverage"], _ = strconv.ParseFloat(pos.Leverage, 64)
 		posMap["liquidationPrice"], _ = strconv.ParseFloat(pos.LiquidationPrice, 64)
-		// Note: Binance SDK doesn't expose updateTime field, will fallback to local tracking
+		// 注意：Binance SDK 不暴露 updateTime 字段，将回退到本地跟踪
 
-		// Determine direction
+		// 判断方向
 		if posAmt > 0 {
 			posMap["side"] = "long"
 		} else {
@@ -61,7 +61,7 @@ func (t *FuturesTrader) GetFreshPositions() ([]map[string]any, error) {
 		result = append(result, posMap)
 	}
 
-	// Update cache
+	// 更新缓存
 	t.positionsCacheMutex.Lock()
 	t.cachedPositions = result
 	t.positionsCacheTime = time.Now()
@@ -70,7 +70,7 @@ func (t *FuturesTrader) GetFreshPositions() ([]map[string]any, error) {
 	return result, nil
 }
 
-// SetMarginMode sets margin mode
+// SetMarginMode 设置保证金模式
 func (t *FuturesTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 	var marginType futures.MarginType
 	if isCrossMargin {
@@ -79,7 +79,7 @@ func (t *FuturesTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 		marginType = futures.MarginTypeIsolated
 	}
 
-	// Try to set margin mode
+	// 尝试设置保证金模式
 	err := t.client.NewChangeMarginTypeService().
 		Symbol(symbol).
 		MarginType(marginType).
@@ -91,29 +91,29 @@ func (t *FuturesTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 	}
 
 	if err != nil {
-		// If error message contains "No need to change", margin mode is already set to target value
+		// 如果错误消息包含 "No need to change"，保证金模式已是目标值
 		if contains(err.Error(), "No need to change margin type") {
 			logger.Infof("  ✓ %s margin mode is already %s", symbol, marginModeStr)
 			return nil
 		}
-		// If there is an open position, margin mode cannot be changed, but this doesn't affect trading
+		// 如果存在未平仓仓位则无法更改保证金模式，但不影响交易
 		if contains(err.Error(), "Margin type cannot be changed if there exists position") {
 			logger.Infof("  ⚠️ %s has open positions, cannot change margin mode, continuing with current mode", symbol)
 			return nil
 		}
-		// Detect Multi-Assets mode (error code -4168)
+		// 检测多资产模式（错误码 -4168）
 		if contains(err.Error(), "Multi-Assets mode") || contains(err.Error(), "-4168") || contains(err.Error(), "4168") {
 			logger.Infof("  ⚠️ %s detected Multi-Assets mode, forcing Cross Margin mode", symbol)
 			logger.Infof("  💡 Tip: To use Isolated Margin mode, please disable Multi-Assets mode in Binance")
 			return nil
 		}
-		// Detect Unified Account API (Portfolio Margin)
+		// 检测统一账户 API（组合保证金）
 		if contains(err.Error(), "unified") || contains(err.Error(), "portfolio") || contains(err.Error(), "Portfolio") {
 			logger.Infof("  ❌ %s detected Unified Account API, unable to trade futures", symbol)
 			return fmt.Errorf("please use 'Spot & Futures Trading' API permission, do not use 'Unified Account API'")
 		}
 		logger.Infof("  ⚠️ Failed to set margin mode: %v", err)
-		// Don't return error, let trading continue
+		// 不返回错误，让交易继续
 		return nil
 	}
 
@@ -121,9 +121,9 @@ func (t *FuturesTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 	return nil
 }
 
-// SetLeverage sets leverage (with smart detection and cooldown period)
+// SetLeverage 设置杠杆（带智能检测和冷却期）
 func (t *FuturesTrader) SetLeverage(symbol string, leverage int) error {
-	// First try to get current leverage (from position information)
+	// 先尝试从仓位信息获取当前杠杆
 	currentLeverage := 0
 	positions, err := t.GetPositions()
 	if err == nil {
@@ -137,20 +137,20 @@ func (t *FuturesTrader) SetLeverage(symbol string, leverage int) error {
 		}
 	}
 
-	// If current leverage is already the target leverage, skip
+	// 如果当前杠杆已是目标杠杆则跳过
 	if currentLeverage == leverage && currentLeverage > 0 {
 		logger.Infof("  ✓ %s leverage is already %dx, no need to change", symbol, leverage)
 		return nil
 	}
 
-	// Change leverage
+	// 修改杠杆
 	_, err = t.client.NewChangeLeverageService().
 		Symbol(symbol).
 		Leverage(leverage).
 		Do(context.Background())
 
 	if err != nil {
-		// If error message contains "No need to change", leverage is already the target value
+		// 如果错误消息包含 "No need to change"，杠杆已是目标值
 		if contains(err.Error(), "No need to change") {
 			logger.Infof("  ✓ %s leverage is already %dx", symbol, leverage)
 			return nil
@@ -160,14 +160,14 @@ func (t *FuturesTrader) SetLeverage(symbol string, leverage int) error {
 
 	logger.Infof("  ✓ %s leverage changed to %dx", symbol, leverage)
 
-	// Wait 5 seconds after changing leverage (to avoid cooldown period errors)
+	// 修改杠杆后等待 5 秒（避免冷却期错误）
 	logger.Infof("  ⏱ Waiting 5 seconds for cooldown period...")
 	time.Sleep(5 * time.Second)
 
 	return nil
 }
 
-// GetMarketPrice gets market price
+// GetMarketPrice 获取市场价格
 func (t *FuturesTrader) GetMarketPrice(symbol string) (float64, error) {
 	prices, err := t.client.NewListPricesService().Symbol(symbol).Do(context.Background())
 	if err != nil {
@@ -186,7 +186,7 @@ func (t *FuturesTrader) GetMarketPrice(symbol string) (float64, error) {
 	return price, nil
 }
 
-// CalculatePositionSize calculates position size
+// CalculatePositionSize 计算仓位规模
 func (t *FuturesTrader) CalculatePositionSize(balance, riskPercent, price float64, leverage int) float64 {
 	riskAmount := balance * (riskPercent / 100.0)
 	positionValue := riskAmount * float64(leverage)
@@ -194,13 +194,13 @@ func (t *FuturesTrader) CalculatePositionSize(balance, riskPercent, price float6
 	return quantity
 }
 
-// GetMinNotional gets minimum notional value (Binance requirement)
+// GetMinNotional 获取最低名义价值（Binance 要求）
 func (t *FuturesTrader) GetMinNotional(symbol string) float64 {
-	// Use conservative default value of 10 USDT to ensure order passes exchange validation
+	// 使用保守默认值 10 USDT，确保订单通过交易所校验
 	return 10.0
 }
 
-// CheckMinNotional checks if order meets minimum notional value requirement
+// CheckMinNotional 检查订单是否满足最低名义价值要求
 func (t *FuturesTrader) CheckMinNotional(symbol string, quantity float64) error {
 	price, err := t.GetMarketPrice(symbol)
 	if err != nil {
@@ -220,7 +220,7 @@ func (t *FuturesTrader) CheckMinNotional(symbol string, quantity float64) error 
 	return nil
 }
 
-// GetSymbolPrecision gets the quantity precision for a trading pair
+// GetSymbolPrecision 获取交易对的数量精度
 func (t *FuturesTrader) GetSymbolPrecision(symbol string) (int, error) {
 	exchangeInfo, err := t.client.NewExchangeInfoService().Do(context.Background())
 	if err != nil {
@@ -229,7 +229,7 @@ func (t *FuturesTrader) GetSymbolPrecision(symbol string) (int, error) {
 
 	for _, s := range exchangeInfo.Symbols {
 		if s.Symbol == symbol {
-			// Get precision from LOT_SIZE filter
+			// 从 LOT_SIZE 过滤器获取精度
 			for _, filter := range s.Filters {
 				if filter["filterType"] == "LOT_SIZE" {
 					stepSize := filter["stepSize"].(string)
@@ -242,14 +242,14 @@ func (t *FuturesTrader) GetSymbolPrecision(symbol string) (int, error) {
 	}
 
 	logger.Infof("  ⚠ %s precision information not found, using default precision 3", symbol)
-	return 3, nil // Default precision is 3
+	return 3, nil // 默认精度为 3
 }
 
-// FormatQuantity formats quantity to correct precision
+// FormatQuantity 按正确精度格式化数量
 func (t *FuturesTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
 	precision, err := t.GetSymbolPrecision(symbol)
 	if err != nil {
-		// If retrieval fails, use default format
+		// 如果获取失败，使用默认格式
 		return fmt.Sprintf("%.3f", quantity), nil
 	}
 
@@ -257,7 +257,7 @@ func (t *FuturesTrader) FormatQuantity(symbol string, quantity float64) (string,
 	return fmt.Sprintf(format, quantity), nil
 }
 
-// GetSymbolPricePrecision gets the price precision for a trading pair
+// GetSymbolPricePrecision 获取交易对的价格精度
 func (t *FuturesTrader) GetSymbolPricePrecision(symbol string) (int, error) {
 	exchangeInfo, err := t.client.NewExchangeInfoService().Do(context.Background())
 	if err != nil {
@@ -266,7 +266,7 @@ func (t *FuturesTrader) GetSymbolPricePrecision(symbol string) (int, error) {
 
 	for _, s := range exchangeInfo.Symbols {
 		if s.Symbol == symbol {
-			// Get precision from PRICE_FILTER filter
+			// 从 PRICE_FILTER 过滤器获取精度
 			for _, filter := range s.Filters {
 				if filter["filterType"] == "PRICE_FILTER" {
 					tickSize := filter["tickSize"].(string)
@@ -277,15 +277,15 @@ func (t *FuturesTrader) GetSymbolPricePrecision(symbol string) (int, error) {
 		}
 	}
 
-	// Default to 2 decimal places for price
+	// 价格默认使用 2 位小数
 	return 2, nil
 }
 
-// FormatPrice formats price to correct precision
+// FormatPrice 将价格格式化为正确精度
 func (t *FuturesTrader) FormatPrice(symbol string, price float64) (string, error) {
 	precision, err := t.GetSymbolPricePrecision(symbol)
 	if err != nil {
-		// If retrieval fails, use default format
+		// 如果获取失败，使用默认格式
 		return fmt.Sprintf("%.2f", price), nil
 	}
 

@@ -7,33 +7,33 @@ import (
 )
 
 // ============================================================================
-// Task 6: Regime Level Classification
+// 任务 6：市场状态等级分类
 // ============================================================================
 
-// classifyRegimeLevel determines the regime level based on market indicators
-// bollingerWidth: Bollinger band width as percentage
-// atr14Pct: ATR14 as percentage of current price
+// classifyRegimeLevel 根据市场指标确定市场状态等级
+// bollingerWidth：布林带宽度百分比
+// atr14Pct：ATR14 占当前价格的百分比
 func classifyRegimeLevel(bollingerWidth, atr14Pct float64) market.RegimeLevel {
-	// Narrow: Bollinger < 2%, ATR < 1%
+	// 窄幅：Bollinger < 2%，ATR < 1%
 	if bollingerWidth < 2.0 && atr14Pct < 1.0 {
 		return market.RegimeLevelNarrow
 	}
 
-	// Standard: Bollinger 2-3%, ATR 1-2%
+	// 标准：Bollinger 2-3%，ATR 1-2%
 	if bollingerWidth <= 3.0 && atr14Pct <= 2.0 {
 		return market.RegimeLevelStandard
 	}
 
-	// Wide: Bollinger 3-4%, ATR 2-3%
+	// 宽幅：Bollinger 3-4%，ATR 2-3%
 	if bollingerWidth <= 4.0 && atr14Pct <= 3.0 {
 		return market.RegimeLevelWide
 	}
 
-	// Volatile: Bollinger > 4%, ATR > 3%
+	// 高波动：Bollinger > 4%，ATR > 3%
 	return market.RegimeLevelVolatile
 }
 
-// getRegimeLeverageLimit returns the effective leverage limit for a regime level
+// getRegimeLeverageLimit 返回市场状态等级的有效杠杆上限
 func getRegimeLeverageLimit(level market.RegimeLevel, config *store.GridConfigModel) int {
 	switch level {
 	case market.RegimeLevelNarrow:
@@ -57,11 +57,11 @@ func getRegimeLeverageLimit(level market.RegimeLevel, config *store.GridConfigMo
 		}
 		return 2
 	default:
-		return 2 // Conservative default
+		return 2 // 保守默认值
 	}
 }
 
-// getRegimePositionLimit returns the position limit percentage for a regime level
+// getRegimePositionLimit 返回市场状态等级的仓位上限百分比
 func getRegimePositionLimit(level market.RegimeLevel, config *store.GridConfigModel) float64 {
 	switch level {
 	case market.RegimeLevelNarrow:
@@ -85,16 +85,16 @@ func getRegimePositionLimit(level market.RegimeLevel, config *store.GridConfigMo
 		}
 		return 40.0
 	default:
-		return 40.0 // Conservative default
+		return 40.0 // 保守默认值
 	}
 }
 
 // ============================================================================
-// Task 7: Breakout Detection
+// 任务 7：突破检测
 // ============================================================================
 
-// detectBoxBreakout checks if price has broken out of any box level
-// Returns the highest breakout level and direction
+// detectBoxBreakout 检查价格是否突破任一箱体级别
+// 返回最高突破级别和方向
 func detectBoxBreakout(box *market.BoxData) (market.BreakoutLevel, string) {
 	if box == nil {
 		return market.BreakoutNone, ""
@@ -102,7 +102,7 @@ func detectBoxBreakout(box *market.BoxData) (market.BreakoutLevel, string) {
 
 	price := box.CurrentPrice
 
-	// Check long box first (highest priority)
+	// 先检查长期箱体（最高优先级）
 	if price > box.LongUpper {
 		return market.BreakoutLong, "up"
 	}
@@ -110,7 +110,7 @@ func detectBoxBreakout(box *market.BoxData) (market.BreakoutLevel, string) {
 		return market.BreakoutLong, "down"
 	}
 
-	// Check mid box
+	// 检查中期箱体
 	if price > box.MidUpper {
 		return market.BreakoutMid, "up"
 	}
@@ -118,7 +118,7 @@ func detectBoxBreakout(box *market.BoxData) (market.BreakoutLevel, string) {
 		return market.BreakoutMid, "down"
 	}
 
-	// Check short box
+	// 检查短期箱体
 	if price > box.ShortUpper {
 		return market.BreakoutShort, "up"
 	}
@@ -130,12 +130,12 @@ func detectBoxBreakout(box *market.BoxData) (market.BreakoutLevel, string) {
 }
 
 // ============================================================================
-// Task 8: Breakout Confirmation Logic
+// 任务 8：突破确认逻辑
 // ============================================================================
 
-const BreakoutConfirmRequired = 3 // 3 candles to confirm breakout
+const BreakoutConfirmRequired = 3 // 3 根 K 线确认突破
 
-// BreakoutState tracks the current breakout state
+// BreakoutState 跟踪当前突破状态
 type BreakoutState struct {
 	Level        market.BreakoutLevel
 	Direction    string
@@ -143,9 +143,9 @@ type BreakoutState struct {
 	StartTime    time.Time
 }
 
-// confirmBreakout updates breakout state and returns true if breakout is confirmed
+// confirmBreakout 更新突破状态，确认突破时返回 true
 func confirmBreakout(state *BreakoutState, currentLevel market.BreakoutLevel, direction string) bool {
-	// If price returned to box, reset state
+	// 如果价格回到箱体内，重置状态
 	if currentLevel == market.BreakoutNone {
 		state.ConfirmCount = 0
 		state.Level = market.BreakoutNone
@@ -153,11 +153,11 @@ func confirmBreakout(state *BreakoutState, currentLevel market.BreakoutLevel, di
 		return false
 	}
 
-	// If same breakout continues, increment count
+	// 如果同一突破持续，增加计数
 	if state.Level == currentLevel && state.Direction == direction {
 		state.ConfirmCount++
 	} else {
-		// New breakout, reset count
+		// 新的突破，重置计数
 		state.Level = currentLevel
 		state.Direction = direction
 		state.ConfirmCount = 1
@@ -168,20 +168,20 @@ func confirmBreakout(state *BreakoutState, currentLevel market.BreakoutLevel, di
 }
 
 // ============================================================================
-// Task 9: Breakout Handler
+// 任务 9：突破处理
 // ============================================================================
 
-// BreakoutAction represents the action to take on breakout
+// BreakoutAction 表示突破时应采取的动作
 type BreakoutAction int
 
 const (
-	BreakoutActionNone BreakoutAction = iota
-	BreakoutActionReducePosition // Short box breakout: reduce to 50%
-	BreakoutActionPauseGrid      // Mid box breakout: pause grid + cancel orders
-	BreakoutActionCloseAll       // Long box breakout: pause + cancel + close all
+	BreakoutActionNone           BreakoutAction = iota
+	BreakoutActionReducePosition                // 短期箱体突破：降至 50%
+	BreakoutActionPauseGrid                     // 中期箱体突破：暂停网格 + 撤销订单
+	BreakoutActionCloseAll                      // 长期箱体突破：暂停 + 撤单 + 全部平仓
 )
 
-// getBreakoutAction returns the appropriate action for a breakout level
+// getBreakoutAction 返回突破级别对应的动作
 func getBreakoutAction(level market.BreakoutLevel) BreakoutAction {
 	switch level {
 	case market.BreakoutShort:
@@ -196,19 +196,19 @@ func getBreakoutAction(level market.BreakoutLevel) BreakoutAction {
 }
 
 // ============================================================================
-// Task 10: Grid Direction Adjustment
+// 任务 10：网格方向调整
 // ============================================================================
 
 const (
-	// BreakoutActionAdjustDirection adjusts grid direction based on breakout
+	// BreakoutActionAdjustDirection 根据突破调整网格方向
 	BreakoutActionAdjustDirection BreakoutAction = 4
 )
 
-// determineGridDirection determines the new grid direction based on box breakout
-// currentDirection: the current grid direction
-// breakoutLevel: which box level has been broken (short/mid/long)
-// direction: breakout direction ("up" or "down")
-// Returns: the new grid direction
+// determineGridDirection 根据箱体突破确定新的网格方向
+// currentDirection：当前网格方向
+// breakoutLevel：被突破的箱体级别（short/mid/long）
+// direction：突破方向（"up" 或 "down"）
+// 返回：新的网格方向
 func determineGridDirection(box *market.BoxData, currentDirection market.GridDirection, breakoutLevel market.BreakoutLevel, direction string) market.GridDirection {
 	if box == nil {
 		return currentDirection
@@ -218,28 +218,28 @@ func determineGridDirection(box *market.BoxData, currentDirection market.GridDir
 
 	switch breakoutLevel {
 	case market.BreakoutShort:
-		// Short box breakout: bias direction
-		// Still within mid box, so not a full trend yet
+		// 短期箱体突破：偏置方向
+		// 仍在中箱体内，因此还不是完整趋势
 		if direction == "up" {
 			return market.GridDirectionLongBias
 		}
 		return market.GridDirectionShortBias
 
 	case market.BreakoutMid:
-		// Mid box breakout: full direction
-		// More significant move, commit fully
+		// 中期箱体突破：完整方向
+		// 走势更显著，完全转向
 		if direction == "up" {
 			return market.GridDirectionLong
 		}
 		return market.GridDirectionShort
 
 	case market.BreakoutLong:
-		// Long box breakout: handled by existing emergency logic
-		// Return current direction, let existing handlers take over
+		// 长期箱体突破：由现有紧急逻辑处理
+		// 返回当前方向，交给现有处理器处理
 		return currentDirection
 
 	case market.BreakoutNone:
-		// No breakout - check if we should recover toward neutral
+		// 无突破 —— 检查是否应恢复到中性
 		return determineRecoveryDirection(price, box, currentDirection)
 
 	default:
@@ -247,66 +247,66 @@ func determineGridDirection(box *market.BoxData, currentDirection market.GridDir
 	}
 }
 
-// determineRecoveryDirection determines if grid direction should recover toward neutral
-// This implements the gradual recovery logic: long → long_bias → neutral ← short_bias ← short
+// determineRecoveryDirection 判断网格方向是否应恢复到中性
+// 实现渐进恢复逻辑：long → long_bias → neutral ← short_bias ← short
 func determineRecoveryDirection(price float64, box *market.BoxData, currentDirection market.GridDirection) market.GridDirection {
-	// Check if price is back inside the short box
+	// 检查价格是否回到短期箱体内
 	insideShortBox := price >= box.ShortLower && price <= box.ShortUpper
 
 	if !insideShortBox {
-		// Still outside short box, maintain current direction
+		// 仍在短期箱体外，保持当前方向
 		return currentDirection
 	}
 
-	// Price is inside short box, start recovery toward neutral
+	// 价格进入短期箱体，开始向中性恢复
 	switch currentDirection {
 	case market.GridDirectionLong:
-		// Full long → bias long
+		// 完整多头 → 偏多
 		return market.GridDirectionLongBias
 	case market.GridDirectionLongBias:
-		// Bias long → neutral
+		// 偏多 → 中性
 		return market.GridDirectionNeutral
 	case market.GridDirectionShort:
-		// Full short → bias short
+		// 完整空头 → 偏空
 		return market.GridDirectionShortBias
 	case market.GridDirectionShortBias:
-		// Bias short → neutral
+		// 偏空 → 中性
 		return market.GridDirectionNeutral
 	default:
 		return currentDirection
 	}
 }
 
-// getBreakoutActionWithDirection returns the appropriate action for a breakout level
-// when direction adjustment is enabled
+// getBreakoutActionWithDirection 返回突破级别对应的动作
+// 当启用方向调整时
 func getBreakoutActionWithDirection(level market.BreakoutLevel, enableDirectionAdjust bool) BreakoutAction {
 	if !enableDirectionAdjust {
-		// Fall back to original behavior
+		// 回退到原行为
 		return getBreakoutAction(level)
 	}
 
 	switch level {
 	case market.BreakoutShort:
-		// Short box breakout with direction adjustment: adjust direction instead of reducing position
+		// 启用方向调整时短期箱体突破：调整方向而非减仓
 		return BreakoutActionAdjustDirection
 	case market.BreakoutMid:
-		// Mid box breakout with direction adjustment: adjust to full direction
+		// 启用方向调整时中期箱体突破：调整为完整方向
 		return BreakoutActionAdjustDirection
 	case market.BreakoutLong:
-		// Long box breakout: always trigger emergency handling
+		// 长期箱体突破：始终触发紧急处理
 		return BreakoutActionCloseAll
 	default:
 		return BreakoutActionNone
 	}
 }
 
-// shouldRecoverDirection checks if the current grid direction should start recovering toward neutral
+// shouldRecoverDirection 检查当前网格方向是否应开始向中性恢复
 func shouldRecoverDirection(box *market.BoxData, currentDirection market.GridDirection) bool {
 	if box == nil || currentDirection == market.GridDirectionNeutral {
 		return false
 	}
 
 	price := box.CurrentPrice
-	// Check if price is back inside the short box
+	// 检查价格是否回到短期箱体内
 	return price >= box.ShortLower && price <= box.ShortUpper
 }

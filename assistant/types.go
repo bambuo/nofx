@@ -29,8 +29,7 @@ var (
 	ErrActionExpired        = errors.New("assistant action has expired")
 )
 
-// ModelOption is safe model metadata shown to the chat UI. Credentials never
-// leave the service.
+// ModelOption 是展示给聊天界面的安全模型元数据，任何凭证都不会离开服务层。
 type ModelOption struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`

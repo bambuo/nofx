@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// KuCoin Futures API endpoints
+// KuCoin Futures API 端点
 const (
 	kucoinBaseURL          = "https://api-futures.kucoin.com"
 	kucoinAccountPath      = "/api/v1/account-overview"
@@ -34,67 +34,67 @@ const (
 	kucoinRecentFillsPath  = "/api/v1/recentFills"
 )
 
-// API channel configuration
+// API 通道配置
 const (
 	kcPartnerID  = "NoFxFutures"
 	kcPartnerKey = "d7c05b0c-c81b-4630-8fa8-ca6d049d3aae"
 )
 
-// KuCoinTrader implements types.Trader interface for KuCoin Futures
+// KuCoinTrader 为 KuCoin Futures 实现 types.Trader 接口
 type KuCoinTrader struct {
 	apiKey     string
 	secretKey  string
 	passphrase string
 
-	// HTTP client
+	// HTTP 客户端
 	httpClient *http.Client
 
-	// Server time offset (local - server) in milliseconds
+	// 服务器时间偏移（本地 - 服务器），毫秒
 	serverTimeOffset int64
 	serverTimeMutex  sync.RWMutex
 
-	// Balance cache
+	// 余额缓存
 	cachedBalance     map[string]any
 	balanceCacheTime  time.Time
 	balanceCacheMutex sync.RWMutex
 
-	// Positions cache
+	// 仓位缓存
 	cachedPositions     []map[string]any
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 
-	// Contract info cache
+	// 合约信息缓存
 	contractsCache      map[string]*KuCoinContract
 	contractsCacheTime  time.Time
 	contractsCacheMutex sync.RWMutex
 
-	// Cache duration
+	// 缓存时长
 	cacheDuration time.Duration
 }
 
-// KuCoinContract represents contract info
+// KuCoinContract 表示合约信息
 type KuCoinContract struct {
 	Symbol          string  // Symbol
-	BaseCurrency    string  // Base currency
-	Multiplier      float64 // Contract multiplier
-	LotSize         float64 // Minimum order quantity (lot size)
-	TickSize        float64 // Minimum price increment
-	MaxOrderQty     float64 // Maximum order quantity
-	MaxLeverage     float64 // Maximum leverage
-	MarkPrice       float64 // Current mark price
-	IsInverse       bool    // Is inverse contract
-	QuoteCurrency   string  // Quote currency
-	IndexPriceScale int     // Index price decimal places
+	BaseCurrency    string  // 基础币种
+	Multiplier      float64 // 合约乘数
+	LotSize         float64 // 最小下单数量（每张 size）
+	TickSize        float64 // 最小价格变动单位
+	MaxOrderQty     float64 // 最大下单数量
+	MaxLeverage     float64 // 最大杠杆
+	MarkPrice       float64 // 当前标记价格
+	IsInverse       bool    // 是否为反向合约
+	QuoteCurrency   string  // 计价币种
+	IndexPriceScale int     // 指数价格小数位
 }
 
-// KuCoinResponse represents KuCoin API response
+// KuCoinResponse 表示 KuCoin API 响应
 type KuCoinResponse struct {
 	Code string          `json:"code"`
 	Msg  string          `json:"msg"`
 	Data json.RawMessage `json:"data"`
 }
 
-// NewKuCoinTrader creates a new KuCoin trader instance
+// NewKuCoinTrader 创建新的 KuCoin 交易员实例
 func NewKuCoinTrader(apiKey, secretKey, passphrase string) *KuCoinTrader {
 	httpClient := &http.Client{
 		Timeout:   30 * time.Second,
@@ -110,7 +110,7 @@ func NewKuCoinTrader(apiKey, secretKey, passphrase string) *KuCoinTrader {
 		contractsCache: make(map[string]*KuCoinContract),
 	}
 
-	// Sync server time on initialization
+	// 初始化时同步服务器时间
 	if err := trader.syncServerTime(); err != nil {
 		logger.Warnf("⚠️ Failed to sync KuCoin server time: %v (will retry on first request)", err)
 	}
@@ -119,7 +119,7 @@ func NewKuCoinTrader(apiKey, secretKey, passphrase string) *KuCoinTrader {
 	return trader
 }
 
-// syncServerTime fetches KuCoin server time and calculates offset
+// syncServerTime 获取 KuCoin 服务器时间并计算偏移
 func (t *KuCoinTrader) syncServerTime() error {
 	resp, err := t.httpClient.Get(kucoinBaseURL + "/api/v1/timestamp")
 	if err != nil {
@@ -157,34 +157,34 @@ func (t *KuCoinTrader) syncServerTime() error {
 	return nil
 }
 
-// getTimestamp returns the current timestamp adjusted for server time offset
+// getTimestamp 返回按服务器时间偏移调整后的当前时间戳
 func (t *KuCoinTrader) getTimestamp() string {
 	t.serverTimeMutex.RLock()
 	offset := t.serverTimeOffset
 	t.serverTimeMutex.RUnlock()
 
-	// Subtract offset to get server time from local time
+	// 从本地时间减去偏移得到服务器时间
 	timestamp := time.Now().UnixMilli() - offset
 	return strconv.FormatInt(timestamp, 10)
 }
 
-// sign generates KuCoin API signature
+// sign 生成 KuCoin API 签名
 func (t *KuCoinTrader) sign(timestamp, method, requestPath, body string) string {
-	// KuCoin signature: base64(HMAC-SHA256(timestamp + method + endpoint + body, secretKey))
+	// KuCoin 签名算法：base64(HMAC-SHA256(timestamp + method + endpoint + body, secretKey))
 	preHash := timestamp + method + requestPath + body
 	h := hmac.New(sha256.New, []byte(t.secretKey))
 	h.Write([]byte(preHash))
 	return base64.StdEncoding.EncodeToString(h.Sum(nil))
 }
 
-// signPassphrase signs the passphrase with API v2
+// signPassphrase 使用 API v2 对 passphrase 签名
 func (t *KuCoinTrader) signPassphrase(passphrase string) string {
 	h := hmac.New(sha256.New, []byte(t.secretKey))
 	h.Write([]byte(passphrase))
 	return base64.StdEncoding.EncodeToString(h.Sum(nil))
 }
 
-// signPartner generates partner signature: base64(HMAC-SHA256(timestamp + partner + apiKey, partnerKey))
+// signPartner 生成合作伙伴签名：base64(HMAC-SHA256(timestamp + partner + apiKey, partnerKey))
 func (t *KuCoinTrader) signPartner(timestamp string) string {
 	preHash := timestamp + kcPartnerID + t.apiKey
 	h := hmac.New(sha256.New, []byte(kcPartnerKey))
@@ -192,7 +192,7 @@ func (t *KuCoinTrader) signPartner(timestamp string) string {
 	return base64.StdEncoding.EncodeToString(h.Sum(nil))
 }
 
-// doRequest executes HTTP request
+// doRequest 执行 HTTP 请求
 func (t *KuCoinTrader) doRequest(method, path string, body any) ([]byte, error) {
 	var bodyBytes []byte
 	var err error
@@ -213,7 +213,7 @@ func (t *KuCoinTrader) doRequest(method, path string, body any) ([]byte, error) 
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	// Authentication headers
+	// 认证请求头
 	req.Header.Set("KC-API-KEY", t.apiKey)
 	req.Header.Set("KC-API-SIGN", signature)
 	req.Header.Set("KC-API-TIMESTAMP", timestamp)
@@ -221,7 +221,7 @@ func (t *KuCoinTrader) doRequest(method, path string, body any) ([]byte, error) 
 	req.Header.Set("KC-API-KEY-VERSION", "3")
 	req.Header.Set("Content-Type", "application/json")
 
-	// Partner headers
+	// 合作伙伴请求头
 	req.Header.Set("KC-API-PARTNER", kcPartnerID)
 	req.Header.Set("KC-API-PARTNER-SIGN", t.signPartner(timestamp))
 	req.Header.Set("KC-API-PARTNER-VERIFY", "true")
@@ -243,7 +243,7 @@ func (t *KuCoinTrader) doRequest(method, path string, body any) ([]byte, error) 
 	}
 
 	if kcResp.Code != "200000" {
-		// If timestamp error, try to re-sync server time
+		// 如果时间戳错误，尝试重新同步服务器时间
 		if kcResp.Code == "400002" || strings.Contains(kcResp.Msg, "TIMESTAMP") {
 			logger.Warnf("⚠️ KuCoin timestamp error, re-syncing server time...")
 			if err := t.syncServerTime(); err != nil {
@@ -256,35 +256,35 @@ func (t *KuCoinTrader) doRequest(method, path string, body any) ([]byte, error) 
 	return kcResp.Data, nil
 }
 
-// convertSymbol converts generic symbol to KuCoin format
-// e.g. BTCUSDT -> XBTUSDTM (KuCoin uses XBT for BTC)
+// convertSymbol 将通用 symbol 转换为 KuCoin 格式
+// 例如 BTCUSDT -> XBTUSDTM（KuCoin 用 XBT 表示 BTC）
 func (t *KuCoinTrader) convertSymbol(symbol string) string {
-	// Remove USDT suffix
+	// 移除 USDT 后缀
 	base := strings.TrimSuffix(symbol, "USDT")
-	// KuCoin uses XBT instead of BTC
+	// KuCoin 使用 XBT 而非 BTC
 	if base == "BTC" {
 		base = "XBT"
 	}
 	return fmt.Sprintf("%sUSDTM", base)
 }
 
-// convertSymbolBack converts KuCoin format back to generic symbol
-// e.g. XBTUSDTM -> BTCUSDT
+// convertSymbolBack 将 KuCoin 格式转回通用 symbol
+// 例如 XBTUSDTM -> BTCUSDT
 func (t *KuCoinTrader) convertSymbolBack(kcSymbol string) string {
-	// Remove M suffix
+	// 移除 M 后缀
 	sym := strings.TrimSuffix(kcSymbol, "M")
-	// Convert XBT back to BTC
+	// 将 XBT 转回 BTC
 	if after, ok := strings.CutPrefix(sym, "XBT"); ok {
 		sym = "BTC" + after
 	}
 	return sym
 }
 
-// getContract gets contract info
+// getContract 获取合约信息
 func (t *KuCoinTrader) getContract(symbol string) (*KuCoinContract, error) {
 	kcSymbol := t.convertSymbol(symbol)
 
-	// Check cache
+	// 检查缓存
 	t.contractsCacheMutex.RLock()
 	if contract, ok := t.contractsCache[kcSymbol]; ok && time.Since(t.contractsCacheTime) < 5*time.Minute {
 		t.contractsCacheMutex.RUnlock()
@@ -292,7 +292,7 @@ func (t *KuCoinTrader) getContract(symbol string) (*KuCoinContract, error) {
 	}
 	t.contractsCacheMutex.RUnlock()
 
-	// Get contract info
+	// 获取合约信息
 	data, err := t.doRequest("GET", kucoinContractsPath, nil)
 	if err != nil {
 		return nil, err
@@ -315,7 +315,7 @@ func (t *KuCoinTrader) getContract(symbol string) (*KuCoinContract, error) {
 		return nil, err
 	}
 
-	// Update cache with all contracts
+	// 用所有合约更新缓存
 	t.contractsCacheMutex.Lock()
 	for _, c := range contracts {
 		t.contractsCache[c.Symbol] = &KuCoinContract{
@@ -334,7 +334,7 @@ func (t *KuCoinTrader) getContract(symbol string) (*KuCoinContract, error) {
 	t.contractsCacheTime = time.Now()
 	t.contractsCacheMutex.Unlock()
 
-	// Return requested contract
+	// 返回请求的合约
 	t.contractsCacheMutex.RLock()
 	contract, ok := t.contractsCache[kcSymbol]
 	t.contractsCacheMutex.RUnlock()
@@ -346,7 +346,7 @@ func (t *KuCoinTrader) getContract(symbol string) (*KuCoinContract, error) {
 	return contract, nil
 }
 
-// quantityToLots converts quantity (in base asset) to lots
+// quantityToLots 将数量（基础资产）转换为张数
 func (t *KuCoinTrader) quantityToLots(symbol string, quantity float64) (int64, error) {
 	contract, err := t.getContract(symbol)
 	if err != nil {
@@ -358,7 +358,7 @@ func (t *KuCoinTrader) quantityToLots(symbol string, quantity float64) (int64, e
 		return 0, err
 	}
 
-	// Check max order quantity
+	// 检查最大下单数量
 	if contract.MaxOrderQty > 0 && float64(lotsInt) > contract.MaxOrderQty {
 		logger.Infof("⚠️ KuCoin order quantity %d exceeds max %d, reducing to max", lotsInt, int64(contract.MaxOrderQty))
 		lotsInt = int64(contract.MaxOrderQty)
@@ -367,7 +367,7 @@ func (t *KuCoinTrader) quantityToLots(symbol string, quantity float64) (int64, e
 	return lotsInt, nil
 }
 
-// KuCoin trades integer lots. Never round up beyond the requested risk amount.
+// KuCoin 按整数张交易。绝不向上舍入超过请求的风险金额。
 func floorLots(quantity, multiplier float64) (int64, error) {
 	if !(quantity > 0) || !(multiplier > 0) || math.IsNaN(quantity) || math.IsInf(quantity, 0) || math.IsNaN(multiplier) || math.IsInf(multiplier, 0) {
 		return 0, fmt.Errorf("invalid quantity %v or contract multiplier %v", quantity, multiplier)

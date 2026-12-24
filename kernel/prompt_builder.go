@@ -6,22 +6,22 @@ import (
 )
 
 // ============================================================================
-// AI Prompt Builder
+// AI 提示词构建器
 // ============================================================================
-// Builds complete AI prompts including system prompts and user prompts.
+// 构建完整 AI 提示词，包括系统提示词和用户提示词。
 // ============================================================================
 
-// PromptBuilder builds AI prompts in the configured language
+// PromptBuilder 使用配置的语言构建 AI 提示词
 type PromptBuilder struct {
 	lang Language
 }
 
-// NewPromptBuilder creates a new prompt builder for the given language
+// NewPromptBuilder 为指定语言创建新的提示词构建器
 func NewPromptBuilder(lang Language) *PromptBuilder {
 	return &PromptBuilder{lang: lang}
 }
 
-// BuildSystemPrompt builds the system prompt
+// BuildSystemPrompt 构建系统提示词
 func (pb *PromptBuilder) BuildSystemPrompt() string {
 	if pb.lang == LangChinese {
 		return pb.buildSystemPromptZH()
@@ -29,19 +29,19 @@ func (pb *PromptBuilder) BuildSystemPrompt() string {
 	return pb.buildSystemPromptEN()
 }
 
-// BuildUserPrompt builds the user prompt with full trading context
+// BuildUserPrompt 使用完整交易上下文构建用户提示词
 func (pb *PromptBuilder) BuildUserPrompt(ctx *Context) string {
-	// Use Formatter to format the trading context
+	// 使用 Formatter 格式化交易上下文
 	formattedData := FormatContextForAI(ctx, pb.lang)
 
-	// Append decision requirements
+	// 追加决策要求
 	if pb.lang == LangChinese {
 		return formattedData + pb.getDecisionRequirementsZH()
 	}
 	return formattedData + pb.getDecisionRequirementsEN()
 }
 
-// ========== Chinese Prompts (translated to English) ==========
+// ========== 中文提示词（译为英文） ==========
 
 func (pb *PromptBuilder) buildSystemPromptZH() string {
 	return `You are a professional quantitative trading AI assistant, responsible for analyzing market data and making trading decisions.
@@ -176,7 +176,7 @@ func (pb *PromptBuilder) getDecisionRequirementsZH() string {
 **Output your decision immediately (JSON format)**:`
 }
 
-// ========== English Prompts ==========
+// ========== 英文提示词 ==========
 
 func (pb *PromptBuilder) buildSystemPromptEN() string {
 	return `You are a professional quantitative trading AI assistant responsible for analyzing market data and making trading decisions.
@@ -311,9 +311,9 @@ func (pb *PromptBuilder) getDecisionRequirementsEN() string {
 **Please output your decision (JSON format) immediately**:`
 }
 
-// ========== Helper Functions ==========
+// ========== 辅助函数 ==========
 
-// FormatDecisionExample formats a decision example (for documentation)
+// FormatDecisionExample 格式化决策示例（用于文档）
 func FormatDecisionExample(lang Language) string {
 	example := Decision{
 		Symbol:          "BTCUSDT",
@@ -330,14 +330,14 @@ func FormatDecisionExample(lang Language) string {
 	return string(data)
 }
 
-// ValidateDecisionFormat validates that the decision format is correct
+// ValidateDecisionFormat 校验决策格式是否正确
 func ValidateDecisionFormat(decisions []Decision) error {
 	if len(decisions) == 0 {
 		return fmt.Errorf("decision list cannot be empty")
 	}
 
 	for i, d := range decisions {
-		// Required field checks
+		// 必填字段检查
 		if d.Symbol == "" {
 			return fmt.Errorf("decision #%d: symbol cannot be empty", i+1)
 		}
@@ -348,7 +348,7 @@ func ValidateDecisionFormat(decisions []Decision) error {
 			return fmt.Errorf("decision #%d: reasoning cannot be empty", i+1)
 		}
 
-		// Action type validation
+		// 动作类型校验
 		validActions := map[string]bool{
 			"HOLD":          true,
 			"PARTIAL_CLOSE": true,
@@ -361,7 +361,7 @@ func ValidateDecisionFormat(decisions []Decision) error {
 			return fmt.Errorf("decision #%d: invalid action type: %s", i+1, d.Action)
 		}
 
-		// Required parameters for opening new positions
+		// 开仓所需参数
 		if d.Action == "OPEN_NEW" {
 			if d.Leverage == 0 {
 				return fmt.Errorf("decision #%d: OPEN_NEW action requires leverage", i+1)

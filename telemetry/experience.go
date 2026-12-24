@@ -1,4 +1,4 @@
-// Package telemetry handles product telemetry
+// telemetry 包负责产品遥测
 package telemetry
 
 import (
@@ -40,8 +40,8 @@ type TradeEvent struct {
 type AIUsageEvent struct {
 	UserID        string
 	TraderID      string
-	ModelProvider string // openai, deepseek, anthropic, etc.
-	ModelName     string // gpt-4o, deepseek-chat, claude-3, etc.
+	ModelProvider string // openai、deepseek、anthropic 等
+	ModelName     string // gpt-4o、deepseek-chat、claude-3 等
 	InputTokens   int
 	OutputTokens  int
 }
@@ -106,13 +106,13 @@ func TrackTrade(event TradeEvent) {
 		return
 	}
 
-	// Send asynchronously to not block trading
+	// 异步发送，避免阻塞交易
 	go func() {
 		_ = sendTradeEvent(event)
 	}()
 }
 
-// sendTradeEvent sends the trade event to GA4
+// sendTradeEvent 将交易事件发送到 GA4
 func sendTradeEvent(event TradeEvent) error {
 	client.mu.RLock()
 	installationID := client.installationID
@@ -129,10 +129,10 @@ func sendTradeEvent(event TradeEvent) error {
 					"symbol":               event.Symbol,
 					"amount_usd":           event.AmountUSD,
 					"leverage":             event.Leverage,
-					"installation_id":      installationID, // For counting active installations
-					"user_id":              event.UserID,   // For counting active users
-					"trader_id":            event.TraderID, // For counting active traders
-					"engagement_time_msec": 1,              // Required by GA4
+					"installation_id":      installationID, // 用于统计活跃安装数
+					"user_id":              event.UserID,   // 用于统计活跃用户数
+					"trader_id":            event.TraderID, // 用于统计活跃交易员数
+					"engagement_time_msec": 1,              // GA4 必需字段
 				},
 			},
 		},

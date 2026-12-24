@@ -30,7 +30,7 @@ func TestGetCandles_BTC(t *testing.T) {
 		t.Logf("    TradeCount: %d", c.TradeCount)
 	}
 
-	// Print raw JSON
+	// 输出原始 JSON
 	res, _ := json.MarshalIndent(candles, "", "  ")
 	fmt.Printf("\nRaw JSON:\n%s\n", res)
 }
@@ -38,7 +38,7 @@ func TestGetCandles_BTC(t *testing.T) {
 func TestGetCandles_TSLA(t *testing.T) {
 	client := NewClient()
 
-	// Test stock perpetual contracts - using xyz dex
+	// 测试股票永续合约 —— 使用 xyz dex
 	candles, err := client.GetCandles(context.TODO(), "TSLA", "1d", 5)
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestGetCandles_TSLA(t *testing.T) {
 		t.Logf("    TradeCount: %d", c.TradeCount)
 	}
 
-	// Print raw JSON
+	// 输出原始 JSON
 	res, _ := json.MarshalIndent(candles, "", "  ")
 	fmt.Printf("\nRaw JSON:\n%s\n", res)
 }
@@ -66,7 +66,7 @@ func TestGetCandles_TSLA(t *testing.T) {
 func TestGetCandles_StockPerps(t *testing.T) {
 	client := NewClient()
 
-	// Test multiple stock perpetual contracts (xyz dex)
+	// 测试多个股票永续合约（xyz dex）
 	symbols := []string{"TSLA", "NVDA", "AAPL", "MSFT"}
 
 	for _, symbol := range symbols {
@@ -99,7 +99,7 @@ func TestGetAllMids(t *testing.T) {
 
 	t.Log("=== Crypto asset mid prices (default dex) ===")
 
-	// Show some major crypto assets
+	// 展示部分主流加密资产
 	cryptoAssets := []string{"BTC", "ETH", "SOL", "DOGE", "XRP"}
 	for _, asset := range cryptoAssets {
 		if mid, ok := mids[asset]; ok {
@@ -122,7 +122,7 @@ func TestGetAllMidsXYZ(t *testing.T) {
 
 	t.Log("=== xyz dex asset mid prices (stocks, forex, commodities) ===")
 
-	// Show all xyz dex assets
+	// 展示所有 xyz dex 资产
 	for symbol, mid := range mids {
 		t.Logf("%s: %s", symbol, mid)
 	}
@@ -141,7 +141,7 @@ func TestGetMeta(t *testing.T) {
 	t.Log("=== Asset metadata ===")
 	t.Logf("Total %d assets", len(meta.Universe))
 
-	// Show stock perpetual contracts
+	// 展示股票永续合约
 	t.Log("\nStock perpetual contracts:")
 	for _, asset := range meta.Universe {
 		if IsStockPerp(asset.Name) {

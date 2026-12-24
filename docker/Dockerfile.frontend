@@ -1,15 +1,15 @@
 # docker/frontend/Dockerfile
 
 # ═══════════════════════════════════════════════════════════════
-# NOFX Frontend Dockerfile (Node Build → Nginx Runtime)
-# Versions extracted as ARGs for consistency
+# NOFX 前端 Dockerfile（Node 构建 → Nginx 运行）
+# 版本提取为 ARG 以保持一致
 # ═══════════════════════════════════════════════════════════════
 
 ARG NODE_VERSION=20-alpine
 ARG NGINX_VERSION=alpine
 
 # ──────────────────────────────────────────────────────────────
-# Build Stage (Node)
+# 构建阶段（Node）
 # ──────────────────────────────────────────────────────────────
 FROM node:${NODE_VERSION} AS builder
 WORKDIR /build
@@ -21,7 +21,7 @@ COPY web/ ./
 RUN npm run build
 
 # ──────────────────────────────────────────────────────────────
-# Runtime Stage (Nginx)
+# 运行阶段（Nginx）
 # ──────────────────────────────────────────────────────────────
 FROM nginx:${NGINX_VERSION}
 

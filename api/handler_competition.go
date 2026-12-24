@@ -13,7 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// handleDecisions Decision log list
+// handleDecisions 决策日志列表
 func (s *Server) handleDecisions(c *gin.Context) {
 	_, traderID, err := s.getTraderFromQuery(c)
 	if err != nil {
@@ -27,7 +27,7 @@ func (s *Server) handleDecisions(c *gin.Context) {
 		return
 	}
 
-	// Get all historical decision records (unlimited)
+	// 获取所有历史决策记录（不限量）
 	records, err := trader.GetStore().Decision().GetLatestRecords(trader.GetID(), 10000)
 	if err != nil {
 		SafeInternalError(c, "Get decision log", err)
@@ -37,7 +37,7 @@ func (s *Server) handleDecisions(c *gin.Context) {
 	c.JSON(http.StatusOK, records)
 }
 
-// handleLatestDecisions Latest decision logs (newest first, supports limit parameter)
+// handleLatestDecisions 最新决策日志（最新在前，支持 limit 参数）
 func (s *Server) handleLatestDecisions(c *gin.Context) {
 	_, traderID, err := s.getTraderFromQuery(c)
 	if err != nil {
@@ -51,12 +51,12 @@ func (s *Server) handleLatestDecisions(c *gin.Context) {
 		return
 	}
 
-	// Get limit from query parameter, default to 5
+	// 从查询参数获取 limit，默认 5
 	limit := 5
 	if limitStr := c.Query("limit"); limitStr != "" {
 		if parsedLimit, err := strconv.Atoi(limitStr); err == nil && parsedLimit > 0 {
 			limit = min(parsedLimit,
-				// Max 100 to prevent abuse
+				// 最大 100 以防止滥用
 				100)
 		}
 	}
@@ -67,8 +67,8 @@ func (s *Server) handleLatestDecisions(c *gin.Context) {
 		return
 	}
 
-	// Reverse array to put newest first (for list display)
-	// GetLatestRecords returns oldest to newest (for charts), here we need newest to oldest
+	// 反转数组使最新记录在前（用于列表显示）
+	// GetLatestRecords 返回从旧到新（用于图表），此处需要从新到旧
 	for i, j := 0, len(records)-1; i < j; i, j = i+1, j-1 {
 		records[i], records[j] = records[j], records[i]
 	}
@@ -76,7 +76,7 @@ func (s *Server) handleLatestDecisions(c *gin.Context) {
 	c.JSON(http.StatusOK, records)
 }
 
-// handleStatistics Statistics information
+// handleStatistics 统计信息
 func (s *Server) handleStatistics(c *gin.Context) {
 	_, traderID, err := s.getTraderFromQuery(c)
 	if err != nil {
@@ -99,11 +99,11 @@ func (s *Server) handleStatistics(c *gin.Context) {
 	c.JSON(http.StatusOK, stats)
 }
 
-// handleCompetition Competition overview (compare all traders)
+// handleCompetition 竞赛概览（对比所有交易员）
 func (s *Server) handleCompetition(c *gin.Context) {
 	userID := c.GetString("user_id")
 
-	// Ensure user's traders are loaded into memory
+	// 确保用户的交易员已加载到内存
 	err := s.traderManager.LoadUserTradersFromStore(s.store, userID)
 	if err != nil {
 		logger.Infof("⚠️ Failed to load traders for user %s: %v", userID, err)
@@ -118,11 +118,11 @@ func (s *Server) handleCompetition(c *gin.Context) {
 	c.JSON(http.StatusOK, competition)
 }
 
-// handleEquityHistory returns equity history for a trader. This endpoint is
-// PUBLIC (used by the competition leaderboard), so it cannot use the
-// authenticated getTraderFromQuery helper. Instead, it validates that the
-// requested trader has explicitly opted into the public competition via
-// show_in_competition=true. Traders without that flag are not exposed.
+// handleEquityHistory 返回交易员的净值历史。此端点是
+// 公开的（供竞赛排行榜使用），因此不能使用
+// 已认证的 getTraderFromQuery 辅助函数。它改为验证
+// 请求的交易员已通过 show_in_competition=true 明确选择加入公开竞赛。
+// 未设置此标志的交易员不会被公开。
 func (s *Server) handleEquityHistory(c *gin.Context) {
 	traderID := c.Query("trader_id")
 	if traderID == "" {
@@ -135,13 +135,13 @@ func (s *Server) handleEquityHistory(c *gin.Context) {
 		return
 	}
 	if !trader.ShowInCompetition {
-		// Do not leak that a private trader exists; report not found.
+		// 不要泄露私有交易员的存在；统一报告为未找到。
 		SafeNotFound(c, "Trader")
 		return
 	}
 
-	// Get equity historical data from new equity table
-	// Every 3 minutes per cycle: 10000 records = about 20 days of data
+	// 从新的净值表获取净值历史数据
+	// 每周期 3 分钟：10000 条记录约等于 20 天数据
 	snapshots, err := s.store.Equity().GetLatest(traderID, 10000)
 	if err != nil {
 		SafeInternalError(c, "Get historical data", err)
@@ -153,15 +153,15 @@ func (s *Server) handleEquityHistory(c *gin.Context) {
 		return
 	}
 
-	// Build return rate historical data points
+	// 构建收益率历史数据点
 	type EquityPoint struct {
 		Timestamp        string  `json:"timestamp"`
-		TotalEquity      float64 `json:"total_equity"`      // Account equity (wallet + unrealized)
-		AvailableBalance float64 `json:"available_balance"` // Available balance
-		TotalPnL         float64 `json:"total_pnl"`         // Total PnL (unrealized PnL)
-		TotalPnLPct      float64 `json:"total_pnl_pct"`     // Total PnL percentage
-		PositionCount    int     `json:"position_count"`    // Position count
-		MarginUsedPct    float64 `json:"margin_used_pct"`   // Margin used percentage
+		TotalEquity      float64 `json:"total_equity"`      // 账户净值（钱包余额 + 未实现盈亏）
+		AvailableBalance float64 `json:"available_balance"` // 可用余额
+		TotalPnL         float64 `json:"total_pnl"`         // 总 PnL（未实现盈亏）
+		TotalPnLPct      float64 `json:"total_pnl_pct"`     // 总 PnL 百分比
+		PositionCount    int     `json:"position_count"`    // 仓位数量
+		MarginUsedPct    float64 `json:"margin_used_pct"`   // 已用保证金百分比
 	}
 
 	initialBalance := trader.InitialBalance
@@ -169,7 +169,7 @@ func (s *Server) handleEquityHistory(c *gin.Context) {
 		initialBalance = snapshots[0].TotalEquity
 	}
 	if initialBalance == 0 {
-		initialBalance = 1 // Avoid division by zero
+		initialBalance = 1 // 避免除以零
 	}
 
 	var history []EquityPoint
@@ -238,16 +238,16 @@ func floatFromMap(values map[string]any, key string) float64 {
 	return 0
 }
 
-// handlePublicTraderList Get public trader list (no authentication required)
+// handlePublicTraderList 获取公开交易员列表（无需身份验证）
 func (s *Server) handlePublicTraderList(c *gin.Context) {
-	// Get trader information from all users
+	// 获取所有用户的交易员信息
 	competition, err := s.traderManager.GetCompetitionData()
 	if err != nil {
 		SafeInternalError(c, "Get trader list", err)
 		return
 	}
 
-	// Get traders array
+	// 获取交易员数组
 	tradersData, exists := competition["traders"]
 	if !exists {
 		c.JSON(http.StatusOK, []map[string]any{})
@@ -262,7 +262,7 @@ func (s *Server) handlePublicTraderList(c *gin.Context) {
 		return
 	}
 
-	// Return trader basic information, filter sensitive information
+	// 返回交易员基本信息，过滤敏感信息
 	result := make([]map[string]any, 0, len(traders))
 	for _, trader := range traders {
 		result = append(result, map[string]any{
@@ -282,7 +282,7 @@ func (s *Server) handlePublicTraderList(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
-// handlePublicCompetition Get public competition data (no authentication required)
+// handlePublicCompetition 获取公开竞赛数据（无需身份验证）
 func (s *Server) handlePublicCompetition(c *gin.Context) {
 	competition, err := s.traderManager.GetCompetitionData()
 	if err != nil {
@@ -293,7 +293,7 @@ func (s *Server) handlePublicCompetition(c *gin.Context) {
 	c.JSON(http.StatusOK, competition)
 }
 
-// handleTopTraders Get top 5 trader data (no authentication required, for performance comparison)
+// handleTopTraders 获取前 5 名交易员数据（无需身份验证，用于表现对比）
 func (s *Server) handleTopTraders(c *gin.Context) {
 	topTraders, err := s.traderManager.GetTopTradersData()
 	if err != nil {
@@ -304,20 +304,20 @@ func (s *Server) handleTopTraders(c *gin.Context) {
 	c.JSON(http.StatusOK, topTraders)
 }
 
-// handleEquityHistoryBatch Batch get return rate historical data for multiple traders (no authentication required, for performance comparison)
-// Supports optional 'hours' parameter to filter data by time range (e.g., hours=24 for last 24 hours)
+// handleEquityHistoryBatch 批量获取多个交易员的收益率历史数据（无需身份验证，用于表现对比）
+// 支持可选的 'hours' 参数按时间范围过滤数据（例如 hours=24 表示最近 24 小时）
 func (s *Server) handleEquityHistoryBatch(c *gin.Context) {
 	var requestBody struct {
 		TraderIDs []string `json:"trader_ids"`
-		Hours     int      `json:"hours"` // Optional: filter by last N hours (0 = all data)
+		Hours     int      `json:"hours"` // 可选：筛选最近 N 小时（0 = 全部数据）
 	}
 
-	// Try to parse POST request JSON body
+	// 尝试解析 POST 请求 JSON 体
 	if err := c.ShouldBindJSON(&requestBody); err != nil {
-		// If JSON parse fails, try to get from query parameters (compatible with GET request)
+		// 如果 JSON 解析失败，尝试从查询参数获取（兼容 GET 请求）
 		traderIDsParam := c.Query("trader_ids")
 		if traderIDsParam == "" {
-			// If no trader_ids specified, return historical data for top 5
+			// 如果未指定 trader_ids，返回前 5 名的历史数据
 			topTraders, err := s.traderManager.GetTopTradersData()
 			if err != nil {
 				SafeInternalError(c, "Get top traders", err)
@@ -330,7 +330,7 @@ func (s *Server) handleEquityHistoryBatch(c *gin.Context) {
 				return
 			}
 
-			// Extract trader IDs
+			// 提取交易员 ID
 			traderIDs := make([]string, 0, len(traders))
 			for _, trader := range traders {
 				if traderID, ok := trader["trader_id"].(string); ok {
@@ -338,7 +338,7 @@ func (s *Server) handleEquityHistoryBatch(c *gin.Context) {
 				}
 			}
 
-			// Parse hours parameter from query
+			// 从查询参数解析 hours
 			hoursParam := c.Query("hours")
 			hours := 0
 			if hoursParam != "" {
@@ -350,20 +350,20 @@ func (s *Server) handleEquityHistoryBatch(c *gin.Context) {
 			return
 		}
 
-		// Parse comma-separated trader IDs
+		// 解析以逗号分隔的交易员 ID
 		requestBody.TraderIDs = strings.Split(traderIDsParam, ",")
 		for i := range requestBody.TraderIDs {
 			requestBody.TraderIDs[i] = strings.TrimSpace(requestBody.TraderIDs[i])
 		}
 
-		// Parse hours parameter from query
+		// 从查询参数解析 hours
 		hoursParam := c.Query("hours")
 		if hoursParam != "" {
 			fmt.Sscanf(hoursParam, "%d", &requestBody.Hours)
 		}
 	}
 
-	// Limit to maximum 20 traders to prevent oversized requests
+	// 最多限制 20 个交易员，防止请求过大
 	if len(requestBody.TraderIDs) > 20 {
 		requestBody.TraderIDs = requestBody.TraderIDs[:20]
 	}
@@ -372,25 +372,25 @@ func (s *Server) handleEquityHistoryBatch(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
-// getEquityHistoryForTraders Get historical data for multiple traders
-// Query directly from database, not dependent on trader in memory (so historical data can be retrieved after restart)
-// Also appends current real-time data point to ensure chart matches leaderboard
-// hours: filter by last N hours (0 = use default limit of 500 records)
+// getEquityHistoryForTraders 获取多个交易员的历史数据
+// 直接查询数据库，不依赖内存中的交易员（因此重启后仍可获取历史数据）
+// 同时追加当前实时数据点，确保图表与排行榜一致
+// hours：筛选最近 N 小时（0 = 使用默认的 500 条记录上限）
 func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[string]any {
 	result := make(map[string]any)
 	histories := make(map[string]any)
 	errors := make(map[string]string)
 
-	// Use a single consistent timestamp for all real-time data points
+	// 所有实时数据点使用同一个一致的时间戳
 	now := time.Now()
 
-	// Pre-fetch initial balances for all traders
+	// 预先获取所有交易员的初始余额
 	initialBalances := make(map[string]float64)
 	for _, traderID := range traderIDs {
 		if traderID == "" {
 			continue
 		}
-		// Get trader's initial balance from database (use GetByID which doesn't require userID)
+		// 从数据库获取交易员初始余额（使用不要求 userID 的 GetByID）
 		trader, err := s.store.Trader().GetByID(traderID)
 		if err == nil && trader != nil && trader.InitialBalance > 0 {
 			initialBalances[traderID] = trader.InitialBalance
@@ -402,16 +402,16 @@ func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[s
 			continue
 		}
 
-		// Get equity historical data from new equity table
+		// 从新的净值表获取净值历史数据
 		var snapshots []*store.EquitySnapshot
 		var err error
 
 		if hours > 0 {
-			// Filter by time range
+			// 按时间范围过滤
 			startTime := now.Add(-time.Duration(hours) * time.Hour)
 			snapshots, err = s.store.Equity().GetByTimeRange(traderID, startTime, now)
 		} else {
-			// Default: get latest 500 records
+			// 默认：获取最新 500 条记录
 			snapshots, err = s.store.Equity().GetLatest(traderID, 500)
 		}
 		if err != nil {
@@ -420,19 +420,19 @@ func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[s
 			continue
 		}
 
-		// Get initial balance for calculating PnL percentage
+		// 获取初始余额以计算 PnL 百分比
 		initialBalance := initialBalances[traderID]
 		if initialBalance <= 0 && len(snapshots) > 0 {
-			// If no initial balance configured, use the first snapshot's equity as baseline
+			// 如果未配置初始余额，使用首个快照的净值作为基准
 			initialBalance = snapshots[0].TotalEquity
 		}
 
-		// Build return rate historical data with PnL percentage
+		// 构建带 PnL 百分比的收益率历史数据
 		history := make([]map[string]any, 0, len(snapshots)+1)
 		var lastSnapshotTime time.Time
 		for _, snap := range snapshots {
 			totalPnL := snap.TotalEquity - initialBalance
-			// Calculate PnL percentage: (current_equity - initial_balance) / initial_balance * 100
+			// 计算 PnL 百分比：(current_equity - initial_balance) / initial_balance * 100
 			pnlPct := 0.0
 			if initialBalance > 0 {
 				pnlPct = totalPnL / initialBalance * 100
@@ -451,11 +451,11 @@ func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[s
 			}
 		}
 
-		// Append current real-time data point to ensure chart matches leaderboard
-		// This ensures the latest point is always current, not from a potentially stale snapshot
+		// 追加当前实时数据点，确保图表与排行榜一致
+		// 这确保最新数据点始终为实时值，而不是可能陈旧的快照
 		if trader, err := s.traderManager.GetTrader(traderID); err == nil {
 			if accountInfo, err := trader.GetAccountInfo(); err == nil {
-				// Only append if it's been more than 30 seconds since last snapshot
+				// 仅当距上次快照超过 30 秒时才追加
 				if now.Sub(lastSnapshotTime) > 30*time.Second {
 					totalEquity := floatFromMap(accountInfo, "total_equity")
 					totalPnL := totalEquity - initialBalance
@@ -489,7 +489,7 @@ func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[s
 	return result
 }
 
-// handleGetPublicTraderConfig Get public trader configuration information (no authentication required, does not include sensitive information)
+// handleGetPublicTraderConfig 获取公开交易员配置信息（无需身份验证，不含敏感信息）
 func (s *Server) handleGetPublicTraderConfig(c *gin.Context) {
 	traderID := c.Param("id")
 	if traderID == "" {
@@ -503,10 +503,10 @@ func (s *Server) handleGetPublicTraderConfig(c *gin.Context) {
 		return
 	}
 
-	// Get trader status information
+	// 获取交易员状态信息
 	status := trader.GetStatus()
 
-	// Only return public configuration information, not including sensitive data like API keys
+	// 仅返回公开配置信息，不包含 API 密钥等敏感数据
 	result := map[string]any{
 		"trader_id":   trader.GetID(),
 		"trader_name": trader.GetName(),

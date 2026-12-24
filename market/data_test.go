@@ -5,11 +5,11 @@ import (
 	"testing"
 )
 
-// generateTestKlines generates test K-line data
+// generateTestKlines 生成测试用 K 线数据
 func generateTestKlines(count int) []Kline {
 	klines := make([]Kline, count)
 	for i := range count {
-		// Generate simulated price data with some fluctuation
+		// 生成带一定波动的模拟价格数据
 		basePrice := 100.0
 		variance := float64(i%10) * 0.5
 		open := basePrice + variance
@@ -19,7 +19,7 @@ func generateTestKlines(count int) []Kline {
 		volume := 1000.0 + float64(i*100)
 
 		klines[i] = Kline{
-			OpenTime:  int64(i * 180000), // 3-minute interval
+			OpenTime:  int64(i * 180000), // 3 分钟间隔
 			Open:      open,
 			High:      high,
 			Low:       low,
@@ -31,7 +31,7 @@ func generateTestKlines(count int) []Kline {
 	return klines
 }
 
-// TestCalculateIntradaySeries_VolumeCollection tests Volume data collection
+// TestCalculateIntradaySeries_VolumeCollection 测试 Volume 数据收集
 func TestCalculateIntradaySeries_VolumeCollection(t *testing.T) {
 	tests := []struct {
 		name           string
@@ -41,7 +41,7 @@ func TestCalculateIntradaySeries_VolumeCollection(t *testing.T) {
 		{
 			name:           "Normal case - 20 K-lines",
 			klineCount:     20,
-			expectedVolLen: 10, // Should collect latest 10
+			expectedVolLen: 10, // 应收集最新的 10 条
 		},
 		{
 			name:           "Exactly 10 K-lines",
@@ -51,12 +51,12 @@ func TestCalculateIntradaySeries_VolumeCollection(t *testing.T) {
 		{
 			name:           "Less than 10 K-lines",
 			klineCount:     5,
-			expectedVolLen: 5, // Should return all 5
+			expectedVolLen: 5, // 应返回全部 5 条
 		},
 		{
 			name:           "More than 10 K-lines",
 			klineCount:     30,
-			expectedVolLen: 10, // Should only return latest 10
+			expectedVolLen: 10, // 应只返回最新的 10 条
 		},
 	}
 
@@ -73,18 +73,18 @@ func TestCalculateIntradaySeries_VolumeCollection(t *testing.T) {
 				t.Errorf("Volume length = %d, want %d", len(data.Volume), tt.expectedVolLen)
 			}
 
-			// Verify Volume data correctness
+			// 验证 Volume 数据正确性
 			if len(data.Volume) > 0 {
-				// Calculate expected start index
+				// 计算预期的起始索引
 				start := max(tt.klineCount-10, 0)
 
-				// Verify first Volume value
+				// 验证首个 Volume 值
 				expectedFirstVolume := klines[start].Volume
 				if data.Volume[0] != expectedFirstVolume {
 					t.Errorf("First volume = %.2f, want %.2f", data.Volume[0], expectedFirstVolume)
 				}
 
-				// Verify last Volume value
+				// 验证最后一个 Volume 值
 				expectedLastVolume := klines[tt.klineCount-1].Volume
 				lastVolume := data.Volume[len(data.Volume)-1]
 				if lastVolume != expectedLastVolume {
@@ -95,7 +95,7 @@ func TestCalculateIntradaySeries_VolumeCollection(t *testing.T) {
 	}
 }
 
-// TestCalculateIntradaySeries_VolumeValues tests Volume value correctness
+// TestCalculateIntradaySeries_VolumeValues 测试 Volume 数值正确性
 func TestCalculateIntradaySeries_VolumeValues(t *testing.T) {
 	klines := []Kline{
 		{Close: 100.0, Volume: 1000.0, High: 101.0, Low: 99.0, Open: 100.0},
@@ -125,7 +125,7 @@ func TestCalculateIntradaySeries_VolumeValues(t *testing.T) {
 	}
 }
 
-// TestCalculateIntradaySeries_ATR14 tests ATR14 calculation
+// TestCalculateIntradaySeries_ATR14 测试 ATR14 计算
 func TestCalculateIntradaySeries_ATR14(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -180,7 +180,7 @@ func TestCalculateIntradaySeries_ATR14(t *testing.T) {
 	}
 }
 
-// TestCalculateATR tests ATR calculation function
+// TestCalculateATR 测试 ATR 计算函数
 func TestCalculateATR(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -246,41 +246,41 @@ func TestCalculateATR(t *testing.T) {
 	}
 }
 
-// TestCalculateATR_TrueRange tests ATR True Range calculation correctness
+// TestCalculateATR_TrueRange 测试 ATR 真实波幅计算正确性
 func TestCalculateATR_TrueRange(t *testing.T) {
-	// Create a simple test case, manually calculate expected ATR
+	// 创建简单测试用例，手动计算预期 ATR
 	klines := []Kline{
-		{High: 50.0, Low: 48.0, Close: 49.0}, // TR = 2.0
-		{High: 51.0, Low: 49.0, Close: 50.0}, // TR = max(2.0, 2.0, 1.0) = 2.0
-		{High: 52.0, Low: 50.0, Close: 51.0}, // TR = max(2.0, 2.0, 1.0) = 2.0
-		{High: 53.0, Low: 51.0, Close: 52.0}, // TR = 2.0
-		{High: 54.0, Low: 52.0, Close: 53.0}, // TR = 2.0
+		{High: 50.0, Low: 48.0, Close: 49.0}, // TR（真实波幅）= 2.0
+		{High: 51.0, Low: 49.0, Close: 50.0}, // TR（真实波幅）= max(2.0, 2.0, 1.0) = 2.0
+		{High: 52.0, Low: 50.0, Close: 51.0}, // TR（真实波幅）= max(2.0, 2.0, 1.0) = 2.0
+		{High: 53.0, Low: 51.0, Close: 52.0}, // TR（真实波幅）= 2.0
+		{High: 54.0, Low: 52.0, Close: 53.0}, // TR（真实波幅）= 2.0
 	}
 
 	atr := calculateATR(klines, 3)
 
-	// Expected calculation:
-	// TR[1] = max(51-49, |51-49|, |49-49|) = 2.0
-	// TR[2] = max(52-50, |52-50|, |50-50|) = 2.0
-	// TR[3] = max(53-51, |53-51|, |51-51|) = 2.0
-	// Initial ATR = (2.0 + 2.0 + 2.0) / 3 = 2.0
-	// TR[4] = max(54-52, |54-52|, |52-52|) = 2.0
-	// Smoothed ATR = (2.0*2 + 2.0) / 3 = 2.0
+	// 预期计算：
+	// TR[1] = max(51-49, |51-49|, |49-49|) = 2.0（真实波幅）
+	// TR[2] = max(52-50, |52-50|, |50-50|) = 2.0（真实波幅）
+	// TR[3] = max(53-51, |53-51|, |51-51|) = 2.0（真实波幅）
+	// 初始 ATR = (2.0 + 2.0 + 2.0) / 3 = 2.0
+	// TR[4] = max(54-52, |54-52|, |52-52|) = 2.0（真实波幅）
+	// 平滑后 ATR = (2.0*2 + 2.0) / 3 = 2.0
 
 	expectedATR := 2.0
-	tolerance := 0.01 // Allow small floating point error
+	tolerance := 0.01 // 允许小的浮点误差
 
 	if math.Abs(atr-expectedATR) > tolerance {
 		t.Errorf("calculateATR() = %.3f, want approximately %.3f", atr, expectedATR)
 	}
 }
 
-// TestCalculateIntradaySeries_ConsistencyWithOtherIndicators tests Volume and other indicators consistency
+// TestCalculateIntradaySeries_ConsistencyWithOtherIndicators 测试 Volume 与其他指标的一致性
 func TestCalculateIntradaySeries_ConsistencyWithOtherIndicators(t *testing.T) {
 	klines := generateTestKlines(30)
 	data := calculateIntradaySeries(klines)
 
-	// All arrays should exist
+	// 所有数组都应存在
 	if data.MidPrices == nil {
 		t.Error("MidPrices should not be nil")
 	}
@@ -288,13 +288,13 @@ func TestCalculateIntradaySeries_ConsistencyWithOtherIndicators(t *testing.T) {
 		t.Error("Volume should not be nil")
 	}
 
-	// MidPrices and Volume should have the same length (both latest 10)
+	// MidPrices 和 Volume 长度应相同（均为最新 10 条）
 	if len(data.MidPrices) != len(data.Volume) {
 		t.Errorf("MidPrices length (%d) should equal Volume length (%d)",
 			len(data.MidPrices), len(data.Volume))
 	}
 
-	// All Volume values should be > 0
+	// 所有 Volume 值都应大于 0
 	for i, vol := range data.Volume {
 		if vol <= 0 {
 			t.Errorf("Volume[%d] = %.2f, should be > 0", i, vol)
@@ -302,7 +302,7 @@ func TestCalculateIntradaySeries_ConsistencyWithOtherIndicators(t *testing.T) {
 	}
 }
 
-// TestCalculateIntradaySeries_EmptyKlines tests empty K-line data
+// TestCalculateIntradaySeries_EmptyKlines 测试空 K 线数据
 func TestCalculateIntradaySeries_EmptyKlines(t *testing.T) {
 	klines := []Kline{}
 	data := calculateIntradaySeries(klines)
@@ -311,7 +311,7 @@ func TestCalculateIntradaySeries_EmptyKlines(t *testing.T) {
 		t.Fatal("calculateIntradaySeries should not return nil for empty klines")
 	}
 
-	// All slices should be empty
+	// 所有切片都应为空
 	if len(data.MidPrices) != 0 {
 		t.Errorf("MidPrices length = %d, want 0", len(data.MidPrices))
 	}
@@ -319,13 +319,13 @@ func TestCalculateIntradaySeries_EmptyKlines(t *testing.T) {
 		t.Errorf("Volume length = %d, want 0", len(data.Volume))
 	}
 
-	// ATR14 should be 0 (insufficient data)
+	// ATR14 应为 0（数据不足）
 	if data.ATR14 != 0 {
 		t.Errorf("ATR14 = %.3f, want 0", data.ATR14)
 	}
 }
 
-// TestCalculateIntradaySeries_VolumePrecision tests Volume precision preservation
+// TestCalculateIntradaySeries_VolumePrecision 测试 Volume 精度保留
 func TestCalculateIntradaySeries_VolumePrecision(t *testing.T) {
 	klines := []Kline{
 		{Close: 100.0, Volume: 1234.5678, High: 101.0, Low: 99.0},
@@ -345,7 +345,7 @@ func TestCalculateIntradaySeries_VolumePrecision(t *testing.T) {
 	}
 }
 
-// TestIsStaleData_NormalData tests that normal fluctuating data returns false
+// TestIsStaleData_NormalData 测试正常波动数据返回 false
 func TestIsStaleData_NormalData(t *testing.T) {
 	klines := []Kline{
 		{Close: 100.0, Volume: 1000},
@@ -362,7 +362,7 @@ func TestIsStaleData_NormalData(t *testing.T) {
 	}
 }
 
-// TestIsStaleData_PriceFreezeWithZeroVolume tests that frozen price + zero volume returns true
+// TestIsStaleData_PriceFreezeWithZeroVolume 测试价格冻结且成交量为零时返回 true
 func TestIsStaleData_PriceFreezeWithZeroVolume(t *testing.T) {
 	klines := []Kline{
 		{Close: 100.0, Volume: 0},
@@ -379,7 +379,7 @@ func TestIsStaleData_PriceFreezeWithZeroVolume(t *testing.T) {
 	}
 }
 
-// TestIsStaleData_PriceFreezeWithVolume tests that frozen price but normal volume returns false
+// TestIsStaleData_PriceFreezeWithVolume 测试价格冻结但成交量正常时返回 false
 func TestIsStaleData_PriceFreezeWithVolume(t *testing.T) {
 	klines := []Kline{
 		{Close: 100.0, Volume: 1000},
@@ -396,7 +396,7 @@ func TestIsStaleData_PriceFreezeWithVolume(t *testing.T) {
 	}
 }
 
-// TestIsStaleData_InsufficientData tests that insufficient data (<5 klines) returns false
+// TestIsStaleData_InsufficientData 测试数据不足（少于 5 根 K 线）时返回 false
 func TestIsStaleData_InsufficientData(t *testing.T) {
 	klines := []Kline{
 		{Close: 100.0, Volume: 0},
@@ -411,9 +411,9 @@ func TestIsStaleData_InsufficientData(t *testing.T) {
 	}
 }
 
-// TestIsStaleData_ExactlyFiveKlines tests edge case with exactly 5 klines
+// TestIsStaleData_ExactlyFiveKlines 测试恰好 5 根 K 线的边界情况
 func TestIsStaleData_ExactlyFiveKlines(t *testing.T) {
-	// Stale case: exactly 5 frozen klines with zero volume
+	// 陈旧数据场景：恰好 5 根价格冻结且成交量为零的 K 线
 	staleKlines := []Kline{
 		{Close: 100.0, Volume: 0},
 		{Close: 100.0, Volume: 0},
@@ -427,7 +427,7 @@ func TestIsStaleData_ExactlyFiveKlines(t *testing.T) {
 		t.Error("Expected true for exactly 5 frozen klines with zero volume, got false")
 	}
 
-	// Normal case: exactly 5 klines with fluctuation
+	// 正常场景：恰好 5 根有波动的 K 线
 	normalKlines := []Kline{
 		{Close: 100.0, Volume: 1000},
 		{Close: 100.1, Volume: 1100},
@@ -442,12 +442,12 @@ func TestIsStaleData_ExactlyFiveKlines(t *testing.T) {
 	}
 }
 
-// TestIsStaleData_WithinTolerance tests price changes within tolerance (0.01%)
+// TestIsStaleData_WithinTolerance 测试容差（0.01%）内的价格变化
 func TestIsStaleData_WithinTolerance(t *testing.T) {
-	// Price changes within 0.01% tolerance should be treated as frozen
+	// 0.01% 容差内的价格变化应视为冻结
 	basePrice := 10000.0
 	tolerance := 0.0001                        // 0.01%
-	smallChange := basePrice * tolerance * 0.5 // Half of tolerance
+	smallChange := basePrice * tolerance * 0.5 // 容差的一半
 
 	klines := []Kline{
 		{Close: basePrice, Volume: 1000},
@@ -459,35 +459,35 @@ func TestIsStaleData_WithinTolerance(t *testing.T) {
 
 	result := isStaleData(klines, "BTCUSDT")
 
-	// Should return false because there's normal volume despite tiny price changes
+	// 尽管价格变化极小，但成交量正常，因此应返回 false
 	if result {
 		t.Error("Expected false for price within tolerance but with volume, got true")
 	}
 }
 
-// TestIsStaleData_MixedScenario tests realistic scenario with some history before freeze
+// TestIsStaleData_MixedScenario 测试冻结前有一段历史数据的真实场景
 func TestIsStaleData_MixedScenario(t *testing.T) {
-	// Simulate: normal trading → suddenly freezes
+	// 模拟：正常交易 → 突然冻结
 	klines := []Kline{
 		{Close: 100.0, Volume: 1000}, // Normal
 		{Close: 100.5, Volume: 1200}, // Normal
 		{Close: 100.2, Volume: 1100}, // Normal
-		{Close: 50.0, Volume: 0},     // Freeze starts
+		{Close: 50.0, Volume: 0},     // 冻结开始
 		{Close: 50.0, Volume: 0},     // Frozen
 		{Close: 50.0, Volume: 0},     // Frozen
 		{Close: 50.0, Volume: 0},     // Frozen
-		{Close: 50.0, Volume: 0},     // Frozen (last 5 are all frozen)
+		{Close: 50.0, Volume: 0},     // 已冻结（最后 5 根全部冻结）
 	}
 
 	result := isStaleData(klines, "DOGEUSDT")
 
-	// Should detect stale data based on last 5 klines
+	// 应基于最后 5 根 K 线检测到陈旧数据
 	if !result {
 		t.Error("Expected true for frozen last 5 klines with zero volume, got false")
 	}
 }
 
-// TestIsStaleData_EmptyKlines tests edge case with empty slice
+// TestIsStaleData_EmptyKlines 测试空切片的边界情况
 func TestIsStaleData_EmptyKlines(t *testing.T) {
 	klines := []Kline{}
 
@@ -499,7 +499,7 @@ func TestIsStaleData_EmptyKlines(t *testing.T) {
 }
 
 func TestCalculateDonchian(t *testing.T) {
-	// Create test klines with known high/low values
+	// 创建具有已知最高价/最低价的测试 K 线
 	klines := []Kline{
 		{High: 100, Low: 90},
 		{High: 105, Low: 88},
@@ -526,7 +526,7 @@ func TestCalculateDonchian_PartialPeriod(t *testing.T) {
 
 	upper, lower := ExportCalculateDonchian(klines, 10)
 
-	// Should use all available klines when period > len(klines)
+	// 当 period > len(klines) 时应使用所有可用 K 线
 	if upper != 105 {
 		t.Errorf("Expected upper = 105, got %v", upper)
 	}
@@ -540,13 +540,13 @@ func TestCalculateDonchian_InvalidPeriod(t *testing.T) {
 		{High: 100, Low: 90},
 	}
 
-	// Zero period should return (0, 0)
+	// period 为零时应返回 (0, 0)
 	upper, lower := ExportCalculateDonchian(klines, 0)
 	if upper != 0 || lower != 0 {
 		t.Errorf("Expected (0, 0) for zero period, got (%v, %v)", upper, lower)
 	}
 
-	// Negative period should return (0, 0)
+	// period 为负数时应返回 (0, 0)
 	upper, lower = ExportCalculateDonchian(klines, -1)
 	if upper != 0 || lower != 0 {
 		t.Errorf("Expected (0, 0) for negative period, got (%v, %v)", upper, lower)
@@ -554,7 +554,7 @@ func TestCalculateDonchian_InvalidPeriod(t *testing.T) {
 }
 
 func TestCalculateBoxData(t *testing.T) {
-	// Create synthetic kline data
+	// 创建合成 K 线数据
 	klines := make([]Kline, 500)
 	for i := range 500 {
 		basePrice := 100.0

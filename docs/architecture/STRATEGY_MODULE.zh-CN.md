@@ -118,9 +118,9 @@ func (e *StrategyEngine) getHyperMainCoins(limit int) ([]CandidateCoin, error) {
 
 ```go
 func (e *StrategyEngine) getHyperRankCoins(category, direction string, limit int) ([]CandidateCoin, error) {
-    // category: stock | commodity | index | forex | pre_ipo | crypto | all
-    // direction: gainers | losers | volume
-    // limit: default 5, capped at 10
+    // 类别取值：stock | commodity | index | forex | pre_ipo | crypto | all
+    // 方向取值：gainers | losers | volume
+    // 数量上限：默认 5，最高 10
 }
 ```
 
@@ -164,7 +164,7 @@ if config.CoinSource.SourceType == "mixed" {
 ### 2.1 账户数据
 
 ```go
-// trader/auto_trader.go:565-583
+// 文件：trader/auto_trader.go:565-583
 balance, err := at.trader.GetBalance()
 equity := balance["total_equity"].(float64)
 available := balance["available_balance"].(float64)
@@ -179,7 +179,7 @@ unrealizedPnL := balance["total_pnl"].(float64)
 ### 2.2 持仓数据
 
 ```go
-// trader/auto_trader.go:588-682
+// 文件：trader/auto_trader.go:588-682
 positions, err := at.trader.GetPositions()
 for _, pos := range positions {
     position := decision.Position{
@@ -198,7 +198,7 @@ for _, pos := range positions {
 ### 2.3 市场数据获取
 
 ```go
-// decision/engine.go:299-374
+// 文件：decision/engine.go:299-374
 func (e *StrategyEngine) fetchMarketDataWithStrategy(symbols []string) map[string]*market.Data {
     timeframes := config.Indicators.Klines.SelectedTimeframes  // ["5m", "15m", "1h", "4h"]
     primaryTF := config.Indicators.Klines.PrimaryTimeframe     // "5m"
@@ -249,7 +249,7 @@ func (e *StrategyEngine) fetchMarketDataWithStrategy(symbols []string) map[strin
 ### 3.2 角色定义
 
 ```go
-// decision/engine.go:706-713
+// 文件：decision/engine.go:706-713
 roleDefinition := config.PromptSections.RoleDefinition
 if roleDefinition == "" {
     roleDefinition = "You are a professional cryptocurrency trading AI..."
@@ -269,7 +269,7 @@ if roleDefinition == "" {
 **代码强制执行 (CODE ENFORCED):**
 
 ```go
-// decision/engine.go:725-749
+// 文件：decision/engine.go:725-749
 maxPositions := config.RiskControl.MaxPositions           // 默认: 3
 altcoinMaxRatio := config.RiskControl.AltcoinMaxPositionValueRatio  // 默认: 1.0
 btcethMaxRatio := config.RiskControl.BTCETHMaxPositionValueRatio    // 默认: 5.0
@@ -382,7 +382,7 @@ RSI7: [55.0, 56.2, 57.1, 57.8, 58.0]
 ### 5.1 请求流程
 
 ```go
-// decision/engine.go:263-268
+// 文件：decision/engine.go:263-268
 aiCallStart := time.Now()
 aiResponse, err := mcpClient.CallWithMessages(systemPrompt, userPrompt)
 aiCallDuration := time.Since(aiCallStart)
@@ -403,7 +403,7 @@ aiCallDuration := time.Since(aiCallStart)
 ### 5.3 请求参数
 
 ```go
-// mcp/client.go
+// 文件：mcp/client.go
 Timeout: 120 seconds
 MaxRetries: 3
 RetryDelay: 2 seconds (exponential backoff)
@@ -438,7 +438,7 @@ RetryDelay: 2 seconds (exponential backoff)
 ### 6.2 思维链提取
 
 ```go
-// decision/engine.go:1327-1345
+// 文件：decision/engine.go:1327-1345
 func extractCoTTrace(response string) string {
     // 优先级1: <reasoning> XML标签
     if match := reReasoningTag.FindStringSubmatch(response); len(match) > 1 {
@@ -453,7 +453,7 @@ func extractCoTTrace(response string) string {
 ### 6.3 JSON决策提取
 
 ```go
-// decision/engine.go:1347-1408
+// 文件：decision/engine.go:1347-1408
 func extractDecisions(response string) (string, error) {
     // 1. 移除不可见字符
     response = removeInvisibleRunes(response)
@@ -471,7 +471,7 @@ func extractDecisions(response string) (string, error) {
 ### 6.4 字符编码修复
 
 ```go
-// decision/engine.go:1410-1432
+// 文件：decision/engine.go:1410-1432
 func fixMissingQuotes(s string) string {
     // 中文引号 → ASCII
     s = strings.ReplaceAll(s, """, "\"")
@@ -492,7 +492,7 @@ func fixMissingQuotes(s string) string {
 ### 6.5 决策验证
 
 ```go
-// decision/engine.go:1480-1602
+// 文件：decision/engine.go:1480-1602
 func validateDecisions(decisions []Decision, equity, leverage, ratio float64) error {
     for _, d := range decisions {
         // 1. 验证action类型
@@ -518,7 +518,7 @@ func validateDecisions(decisions []Decision, equity, leverage, ratio float64) er
 ### 6.6 Decision结构体
 
 ```go
-// decision/engine.go:128-143
+// 文件：decision/engine.go:128-143
 type Decision struct {
     Symbol          string   // 交易对: "BTCUSDT"
     Action          string   // "open_long", "open_short", "close_long", "close_short", "hold", "wait"
@@ -541,7 +541,7 @@ type Decision struct {
 ### 7.1 决策排序
 
 ```go
-// trader/auto_trader.go:519-526
+// 文件：trader/auto_trader.go:519-526
 sort.SliceStable(decisions, func(i, j int) bool {
     priority := map[string]int{
         "close_long": 1, "close_short": 1,  // 最高优先级
@@ -566,7 +566,7 @@ sort.SliceStable(decisions, func(i, j int) bool {
 ### 7.3 订单执行
 
 ```go
-// trader/auto_trader.go:1631-1767
+// 文件：trader/auto_trader.go:1631-1767
 func (at *AutoTrader) recordAndConfirmOrder(orderID, symbol, side, action string) {
     // 1. 轮询订单状态 (5次重试, 500ms间隔)
     for i := 0; i < 5; i++ {
@@ -590,7 +590,7 @@ func (at *AutoTrader) recordAndConfirmOrder(orderID, symbol, side, action string
 ### 7.4 决策日志保存
 
 ```go
-// trader/auto_trader.go:1235-1256
+// 文件：trader/auto_trader.go:1235-1256
 record := &store.DecisionRecord{
     CycleNumber:    cycleNumber,
     TraderID:       traderID,
@@ -637,7 +637,7 @@ at.store.Decision().LogDecision(record)
 ### 策略配置结构
 
 ```go
-// store/strategy.go
+// 文件：store/strategy.go
 type StrategyConfig struct {
     // 币种来源
     CoinSource struct {

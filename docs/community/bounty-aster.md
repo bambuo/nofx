@@ -1,157 +1,72 @@
-# 🚀 [BOUNTY] Integrate Aster Exchange Support
+# 🚀 [悬赏] 集成 Aster 交易所
 
-## 💰 Bounty Reward
-**To be discussed** - Open to proposals from contributors
+## 💰 悬赏金额
 
-## 📋 Overview
-We're looking for contributors to add Aster exchange support to NOFX AI Trading System. Currently supports Binance Futures, seeking to expand to Aster perpetual contracts.
+**待商议**，欢迎贡献者提出方案。
 
-## 🎯 Task Requirements
+## 📋 概述
 
-### Core Features to Implement
+为 NOFX AI 交易系统增加 Aster 交易所支持，包括 Aster 永续合约的账户、行情、订单、仓位和风控接入。
 
-#### 1. **Aster API Integration**
-- [ ] Account management (balance, positions, margin)
-- [ ] Market data fetching (K-lines, order book, trades)
-- [ ] Order execution (market/limit orders)
-- [ ] Position management (open, close, modify)
-- [ ] Websocket real-time data stream (if available)
+## 🎯 任务要求
 
-#### 2. **Adapter Layer**
-- [ ] Create `trader/aster_perpetual.go` adapter
-- [ ] Implement unified interface compatible with existing `BinanceFuturesClient`
-- [ ] Handle Aster-specific features (if any)
+### 核心功能
 
-#### 3. **Configuration Support**
-```json
-{
-  "traders": [
-    {
-      "id": "aster_trader",
-      "name": "Aster AI Trader",
-      "exchange": "aster",  // NEW
-      "aster_api_key": "xxx",
-      "aster_secret_key": "xxx",
-      "ai_model": "deepseek",
-      "initial_balance": 1000.0
-    }
-  ]
-}
-```
+- [ ] 账户管理：余额、仓位、保证金。
+- [ ] 行情数据：K 线、订单簿、成交记录。
+- [ ] 订单执行：市价单、限价单。
+- [ ] 仓位管理：开仓、平仓、调整。
+- [ ] WebSocket 实时数据流（如官方提供）。
 
-#### 4. **Risk Control Adaptation**
-- [ ] Adapt position limits for Aster specs
-- [ ] Handle leverage rules (may differ from Binance)
-- [ ] Implement liquidation price calculation
-- [ ] Funding rate integration (if applicable)
+### 适配层
 
-#### 5. **Testing & Documentation**
-- [ ] Unit tests for API wrapper
-- [ ] Integration tests with testnet (if available)
-- [ ] Update README with Aster setup guide
-- [ ] Add Aster-specific troubleshooting docs
+- [ ] 实现统一的 `Trader` 接口，兼容现有交易核心。
+- [ ] 处理 Aster 特有规则、精度和合约规格。
 
-## 📚 Technical References
+### 配置支持
 
-**Aster Resources:**
-- Official Website: [Add Aster exchange URL]
-- API Documentation: [Add Aster API docs URL]
-- SDK/Libraries: [Add if available]
+支持在交易所配置中录入 Aster 凭证，并正确加密保存。示例字段包括 `exchange: aster`、API Key、Secret Key、模型和初始资金。
 
-**NOFX Architecture:**
-- See `trader/binance_futures.go` as reference implementation
-- Main trading logic: `trader/auto_trader.go`
-- Configuration: `config.json` structure
+### 风控适配
 
-## 🔧 Implementation Guidelines
+- [ ] 根据 Aster 规格适配仓位限制。
+- [ ] 处理杠杆规则。
+- [ ] 计算强平价格和保证金占用。
+- [ ] 接入资金费率（如适用）。
 
-### File Structure
-```
-trader/
-├── binance_futures.go     (existing reference)
-├── aster_perpetual.go     (NEW - to implement)
-└── exchange_interface.go  (NEW - unified interface)
+### 测试与文档
 
-config/
-└── config.go              (UPDATE - add Aster config)
-```
+- [ ] API 包装层单元测试。
+- [ ] 测试网集成测试（如可用）。
+- [ ] 更新开发指南与故障排查文档。
 
-### Interface to Implement
-```go
-type ExchangeClient interface {
-    // Account
-    GetAccount() (*AccountInfo, error)
-    GetPositions() ([]*Position, error)
+## 📚 技术参考
 
-    // Market Data
-    GetKlines(symbol, interval string, limit int) ([]*Kline, error)
-    GetTicker(symbol string) (*Ticker, error)
+- Aster 官方网站与 API 文档：请贡献者在 Issue 评论中补充。
+- 可参考现有 `trader` 目录下的交易所实现。
+- 主交易逻辑位于 `trader/auto_trader.go`。
 
-    // Trading
-    CreateOrder(params *OrderParams) (*Order, error)
-    ClosePosition(symbol, side string) error
+## ✅ 验收标准
 
-    // Risk Management
-    SetLeverage(symbol string, leverage int) error
-    GetLiquidationPrice(position *Position) (float64, error)
-}
-```
+- [ ] 可连接 Aster 测试网或主网。
+- [ ] 可获取实时账户余额与仓位。
+- [ ] 可正确提交市价单并关闭仓位。
+- [ ] 盈亏计算准确。
+- [ ] 不破坏现有交易所功能，也不修改无关交易语义。
+- [ ] 对凭证、精度、限价单、止损止盈和部分成交进行充分测试。
 
-## ✅ Acceptance Criteria
+## 📝 参与方式
 
-**Minimum Requirements:**
-- [ ] Can connect to Aster testnet/mainnet
-- [ ] Fetch real-time account balance and positions
-- [ ] Execute market orders successfully
-- [ ] Close positions correctly
-- [ ] Calculate accurate P/L
-- [ ] No breaking changes to existing Binance integration
+1. 在 Issue 中评论并说明计划。
+2. Fork 仓库并创建功能分支。
+3. 按上述要求完成实现与测试。
+4. 提交包含代码、测试、文档和演示的 PR。
 
-**Bonus Points:**
-- [ ] Websocket streaming for real-time data
-- [ ] Support for limit orders and stop-loss/take-profit
-- [ ] Multi-exchange competition mode (Binance vs Aster)
-- [ ] Performance comparison dashboard
+## ⚠️ 注意事项
 
-## 📝 How to Contribute
+- 先在测试网验证，不要直接使用真实资金调试。
+- 保持现有接口兼容。
+- 遵循项目代码风格。
+- 不得硬编码或泄露 API 凭证。
 
-1. **Comment on this issue** to express interest
-2. **Fork the repository** and create a feature branch
-3. **Implement the integration** following guidelines above
-4. **Test thoroughly** on testnet before mainnet
-5. **Submit a Pull Request** with:
-   - Code changes
-   - Tests
-   - Documentation updates
-   - Demo video/screenshots
-
-## 🤝 Support & Questions
-
-- Ask questions in this issue's comments
-- Join our Telegram: [NOFX Developer Community](https://t.me/nofx_dev_community)
-- Reference existing code: `trader/binance_futures.go`
-
-## ⚠️ Important Notes
-
-- **Test on testnet first** - Do NOT test with real funds initially
-- **Maintain backward compatibility** - Existing Binance users should not be affected
-- **Code quality** - Follow existing code style and patterns
-- **Security** - Handle API keys securely, no hardcoded credentials
-
-## 🔍 Research Needed
-
-**Before starting, please investigate:**
-- [ ] Does Aster provide a public API? (REST/Websocket)
-- [ ] Is there an official SDK or code examples?
-- [ ] Does Aster support testnet for development?
-- [ ] What are the API rate limits?
-- [ ] What symbols/markets are available?
-- [ ] Are there any unique features or limitations?
-
-**Share your findings in the comments!**
-
----
-
-**Ready to contribute?** Comment below or start working and submit a PR!
-
-**Questions?** Feel free to ask in the comments or on Telegram.
+开始开发前请先确认 Aster 是否提供公开 REST/WebSocket API、官方 SDK、测试网、限流规则、市场符号及特殊限制，并将调研结果写在评论中。

@@ -25,7 +25,7 @@ export function useCounterAnimation({
       if (startTime === null) startTime = currentTime
       const progress = Math.min((currentTime - startTime) / duration, 1)
 
-      // Use the easeOutExpo easing function so the number starts fast then slows to a stop
+      // 使用 easeOutExpo 缓动函数，使数字先快速变化再逐渐减速停止
       const easeOutExpo = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress)
 
       const currentCount = start + (end - start) * easeOutExpo

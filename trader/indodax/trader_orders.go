@@ -11,14 +11,14 @@ import (
 	"strings"
 )
 
-// OpenLong opens a spot buy order
+// OpenLong 开现货买单
 func (t *IndodaxTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	t.clearCache()
 
 	pair := t.convertSymbol(symbol)
 	coin := t.getCoinFromSymbol(symbol)
 
-	// Get market price to calculate IDR amount
+	// 获取市场价格以计算 IDR 金额
 	price, err := t.GetMarketPrice(symbol)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get market price: %w", err)
@@ -55,19 +55,19 @@ func (t *IndodaxTrader) OpenLong(symbol string, quantity float64, leverage int) 
 	}, nil
 }
 
-// OpenShort is not supported on Indodax (spot-only exchange)
+// Indodax 不支持 OpenShort（纯现货交易所）
 func (t *IndodaxTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	return nil, fmt.Errorf("short selling is not supported on Indodax (spot-only exchange)")
 }
 
-// CloseLong closes a spot position by selling
+// CloseLong 通过卖出关闭现货仓位
 func (t *IndodaxTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
 	t.clearCache()
 
 	pair := t.convertSymbol(symbol)
 	coin := t.getCoinFromSymbol(symbol)
 
-	// If quantity is 0, sell all available balance
+	// 如果数量为 0，卖出全部可用余额
 	if quantity <= 0 {
 		balance, err := t.GetBalance()
 		if err != nil {
@@ -80,7 +80,7 @@ func (t *IndodaxTrader) CloseLong(symbol string, quantity float64) (map[string]a
 		quantity = available
 	}
 
-	// Get market price
+	// 获取市场价格
 	price, err := t.GetMarketPrice(symbol)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get market price: %w", err)
@@ -116,24 +116,24 @@ func (t *IndodaxTrader) CloseLong(symbol string, quantity float64) (map[string]a
 	}, nil
 }
 
-// CloseShort is not supported on Indodax (spot-only exchange)
+// Indodax 不支持 CloseShort（纯现货交易所）
 func (t *IndodaxTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
 	return nil, fmt.Errorf("short selling is not supported on Indodax (spot-only exchange)")
 }
 
-// SetLeverage is a no-op for Indodax (spot-only, no leverage)
+// SetLeverage 对 Indodax 为空操作（纯现货，无杠杆）
 func (t *IndodaxTrader) SetLeverage(symbol string, leverage int) error {
 	logger.Infof("[Indodax] SetLeverage ignored (spot-only exchange, no leverage support)")
 	return nil
 }
 
-// SetMarginMode is a no-op for Indodax (spot-only, no margin)
+// SetMarginMode 对 Indodax 为空操作（纯现货，无保证金）
 func (t *IndodaxTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 	logger.Infof("[Indodax] SetMarginMode ignored (spot-only exchange, no margin support)")
 	return nil
 }
 
-// GetMarketPrice gets the current market price for a symbol
+// GetMarketPrice 获取 symbol 的当前市场价格
 func (t *IndodaxTrader) GetMarketPrice(symbol string) (float64, error) {
 	pairID := strings.ToLower(strings.ReplaceAll(t.convertSymbol(symbol), "_", ""))
 
@@ -155,33 +155,33 @@ func (t *IndodaxTrader) GetMarketPrice(symbol string) (float64, error) {
 	return price, nil
 }
 
-// SetStopLoss is not supported on Indodax (spot-only exchange)
+// Indodax 不支持 SetStopLoss（纯现货交易所）
 func (t *IndodaxTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
 	return fmt.Errorf("%w: stop-loss orders are not supported on Indodax (spot-only exchange)", types.ErrProtectionUnsupported)
 }
 
-// SetTakeProfit is not supported on Indodax (spot-only exchange)
+// Indodax 不支持 SetTakeProfit（纯现货交易所）
 func (t *IndodaxTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
 	return fmt.Errorf("%w: take-profit orders are not supported on Indodax (spot-only exchange)", types.ErrProtectionUnsupported)
 }
 
-// CancelStopLossOrders is a no-op for Indodax
+// CancelStopLossOrders 对 Indodax 为空操作
 func (t *IndodaxTrader) CancelStopLossOrders(symbol string) error {
 	return nil
 }
 
-// CancelTakeProfitOrders is a no-op for Indodax
+// CancelTakeProfitOrders 对 Indodax 为空操作
 func (t *IndodaxTrader) CancelTakeProfitOrders(symbol string) error {
 	return nil
 }
 
-// CancelAllOrders cancels all open orders for a given symbol
+// CancelAllOrders 撤销指定 symbol 的所有挂单
 func (t *IndodaxTrader) CancelAllOrders(symbol string) error {
 	t.clearCache()
 
 	pair := t.convertSymbol(symbol)
 
-	// First get open orders
+	// 先获取挂单
 	params := url.Values{}
 	params.Set("method", "openOrders")
 	params.Set("pair", pair)
@@ -203,7 +203,7 @@ func (t *IndodaxTrader) CancelAllOrders(symbol string) error {
 		return fmt.Errorf("failed to parse open orders: %w", err)
 	}
 
-	// Cancel each order
+	// 逐一撤销订单
 	for _, order := range result.Orders {
 		cancelParams := url.Values{}
 		cancelParams.Set("method", "cancelOrder")
@@ -221,16 +221,16 @@ func (t *IndodaxTrader) CancelAllOrders(symbol string) error {
 	return nil
 }
 
-// CancelStopOrders is a no-op for Indodax (no stop orders)
+// CancelStopOrders 对 Indodax 为空操作（无条件单）
 func (t *IndodaxTrader) CancelStopOrders(symbol string) error {
 	return nil
 }
 
-// FormatQuantity formats quantity to correct precision for Indodax
+// FormatQuantity 为 Indodax 将数量格式化为正确精度
 func (t *IndodaxTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
 	pair, err := t.getPair(symbol)
 	if err != nil {
-		// Default: 8 decimal places
+		// 默认：8 位小数
 		return strconv.FormatFloat(quantity, 'f', 8, 64), nil
 	}
 
@@ -239,14 +239,14 @@ func (t *IndodaxTrader) FormatQuantity(symbol string, quantity float64) (string,
 		precision = 8
 	}
 
-	// Round down to avoid exceeding balance
+	// 向下舍入以避免超过余额
 	factor := math.Pow(10, float64(precision))
 	rounded := math.Floor(quantity*factor) / factor
 
 	return strconv.FormatFloat(rounded, 'f', precision, 64), nil
 }
 
-// GetOrderStatus gets the status of a specific order
+// GetOrderStatus 获取指定订单状态
 func (t *IndodaxTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
 	pair := t.convertSymbol(symbol)
 
@@ -276,7 +276,7 @@ func (t *IndodaxTrader) GetOrderStatus(symbol string, orderID string) (map[strin
 		return nil, fmt.Errorf("failed to parse order: %w", err)
 	}
 
-	// Map Indodax status to standard status
+	// 将 Indodax 状态映射为标准状态
 	status := "NEW"
 	switch result.Order.Status {
 	case "filled":
@@ -296,13 +296,13 @@ func (t *IndodaxTrader) GetOrderStatus(symbol string, orderID string) (map[strin
 	return map[string]any{
 		"status":      status,
 		"avgPrice":    price,
-		"executedQty": 0.0, // Indodax doesn't return executed qty in getOrder
+		"executedQty": 0.0, // Indodax 的 getOrder 不返回已执行数量
 		"commission":  0.0,
 		"orderId":     returnedID,
 	}, nil
 }
 
-// GetOpenOrders gets open/pending orders
+// GetOpenOrders 获取未成交挂单
 func (t *IndodaxTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	pair := t.convertSymbol(symbol)
 

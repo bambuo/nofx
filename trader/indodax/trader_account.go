@@ -11,9 +11,9 @@ import (
 	"time"
 )
 
-// GetBalance gets account balance from Indodax
+// GetBalance 从 Indodax 获取账户余额
 func (t *IndodaxTrader) GetBalance() (map[string]any, error) {
-	// Check cache
+	// 检查缓存
 	t.cacheMutex.RLock()
 	if t.cachedBalance != nil && time.Since(t.balanceCacheTime) < t.cacheDuration {
 		cached := t.cachedBalance
@@ -43,7 +43,7 @@ func (t *IndodaxTrader) GetBalance() (map[string]any, error) {
 		return nil, fmt.Errorf("failed to parse balance: %w", err)
 	}
 
-	// Calculate total balance in IDR
+	// 计算 IDR 总余额
 	idrBalance := parseFloat(result.Balance["idr"])
 	idrHold := parseFloat(result.BalanceHold["idr"])
 	totalIDR := idrBalance + idrHold
@@ -61,7 +61,7 @@ func (t *IndodaxTrader) GetBalance() (map[string]any, error) {
 		"server_time":           result.ServerTime,
 	}
 
-	// Add individual crypto balances
+	// 添加各加密资产余额
 	for currency, amount := range result.Balance {
 		if currency != "idr" {
 			balance["balance_"+currency] = parseFloat(amount)
@@ -73,7 +73,7 @@ func (t *IndodaxTrader) GetBalance() (map[string]any, error) {
 		}
 	}
 
-	// Update cache
+	// 更新缓存
 	t.cacheMutex.Lock()
 	t.cachedBalance = balance
 	t.balanceCacheTime = time.Now()
@@ -82,10 +82,10 @@ func (t *IndodaxTrader) GetBalance() (map[string]any, error) {
 	return balance, nil
 }
 
-// GetPositions returns currently held crypto balances as "positions"
-// Since Indodax is spot-only, each non-zero crypto balance is treated as a position
+// GetPositions 将当前持有的加密资产余额作为 "positions" 返回
+// 由于 Indodax 纯现货，每笔非零加密资产余额都视为一个仓位
 func (t *IndodaxTrader) GetPositions() ([]map[string]any, error) {
-	// Check cache
+	// 检查缓存
 	t.cacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionCacheTime) < t.cacheDuration {
 		cached := t.cachedPositions
@@ -96,7 +96,7 @@ func (t *IndodaxTrader) GetPositions() ([]map[string]any, error) {
 	return t.GetFreshPositions()
 }
 
-// GetFreshPositions bypasses cached balances for order risk checks.
+// GetFreshPositions 绕过缓存，用于订单风险检查。
 func (t *IndodaxTrader) GetFreshPositions() ([]map[string]any, error) {
 	params := url.Values{}
 	params.Set("method", "getInfo")
@@ -130,19 +130,19 @@ func (t *IndodaxTrader) GetFreshPositions() ([]map[string]any, error) {
 			continue
 		}
 
-		// Get market price for this coin
+		// 获取该币种的市场价格
 		markPrice, _ := t.GetMarketPrice(strings.ToUpper(currency) + "IDR")
 
-		// Calculate position value in IDR
+		// 计算以 IDR 计的仓位价值
 		notionalValue := totalAmount * markPrice
 
 		position := map[string]any{
 			"symbol":           strings.ToUpper(currency) + "IDR",
 			"side":             "LONG",
 			"positionAmt":      totalAmount,
-			"entryPrice":       markPrice, // Spot doesn't track entry price
+			"entryPrice":       markPrice, // 现货不跟踪入场价
 			"markPrice":        markPrice,
-			"unRealizedProfit": 0.0, // Spot doesn't track unrealized PnL
+			"unRealizedProfit": 0.0, // 现货不跟踪未实现 PnL
 			"leverage":         1.0,
 			"mgnMode":          "spot",
 			"notionalValue":    notionalValue,
@@ -154,7 +154,7 @@ func (t *IndodaxTrader) GetFreshPositions() ([]map[string]any, error) {
 		positions = append(positions, position)
 	}
 
-	// Update cache
+	// 更新缓存
 	t.cacheMutex.Lock()
 	t.cachedPositions = positions
 	t.positionCacheTime = time.Now()
@@ -163,12 +163,12 @@ func (t *IndodaxTrader) GetFreshPositions() ([]map[string]any, error) {
 	return positions, nil
 }
 
-// GetClosedPnL gets closed position PnL records (trade history)
+// GetClosedPnL 获取已平仓仓位 PnL 记录（成交历史）
 func (t *IndodaxTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.ClosedPnLRecord, error) {
-	// Indodax trade history is limited to 7 days range
+	// Indodax 成交历史限制在 7 天范围内
 	params := url.Values{}
 	params.Set("method", "tradeHistory")
-	params.Set("pair", "btc_idr") // Default pair; Indodax requires a pair
+	params.Set("pair", "btc_idr") // 默认交易对；Indodax 需要指定交易对
 	if limit > 0 {
 		params.Set("count", strconv.Itoa(limit))
 	}
@@ -194,7 +194,7 @@ func (t *IndodaxTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.Cl
 	}
 
 	if err := json.Unmarshal(data, &result); err != nil {
-		// Trade history might return empty, that's fine
+		// 成交历史可能为空，这没问题
 		logger.Infof("[Indodax] Trade history parse note: %v", err)
 		return nil, nil
 	}
@@ -207,7 +207,7 @@ func (t *IndodaxTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.Cl
 
 		side := "long"
 		if trade.Type == "sell" {
-			side = "long" // Selling from a spot position is closing long
+			side = "long" // 从现货仓位卖出即平多
 		}
 
 		records = append(records, types.ClosedPnLRecord{

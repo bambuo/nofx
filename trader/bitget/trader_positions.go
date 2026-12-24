@@ -8,9 +8,9 @@ import (
 	"time"
 )
 
-// GetPositions gets all positions
+// GetPositions 获取全部仓位
 func (t *BitgetTrader) GetPositions() ([]map[string]any, error) {
-	// Check cache
+	// 检查缓存
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
 		cached := t.cachedPositions
@@ -21,7 +21,7 @@ func (t *BitgetTrader) GetPositions() ([]map[string]any, error) {
 	return t.GetFreshPositions()
 }
 
-// GetFreshPositions bypasses cached balances for order risk checks.
+// GetFreshPositions 绕过缓存，用于订单风险检查。
 func (t *BitgetTrader) GetFreshPositions() ([]map[string]any, error) {
 	params := map[string]any{
 		"productType": "USDT-FUTURES",
@@ -35,17 +35,17 @@ func (t *BitgetTrader) GetFreshPositions() ([]map[string]any, error) {
 
 	var positions []struct {
 		Symbol           string `json:"symbol"`
-		HoldSide         string `json:"holdSide"`         // long, short
-		OpenPriceAvg     string `json:"openPriceAvg"`     // Average entry price
-		MarkPrice        string `json:"markPrice"`        // Mark price
-		Total            string `json:"total"`            // Total position size
-		Available        string `json:"available"`        // Available to close
-		UnrealizedPL     string `json:"unrealizedPL"`     // Unrealized P&L
+		HoldSide         string `json:"holdSide"`         // 持仓方向：long、short
+		OpenPriceAvg     string `json:"openPriceAvg"`     // 平均入场价
+		MarkPrice        string `json:"markPrice"`        // 标记价格
+		Total            string `json:"total"`            // 总仓位数量
+		Available        string `json:"available"`        // 可平数量
+		UnrealizedPL     string `json:"unrealizedPL"`     // 未实现盈亏
 		Leverage         string `json:"leverage"`         // Leverage
-		LiquidationPrice string `json:"liquidationPrice"` // Liquidation price
-		MarginSize       string `json:"marginSize"`       // Position margin
-		CTime            string `json:"cTime"`            // Create time
-		UTime            string `json:"uTime"`            // Update time
+		LiquidationPrice string `json:"liquidationPrice"` // 强平价格
+		MarginSize       string `json:"marginSize"`       // 仓位保证金
+		CTime            string `json:"cTime"`            // 创建时间
+		UTime            string `json:"uTime"`            // 更新时间
 	}
 
 	if err := json.Unmarshal(data, &positions); err != nil {
@@ -67,7 +67,7 @@ func (t *BitgetTrader) GetFreshPositions() ([]map[string]any, error) {
 		cTime, _ := strconv.ParseInt(pos.CTime, 10, 64)
 		uTime, _ := strconv.ParseInt(pos.UTime, 10, 64)
 
-		// Normalize side
+		// 规范化方向
 		side := "long"
 		if pos.HoldSide == "short" {
 			side = "short"
@@ -88,7 +88,7 @@ func (t *BitgetTrader) GetFreshPositions() ([]map[string]any, error) {
 		result = append(result, posMap)
 	}
 
-	// Update cache
+	// 更新缓存
 	t.positionsCacheMutex.Lock()
 	t.cachedPositions = result
 	t.positionsCacheTime = time.Now()
@@ -97,7 +97,7 @@ func (t *BitgetTrader) GetFreshPositions() ([]map[string]any, error) {
 	return result, nil
 }
 
-// GetClosedPnL retrieves closed position PnL records
+// GetClosedPnL 获取已平仓仓位 PnL 记录
 func (t *BitgetTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.ClosedPnLRecord, error) {
 	if limit <= 0 {
 		limit = 100

@@ -8,20 +8,20 @@ import (
 	"nofx/trader/types"
 )
 
-// TraderTestSuite Generic Trader interface test suite (base suite)
-// Used for black-box testing any trader that implements the Trader interface
+// TraderTestSuite 通用 Trader 接口测试套件（基础套件）
+// 用于黑盒测试任何实现 Trader 接口的交易员
 //
 // Usage:
-//  1. Create a concrete test suite struct, embedding TraderTestSuite
-//  2. Implement SetupMocks() method to configure gomonkey mocks
-//  3. Call RunAllTests() to run all generic tests
+//  1. 创建具体测试套件结构体，嵌入 TraderTestSuite
+//  2. 实现 SetupMocks() 方法配置 gomonkey mock
+//  3. 调用 RunAllTests() 运行所有通用测试
 type TraderTestSuite struct {
 	T       *testing.T
 	Trader  types.Trader
 	Patches *gomonkey.Patches
 }
 
-// NewTraderTestSuite Create new base test suite
+// NewTraderTestSuite 创建新的基础测试套件
 func NewTraderTestSuite(t *testing.T, trader types.Trader) *TraderTestSuite {
 	return &TraderTestSuite{
 		T:       t,
@@ -30,44 +30,44 @@ func NewTraderTestSuite(t *testing.T, trader types.Trader) *TraderTestSuite {
 	}
 }
 
-// Cleanup Clean up mock patches
+// Cleanup 清理 mock patch
 func (s *TraderTestSuite) Cleanup() {
 	if s.Patches != nil {
 		s.Patches.Reset()
 	}
 }
 
-// RunAllTests Run all generic interface tests
-// Note: Before calling this method, please set up required mocks via SetupMocks
+// RunAllTests 运行所有通用接口测试
+// 注意：调用前请通过 SetupMocks 设置所需 mock
 func (s *TraderTestSuite) RunAllTests() {
-	// Basic query methods
+	// 基础查询方法
 	s.T.Run("GetBalance", func(t *testing.T) { s.TestGetBalance() })
 	s.T.Run("GetPositions", func(t *testing.T) { s.TestGetPositions() })
 	s.T.Run("GetMarketPrice", func(t *testing.T) { s.TestGetMarketPrice() })
 
-	// Configuration methods
+	// 配置方法
 	s.T.Run("SetLeverage", func(t *testing.T) { s.TestSetLeverage() })
 	s.T.Run("SetMarginMode", func(t *testing.T) { s.TestSetMarginMode() })
 	s.T.Run("FormatQuantity", func(t *testing.T) { s.TestFormatQuantity() })
 
-	// Core trading methods
+	// 核心交易方法
 	s.T.Run("OpenLong", func(t *testing.T) { s.TestOpenLong() })
 	s.T.Run("OpenShort", func(t *testing.T) { s.TestOpenShort() })
 	s.T.Run("CloseLong", func(t *testing.T) { s.TestCloseLong() })
 	s.T.Run("CloseShort", func(t *testing.T) { s.TestCloseShort() })
 
-	// Stop-loss and take-profit
+	// 止损与止盈
 	s.T.Run("SetStopLoss", func(t *testing.T) { s.TestSetStopLoss() })
 	s.T.Run("SetTakeProfit", func(t *testing.T) { s.TestSetTakeProfit() })
 
-	// Order management
+	// 订单管理
 	s.T.Run("CancelAllOrders", func(t *testing.T) { s.TestCancelAllOrders() })
 	s.T.Run("CancelStopOrders", func(t *testing.T) { s.TestCancelStopOrders() })
 	s.T.Run("CancelStopLossOrders", func(t *testing.T) { s.TestCancelStopLossOrders() })
 	s.T.Run("CancelTakeProfitOrders", func(t *testing.T) { s.TestCancelTakeProfitOrders() })
 }
 
-// TestGetBalance Test getting account balance
+// TestGetBalance 测试获取账户余额
 func (s *TraderTestSuite) TestGetBalance() {
 	tests := []struct {
 		name      string
@@ -100,7 +100,7 @@ func (s *TraderTestSuite) TestGetBalance() {
 	}
 }
 
-// TestGetPositions Test getting positions
+// TestGetPositions 测试获取仓位
 func (s *TraderTestSuite) TestGetPositions() {
 	tests := []struct {
 		name      string
@@ -112,7 +112,7 @@ func (s *TraderTestSuite) TestGetPositions() {
 			wantError: false,
 			validate: func(t *testing.T, positions []map[string]any) {
 				assert.NotNil(t, positions)
-				// Positions can be empty array
+				// 仓位可以是空数组
 				for _, pos := range positions {
 					assert.Contains(t, pos, "symbol")
 					assert.Contains(t, pos, "side")
@@ -137,7 +137,7 @@ func (s *TraderTestSuite) TestGetPositions() {
 	}
 }
 
-// TestGetMarketPrice Test getting market price
+// TestGetMarketPrice 测试获取市场价格
 func (s *TraderTestSuite) TestGetMarketPrice() {
 	tests := []struct {
 		name      string
@@ -176,7 +176,7 @@ func (s *TraderTestSuite) TestGetMarketPrice() {
 	}
 }
 
-// TestSetLeverage Test setting leverage
+// TestSetLeverage 测试设置杠杆
 func (s *TraderTestSuite) TestSetLeverage() {
 	tests := []struct {
 		name      string
@@ -210,7 +210,7 @@ func (s *TraderTestSuite) TestSetLeverage() {
 	}
 }
 
-// TestSetMarginMode Test setting margin mode
+// TestSetMarginMode 测试设置保证金模式
 func (s *TraderTestSuite) TestSetMarginMode() {
 	tests := []struct {
 		name          string
@@ -244,7 +244,7 @@ func (s *TraderTestSuite) TestSetMarginMode() {
 	}
 }
 
-// TestFormatQuantity Test formatting quantity
+// TestFormatQuantity 测试格式化数量
 func (s *TraderTestSuite) TestFormatQuantity() {
 	tests := []struct {
 		name      string
@@ -288,7 +288,7 @@ func (s *TraderTestSuite) TestFormatQuantity() {
 	}
 }
 
-// TestCancelAllOrders Test canceling all orders
+// TestCancelAllOrders 测试撤销所有订单
 func (s *TraderTestSuite) TestCancelAllOrders() {
 	tests := []struct {
 		name      string
@@ -315,10 +315,10 @@ func (s *TraderTestSuite) TestCancelAllOrders() {
 }
 
 // ============================================================
-// Core trading method tests
+// 核心交易方法测试
 // ============================================================
 
-// TestOpenLong Test opening long position
+// TestOpenLong 测试开多仓
 func (s *TraderTestSuite) TestOpenLong() {
 	tests := []struct {
 		name      string
@@ -343,7 +343,7 @@ func (s *TraderTestSuite) TestOpenLong() {
 		{
 			name:      "Small quantity long",
 			symbol:    "ETHUSDT",
-			quantity:  0.004, // Increased to 0.004 to meet Binance Futures minimum order value of 10 USDT (0.004 * 3000 = 12 USDT)
+			quantity:  0.004, // 提高到 0.004 以满足 Binance Futures 最低订单价值 10 USDT（0.004 * 3000 = 12 USDT）
 			leverage:  5,
 			wantError: false,
 			validate: func(t *testing.T, result map[string]any) {
@@ -367,7 +367,7 @@ func (s *TraderTestSuite) TestOpenLong() {
 	}
 }
 
-// TestOpenShort Test opening short position
+// TestOpenShort 测试开空仓
 func (s *TraderTestSuite) TestOpenShort() {
 	tests := []struct {
 		name      string
@@ -392,7 +392,7 @@ func (s *TraderTestSuite) TestOpenShort() {
 		{
 			name:      "Small quantity short",
 			symbol:    "ETHUSDT",
-			quantity:  0.004, // Increased to 0.004 to meet Binance Futures minimum order value of 10 USDT (0.004 * 3000 = 12 USDT)
+			quantity:  0.004, // 提高到 0.004 以满足 Binance Futures 最低订单价值 10 USDT（0.004 * 3000 = 12 USDT）
 			leverage:  5,
 			wantError: false,
 			validate: func(t *testing.T, result map[string]any) {
@@ -416,7 +416,7 @@ func (s *TraderTestSuite) TestOpenShort() {
 	}
 }
 
-// TestCloseLong Test closing long position
+// TestCloseLong 测试平多仓
 func (s *TraderTestSuite) TestCloseLong() {
 	tests := []struct {
 		name      string
@@ -439,7 +439,7 @@ func (s *TraderTestSuite) TestCloseLong() {
 			name:      "Close all with quantity=0 returns error when no position",
 			symbol:    "ETHUSDT",
 			quantity:  0,
-			wantError: true, // When no position exists, quantity=0 should return error
+			wantError: true, // 无仓位时 quantity=0 应返回错误
 			validate:  nil,
 		},
 	}
@@ -459,7 +459,7 @@ func (s *TraderTestSuite) TestCloseLong() {
 	}
 }
 
-// TestCloseShort Test closing short position
+// TestCloseShort 测试平空仓
 func (s *TraderTestSuite) TestCloseShort() {
 	tests := []struct {
 		name      string
@@ -482,7 +482,7 @@ func (s *TraderTestSuite) TestCloseShort() {
 			name:      "Close all with quantity=0 returns error when no position",
 			symbol:    "ETHUSDT",
 			quantity:  0,
-			wantError: true, // When no position exists, quantity=0 should return error
+			wantError: true, // 无仓位时 quantity=0 应返回错误
 			validate:  nil,
 		},
 	}
@@ -503,10 +503,10 @@ func (s *TraderTestSuite) TestCloseShort() {
 }
 
 // ============================================================
-// Stop-loss and take-profit tests
+// 止损与止盈测试
 // ============================================================
 
-// TestSetStopLoss Test setting stop-loss
+// TestSetStopLoss 测试设置止损
 func (s *TraderTestSuite) TestSetStopLoss() {
 	tests := []struct {
 		name         string
@@ -546,7 +546,7 @@ func (s *TraderTestSuite) TestSetStopLoss() {
 	}
 }
 
-// TestSetTakeProfit Test setting take-profit
+// TestSetTakeProfit 测试设置止盈
 func (s *TraderTestSuite) TestSetTakeProfit() {
 	tests := []struct {
 		name            string
@@ -586,7 +586,7 @@ func (s *TraderTestSuite) TestSetTakeProfit() {
 	}
 }
 
-// TestCancelStopOrders Test canceling stop-loss/take-profit orders
+// TestCancelStopOrders 测试撤销止损/止盈单
 func (s *TraderTestSuite) TestCancelStopOrders() {
 	tests := []struct {
 		name      string
@@ -612,7 +612,7 @@ func (s *TraderTestSuite) TestCancelStopOrders() {
 	}
 }
 
-// TestCancelStopLossOrders Test canceling stop-loss orders
+// TestCancelStopLossOrders 测试撤销止损单
 func (s *TraderTestSuite) TestCancelStopLossOrders() {
 	tests := []struct {
 		name      string
@@ -638,7 +638,7 @@ func (s *TraderTestSuite) TestCancelStopLossOrders() {
 	}
 }
 
-// TestCancelTakeProfitOrders Test canceling take-profit orders
+// TestCancelTakeProfitOrders 测试撤销止盈单
 func (s *TraderTestSuite) TestCancelTakeProfitOrders() {
 	tests := []struct {
 		name      string

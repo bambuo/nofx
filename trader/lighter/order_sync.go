@@ -11,21 +11,21 @@ import (
 	"time"
 )
 
-// SyncOrdersFromLighter syncs Lighter exchange trade history to local database
-// Also creates/updates position records to ensure orders/fills/positions data consistency
-// exchangeID: Exchange account UUID (from exchanges.id)
-// exchangeType: Exchange type ("lighter")
+// SyncOrdersFromLighter 将 Lighter 交易所成交历史同步到本地数据库
+// 同时创建或更新仓位记录，确保订单、成交和仓位数据一致
+// exchangeID：交易所账户 UUID（来自 exchanges.id）
+// exchangeType：交易所类型（"lighter"）
 func (t *LighterTraderV2) SyncOrdersFromLighter(traderID string, exchangeID string, exchangeType string, st *store.Store) error {
 	if st == nil {
 		return fmt.Errorf("store is nil")
 	}
 
-	// Get recent trades (last 24 hours)
+	// 获取最近 24 小时的成交记录
 	startTime := time.Now().Add(-24 * time.Hour)
 
 	logger.Infof("🔄 Syncing Lighter trades from: %s", startTime.Format(time.RFC3339))
 
-	// Use GetTrades method to fetch trade records (same as other exchanges)
+	// 使用 GetTrades 方法获取成交记录（与其他交易所相同）
 	trades, err := t.GetTrades(startTime, 100)
 	if err != nil {
 		return fmt.Errorf("failed to get trades: %w", err)
@@ -33,34 +33,34 @@ func (t *LighterTraderV2) SyncOrdersFromLighter(traderID string, exchangeID stri
 
 	logger.Infof("📥 Received %d trades from Lighter", len(trades))
 
-	// Sort trades by time ASC (oldest first) for proper position building
+	// 按时间升序排列成交记录（最早优先），以便正确重建仓位
 	sort.Slice(trades, func(i, j int) bool {
 		return trades[i].Time.UnixMilli() < trades[j].Time.UnixMilli()
 	})
 
-	// Process trades one by one (no transaction to avoid deadlock)
+	// 逐笔处理成交（不使用长事务，避免死锁）
 	orderStore := st.Order()
 	positionStore := st.Position()
 	posBuilder := store.NewPositionBuilder(positionStore)
 
 	syncedCount := 0
 	for _, trade := range trades {
-		// Check if trade already exists (use exchangeID which is UUID, not exchange type)
+		// 检查成交是否已存在（使用 UUID 形式的 exchangeID，而非交易所类型）
 		existing, err := orderStore.GetOrderByExchangeID(exchangeID, trade.TradeID)
 		if err == nil && existing != nil {
-			continue // Trade already exists, skip
+			continue // 成交已存在，跳过
 		}
 
-		// Normalize symbol (add USDT suffix)
+		// 规范化 symbol（添加 USDT 后缀）
 		symbol := market.Normalize(trade.Symbol)
 
-		// Use OrderAction from TradeRecord (determined by position change in GetTrades)
-		// This is more accurate than guessing based on database state
+		// 使用 TradeRecord 中的 OrderAction（由 GetTrades 中的仓位变化确定）
+		// 这比根据数据库状态猜测更准确
 		positionSide := trade.PositionSide
 		orderAction := trade.OrderAction
 		side := trade.Side
 
-		// Fallback if OrderAction is empty (shouldn't happen with updated GetTrades)
+		// OrderAction 为空时回退（更新后的 GetTrades 不应出现）
 		if orderAction == "" {
 			if strings.ToUpper(side) == "BUY" {
 				positionSide = "LONG"
@@ -71,12 +71,12 @@ func (t *LighterTraderV2) SyncOrdersFromLighter(traderID string, exchangeID stri
 			}
 		}
 
-		// Create order record - use Unix milliseconds UTC
+		// 创建订单记录，使用 UTC Unix 毫秒时间戳
 		tradeTimeMs := trade.Time.UTC().UnixMilli()
 		orderRecord := &store.TraderOrder{
 			TraderID:        traderID,
 			ExchangeID:      exchangeID,   // UUID
-			ExchangeType:    exchangeType, // Exchange type
+			ExchangeType:    exchangeType, // 交易所类型
 			ExchangeOrderID: trade.TradeID,
 			Symbol:          symbol,
 			Side:            strings.ToUpper(side),
@@ -94,17 +94,17 @@ func (t *LighterTraderV2) SyncOrdersFromLighter(traderID string, exchangeID stri
 			UpdatedAt:       tradeTimeMs,
 		}
 
-		// Insert order record
+		// 插入订单记录
 		if err := orderStore.CreateOrder(orderRecord); err != nil {
 			logger.Infof("  ⚠️ Failed to sync trade %s: %v", trade.TradeID, err)
 			continue
 		}
 
-		// Create fill record - use Unix milliseconds UTC
+		// 创建成交记录，使用 UTC Unix 毫秒时间戳
 		fillRecord := &store.TraderFill{
 			TraderID:        traderID,
 			ExchangeID:      exchangeID,   // UUID
-			ExchangeType:    exchangeType, // Exchange type
+			ExchangeType:    exchangeType, // 交易所类型
 			OrderID:         orderRecord.ID,
 			ExchangeOrderID: trade.TradeID,
 			ExchangeTradeID: trade.TradeID,
@@ -124,7 +124,7 @@ func (t *LighterTraderV2) SyncOrdersFromLighter(traderID string, exchangeID stri
 			logger.Infof("  ⚠️ Failed to sync fill for trade %s: %v", trade.TradeID, err)
 		}
 
-		// Create/update position record using PositionBuilder
+		// 使用 PositionBuilder 创建或更新仓位记录
 		if err := posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,
 			symbol, positionSide, orderAction,
@@ -145,12 +145,12 @@ func (t *LighterTraderV2) SyncOrdersFromLighter(traderID string, exchangeID stri
 	return nil
 }
 
-// StartOrderSync starts background order sync task
+// StartOrderSync 启动后台订单同步任务
 func (t *LighterTraderV2) StartOrderSync(traderID string, exchangeID string, exchangeType string, st *store.Store, interval time.Duration, stop <-chan struct{}) {
 	syncloop.Run(stop, interval, "Lighter", func() error {
 		err := t.SyncOrdersFromLighter(traderID, exchangeID, exchangeType, st)
-		// A 404 just means the account has no fills yet — treat as a
-		// successful empty sync to avoid log spam and pointless backoff.
+		// 404 仅表示账户尚无成交 —— 视为
+		// 成功的空同步，以避免日志刷屏和无意义退避。
 		if err != nil && strings.Contains(err.Error(), "status 404") {
 			return nil
 		}

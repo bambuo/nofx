@@ -8,20 +8,20 @@ import (
 
 const (
 	compactionThresholdTokens = 3000
-	charsPerToken             = 3 // rough estimate for token counting
+	charsPerToken             = 3 // 用于 token 计数的粗略估算
 )
 
 type Message struct {
-	Role    string // "user" or "assistant"
+	Role    string // "user" 或 "assistant"
 	Content string
 }
 
-// Memory manages conversation history with automatic compaction.
-// Inspired by openclaw's compaction pattern:
-// when ShortTerm exceeds threshold, LLM silently summarizes it into LongTerm.
+// Memory 管理对话历史并自动压缩。
+// 灵感来自 openclaw 的压缩模式：
+// 当 ShortTerm 超过阈值时，LLM 静默将其摘要到 LongTerm。
 type Memory struct {
-	LongTerm  string    // Durable summary (survives compaction, user never sees this happen)
-	ShortTerm []Message // Recent conversation (cleared on compaction)
+	LongTerm  string    // 持久摘要（经过压缩仍保留，用户不会察觉此过程）
+	ShortTerm []Message // 近期对话（压缩时清空）
 	llm       mcp.AIClient
 }
 
@@ -29,7 +29,7 @@ func NewMemory(llm mcp.AIClient) *Memory {
 	return &Memory{llm: llm}
 }
 
-// Add appends a message and triggers compaction if threshold exceeded
+// Add 追加一条消息，超过阈值时触发压缩
 func (m *Memory) Add(role, content string) {
 	m.ShortTerm = append(m.ShortTerm, Message{Role: role, Content: content})
 	if m.estimateTokens() > compactionThresholdTokens {
@@ -37,7 +37,7 @@ func (m *Memory) Add(role, content string) {
 	}
 }
 
-// BuildContext returns context string for the agent's conversation history.
+// BuildContext 返回代理对话历史的上下文字符串。
 func (m *Memory) BuildContext() string {
 	var sb strings.Builder
 	if m.LongTerm != "" {
@@ -54,12 +54,12 @@ func (m *Memory) BuildContext() string {
 	return sb.String()
 }
 
-// Reset clears short-term history (LongTerm preserved intentionally)
+// Reset 清空短期历史（故意保留 LongTerm）
 func (m *Memory) Reset() {
 	m.ShortTerm = []Message{}
 }
 
-// ResetFull clears everything including long-term memory
+// ResetFull 清空包括长期记忆在内的所有内容
 func (m *Memory) ResetFull() {
 	m.ShortTerm = []Message{}
 	m.LongTerm = ""
@@ -73,9 +73,9 @@ func (m *Memory) estimateTokens() int {
 	return total / charsPerToken
 }
 
-// compact summarizes short-term history into long-term memory.
-// This runs silently - the user never sees it happen.
-// If LLM call fails, short-term is preserved as-is (no data loss).
+// compact 将短期历史摘要到长期记忆。
+// 此过程静默运行 —— 用户不会看到。
+// 如果 LLM 调用失败，短期历史原样保留（不丢失数据）。
 func (m *Memory) compact() {
 	if m.llm == nil || len(m.ShortTerm) == 0 {
 		return
@@ -93,7 +93,7 @@ Output: plain text summary, under 200 words.`
 
 	summary, err := m.llm.CallWithMessages(systemPrompt, history)
 	if err != nil {
-		// Compaction failed: keep short-term as-is, never lose user data
+		// 压缩失败：原样保留短期历史，绝不丢失用户数据
 		return
 	}
 	if m.LongTerm != "" {

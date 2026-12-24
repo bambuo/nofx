@@ -33,7 +33,7 @@ interface EquityPoint {
 
 interface EquityChartProps {
   traderId?: string
-  embedded?: boolean // Embedded mode (does not show the outer card)
+  embedded?: boolean // 嵌入模式（不显示外层卡片）
 }
 
 export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
@@ -45,7 +45,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
     user && token && traderId ? `equity-history-${traderId}` : null,
     () => api.getEquityHistory(traderId, true),
     {
-      refreshInterval: 30000, // Refresh every 30s (historical data updates less frequently)
+      refreshInterval: 30000, // 每 30 秒刷新（历史数据更新频率较低）
       revalidateOnFocus: false,
       dedupingInterval: 20000,
     }
@@ -55,13 +55,13 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
     user && token && traderId ? `account-${traderId}` : null,
     () => api.getAccount(traderId, true),
     {
-      refreshInterval: 15000, // Refresh every 15s (matches backend cache)
+      refreshInterval: 15000, // 每 15 秒刷新（与后端缓存一致）
       revalidateOnFocus: false,
       dedupingInterval: 10000,
     }
   )
 
-  // Loading state - show skeleton
+  // 加载状态 —— 显示骨架屏
   if (isLoading) {
     return (
       <div className={embedded ? 'p-6' : 'binance-card p-6'}>
@@ -101,7 +101,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
     )
   }
 
-  // Filter out invalid data: points where total_equity is 0 or less than 1 (caused by API failures)
+  // 过滤无效数据：total_equity 为 0 或小于 1 的数据点（由 API 失败导致）
   const validHistory = history?.filter((point) => point.total_equity > 1) || []
 
   if (!validHistory || validHistory.length === 0) {
@@ -125,23 +125,23 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
     )
   }
 
-  // Limit to the most recent data points (performance optimization)
-  // If there are more than 2000 points, only show the most recent 2000
+  // 限制为最近的数据点（性能优化）
+  // 如果超过 2000 个点，只显示最近的 2000 个
   const MAX_DISPLAY_POINTS = 2000
   const displayHistory =
     validHistory.length > MAX_DISPLAY_POINTS
       ? validHistory.slice(-MAX_DISPLAY_POINTS)
       : validHistory
 
-  // Compute the initial balance (prefer the configured value from account, fall back to deriving from history)
+  // 计算初始余额（优先使用账户中的配置值，否则从历史推导）
   const initialBalance =
-    account?.initial_balance || // Read the real initial balance from the trader config
+    account?.initial_balance || // 从交易员配置读取真实初始余额
     (validHistory[0]
       ? validHistory[0].total_equity - validHistory[0].pnl
-      : undefined) || // Fallback: equity - pnl
-    1000 // Default value (matches the default config used when creating a trader)
+      : undefined) || // 回退：equity - pnl
+    1000 // 默认值（与创建交易员时的默认配置一致）
 
-  // Transform the data format
+  // 转换数据格式
   const chartData = displayHistory.map((point, index) => {
     const pnl = point.total_equity - initialBalance
     const pnlPct = ((pnl / initialBalance) * 100).toFixed(2)
@@ -161,28 +161,28 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
   const currentValue = chartData[chartData.length - 1]
   const isProfit = currentValue.raw_pnl >= 0
 
-  // Compute the Y-axis range
+  // 计算 Y 轴范围
   const calculateYDomain = () => {
     if (displayMode === 'percent') {
-      // Percent mode: find the min/max values, leave a 20% margin
+      // 百分比模式：找出最小/最大值，留出 20% 余量
       const values = chartData.map((d) => d.value)
       const minVal = Math.min(...values)
       const maxVal = Math.max(...values)
       const range = Math.max(Math.abs(maxVal), Math.abs(minVal))
-      const padding = Math.max(range * 0.2, 1) // Leave at least a 1% margin
+      const padding = Math.max(range * 0.2, 1) // 至少留出 1% 余量
       return [Math.floor(minVal - padding), Math.ceil(maxVal + padding)]
     } else {
-      // Dollar mode: anchor on the initial balance, leave a 10% margin above and below
+      // 美元模式：以初始余额为锚点，上下各留 10% 余量
       const values = chartData.map((d) => d.value)
       const minVal = Math.min(...values, initialBalance)
       const maxVal = Math.max(...values, initialBalance)
       const range = maxVal - minVal
-      const padding = Math.max(range * 0.15, initialBalance * 0.01) // Leave at least a 1% margin
+      const padding = Math.max(range * 0.15, initialBalance * 0.01) // 至少留出 1% 余量
       return [Math.floor(minVal - padding), Math.ceil(maxVal + padding)]
     }
   }
 
-  // Custom Tooltip - Binance Style
+  // 自定义提示框 —— Binance 风格
   const CustomTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
       const data = payload[0].payload
@@ -271,7 +271,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
           </div>
         </div>
 
-        {/* Display Mode Toggle */}
+        {/* 显示模式切换 */}
         <div
           className="flex gap-0.5 sm:gap-1 rounded p-0.5 sm:p-1 self-start sm:self-auto"
           style={{ background: '#E8E2D5', border: '1px solid rgba(26, 24, 19, 0.14)' }}
@@ -316,7 +316,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
           position: 'relative',
         }}
       >
-        {/* NOFX Watermark */}
+        {/* NOFX 水印 */}
         <div
           style={{
             position: 'absolute',
@@ -395,7 +395,7 @@ export function EquityChart({ traderId, embedded = false }: EquityChartProps) {
         </ResponsiveContainer>
       </div>
 
-      {/* Footer Stats */}
+      {/* 页脚统计 */}
       <div
         className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 pt-3"
         style={{ borderTop: '1px solid rgba(26, 24, 19, 0.14)' }}

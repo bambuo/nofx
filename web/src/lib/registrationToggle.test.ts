@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
 
 /**
- * Registration Toggle Feature Tests
+ * 注册开关功能测试
  *
- * Tests the logic for determining whether registration is enabled
- * This validates the registration_enabled configuration behavior
+ * 测试判断注册是否启用的逻辑
+ * 验证 registration_enabled 配置行为
  */
 describe('Registration Toggle Logic', () => {
   describe('registration_enabled configuration', () => {

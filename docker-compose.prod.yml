@@ -1,4 +1,4 @@
-# NOFX Production Deployment
+# NOFX 生产部署
 # 用户部署专用 - 使用官方预构建镜像
 #
 # 一键部署命令:
@@ -17,7 +17,7 @@ services:
     ports:
       - "${NOFX_BACKEND_PORT:-8080}:8080"
     volumes:
-      # Data directory for database and logs
+      # 数据库和日志的数据目录
       - ./data:/app/data
       - /etc/localtime:/etc/localtime:ro
     env_file:

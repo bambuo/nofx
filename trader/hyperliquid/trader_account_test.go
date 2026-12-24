@@ -5,12 +5,12 @@ import "testing"
 func TestUnifiedAccountDoesNotDoubleCountXYZAccountValue(t *testing.T) {
 	breakdown := calculateHyperliquidBalanceBreakdown(
 		true,
-		26.33, // Spot USDC collateral
+		26.33, // 现货 USDC 保证金
 		0,
 		0,
 		0,
 		0,
-		25.96, // xyz account value is a view of the same shared collateral
+		25.96, // xyz 账户价值是同一共享保证金的视图
 		-0.32,
 		25.96,
 	)

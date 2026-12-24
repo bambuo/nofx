@@ -13,7 +13,7 @@ var (
 
 func HookExec[T any](key string, args ...any) *T {
 	if !EnableHooks {
-		// Hooks are disabled, skip silently
+		// Hooks 已禁用，静默跳过
 		var zero *T
 		return zero
 	}
@@ -22,7 +22,7 @@ func HookExec[T any](key string, args ...any) *T {
 		res := hook(args...)
 		return res.(*T)
 	}
-	// Hook not found, skip silently (no log spam)
+	// 未找到 Hook，静默跳过（避免日志刷屏）
 	var zero *T
 	return zero
 }
@@ -31,10 +31,10 @@ func RegisterHook(key string, hook HookFunc) {
 	Hooks[key] = hook
 }
 
-// hook list
+// Hook 列表
 const (
-	GETIP              = "GETIP"              // func (userID string) *IpResult
-	NEW_BINANCE_TRADER = "NEW_BINANCE_TRADER" // func (userID string, client *futures.Client) *NewBinanceTraderResult
-	NEW_ASTER_TRADER   = "NEW_ASTER_TRADER"   // func (userID string, client *http.Client) *NewAsterTraderResult
-	SET_HTTP_CLIENT    = "SET_HTTP_CLIENT"    // func (client *http.Client) *SetHttpClientResult
+	GETIP              = "GETIP"              // 回调签名：func (userID string) *IpResult
+	NEW_BINANCE_TRADER = "NEW_BINANCE_TRADER" // 回调签名：func (userID string, client *futures.Client) *NewBinanceTraderResult
+	NEW_ASTER_TRADER   = "NEW_ASTER_TRADER"   // 回调签名：func (userID string, client *http.Client) *NewAsterTraderResult
+	SET_HTTP_CLIENT    = "SET_HTTP_CLIENT"    // 回调签名：func (client *http.Client) *SetHttpClientResult
 )

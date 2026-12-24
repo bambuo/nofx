@@ -7,15 +7,15 @@ import (
 )
 
 // =============================================================================
-// Unified Position Rebuild Algorithm
-// All exchanges use this same algorithm to reconstruct position history from trades
+// 统一仓位重建算法
+// 所有交易所都使用同一算法从成交历史重建仓位记录
 // =============================================================================
 
-// dustQuantityEpsilon is the threshold below which a residual quantity is
-// treated as zero, absorbing float rounding noise from FIFO trade matching.
+// dustQuantityEpsilon 是残余数量被视为零的阈值，
+// 用于吸收 FIFO 成交匹配中的浮点舍入噪声。
 const dustQuantityEpsilon = 0.00000001
 
-// openTradeEntry represents an opening trade for position tracking
+// openTradeEntry 表示用于仓位跟踪的开仓成交
 type openTradeEntry struct {
 	Price    float64
 	Quantity float64
@@ -24,44 +24,44 @@ type openTradeEntry struct {
 	TradeID  string
 }
 
-// positionState tracks open trades for a symbol+side combination
+// positionState 跟踪 symbol+side 组合的未平仓成交
 type positionState struct {
 	OpenTrades []openTradeEntry
 	TotalQty   float64
 }
 
-// RebuildPositionsFromTrades reconstructs complete position records from trade history
-// This is the unified algorithm used by all exchanges
+// RebuildPositionsFromTrades 根据成交历史重建完整仓位记录
+// 这是所有交易所共用的统一算法
 //
 // Algorithm:
-// 1. Sort trades by time
-// 2. For each trade, determine if it's opening or closing based on RealizedPnL
-// 3. Opening trade (RealizedPnL == 0): Add to open trades list
-// 4. Closing trade (RealizedPnL != 0): Match with open trades using FIFO, generate position record
+// 1. 按时间排序成交
+// 2. 对每笔成交根据 RealizedPnL 判断是开仓还是平仓
+// 3. 开仓成交（RealizedPnL == 0）：加入未平仓成交列表
+// 4. 平仓成交（RealizedPnL != 0）：使用 FIFO 匹配未平仓成交，生成仓位记录
 //
-// The algorithm handles:
-// - Partial opens (multiple trades to build a position)
-// - Partial closes (multiple trades to close a position)
-// - Both hedge mode (LONG/SHORT) and one-way mode (BOTH)
+// 该算法处理：
+// - 分批开仓（多笔成交构建一个仓位）
+// - 分批平仓（多笔成交关闭一个仓位）
+// - 对冲模式（LONG/SHORT）和单向模式（BOTH）
 func RebuildPositionsFromTrades(trades []TradeRecord) []ClosedPnLRecord {
 	if len(trades) == 0 {
 		return nil
 	}
 
-	// Sort trades by time
+	// 按时间排序成交
 	sort.Slice(trades, func(i, j int) bool {
 		return trades[i].Time.Before(trades[j].Time)
 	})
 
-	// Track positions by symbol_side
+	// 按 symbol_side 跟踪仓位
 	positions := make(map[string]*positionState)
 	var records []ClosedPnLRecord
 
 	for _, trade := range trades {
-		// Determine position side
+		// 确定仓位方向
 		side := determinePositionSide(trade)
 		if side == "" {
-			continue // Skip invalid trades
+			continue // 跳过无效成交
 		}
 
 		key := fmt.Sprintf("%s_%s", trade.Symbol, side)
@@ -71,7 +71,7 @@ func RebuildPositionsFromTrades(trades []TradeRecord) []ClosedPnLRecord {
 		state := positions[key]
 
 		if trade.RealizedPnL == 0 {
-			// Opening trade: add to open trades list
+			// 开仓成交：加入未平仓成交列表
 			state.OpenTrades = append(state.OpenTrades, openTradeEntry{
 				Price:    trade.Price,
 				Quantity: trade.Quantity,
@@ -81,7 +81,7 @@ func RebuildPositionsFromTrades(trades []TradeRecord) []ClosedPnLRecord {
 			})
 			state.TotalQty += trade.Quantity
 		} else {
-			// Closing trade: generate position record
+			// 平仓成交：生成仓位记录
 			record := buildClosedPosition(trade, side, state)
 			if record != nil {
 				records = append(records, *record)
@@ -92,9 +92,9 @@ func RebuildPositionsFromTrades(trades []TradeRecord) []ClosedPnLRecord {
 	return records
 }
 
-// determinePositionSide determines the position side from a trade
+// determinePositionSide 根据成交确定仓位方向
 func determinePositionSide(trade TradeRecord) string {
-	// Hedge mode: use PositionSide directly
+	// 对冲模式：直接使用 PositionSide
 	switch trade.PositionSide {
 	case "LONG", "long":
 		return "long"
@@ -102,34 +102,34 @@ func determinePositionSide(trade TradeRecord) string {
 		return "short"
 	}
 
-	// One-way mode (BOTH or empty): determine from trade direction and RealizedPnL
+	// 单向模式（BOTH 或空）：根据成交方向和 RealizedPnL 判断
 	if trade.RealizedPnL == 0 {
-		// Opening trade
+		// 开仓成交
 		if trade.Side == "BUY" || trade.Side == "Buy" {
 			return "long"
 		} else if trade.Side == "SELL" || trade.Side == "Sell" {
 			return "short"
 		}
 	} else {
-		// Closing trade
+		// 平仓成交
 		if trade.Side == "BUY" || trade.Side == "Buy" {
-			return "short" // Buy to close short
+			return "short" // 买入平空
 		} else if trade.Side == "SELL" || trade.Side == "Sell" {
-			return "long" // Sell to close long
+			return "long" // 卖出平多
 		}
 	}
 
 	return ""
 }
 
-// buildClosedPosition builds a closed position record from a closing trade
+// buildClosedPosition 根据平仓成交构建已平仓记录
 func buildClosedPosition(trade TradeRecord, side string, state *positionState) *ClosedPnLRecord {
 	var entryPrice float64
 	var entryTime time.Time
 	var totalEntryFee float64
 
 	if len(state.OpenTrades) > 0 {
-		// Use FIFO to match open trades
+		// 使用 FIFO 匹配未平仓成交
 		remainingQty := trade.Quantity
 		var weightedSum float64
 		var matchedQty float64
@@ -143,9 +143,9 @@ func buildClosedPosition(trade TradeRecord, side string, state *positionState) *
 
 			weightedSum += ot.Price * matchQty
 			matchedQty += matchQty
-			// Attribute the entry fee proportionally and deduct the consumed
-			// portion from the open trade, so a later partial close cannot
-			// re-attribute fee that was already counted.
+			// 按比例归集入场手续费，并从开仓成交中扣除已消耗部分，
+			// 使后续部分平仓不会
+			// 重复归集已计算过的手续费。
 			feePortion := ot.Fee * (matchQty / ot.Quantity)
 			totalEntryFee += feePortion
 
@@ -157,7 +157,7 @@ func buildClosedPosition(trade TradeRecord, side string, state *positionState) *
 			ot.Quantity -= matchQty
 			ot.Fee -= feePortion
 
-			// Remove fully consumed open trade
+			// 移除已完全消耗的开仓成交
 			if ot.Quantity <= dustQuantityEpsilon {
 				state.OpenTrades = append(state.OpenTrades[:i], state.OpenTrades[i+1:]...)
 				i--
@@ -170,19 +170,19 @@ func buildClosedPosition(trade TradeRecord, side string, state *positionState) *
 		state.TotalQty -= trade.Quantity
 	}
 
-	// If no open trades found (history incomplete), calculate entry price from PnL
+	// 如果找不到未平仓成交（历史不完整），根据 PnL 反推入场价
 	if entryPrice == 0 && trade.Quantity > 0 {
-		// PnL = (exitPrice - entryPrice) * qty for LONG
-		// PnL = (entryPrice - exitPrice) * qty for SHORT
+		// 多头：PnL = (exitPrice - entryPrice) * qty
+		// 空头：PnL = (entryPrice - exitPrice) * qty
 		if side == "long" {
 			entryPrice = trade.Price - trade.RealizedPnL/trade.Quantity
 		} else {
 			entryPrice = trade.Price + trade.RealizedPnL/trade.Quantity
 		}
-		entryTime = trade.Time // Use exit time as fallback
+		entryTime = trade.Time // 回退使用平仓时间
 	}
 
-	// Validate data
+	// 校验数据
 	if entryPrice <= 0 || trade.Price <= 0 || trade.Quantity <= 0 {
 		return nil
 	}

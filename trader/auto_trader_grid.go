@@ -14,34 +14,34 @@ import (
 )
 
 // ============================================================================
-// Grid Trading State Management
+// 网格交易状态管理
 // ============================================================================
 
-// GridState holds the runtime state for grid trading
+// GridState 保存网格交易的运行时状态
 type GridState struct {
 	mu               sync.RWMutex
-	entryFillVersion uint64 // Invalidates position snapshots taken across a grid fill.
+	entryFillVersion uint64 // 用于使跨越网格成交取得的仓位快照失效。
 
-	exposureFloor       [2]float64 // Minimum long/short quantities until the exchange reflects fills.
+	exposureFloor       [2]float64 // 交易所反映成交前的最小多头/空头数量。
 	awaitingSnapshot    [2]bool
 	exposureStaleChecks [2]int
 
-	// Configuration
+	// 配置
 	Config *store.GridStrategyConfig
 
-	// Grid levels
+	// 网格价位
 	Levels []kernel.GridLevelInfo
 
-	// Calculated bounds
+	// 计算出的边界
 	UpperPrice  float64
 	LowerPrice  float64
 	GridSpacing float64
 
-	// State flags
+	// 状态标志
 	IsPaused      bool
 	IsInitialized bool
 
-	// Performance tracking
+	// 表现跟踪
 	TotalProfit    float64
 	TotalTrades    int
 	WinningTrades  int
@@ -50,10 +50,10 @@ type GridState struct {
 	DailyPnL       float64
 	LastDailyReset time.Time
 
-	// Order tracking
-	OrderBook map[string]int // OrderID -> LevelIndex
+	// 订单跟踪
+	OrderBook map[string]int // OrderID -> LevelIndex 映射
 
-	// Box state
+	// 箱体状态
 	ShortBoxUpper float64
 	ShortBoxLower float64
 	MidBoxUpper   float64
@@ -61,24 +61,24 @@ type GridState struct {
 	LongBoxUpper  float64
 	LongBoxLower  float64
 
-	// Breakout state
+	// 突破状态
 	BreakoutLevel        string
 	BreakoutDirection    string
 	BreakoutConfirmCount int
 
-	// Position reduction (0 = normal, 50 = reduced after false breakout)
+	// 仓位缩减（0 = 正常，50 = 假突破后已缩减）
 	PositionReductionPct float64
 
-	// Current regime level
+	// 当前市场状态等级
 	CurrentRegimeLevel string
 
-	// Grid direction adjustment
+	// 网格方向调整
 	CurrentDirection     market.GridDirection
 	DirectionChangedAt   time.Time
 	DirectionChangeCount int
 }
 
-// NewGridState creates a new grid state
+// NewGridState 创建新的网格状态
 func NewGridState(config *store.GridStrategyConfig) *GridState {
 	return &GridState{
 		Config:           config,
@@ -89,10 +89,10 @@ func NewGridState(config *store.GridStrategyConfig) *GridState {
 }
 
 // ============================================================================
-// Breakout Detection (price vs grid boundary)
+// 突破检测（价格相对网格边界）
 // ============================================================================
 
-// BreakoutType represents the type of price breakout
+// BreakoutType 表示价格突破类型
 type BreakoutType string
 
 const (
@@ -101,8 +101,8 @@ const (
 	BreakoutLower BreakoutType = "lower"
 )
 
-// checkBreakout detects if price has broken out of grid range
-// Returns breakout type and percentage beyond boundary
+// checkBreakout 检测价格是否突破网格范围
+// 返回突破类型及超出边界的百分比
 func (at *AutoTrader) checkBreakout() (BreakoutType, float64) {
 	gridConfig := at.config.StrategyConfig.GridConfig
 
@@ -120,13 +120,13 @@ func (at *AutoTrader) checkBreakout() (BreakoutType, float64) {
 		return BreakoutNone, 0
 	}
 
-	// Check upper breakout
+	// 检查向上突破
 	if currentPrice > upper {
 		breakoutPct := (currentPrice - upper) / upper * 100
 		return BreakoutUpper, breakoutPct
 	}
 
-	// Check lower breakout
+	// 检查向下突破
 	if currentPrice < lower {
 		breakoutPct := (lower - currentPrice) / lower * 100
 		return BreakoutLower, breakoutPct
@@ -135,15 +135,15 @@ func (at *AutoTrader) checkBreakout() (BreakoutType, float64) {
 	return BreakoutNone, 0
 }
 
-// checkMaxDrawdown checks if current drawdown exceeds maximum allowed
-// Returns: (exceeded bool, currentDrawdown float64)
+// checkMaxDrawdown 检查当前回撤是否超过允许上限
+// 返回：(exceeded bool, currentDrawdown float64)
 func (at *AutoTrader) checkMaxDrawdown() (bool, float64) {
 	gridConfig := at.config.StrategyConfig.GridConfig
 	if gridConfig.MaxDrawdownPct <= 0 {
 		return false, 0
 	}
 
-	// Get current equity
+	// 获取当前净值
 	balance, err := at.trader.GetBalance()
 	if err != nil {
 		return false, 0
@@ -162,7 +162,7 @@ func (at *AutoTrader) checkMaxDrawdown() (bool, float64) {
 		return false, 0
 	}
 
-	// Update peak equity
+	// 更新峰值净值
 	at.gridState.mu.Lock()
 	if currentEquity > at.gridState.PeakEquity {
 		at.gridState.PeakEquity = currentEquity
@@ -174,10 +174,10 @@ func (at *AutoTrader) checkMaxDrawdown() (bool, float64) {
 		return false, 0
 	}
 
-	// Calculate current drawdown
+	// 计算当前回撤
 	drawdown := (peakEquity - currentEquity) / peakEquity * 100
 
-	// Update max drawdown tracking
+	// 更新最大回撤跟踪
 	at.gridState.mu.Lock()
 	if drawdown > at.gridState.MaxDrawdown {
 		at.gridState.MaxDrawdown = drawdown
@@ -187,8 +187,8 @@ func (at *AutoTrader) checkMaxDrawdown() (bool, float64) {
 	return drawdown >= gridConfig.MaxDrawdownPct, drawdown
 }
 
-// checkDailyLossLimit checks if daily loss exceeds limit
-// Returns: (exceeded bool, dailyLossPct float64)
+// checkDailyLossLimit 检查当日亏损是否超过限额
+// 返回：(exceeded bool, dailyLossPct float64)
 func (at *AutoTrader) checkDailyLossLimit() (bool, float64) {
 	gridConfig := at.config.StrategyConfig.GridConfig
 	if gridConfig.DailyLossLimitPct <= 0 {
@@ -196,7 +196,7 @@ func (at *AutoTrader) checkDailyLossLimit() (bool, float64) {
 	}
 
 	at.gridState.mu.Lock()
-	// Reset daily PnL if new day
+	// 如果是新的一天则重置当日 PnL
 	now := time.Now()
 	if now.YearDay() != at.gridState.LastDailyReset.YearDay() ||
 		now.Year() != at.gridState.LastDailyReset.Year() {
@@ -206,7 +206,7 @@ func (at *AutoTrader) checkDailyLossLimit() (bool, float64) {
 	dailyPnL := at.gridState.DailyPnL
 	at.gridState.mu.Unlock()
 
-	// Calculate daily loss as percentage of total investment
+	// 计算当日亏损占总投入的百分比
 	dailyLossPct := 0.0
 	if gridConfig.TotalInvestment > 0 && dailyPnL < 0 {
 		dailyLossPct = (-dailyPnL) / gridConfig.TotalInvestment * 100
@@ -215,7 +215,7 @@ func (at *AutoTrader) checkDailyLossLimit() (bool, float64) {
 	return dailyLossPct >= gridConfig.DailyLossLimitPct, dailyLossPct
 }
 
-// updateDailyPnL updates the daily PnL tracking
+// updateDailyPnL 更新当日 PnL 跟踪
 func (at *AutoTrader) updateDailyPnL(realizedPnL float64) {
 	at.gridState.mu.Lock()
 	at.gridState.DailyPnL += realizedPnL
@@ -223,7 +223,7 @@ func (at *AutoTrader) updateDailyPnL(realizedPnL float64) {
 	at.gridState.mu.Unlock()
 }
 
-// emergencyExit closes all positions and cancels all orders
+// emergencyExit 平掉所有仓位并撤销所有订单
 func (at *AutoTrader) emergencyExit(reason string) error {
 	logger.Errorf("[Grid] EMERGENCY EXIT: %s", reason)
 	at.gridState.mu.Lock()
@@ -234,20 +234,20 @@ func (at *AutoTrader) emergencyExit(reason string) error {
 	return errors.Join(cancelErr, closeErr)
 }
 
-// handleBreakout handles price breakout from grid range
+// handleBreakout 处理价格突破网格范围
 func (at *AutoTrader) handleBreakout(breakoutType BreakoutType, breakoutPct float64) error {
 	logger.Warnf("[Grid] BREAKOUT DETECTED: %s, %.2f%% beyond boundary", breakoutType, breakoutPct)
 
-	// If breakout exceeds 2%, pause grid and cancel orders
+	// 如果突破超过 2%，暂停网格并撤销订单
 	if breakoutPct >= 2.0 {
 		logger.Warnf("[Grid] Significant breakout (%.2f%%), pausing grid and canceling orders", breakoutPct)
 
-		// Cancel all pending orders to prevent further losses
+		// 撤销所有挂单以防进一步亏损
 		if err := at.cancelAllGridOrders(); err != nil {
 			logger.Errorf("[Grid] Failed to cancel orders on breakout: %v", err)
 		}
 
-		// Pause grid trading
+		// 暂停网格交易
 		at.gridState.mu.Lock()
 		at.gridState.IsPaused = true
 		at.gridState.mu.Unlock()
@@ -255,20 +255,20 @@ func (at *AutoTrader) handleBreakout(breakoutType BreakoutType, breakoutPct floa
 		return fmt.Errorf("grid paused due to %s breakout (%.2f%%)", breakoutType, breakoutPct)
 	}
 
-	// If breakout is minor (< 2%), consider adjusting grid
+	// 如果突破较小（< 2%），考虑调整网格
 	if breakoutPct >= 1.0 {
 		logger.Infof("[Grid] Minor breakout (%.2f%%), considering grid adjustment", breakoutPct)
-		// Let AI decide whether to adjust
+		// 由 AI 决定是否调整
 	}
 
 	return nil
 }
 
 // ============================================================================
-// AutoTrader Grid Lifecycle
+// AutoTrader 网格生命周期
 // ============================================================================
 
-// InitializeGrid initializes the grid state and calculates levels
+// InitializeGrid 初始化网格状态并计算价位
 func (at *AutoTrader) InitializeGrid() error {
 	if at.config.StrategyConfig == nil || at.config.StrategyConfig.GridConfig == nil {
 		return fmt.Errorf("grid configuration not found")
@@ -277,15 +277,15 @@ func (at *AutoTrader) InitializeGrid() error {
 	gridConfig := at.config.StrategyConfig.GridConfig
 	at.gridState = NewGridState(gridConfig)
 
-	// Get current market price
+	// 获取当前市场价格
 	price, err := at.trader.GetMarketPrice(gridConfig.Symbol)
 	if err != nil {
 		return fmt.Errorf("failed to get market price: %w", err)
 	}
 
-	// Calculate grid bounds
+	// 计算网格边界
 	if gridConfig.UseATRBounds {
-		// Get ATR for bound calculation
+		// 获取用于计算边界的 ATR
 		mktData, err := market.GetWithTimeframes(gridConfig.Symbol, []string{"4h"}, "4h", 20)
 		if err != nil {
 			logger.Warnf("Failed to get market data for ATR: %v, using default bounds", err)
@@ -294,20 +294,20 @@ func (at *AutoTrader) InitializeGrid() error {
 			at.calculateATRBounds(price, mktData, gridConfig)
 		}
 	} else {
-		// Use manual bounds
+		// 使用手动边界
 		at.gridState.UpperPrice = gridConfig.UpperPrice
 		at.gridState.LowerPrice = gridConfig.LowerPrice
 	}
 
-	// Calculate grid spacing
+	// 计算网格间距
 	at.gridState.GridSpacing = (at.gridState.UpperPrice - at.gridState.LowerPrice) / float64(gridConfig.GridCount-1)
 
-	// Initialize grid levels
+	// 初始化网格价位
 	at.initializeGridLevels(price, gridConfig)
 
 	at.gridState.IsInitialized = true
 
-	// Keep grid orders aligned with the trader's configured cross/isolated mode.
+	// 保持网格订单与交易员配置的全仓/逐仓模式一致。
 	if err := at.trader.SetMarginMode(gridConfig.Symbol, at.config.IsCrossMargin); err != nil {
 		logger.Warnf("[Grid] Failed to set margin mode for %s: %v", gridConfig.Symbol, err)
 	} else {
@@ -318,10 +318,10 @@ func (at *AutoTrader) InitializeGrid() error {
 		logger.Infof("[Grid] Margin mode set to %s for %s", marginMode, gridConfig.Symbol)
 	}
 
-	// CRITICAL: Set leverage on exchange before trading
+	// 关键：交易前在交易所设置杠杆
 	if err := at.trader.SetLeverage(gridConfig.Symbol, gridConfig.Leverage); err != nil {
 		logger.Warnf("[Grid] Failed to set leverage %dx on exchange: %v", gridConfig.Leverage, err)
-		// Not fatal - continue with default leverage
+		// 非致命 —— 使用默认杠杆继续
 	} else {
 		logger.Infof("[Grid] Leverage set to %dx for %s", gridConfig.Leverage, gridConfig.Symbol)
 	}
@@ -332,13 +332,13 @@ func (at *AutoTrader) InitializeGrid() error {
 	return nil
 }
 
-// RunGridCycle executes one grid trading cycle
+// RunGridCycle 执行一次网格交易周期
 func (at *AutoTrader) RunGridCycle() error {
 	return at.runGridCycle(at.runGridDecisionPhase)
 }
 
 func (at *AutoTrader) runGridCycle(decide func() error) error {
-	// Check if trader is stopped (early exit to prevent trades after Stop() is called)
+	// 检查交易员是否已停止（提前退出，防止调用 Stop() 后仍交易）
 	at.isRunningMutex.RLock()
 	running := at.isRunning
 	at.isRunningMutex.RUnlock()
@@ -353,24 +353,24 @@ func (at *AutoTrader) runGridCycle(decide func() error) error {
 		}
 	}
 
-	// Reconcile and protect exposure even when paused or the model is offline.
+	// 即使暂停或模型离线，也要对账并保护风险敞口。
 	at.syncGridState()
 
-	// CRITICAL: Check for breakout before executing any trades
+	// 关键：执行任何交易前检查突破
 	breakoutType, breakoutPct := at.checkBreakout()
 	if breakoutType != BreakoutNone {
 		if err := at.handleBreakout(breakoutType, breakoutPct); err != nil {
-			return err // Grid paused due to breakout
+			return err // 因突破而暂停网格
 		}
 	}
 
-	// CRITICAL: Check max drawdown
+	// 关键：检查最大回撤
 	exceeded, drawdown := at.checkMaxDrawdown()
 	if exceeded {
 		return at.emergencyExit(fmt.Sprintf("max drawdown exceeded: %.2f%%", drawdown))
 	}
 
-	// CRITICAL: Check daily loss limit
+	// 关键：检查当日亏损限额
 	dailyExceeded, dailyLossPct := at.checkDailyLossLimit()
 	if dailyExceeded {
 		logger.Errorf("[Grid] Daily loss limit exceeded: %.2f%%", dailyLossPct)
@@ -384,17 +384,17 @@ func (at *AutoTrader) runGridCycle(decide func() error) error {
 }
 
 func (at *AutoTrader) runGridDecisionPhase() error {
-	// Check multi-period box breakout
+	// 检查多周期箱体突破
 	if err := at.checkBoxBreakout(); err != nil {
 		logger.Infof("Box breakout check error: %v", err)
 	}
 
-	// Check for false breakout recovery
+	// 检查假突破恢复
 	if err := at.checkFalseBreakoutRecovery(); err != nil {
 		logger.Infof("False breakout recovery check error: %v", err)
 	}
 
-	// Check if grid is paused
+	// 检查网格是否暂停
 	at.gridState.mu.RLock()
 	isPaused := at.gridState.IsPaused
 	at.gridState.mu.RUnlock()
@@ -409,19 +409,19 @@ func (at *AutoTrader) runGridDecisionPhase() error {
 		lang = "en"
 	}
 
-	// Build grid context
+	// 构建网格上下文
 	gridCtx, err := at.buildGridContext()
 	if err != nil {
 		return fmt.Errorf("failed to build grid context: %w", err)
 	}
 
-	// Get AI decisions
+	// 获取 AI 决策
 	decision, err := kernel.GetGridDecisions(gridCtx, at.mcpClient, gridConfig, lang)
 	if err != nil {
 		return fmt.Errorf("failed to get grid decisions: %w", err)
 	}
 
-	// Check if trader is stopped before executing any decisions (prevent trades after Stop())
+	// 执行任何决策前检查交易员是否已停止（防止 Stop() 后交易）
 	at.isRunningMutex.RLock()
 	running := at.isRunning
 	at.isRunningMutex.RUnlock()
@@ -430,9 +430,9 @@ func (at *AutoTrader) runGridDecisionPhase() error {
 		return nil
 	}
 
-	// Execute decisions
+	// 执行决策
 	for _, d := range decision.Decisions {
-		// Check if trader is still running before each decision
+		// 每个决策执行前检查交易员是否仍在运行
 		at.isRunningMutex.RLock()
 		running := at.isRunning
 		at.isRunningMutex.RUnlock()
@@ -446,30 +446,30 @@ func (at *AutoTrader) runGridDecisionPhase() error {
 		}
 	}
 
-	// Include fills received while the model was running.
+	// 包含模型运行期间收到的成交。
 	at.syncGridState()
 	at.autoAdjustGrid()
 
-	// Save decision record
+	// 保存决策记录
 	at.saveGridDecisionRecord(decision)
 
 	return nil
 }
 
-// buildGridContext builds the context for AI grid decisions
+// buildGridContext 构建 AI 网格决策上下文
 func (at *AutoTrader) buildGridContext() (*kernel.GridContext, error) {
 	gridConfig := at.config.StrategyConfig.GridConfig
 
-	// Get market data
+	// 获取市场数据
 	mktData, err := market.GetWithTimeframes(gridConfig.Symbol, []string{"5m", "4h"}, "5m", 50)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get market data: %w", err)
 	}
 
-	// Build base context from market data
+	// 根据市场数据构建基础上下文
 	ctx := kernel.BuildGridContextFromMarketData(mktData, gridConfig)
 
-	// Add grid state
+	// 添加网格状态
 	at.gridState.mu.RLock()
 	ctx.Levels = at.gridState.Levels
 	ctx.UpperPrice = at.gridState.UpperPrice
@@ -482,7 +482,7 @@ func (at *AutoTrader) buildGridContext() (*kernel.GridContext, error) {
 	ctx.MaxDrawdown = at.gridState.MaxDrawdown
 	ctx.DailyPnL = at.gridState.DailyPnL
 
-	// Count active orders and filled levels
+	// 统计活跃订单和已成交价位
 	for _, level := range at.gridState.Levels {
 		if level.HasWorkingEntry() {
 			ctx.ActiveOrderCount++
@@ -492,7 +492,7 @@ func (at *AutoTrader) buildGridContext() (*kernel.GridContext, error) {
 	}
 	at.gridState.mu.RUnlock()
 
-	// Get account info
+	// 获取账户信息
 	balance, err := at.trader.GetBalance()
 	if err == nil {
 		if equity, ok := balance["total_equity"].(float64); ok {
@@ -506,7 +506,7 @@ func (at *AutoTrader) buildGridContext() (*kernel.GridContext, error) {
 		}
 	}
 
-	// Get current position
+	// 获取当前仓位
 	positions, err := at.trader.GetPositions()
 	if err == nil {
 		for _, pos := range positions {
@@ -521,7 +521,7 @@ func (at *AutoTrader) buildGridContext() (*kernel.GridContext, error) {
 	return ctx, nil
 }
 
-// executeGridDecision executes a single grid decision
+// executeGridDecision 执行单个网格决策
 func (at *AutoTrader) executeGridDecision(d *kernel.Decision) error {
 	switch d.Action {
 	case "place_buy_limit":
@@ -541,7 +541,7 @@ func (at *AutoTrader) executeGridDecision(d *kernel.Decision) error {
 	case "hold":
 		logger.Infof("[Grid] Holding current state: %s", d.Reasoning)
 		return nil
-	// Support standard actions for closing positions
+	// 支持用于平仓的标准动作
 	case "close_long":
 		_, err := at.trader.CloseLong(d.Symbol, d.Quantity)
 		return err
@@ -554,7 +554,7 @@ func (at *AutoTrader) executeGridDecision(d *kernel.Decision) error {
 	}
 }
 
-// IsGridStrategy returns true if current strategy is grid trading
+// 当前策略为网格交易时 IsGridStrategy 返回 true
 func (at *AutoTrader) IsGridStrategy() bool {
 	if at.config.StrategyConfig == nil {
 		return false
@@ -562,7 +562,7 @@ func (at *AutoTrader) IsGridStrategy() bool {
 	return at.config.StrategyConfig.StrategyType == "grid_trading" && at.config.StrategyConfig.GridConfig != nil
 }
 
-// saveGridDecisionRecord saves the grid decision to database
+// saveGridDecisionRecord 将网格决策保存到数据库
 func (at *AutoTrader) saveGridDecisionRecord(decision *kernel.FullDecision) {
 	if at.store == nil {
 		return
@@ -586,7 +586,7 @@ func (at *AutoTrader) saveGridDecisionRecord(decision *kernel.FullDecision) {
 		decisionJSON, _ := json.MarshalIndent(decision.Decisions, "", "  ")
 		record.DecisionJSON = string(decisionJSON)
 
-		// Convert kernel.Decision to store.DecisionAction for frontend display
+		// 将 kernel.Decision 转换为 store.DecisionAction 供前端展示
 		for _, d := range decision.Decisions {
 			actionRecord := store.DecisionAction{
 				Action:     d.Action,
@@ -599,7 +599,7 @@ func (at *AutoTrader) saveGridDecisionRecord(decision *kernel.FullDecision) {
 				Confidence: d.Confidence,
 				Reasoning:  d.Reasoning,
 				Timestamp:  time.Now().UTC(),
-				Success:    true, // Grid decisions are executed inline
+				Success:    true, // 网格决策以内联方式执行
 			}
 			record.Decisions = append(record.Decisions, actionRecord)
 		}
@@ -612,7 +612,7 @@ func (at *AutoTrader) saveGridDecisionRecord(decision *kernel.FullDecision) {
 	}
 }
 
-// GridRiskInfo contains risk information for frontend display
+// GridRiskInfo 包含供前端展示的风险信息
 type GridRiskInfo struct {
 	CurrentLeverage     int     `json:"current_leverage"`
 	EffectiveLeverage   float64 `json:"effective_leverage"`
@@ -638,7 +638,7 @@ type GridRiskInfo struct {
 	BreakoutLevel     string `json:"breakout_level"`
 	BreakoutDirection string `json:"breakout_direction"`
 
-	// Grid direction
+	// 网格方向
 	CurrentGridDirection  string `json:"current_grid_direction"`
 	DirectionChangeCount  int    `json:"direction_change_count"`
 	EnableDirectionAdjust bool   `json:"enable_direction_adjust"`

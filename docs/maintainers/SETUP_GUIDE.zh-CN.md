@@ -72,9 +72,9 @@ jobs:
 ### 步骤 2：启用 GitHub Actions
 
 1. 前往 **Settings → Actions → General**
-2. 启用 **"Allow all actions and reusable workflows"**
-3. 设置 **Workflow permissions** 为 **"Read and write permissions"**
-4. 勾选 **"Allow GitHub Actions to create and approve pull requests"**
+2. 启用 **"允许所有 actions 和可复用工作流"（Allow all actions and reusable workflows）**
+3. 设置 **工作流权限（Workflow permissions）** 为 **"读写权限（Read and write permissions）"**
+4. 勾选 **"允许 GitHub Actions 创建和批准 Pull Request"（Allow GitHub Actions to create and approve pull requests）**
 
 ### 步骤 3：设置分支保护规则
 
@@ -83,21 +83,21 @@ jobs:
 1. 前往 **Settings → Branches → Add rule**
 2. 分支名称模式：`main`
 3. 配置：
-   - ✅ Require a pull request before merging
-   - ✅ Require approvals: **1**
-   - ✅ Require status checks to pass before merging
+   - ✅ 合并前要求创建 Pull Request（Require a pull request before merging）
+   - ✅ 要求审批：**1** 人（Require approvals）
+   - ✅ 合并前要求状态检查通过（Require status checks to pass before merging）
      - 选择：`Backend Tests (Go)`
      - 选择：`Frontend Tests (React/TypeScript)`
      - 选择：`Security Scan`
-   - ✅ Require conversation resolution before merging
-   - ✅ Do not allow bypassing the above settings
+   - ✅ 合并前要求所有对话已解决（Require conversation resolution before merging）
+   - ✅ 不允许绕过上述设置（Do not allow bypassing the above settings）
    - ❌ Allow force pushes（禁用）
    - ❌ Allow deletions（禁用）
 
 **对于 `dev` 分支：**
 
 1. 与上面相同，但：
-   - Require approvals: **1**
+   - 要求审批：**1** 人（Require approvals）
    - 宽松一些（如需要允许维护者绕过）
 
 ### 步骤 4：创建 GitHub Projects
@@ -129,9 +129,9 @@ jobs:
 
 1. 前往 **Issues → New issue**
 2. 你应该看到：
-   - 🐛 Bug Report
-   - ✨ Feature Request
-   - 💰 Bounty Claim
+   - 🐛 缺陷报告（Bug Report）
+   - ✨ 功能请求（Feature Request）
+   - 💰 悬赏认领（Bounty Claim）
 
 如果没有显示，检查文件是否为正确格式的 YAML 和 frontmatter。
 
@@ -163,11 +163,11 @@ jobs:
 
 1. 前往 **Settings → Notifications**
 2. 启用：
-   - ✅ Pull request reviews
-   - ✅ Pull request pushes
-   - ✅ Comments on issues and PRs
-   - ✅ New issues
-   - ✅ Security alerts
+   - ✅ Pull request 审查通知
+   - ✅ Pull request 推送通知
+   - ✅ Issue 和 PR 评论通知
+   - ✅ 新 Issue 通知
+   - ✅ 安全警报
 
 3. 设置电子邮件过滤器来组织通知
 
@@ -337,7 +337,7 @@ gh pr list --state all --json number,createdAt,closedAt
 gh issue list --state all --json number,createdAt,closedAt
 
 # 或使用 GitHub Insights
-# Repository → Insights → Pulse, Contributors, Traffic
+# 仓库 → Insights → Pulse、Contributors、Traffic（访问统计）
 ```
 
 ### 每月维护
@@ -356,7 +356,7 @@ gh issue list --state all --json number,createdAt,closedAt
 
 - [首次贡献指南](https://github.com/firstcontributions/first-contributions)
 - [如何写 Git Commit 信息](https://chris.beams.io/posts/git-commit/)
-- [Conventional Commits](https://www.conventionalcommits.org/)
+- [Conventional Commits（约定式提交规范）](https://www.conventionalcommits.org/)
 
 ### 对于维护者
 

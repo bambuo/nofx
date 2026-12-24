@@ -18,7 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Server HTTP API server
+// Server HTTP API 服务器
 type Server struct {
 	router                    *gin.Engine
 	traderManager             *manager.TraderManager
@@ -27,22 +27,22 @@ type Server struct {
 	exchangeAccountStateCache *ExchangeAccountStateCache
 	httpServer                *http.Server
 	port                      int
-	telegramReloadCh          chan<- struct{}       // signal Telegram bot to reload
-	authLimiter               *ipRateLimiter        // per-IP throttle for login/register
-	assistant                 *assistantpkg.Service // ADK-backed conversational assistant
+	telegramReloadCh          chan<- struct{}       // 通知 Telegram 机器人重新加载
+	authLimiter               *ipRateLimiter        // 登录/注册的按 IP 限流
+	assistant                 *assistantpkg.Service // 基于 ADK 的对话助手
 }
 
-// NewServer Creates API server
+// NewServer 创建 API 服务器
 func NewServer(traderManager *manager.TraderManager, st *store.Store, cryptoService *crypto.CryptoService, port int) *Server {
-	// Set to Release mode (reduce log output)
+	// 设置为 Release 模式（减少日志输出）
 	gin.SetMode(gin.ReleaseMode)
 
 	router := gin.Default()
 
-	// Enable CORS
+	// 启用 CORS
 	router.Use(corsMiddleware())
 
-	// Create crypto handler
+	// 创建加密处理器
 	cryptoHandler := NewCryptoHandler(cryptoService)
 
 	s := &Server{
@@ -52,9 +52,9 @@ func NewServer(traderManager *manager.TraderManager, st *store.Store, cryptoServ
 		cryptoHandler:             cryptoHandler,
 		exchangeAccountStateCache: NewExchangeAccountStateCache(),
 		port:                      port,
-		// Auth throttle: allow a small burst (typos / page reloads) then ~1
-		// attempt every 6s (10/min) sustained per IP. Generous for a human,
-		// hostile to online password brute-force.
+		// 认证限流：允许少量突发（输入错误/刷新页面），之后每个 IP 持续约每 6 秒
+		// 1 次尝试（10 次/分钟）。这对人类足够宽松，
+		// 对在线密码暴力破解则形成阻碍。
 		authLimiter: newIPRateLimiter(1.0/6.0, 8),
 	}
 	assistantService, err := assistantpkg.NewService(st, traderManager)
@@ -65,16 +65,16 @@ func NewServer(traderManager *manager.TraderManager, st *store.Store, cryptoServ
 		logger.Info("🤖 NOFXi assistant initialized (Google ADK Go v2)")
 	}
 
-	// Setup routes
+	// 设置路由
 	s.setupRoutes()
 
 	return s
 }
 
-// corsMiddleware returns a CORS handler. Origins come from CORS_ALLOWED_ORIGINS
-// (comma-separated). The literal value "*" enables permissive mode — DO NOT use
-// in production: the JWT is sent via Authorization header so a wildcard ACAO
-// makes stolen tokens replayable from any site.
+// corsMiddleware 返回 CORS 处理器。允许来源来自 CORS_ALLOWED_ORIGINS
+// （逗号分隔）。字面值 "*" 启用宽松模式 —— 请勿
+// 在生产环境使用：JWT 通过 Authorization 头发送，因此通配 ACAO
+// 会使被盗令牌可在任意站点重放。
 func corsMiddleware() gin.HandlerFunc {
 	raw := strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS"))
 	allowAny := raw == "*"
@@ -89,7 +89,7 @@ func corsMiddleware() gin.HandlerFunc {
 			allowlist[o] = struct{}{}
 		}
 		if len(allowlist) == 0 {
-			// Safe defaults for local development.
+			// 本地开发的安全默认值。
 			for _, o := range []string{
 				"http://localhost:3000",
 				"http://127.0.0.1:3000",
@@ -116,7 +116,7 @@ func corsMiddleware() gin.HandlerFunc {
 					c.Writer.Header().Set("Access-Control-Allow-Origin", origin)
 					c.Writer.Header().Set("Vary", "Origin")
 				}
-				// Unknown origin: do not set ACAO; the browser will block.
+				// 未知来源：不设置 ACAO；浏览器会阻止。
 			}
 		}
 		c.Writer.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
@@ -131,41 +131,41 @@ func corsMiddleware() gin.HandlerFunc {
 	}
 }
 
-// setupRoutes Setup routes
+// setupRoutes 设置路由
 func (s *Server) setupRoutes() {
-	// Ensure the auth throttle exists even when the Server was constructed
-	// directly (e.g. in tests) rather than via NewServer.
+	// 即使 Server 是直接构造的（例如在测试中）而不是通过 NewServer，
+	// 也确保认证限流器存在。
 	if s.authLimiter == nil {
 		s.authLimiter = newIPRateLimiter(1.0/6.0, 8)
 	}
 
-	// API route group
+	// API 路由组
 	api := s.router.Group("/api")
 	{
-		// Health check
+		// 健康检查
 		api.Any("/health", s.handleHealth)
 
-		// Admin login (used in admin mode, public)
+		// 管理员登录（管理员模式使用，公开）
 
-		// System supported models and exchanges (no authentication required)
+		// 系统支持的模型和交易所（无需身份验证）
 		s.route(api, "GET", "/supported-models", "List supported AI model providers", s.handleGetSupportedModels)
 		s.route(api, "GET", "/supported-exchanges", "List supported exchange types", s.handleGetSupportedExchanges)
 
-		// System config (no authentication required, for frontend to determine admin mode/registration status)
+		// 系统配置（无需身份验证，供前端判断管理员模式/注册状态）
 		s.route(api, "GET", "/config", "Get system configuration", s.handleGetSystemConfig)
 
-		// Crypto related endpoints (no authentication required, not exposed to bot).
-		// SECURITY: only the config + public-key endpoints are exposed. Transport
-		// encryption is one-directional (client encrypts to the server's public key;
-		// the server decrypts internally on the authenticated config-update handlers).
-		// A public POST /crypto/decrypt would be a decryption oracle: any
-		// unauthenticated caller could replay a captured ciphertext and get the
-		// plaintext (exchange/API credentials) back. It is intentionally NOT
-		// registered. See crypto_handler.go.
+		// 加密相关端点（无需身份验证，不向机器人开放）。
+		// 安全：仅暴露配置和公钥端点。传输
+		// 加密是单向的（客户端使用服务器公钥加密；
+		// 服务器在已认证的配置更新处理器内部解密）。
+		// 公开的 POST /crypto/decrypt 会成为解密预言机：任何
+		// 未认证调用方都能重放截获的密文并取回
+		// 明文（交易所/API 凭据）。因此特意不
+		// 注册该端点。参见 crypto_handler.go。
 		api.GET("/crypto/config", s.cryptoHandler.HandleGetCryptoConfig)
 		api.GET("/crypto/public-key", s.cryptoHandler.HandleGetPublicKey)
 
-		// Public competition data (no authentication required)
+		// 公开竞赛数据（无需身份验证）
 		s.route(api, "GET", "/traders", "Public trader list", s.handlePublicTraderList)
 		s.route(api, "GET", "/competition", "Public competition data", s.handlePublicCompetition)
 		s.route(api, "GET", "/top-traders", "Top traders leaderboard", s.handleTopTraders)
@@ -173,34 +173,34 @@ func (s *Server) setupRoutes() {
 		s.route(api, "POST", "/equity-history-batch", "Batch equity history for multiple traders", s.handleEquityHistoryBatch)
 		s.route(api, "GET", "/traders/:id/public-config", "Public trader configuration", s.handleGetPublicTraderConfig)
 
-		// Market data (no authentication required)
+		// 市场数据（无需身份验证）
 		s.route(api, "GET", "/klines", "Candlestick data (?symbol=&interval=&limit=)", s.handleKlines)
 		s.route(api, "GET", "/symbols", "Available trading symbols", s.handleSymbols)
 
-		// Public strategy market (no authentication required)
+		// 公开策略市场（无需身份验证）
 		s.route(api, "GET", "/strategies/public", "Public strategy market", s.handlePublicStrategies)
 		s.route(api, "POST", "/strategies/estimate-tokens", "Estimate token usage for a strategy config", s.handleEstimateTokens)
 
-		// Authentication related routes (no authentication required).
-		// These are throttled per-IP to blunt online password brute-force; see
-		// ratelimit.go. Everything else in the public block is read-only or
-		// idempotent, so the throttle is scoped to the credential endpoints.
+		// 认证相关路由（无需身份验证）。
+		// 这些路由按 IP 限流以削弱在线密码暴力破解；参见
+		// ratelimit.go。公开块中的其他路由均为只读或
+		// 幂等，因此限流仅作用于凭据端点。
 		authRoutes := api.Group("/", rateLimitMiddleware(s.authLimiter))
 		s.route(authRoutes, "POST", "/register", "Register new user", s.handleRegister)
 		s.route(authRoutes, "POST", "/login", "User login, returns JWT token", s.handleLogin)
-		// SECURITY: password/account recovery is NOT exposed over HTTP. An
-		// unauthenticated recovery endpoint is a remote auth-bypass on any
-		// public-facing deployment (the confirm phrase is in the frontend and
-		// returned by the API, so it is friction, not authentication). Recovery
-		// is now a local CLI run on the host — `nofx reset-password` /
-		// `nofx reset-account` — which requires shell access the attacker lacks.
-		// See cli.go.
+		// 安全：密码/账户恢复不通过 HTTP 暴露。一个
+		// 未认证的恢复端点在任何公网部署中都是远程认证绕过
+		// （确认短语位于前端并由 API 返回，因此它只是操作阻力，
+		// 并非身份验证）。恢复功能现在是
+		// 在主机上运行的本地 CLI —— `nofx reset-password` /
+		// `nofx reset-account` —— 需要攻击者没有的 shell 访问权限。
+		// 参见 cli.go。
 
-		// Routes requiring authentication
+		// 需要身份验证的路由
 		protected := api.Group("/", s.authMiddleware())
 		{
-			// NOFXi conversational assistant (ADK runtime, persisted sessions,
-			// user-scoped typed tools and explicitly confirmed actions).
+			// NOFXi 对话助手（ADK 运行时、持久化会话、
+			// 用户作用域的类型化工具和需明确确认的操作）。
 			s.route(protected, "GET", "/assistant/config", "Get NOFXi assistant model options", s.handleAssistantConfig)
 			s.route(protected, "GET", "/assistant/sessions", "List current user's assistant conversations", s.handleAssistantSessions)
 			s.route(protected, "GET", "/assistant/sessions/:id", "Get assistant conversation messages", s.handleAssistantSessionMessages)
@@ -211,18 +211,18 @@ func (s *Server) setupRoutes() {
 			s.route(protected, "POST", "/assistant/actions/:id/confirm", "Confirm and execute a pending assistant action", s.handleAssistantActionConfirm)
 			s.route(protected, "POST", "/assistant/actions/:id/cancel", "Cancel a pending assistant action", s.handleAssistantActionCancel)
 
-			// Logout (add to blacklist)
+			// 登出（加入黑名单）
 			s.route(protected, "POST", "/logout", "Logout (blacklist token)", s.handleLogout)
 
-			// User account management
+			// 用户账户管理
 			s.routeWithSchema(protected, "PUT", "/user/password", "Change current user password",
 				`Body: {"new_password":"<string, min 8 chars>"}`,
 				s.handleChangePassword)
 
-			// Server IP query (requires authentication, for whitelist configuration)
+			// 服务器 IP 查询（需要身份验证，用于白名单配置）
 			s.route(protected, "GET", "/server-ip", "Get server public IP (for exchange whitelist)", s.handleGetServerIP)
 
-			// AI trader management
+			// AI 交易员管理
 			s.routeWithSchema(protected, "GET", "/my-traders", "List user's traders with status",
 				`Returns: [{"trader_id":"<EXACT id — use this as trader_id in all ?trader_id= queries and POST /traders/:id/start|stop>","trader_name":"<string>","is_running":<bool>}]
 NOTE: The id field is "trader_id" (NOT "id"). Always read trader_id from this endpoint before querying data.`,
@@ -266,7 +266,7 @@ Body: {"show_in_competition":<bool>}`,
 				`:id = trader_id from GET /api/my-traders.`,
 				s.handleGetGridRiskInfo)
 
-			// AI model configuration
+			// AI 模型配置
 			s.routeWithSchema(protected, "GET", "/models", "List AI model configs",
 				`Returns: [{"id":"<EXACT id — use this as ai_model_id when creating/updating a trader>","name":"<display name>","provider":"<short provider name — NOT a valid id>","enabled":<bool>}]
 CRITICAL: The "id" field (e.g. "abc123_deepseek") is what you must use for ai_model_id. The "provider" field ("deepseek") is NOT valid as an id.`,
@@ -277,7 +277,7 @@ model_id values: "openai","deepseek","qwen","kimi","grok","gemini","claude"
 Defaults when custom fields empty: openai→api.openai.com/v1, deepseek→api.deepseek.com, qwen→dashscope.aliyuncs.com/compatible-mode/v1, kimi→api.moonshot.ai/v1, grok→api.x.ai/v1, gemini→generativelanguage.googleapis.com/v1beta/openai, claude→api.anthropic.com/v1`,
 				s.handleUpdateModelConfigs)
 
-			// Exchange configuration
+			// 交易所配置
 			s.routeWithSchema(protected, "GET", "/exchanges", "List exchange accounts",
 				`Returns: [{"id":"<EXACT id — use this as exchange_id when creating/updating a trader>","exchange_type":"<e.g. okx, binance>","account_name":"<user label>","enabled":<bool>}]
 CRITICAL: Always use the "id" field for exchange_id. Do not use "exchange_type" as an id.`,
@@ -304,7 +304,7 @@ Use this to enable/disable an exchange or update API credentials. The "id" field
 				`:id = EXACT id from GET /api/exchanges. Permanently removes the exchange account and disconnects any traders using it.`,
 				s.handleDeleteExchange)
 
-			// Telegram bot configuration
+			// Telegram 机器人配置
 			s.routeWithSchema(protected, "GET", "/telegram", "Get Telegram bot configuration",
 				`Returns: {"bot_token":"<string>","model_id":"<EXACT id of configured AI model>","chat_id":"<bound Telegram chat id, empty if not bound>"}`,
 				s.handleGetTelegramConfig)
@@ -319,7 +319,7 @@ Both fields are required. After saving, the user must send /start in Telegram to
 				`No body needed. Clears the Telegram chat_id binding so the user can re-bind with /start.`,
 				s.handleUnbindTelegram)
 
-			// Strategy management
+			// 策略管理
 			s.routeWithSchema(protected, "GET", "/strategies", "List user's strategies",
 				`Returns: [{"id":"<EXACT id — use as strategy_id when creating/updating a trader>","name":"<string>","is_active":<bool>,"is_default":<bool>}]
 CRITICAL: Always use the "id" field for strategy_id.`,
@@ -392,8 +392,8 @@ After activating, create or update a trader with this strategy_id to apply it.`,
 				`:id = EXACT id from GET /api/strategies. Creates a copy with " (copy)" appended to the name.`,
 				s.handleDuplicateStrategy)
 
-			// Data for specified trader (using query parameter ?trader_id=xxx)
-			// IMPORTANT: All ?trader_id= values must be the EXACT "trader_id" field from GET /api/my-traders
+			// 指定交易员的数据（使用查询参数 ?trader_id=xxx）
+			// 重要：所有 ?trader_id= 值必须严格等于 GET /api/my-traders 返回的 "trader_id" 字段
 			s.routeWithSchema(protected, "GET", "/status", "Trader running status",
 				`Query: ?trader_id=<EXACT trader_id from GET /api/my-traders>
 Returns: {"is_running":<bool>,"trader_id":"<string>"}`,
@@ -442,7 +442,7 @@ Returns: {"total_trades","win_trades","loss_trades","win_rate","profit_factor","
 	}
 }
 
-// handleHealth Health check
+// handleHealth 健康检查
 func (s *Server) handleHealth(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"status": "ok",
@@ -450,7 +450,7 @@ func (s *Server) handleHealth(c *gin.Context) {
 	})
 }
 
-// handleGetSystemConfig Get system configuration (configuration that client needs to know)
+// handleGetSystemConfig 获取系统配置（客户端需要知道的配置）
 func (s *Server) handleGetSystemConfig(c *gin.Context) {
 	userCount, _ := s.store.User().Count()
 	c.JSON(http.StatusOK, gin.H{
@@ -460,17 +460,17 @@ func (s *Server) handleGetSystemConfig(c *gin.Context) {
 	})
 }
 
-// handleGetServerIP Get server IP address (for whitelist configuration)
+// handleGetServerIP 获取服务器 IP 地址（用于白名单配置）
 func (s *Server) handleGetServerIP(c *gin.Context) {
-	// Try to get public IP via third-party API
+	// 尝试通过第三方 API 获取公网 IP
 	publicIP := getPublicIPFromAPI()
 
-	// If third-party API fails, get first public IP from network interface
+	// 如果第三方 API 失败，从网络接口获取第一个公网 IP
 	if publicIP == "" {
 		publicIP = getPublicIPFromInterface()
 	}
 
-	// If still cannot get it, return error
+	// 如果仍无法获取，返回错误
 	if publicIP == "" {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to get public IP address"})
 		return
@@ -482,14 +482,14 @@ func (s *Server) handleGetServerIP(c *gin.Context) {
 	})
 }
 
-// getPublicIPFromAPI Get public IP via third-party API (IPv4 only)
+// getPublicIPFromAPI 通过第三方 API 获取公网 IP（仅 IPv4）
 func getPublicIPFromAPI() string {
-	// Try multiple public IP query services (IPv4-only endpoints)
+	// 尝试多个公网 IP 查询服务（仅 IPv4 端点）
 	services := []string{
-		"https://api4.ipify.org?format=text", // IPv4 only
-		"https://ipv4.icanhazip.com",         // IPv4 only
-		"https://v4.ident.me",                // IPv4 only
-		"https://api.ipify.org?format=text",  // May return IPv4 or IPv6
+		"https://api4.ipify.org?format=text", // 仅 IPv4
+		"https://ipv4.icanhazip.com",         // 仅 IPv4
+		"https://v4.ident.me",                // 仅 IPv4
+		"https://api.ipify.org?format=text",  // 可能返回 IPv4 或 IPv6
 	}
 
 	client := &http.Client{
@@ -512,7 +512,7 @@ func getPublicIPFromAPI() string {
 
 			ip := strings.TrimSpace(string(body[:n]))
 			parsedIP := net.ParseIP(ip)
-			// Verify if it's a valid IPv4 address (not containing ":")
+			// 验证是否为有效 IPv4 地址（不含 ":"）
 			if parsedIP != nil && parsedIP.To4() != nil {
 				return ip
 			}
@@ -522,7 +522,7 @@ func getPublicIPFromAPI() string {
 	return ""
 }
 
-// getPublicIPFromInterface Get first public IP from network interface
+// getPublicIPFromInterface 从网络接口获取第一个公网 IP
 func getPublicIPFromInterface() string {
 	interfaces, err := net.Interfaces()
 	if err != nil {
@@ -530,7 +530,7 @@ func getPublicIPFromInterface() string {
 	}
 
 	for _, iface := range interfaces {
-		// Skip disabled interfaces and loopback interfaces
+		// 跳过已禁用的接口和回环接口
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
 			continue
 		}
@@ -553,10 +553,10 @@ func getPublicIPFromInterface() string {
 				continue
 			}
 
-			// Only consider IPv4 addresses
+			// 只考虑 IPv4 地址
 			if ip.To4() != nil {
 				ipStr := ip.String()
-				// Exclude private IP address ranges
+				// 排除私有 IP 地址范围
 				if !isPrivateIP(ip) {
 					return ipStr
 				}
@@ -567,9 +567,9 @@ func getPublicIPFromInterface() string {
 	return ""
 }
 
-// isPrivateIP Determine if it's a private IP address
+// isPrivateIP 判断是否为私有 IP 地址
 func isPrivateIP(ip net.IP) bool {
-	// Private IP address ranges:
+	// 私有 IP 地址范围：
 	// 10.0.0.0/8
 	// 172.16.0.0/12
 	// 192.168.0.0/16
@@ -589,25 +589,25 @@ func isPrivateIP(ip net.IP) bool {
 	return false
 }
 
-// getTraderFromQuery resolves a trader from the ?trader_id= query parameter,
-// strictly scoped to the authenticated caller.
+// getTraderFromQuery 从 ?trader_id= 查询参数解析交易员，
+// 严格限定为已认证调用方本人。
 //
-// Ownership is always enforced against the caller's own trader list in the
-// store. We deliberately never fall back to the global in-memory trader map
-// (TraderManager holds every account's traders): returning an entry from it for
-// a trader the caller does not own is a cross-tenant data leak (IDOR) — a
-// freshly-registered user with no traders of their own could otherwise pass any
-// other account's trader_id and read its balance, positions and AI decisions.
+// 所有权始终根据 store 中调用方自己的交易员列表强制执行。
+// 我们特意从不回退到全局内存交易员 map
+// （TraderManager 保存每个账户的交易员）：为调用方不拥有的交易员
+// 返回其中的条目会造成跨租户数据泄露（IDOR）——
+// 刚注册且没有自己交易员的用户原本可以传入任意
+// 其他账户的 trader_id，读取其余额、仓位和 AI 决策。
 func (s *Server) getTraderFromQuery(c *gin.Context) (*manager.TraderManager, string, error) {
 	userID := c.GetString("user_id")
 	traderID := c.Query("trader_id")
 
-	// Ensure user's traders are loaded into memory.
+	// 确保用户的交易员已加载到内存。
 	if err := s.traderManager.LoadUserTradersFromStore(s.store, userID); err != nil {
 		logger.Infof("⚠️ Failed to load traders for user %s: %v", userID, err)
 	}
 
-	// Resolve strictly from the caller's own trader list.
+	// 严格从调用方自己的交易员列表中解析。
 	userTraders, err := s.store.Trader().List(userID)
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to load traders for this account: %w", err)
@@ -617,11 +617,11 @@ func (s *Server) getTraderFromQuery(c *gin.Context) (*manager.TraderManager, str
 	}
 
 	if traderID == "" {
-		// No trader_id specified — default to the caller's first trader.
+		// 未指定 trader_id —— 默认使用调用方的第一个交易员。
 		return s.traderManager, userTraders[0].ID, nil
 	}
 
-	// A trader_id was supplied — it must belong to the caller.
+	// 提供了 trader_id —— 它必须属于调用方。
 	for _, t := range userTraders {
 		if t.ID == traderID {
 			return s.traderManager, traderID, nil
@@ -630,7 +630,7 @@ func (s *Server) getTraderFromQuery(c *gin.Context) (*manager.TraderManager, str
 	return nil, "", fmt.Errorf("trader not found for this account")
 }
 
-// authMiddleware JWT authentication middleware
+// authMiddleware JWT 身份验证中间件
 func (s *Server) authMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
@@ -640,7 +640,7 @@ func (s *Server) authMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		// Check Bearer token format
+		// 检查 Bearer 令牌格式
 		tokenParts := strings.Split(authHeader, " ")
 		if len(tokenParts) != 2 || tokenParts[0] != "Bearer" {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid Authorization format"})
@@ -650,14 +650,14 @@ func (s *Server) authMiddleware() gin.HandlerFunc {
 
 		tokenString := tokenParts[1]
 
-		// Blacklist check
+		// 黑名单检查
 		if auth.IsTokenBlacklisted(tokenString) {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "Token expired, please login again"})
 			c.Abort()
 			return
 		}
 
-		// Validate JWT token
+		// 校验 JWT 令牌
 		claims, err := auth.ValidateJWT(tokenString)
 		if err != nil {
 			logger.Errorf("[Auth] Invalid token: %v", err)
@@ -666,14 +666,14 @@ func (s *Server) authMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		// Store user information in context
+		// 将用户信息存入上下文
 		c.Set("user_id", claims.UserID)
 		c.Set("email", claims.Email)
 		c.Next()
 	}
 }
 
-// Start Start server
+// Start 启动服务器
 func (s *Server) Start() error {
 	addr := fmt.Sprintf(":%d", s.port)
 	logger.Infof("🌐 API server starting at http://localhost%s", addr)
@@ -709,7 +709,7 @@ func (s *Server) Start() error {
 	return s.httpServer.ListenAndServe()
 }
 
-// Shutdown Gracefully shutdown server
+// Shutdown 优雅关闭服务器
 func (s *Server) Shutdown() error {
 	if s.httpServer == nil {
 		return nil
@@ -719,7 +719,7 @@ func (s *Server) Shutdown() error {
 	return s.httpServer.Shutdown(ctx)
 }
 
-// SetTelegramReloadCh sets the channel used to signal the Telegram bot to reload
+// SetTelegramReloadCh 设置用于通知 Telegram 机器人重新加载的通道
 func (s *Server) SetTelegramReloadCh(ch chan<- struct{}) {
 	s.telegramReloadCh = ch
 }

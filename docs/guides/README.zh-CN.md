@@ -13,7 +13,7 @@
 | 指南 | 描述 | 状态 |
 |------|------|------|
 | [FAQ (中文)](faq.zh-CN.md) | 常见问题解答 | ✅ 可用 |
-| [FAQ (English)](faq.en.md) | Frequently asked questions | ✅ 可用 |
+| [英文 FAQ](faq.en.md) | 常见问题 | ✅ 可用 |
 | 配置指南 | 高级设置和选项 | 🚧 即将推出 |
 | 交易策略 | AI 交易策略示例 | 🚧 即将推出 |
 
@@ -25,10 +25,10 @@
 
 **问题：找不到 TA-Lib**
 ```bash
-# macOS
+# macOS 系统
 brew install ta-lib
 
-# Ubuntu/Debian
+# Ubuntu/Debian 系统
 sudo apt-get install libta-lib0-dev
 ```
 
@@ -121,7 +121,7 @@ sudo apt-get install libta-lib0-dev
 - [快速开始](../getting-started/README.zh-CN.md) - 初始设置
 - [社区](../community/README.md) - 贡献和悬赏
 - [FAQ 中文](faq.zh-CN.md) - 常见问题
-- [FAQ English](faq.en.md) - Common questions
+- [FAQ（英文）](faq.en.md) - 常见问题
 
 ---
 

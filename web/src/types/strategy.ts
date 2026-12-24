@@ -1,33 +1,33 @@
-// Strategy Studio Types
+// 策略工作室类型
 export interface Strategy {
   id: string;
   name: string;
   description: string;
   is_active: boolean;
   is_default: boolean;
-  is_public: boolean;           // Whether published in the strategy marketplace
-  config_visible: boolean;      // Whether the config parameters are publicly visible
+  is_public: boolean;           // 是否发布到策略市场
+  config_visible: boolean;      // 配置参数是否公开可见
   config: StrategyConfig;
   created_at: string;
   updated_at: string;
 }
 
-// Strategy usage statistics
+// 策略使用统计
 export interface StrategyStats {
-  clone_count: number;          // Number of times cloned
-  active_users: number;         // Current number of users
-  top_performers?: StrategyPerformer[];  // Performance ranking
+  clone_count: number;          // 被复制次数
+  active_users: number;         // 当前使用人数
+  top_performers?: StrategyPerformer[];  // 表现排名
 }
 
-// Strategy user performance ranking
+// 策略用户表现排名
 export interface StrategyPerformer {
   user_id: string;
-  user_name: string;            // Masked user name
-  total_pnl_pct: number;        // Total return percentage
-  total_pnl: number;            // Total PnL amount
-  win_rate: number;             // Win rate
-  trade_count: number;          // Number of trades
-  using_since: string;          // Start time of usage
+  user_name: string;            // 脱敏用户名
+  total_pnl_pct: number;        // 总收益率百分比
+  total_pnl: number;            // 总 PnL 金额
+  win_rate: number;             // 胜率
+  trade_count: number;          // 成交笔数
+  using_since: string;          // 开始使用时间
   rank: number;                 // Rank
 }
 
@@ -39,20 +39,20 @@ export interface PromptSectionsConfig {
 }
 
 export interface StrategyConfig {
-  // Strategy type: "ai_trading" (default) or "grid_trading"
+  // 策略类型："ai_trading"（默认）或 "grid_trading"
   strategy_type?: 'ai_trading' | 'grid_trading';
-  // Language setting: "zh" for Chinese, "en" for English
-  // Determines the language used for data formatting and prompt generation
+  // 语言设置："zh" 表示中文，"en" 表示英文
+  // 决定数据格式化和提示词生成所用语言
   language?: 'zh' | 'en';
-  // AI trading configuration. Legacy flat fields below are accepted only for
-  // old data returned before the schema was split by strategy type.
+  // AI 交易配置。下方的旧扁平字段仅用于兼容
+  // 按策略类型拆分 schema 之前返回的旧数据。
   ai_config?: AIStrategyConfig;
   coin_source?: CoinSourceConfig;
   indicators?: IndicatorConfig;
   custom_prompt?: string;
   risk_control?: RiskControlConfig;
   prompt_sections?: PromptSectionsConfig;
-  // Grid trading configuration (only used when strategy_type is 'grid_trading')
+  // 网格交易配置（仅 strategy_type 为 'grid_trading' 时使用）
   grid_config?: GridStrategyConfig | null;
   publish_config?: PublishStrategyConfig;
 }
@@ -70,44 +70,44 @@ export interface PublishStrategyConfig {
   config_visible: boolean;
 }
 
-// Grid trading specific configuration
+// 网格交易专用配置
 export interface GridStrategyConfig {
-  // Trading pair (e.g., "BTCUSDT")
+  // 交易对（例如 "BTCUSDT"）
   symbol: string;
-  // Number of grid levels (5-50)
+  // 网格层数（5-50）
   grid_count: number;
-  // Total investment in USDT
+  // 以 USDT 计的总投入
   total_investment: number;
-  // Leverage (1-20)
+  // 杠杆倍数（1-20）
   leverage: number;
-  // Upper price boundary (0 = auto-calculate from ATR)
+  // 价格上限（0 = 根据 ATR 自动计算）
   upper_price: number;
-  // Lower price boundary (0 = auto-calculate from ATR)
+  // 价格下限（0 = 根据 ATR 自动计算）
   lower_price: number;
-  // Use ATR to auto-calculate bounds
+  // 使用 ATR 自动计算上下界
   use_atr_bounds: boolean;
-  // ATR multiplier for bound calculation (default 2.0)
+  // 计算边界所用的 ATR 倍数（默认 2.0）
   atr_multiplier: number;
-  // Position distribution: "uniform" | "gaussian" | "pyramid"
+  // 仓位分布："uniform" | "gaussian" | "pyramid"
   distribution: 'uniform' | 'gaussian' | 'pyramid';
-  // Maximum drawdown percentage before emergency exit
+  // 触发紧急退出前的最大回撤百分比
   max_drawdown_pct: number;
-  // Stop loss percentage per position
+  // 单个仓位的止损百分比
   stop_loss_pct: number;
-  // Daily loss limit percentage
+  // 每日亏损限额百分比
   daily_loss_limit_pct: number;
-  // Use maker-only orders for lower fees
+  // 仅使用 maker 订单以降低手续费
   use_maker_only: boolean;
-  // Enable automatic grid direction adjustment based on box breakouts
+  // 根据箱体突破自动调整网格方向
   enable_direction_adjust?: boolean;
-  // Direction bias ratio for long_bias/short_bias modes (default 0.7 = 70%/30%)
+  // long_bias/short_bias 模式下的方向偏置比例（默认 0.7 = 70%/30%）
   direction_bias_ratio?: number;
 }
 
 export interface CoinSourceConfig {
   source_type: 'static' | 'hyper_all' | 'hyper_main' | 'hyper_rank';
   static_coins?: string[];
-  excluded_coins?: string[];   // List of excluded coins
+  excluded_coins?: string[];   // 排除的币种列表
   use_hyper_all?: boolean;
   use_hyper_main?: boolean;
   hyper_main_limit?: number;
@@ -118,9 +118,9 @@ export interface CoinSourceConfig {
 
 export interface IndicatorConfig {
   klines: KlineConfig;
-  // Raw OHLCV kline data - required for AI analysis
+  // 原始 OHLCV K 线数据 —— AI 分析必需
   enable_raw_klines: boolean;
-  // Technical indicators (optional)
+  // 技术指标（可选）
   enable_ema: boolean;
   enable_macd: boolean;
   enable_rsi: boolean;
@@ -142,7 +142,7 @@ export interface KlineConfig {
   longer_timeframe?: string;
   longer_count?: number;
   enable_multi_timeframe: boolean;
-  // Added: support selecting multiple timeframes
+  // 新增：支持选择多个时间周期
   selected_timeframes?: string[];
 }
 
@@ -157,21 +157,21 @@ export interface ExternalDataSource {
 }
 
 export interface RiskControlConfig {
-  // Max number of coins held simultaneously (CODE ENFORCED)
+  // 同时持有的最大币种数（由代码强制）
   max_positions: number;
 
-  // Trading Leverage - exchange leverage for opening positions (AI guided)
-  btc_eth_max_leverage: number;    // BTC/ETH max exchange leverage
-  altcoin_max_leverage: number;    // Altcoin max exchange leverage
+  // 交易杠杆 —— 开仓时使用的交易所杠杆（AI 指导）
+  btc_eth_max_leverage: number;    // BTC/ETH 最大交易所杠杆
+  altcoin_max_leverage: number;    // 山寨币最大交易所杠杆
 
-  // Position Value Ratio - single position notional value / account equity (CODE ENFORCED)
-  // Max position value = equity × this ratio
-  btc_eth_max_position_value_ratio?: number;     // default: 5 (BTC/ETH max position = 5x equity)
-  altcoin_max_position_value_ratio?: number;     // default: 1 (Altcoin max position = 1x equity)
+  // 仓位价值比例 —— 单仓名义价值 / 账户净值（由代码强制）
+  // 最大仓位价值 = 净值 × 此比例
+  btc_eth_max_position_value_ratio?: number;     // 默认：5（BTC/ETH 最大仓位 = 5x 净值）
+  altcoin_max_position_value_ratio?: number;     // 默认：1（山寨币最大仓位 = 1x 净值）
 
-  // Risk Parameters
-  max_margin_usage: number;        // Max margin utilization, e.g. 0.9 = 90% (CODE ENFORCED)
-  min_position_size: number;       // Min position size in USDT (CODE ENFORCED)
-  min_risk_reward_ratio: number;   // Min take_profit / stop_loss ratio (AI guided)
-  min_confidence: number;          // Min AI confidence to open position (AI guided)
+  // 风险参数
+  max_margin_usage: number;        // 最大保证金利用率，例如 0.9 = 90%（由代码强制）
+  min_position_size: number;       // 最小仓位规模，以 USDT 计（由代码强制）
+  min_risk_reward_ratio: number;   // 最小 take_profit / stop_loss 比率（AI 指导）
+  min_confidence: number;          // 开仓所需的最低 AI 置信度（AI 指导）
 }

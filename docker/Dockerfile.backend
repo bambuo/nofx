@@ -1,9 +1,9 @@
 # docker/backend/Dockerfile
 
 # ═══════════════════════════════════════════════════════════════
-# NOFX Backend Dockerfile (Go + TA-Lib)
-# Multi-stage build with shared TA-Lib compilation stage
-# Versions extracted as ARGs for maintainability
+# NOFX 后端 Dockerfile（Go + TA-Lib）
+# 多阶段构建，共享 TA-Lib 编译阶段
+# 版本提取为 ARG 以便维护
 # ═══════════════════════════════════════════════════════════════
 
 ARG GO_VERSION=1.27.4-alpine
@@ -11,7 +11,7 @@ ARG ALPINE_VERSION=latest
 ARG TA_LIB_VERSION=0.4.0
 
 # ──────────────────────────────────────────────────────────────
-# TA-Lib Build Stage (shared across builds)
+# TA-Lib 构建阶段（各构建共享）
 # ──────────────────────────────────────────────────────────────
 FROM alpine:${ALPINE_VERSION} AS ta-lib-builder
 ARG TA_LIB_VERSION
@@ -34,7 +34,7 @@ RUN wget http://prdownloads.sourceforge.net/ta-lib/ta-lib-${TA_LIB_VERSION}-src.
     cd .. && rm -rf ta-lib ta-lib-${TA_LIB_VERSION}-src.tar.gz
 
 # ──────────────────────────────────────────────────────────────
-# Backend Build Stage (Go Application)
+# 后端构建阶段（Go 应用）
 # ──────────────────────────────────────────────────────────────
 FROM golang:${GO_VERSION} AS backend-builder
 
@@ -52,7 +52,7 @@ RUN CGO_ENABLED=1 GOOS=linux \
     go build -trimpath -ldflags="-s -w" -o nofx .
 
 # ──────────────────────────────────────────────────────────────
-# Runtime Stage (Minimal Executable Environment)
+# 运行阶段（最小可执行环境）
 # ──────────────────────────────────────────────────────────────
 FROM alpine:${ALPINE_VERSION}
 

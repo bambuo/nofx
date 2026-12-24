@@ -4,7 +4,7 @@ interface IconProps {
   className?: string
 }
 
-// AI model colors for fallback display
+// 用于回退显示的 AI 模型颜色
 const MODEL_COLORS: Record<string, string> = {
   deepseek: '#4A90E2',
   qwen: '#9B59B6',
@@ -16,9 +16,9 @@ const MODEL_COLORS: Record<string, string> = {
   minimax: '#E45735',
 }
 
-// Returns the icon for an AI model
+// 返回 AI 模型图标
 export const getModelIcon = (modelType: string, props: IconProps = {}) => {
-  // Supports full ID or type name
+  // 支持完整 ID 或类型名称
   const type = modelType.includes('_') ? modelType.split('_').pop() : modelType
 
   let iconPath: string | null = null
@@ -63,7 +63,7 @@ export const getModelIcon = (modelType: string, props: IconProps = {}) => {
   )
 }
 
-// Returns the model color (fallback for when there is no icon)
+// 返回模型颜色（无图标时的回退）
 export const getModelColor = (modelType: string): string => {
   const type = modelType.includes('_') ? modelType.split('_').pop() : modelType
   return MODEL_COLORS[type || ''] || '#E0483B'

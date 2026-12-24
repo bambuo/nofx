@@ -13,12 +13,12 @@ import (
 	"time"
 )
 
-// BitgetTrade represents a trade record from Bitget fill history
+// BitgetTrade 表示 Bitget 成交历史中的成交记录
 type BitgetTrade struct {
 	Symbol      string
 	TradeID     string
 	OrderID     string
-	Side        string // buy or sell
+	Side        string // 买入或卖出
 	FillPrice   float64
 	FillQty     float64
 	Fee         float64
@@ -26,16 +26,16 @@ type BitgetTrade struct {
 	ExecTime    time.Time
 	ProfitLoss  float64
 	OrderType   string
-	OrderAction string // open_long, open_short, close_long, close_short
+	OrderAction string // 动作取值：open_long、open_short、close_long、close_short
 }
 
-// GetTrades retrieves trade/fill records from Bitget
+// GetTrades 从 Bitget 获取交易/成交记录
 func (t *BitgetTrader) GetTrades(startTime time.Time, limit int) ([]BitgetTrade, error) {
 	if limit <= 0 {
 		limit = 100
 	}
 	if limit > 100 {
-		limit = 100 // Bitget max limit is 100
+		limit = 100 // Bitget 最大上限为 100
 	}
 
 	params := map[string]any{
@@ -49,37 +49,37 @@ func (t *BitgetTrader) GetTrades(startTime time.Time, limit int) ([]BitgetTrade,
 		return nil, fmt.Errorf("failed to get fill history: %w", err)
 	}
 
-	// Bitget fill structure - supports both one-way and hedge mode
+	// Bitget 成交结构 —— 同时支持单向和对冲模式
 	type BitgetFill struct {
 		TradeID    string `json:"tradeId"`
 		Symbol     string `json:"symbol"`
 		OrderID    string `json:"orderId"`
-		Side       string `json:"side"`       // buy, sell
-		Price      string `json:"price"`      // Fill price
-		BaseVolume string `json:"baseVolume"` // Fill size in base currency
-		Profit     string `json:"profit"`     // Realized PnL
-		CTime      string `json:"cTime"`      // Fill time (ms)
-		TradeSide  string `json:"tradeSide"`  // one-way: buy_single/sell_single, hedge: open/close
+		Side       string `json:"side"`       // 方向取值：buy、sell
+		Price      string `json:"price"`      // 成交价格
+		BaseVolume string `json:"baseVolume"` // 以基础币种计的成交数量
+		Profit     string `json:"profit"`     // 已实现 PnL
+		CTime      string `json:"cTime"`      // 成交时间（毫秒）
+		TradeSide  string `json:"tradeSide"`  // 单向：buy_single/sell_single；对冲：open/close
 		FeeDetail  []struct {
 			FeeCoin  string `json:"feeCoin"`
 			TotalFee string `json:"totalFee"`
 		} `json:"feeDetail"`
 	}
 
-	// Try parsing as wrapped response first (fillList field)
+	// 先尝试解析封装响应（fillList 字段）
 	var wrappedResp struct {
 		FillList []BitgetFill `json:"fillList"`
 	}
 
-	// Try direct array format (Bitget V2 API returns data as direct array)
+	// 尝试直接数组格式（Bitget V2 API 以直接数组返回 data）
 	var directFills []BitgetFill
 
-	// Try wrapped format first
+	// 先尝试封装格式
 	if err := json.Unmarshal(data, &wrappedResp); err == nil && len(wrappedResp.FillList) > 0 {
 		logger.Infof("🔍 Bitget: parsed as wrapped format, fillList count: %d", len(wrappedResp.FillList))
 		directFills = wrappedResp.FillList
 	} else {
-		// Try direct array format
+		// 尝试直接数组格式
 		if err := json.Unmarshal(data, &directFills); err != nil {
 			logger.Infof("⚠️ Bitget fill-history parse failed, raw: %s", string(data))
 			return nil, fmt.Errorf("failed to parse fills: %w", err)
@@ -95,7 +95,7 @@ func (t *BitgetTrader) GetTrades(startTime time.Time, limit int) ([]BitgetTrade,
 		profit, _ := strconv.ParseFloat(fill.Profit, 64)
 		cTime, _ := strconv.ParseInt(fill.CTime, 10, 64)
 
-		// Extract fee from feeDetail array (Bitget V2 API)
+		// 从 feeDetail 数组提取手续费（Bitget V2 API）
 		var fee float64
 		var feeAsset string
 		if len(fill.FeeDetail) > 0 {
@@ -103,27 +103,27 @@ func (t *BitgetTrader) GetTrades(startTime time.Time, limit int) ([]BitgetTrade,
 			feeAsset = fill.FeeDetail[0].FeeCoin
 		}
 
-		// Determine order action based on side and tradeSide
-		// Bitget one-way mode: buy_single (open long), sell_single (close long)
-		// Bitget hedge mode: open + buy = open_long, close + sell = close_long
+		// 根据 side 和 tradeSide 确定订单动作
+		// Bitget 单向模式：buy_single（开多）、sell_single（平多）
+		// Bitget 对冲模式：open + buy = open_long，close + sell = close_long
 		orderAction := "open_long"
 		side := strings.ToLower(fill.Side)
 		tradeSide := strings.ToLower(fill.TradeSide)
 
-		// One-way position mode (buy_single/sell_single)
+		// 单向持仓模式（buy_single/sell_single）
 		if tradeSide == "buy_single" {
 			orderAction = "open_long"
 		} else if tradeSide == "sell_single" {
 			orderAction = "close_long"
 		} else if tradeSide == "open" {
-			// Hedge mode: open
+			// 对冲模式：open
 			if side == "buy" {
 				orderAction = "open_long"
 			} else {
 				orderAction = "open_short"
 			}
 		} else if tradeSide == "close" {
-			// Hedge mode: close
+			// 对冲模式：close
 			if side == "sell" {
 				orderAction = "close_long"
 			} else {
@@ -138,7 +138,7 @@ func (t *BitgetTrader) GetTrades(startTime time.Time, limit int) ([]BitgetTrade,
 			Side:        fill.Side,
 			FillPrice:   fillPrice,
 			FillQty:     fillQty,
-			Fee:         -fee, // Bitget returns negative fee, convert to positive
+			Fee:         -fee, // Bitget 返回负手续费，转换为正数
 			FeeAsset:    feeAsset,
 			ExecTime:    time.UnixMilli(cTime).UTC(),
 			ProfitLoss:  profit,
@@ -152,21 +152,21 @@ func (t *BitgetTrader) GetTrades(startTime time.Time, limit int) ([]BitgetTrade,
 	return trades, nil
 }
 
-// SyncOrdersFromBitget syncs Bitget exchange order history to local database
-// Also creates/updates position records to ensure orders/fills/positions data consistency
-// exchangeID: Exchange account UUID (from exchanges.id)
-// exchangeType: Exchange type ("bitget")
+// SyncOrdersFromBitget 将 Bitget 交易所订单历史同步到本地数据库
+// 同时创建或更新仓位记录，确保订单、成交和仓位数据一致
+// exchangeID：交易所账户 UUID（来自 exchanges.id）
+// exchangeType：交易所类型（"bitget"）
 func (t *BitgetTrader) SyncOrdersFromBitget(traderID string, exchangeID string, exchangeType string, st *store.Store) error {
 	if st == nil {
 		return fmt.Errorf("store is nil")
 	}
 
-	// Get recent trades (last 24 hours)
+	// 获取最近 24 小时的成交记录
 	startTime := time.Now().Add(-24 * time.Hour)
 
 	logger.Infof("🔄 Syncing Bitget trades from: %s", startTime.Format(time.RFC3339))
 
-	// Use GetTrades method to fetch trade records
+	// 使用 GetTrades 方法获取成交记录
 	trades, err := t.GetTrades(startTime, 100)
 	if err != nil {
 		return fmt.Errorf("failed to get trades: %w", err)
@@ -174,46 +174,46 @@ func (t *BitgetTrader) SyncOrdersFromBitget(traderID string, exchangeID string, 
 
 	logger.Infof("📥 Received %d trades from Bitget", len(trades))
 
-	// Sort trades by time ASC (oldest first) for proper position building
+	// 按时间升序排列成交记录（最早优先），以便正确重建仓位
 	sort.Slice(trades, func(i, j int) bool {
 		return trades[i].ExecTime.UnixMilli() < trades[j].ExecTime.UnixMilli()
 	})
 
-	// Process trades one by one (no transaction to avoid deadlock)
+	// 逐笔处理成交（不使用长事务，避免死锁）
 	orderStore := st.Order()
 	positionStore := st.Position()
 	posBuilder := store.NewPositionBuilder(positionStore)
 	syncedCount := 0
 
 	for _, trade := range trades {
-		// Check if trade already exists (use exchangeID which is UUID, not exchange type)
+		// 检查成交是否已存在（使用 UUID 形式的 exchangeID，而非交易所类型）
 		existing, err := orderStore.GetOrderByExchangeID(exchangeID, trade.TradeID)
 		if err == nil && existing != nil {
-			continue // Order already exists, skip
+			continue // 订单已存在，跳过
 		}
 
-		// Normalize symbol
+		// 规范化交易符号
 		symbol := market.Normalize(trade.Symbol)
 
-		// Determine position side from order action
+		// 根据订单动作判断仓位方向
 		positionSide := "LONG"
 		if strings.Contains(trade.OrderAction, "short") {
 			positionSide = "SHORT"
 		}
 
-		// Normalize side for storage
+		// 规范化方向后持久化
 		side := strings.ToUpper(trade.Side)
 
-		// Create order record - use UTC time in milliseconds to avoid timezone issues
+		// 创建订单记录，使用 UTC 毫秒时间戳避免时区问题
 		execTimeMs := trade.ExecTime.UTC().UnixMilli()
 		orderRecord := &store.TraderOrder{
 			TraderID:        traderID,
 			ExchangeID:      exchangeID,   // UUID
-			ExchangeType:    exchangeType, // Exchange type
+			ExchangeType:    exchangeType, // 交易所类型
 			ExchangeOrderID: trade.TradeID,
 			Symbol:          symbol,
 			Side:            side,
-			PositionSide:    "BOTH", // Bitget uses one-way position mode
+			PositionSide:    "BOTH", // Bitget 使用单向持仓模式
 			Type:            trade.OrderType,
 			OrderAction:     trade.OrderAction,
 			Quantity:        trade.FillQty,
@@ -227,17 +227,17 @@ func (t *BitgetTrader) SyncOrdersFromBitget(traderID string, exchangeID string, 
 			UpdatedAt:       execTimeMs,
 		}
 
-		// Insert order record
+		// 插入订单记录
 		if err := orderStore.CreateOrder(orderRecord); err != nil {
 			logger.Infof("  ⚠️ Failed to sync trade %s: %v", trade.TradeID, err)
 			continue
 		}
 
-		// Create fill record - use UTC time in milliseconds
+		// 创建成交记录，使用 UTC 毫秒时间戳
 		fillRecord := &store.TraderFill{
 			TraderID:        traderID,
 			ExchangeID:      exchangeID,   // UUID
-			ExchangeType:    exchangeType, // Exchange type
+			ExchangeType:    exchangeType, // 交易所类型
 			OrderID:         orderRecord.ID,
 			ExchangeOrderID: trade.OrderID,
 			ExchangeTradeID: trade.TradeID,
@@ -257,7 +257,7 @@ func (t *BitgetTrader) SyncOrdersFromBitget(traderID string, exchangeID string, 
 			logger.Infof("  ⚠️ Failed to sync fill for trade %s: %v", trade.TradeID, err)
 		}
 
-		// Create/update position record using PositionBuilder
+		// 使用 PositionBuilder 创建或更新仓位记录
 		if err := posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,
 			symbol, positionSide, trade.OrderAction,
@@ -278,7 +278,7 @@ func (t *BitgetTrader) SyncOrdersFromBitget(traderID string, exchangeID string, 
 	return nil
 }
 
-// StartOrderSync starts background order sync task for Bitget
+// StartOrderSync 为 Bitget 启动后台订单同步任务
 func (t *BitgetTrader) StartOrderSync(traderID string, exchangeID string, exchangeType string, st *store.Store, interval time.Duration, stop <-chan struct{}) {
 	syncloop.Run(stop, interval, "Bitget", func() error {
 		return t.SyncOrdersFromBitget(traderID, exchangeID, exchangeType, st)

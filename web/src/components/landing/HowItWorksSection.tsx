@@ -39,7 +39,7 @@ export default function HowItWorksSection({ language }: HowItWorksSectionProps) 
 
   return (
     <section className="py-24 relative overflow-hidden" style={{ background: '#F1ECE2' }}>
-      {/* Background Decoration */}
+      {/* 背景装饰 */}
       <div
         className="absolute left-0 top-1/2 -translate-y-1/2 w-96 h-96 rounded-full blur-3xl opacity-20"
         style={{ background: 'radial-gradient(circle, rgba(224, 72, 59, 0.12) 0%, transparent 70%)' }}
@@ -61,9 +61,9 @@ export default function HowItWorksSection({ language }: HowItWorksSectionProps) 
           </p>
         </motion.div>
 
-        {/* Steps Timeline */}
+        {/* 步骤时间线 */}
         <div className="relative">
-          {/* Connecting Line */}
+          {/* 连接线 */}
           <div
             className="absolute left-[39px] top-0 bottom-0 w-px hidden lg:block"
             style={{ background: 'linear-gradient(to bottom, transparent, rgba(224, 72, 59, 0.3), transparent)' }}
@@ -86,7 +86,7 @@ export default function HowItWorksSection({ language }: HowItWorksSectionProps) 
                     border: '1px solid rgba(26, 24, 19, 0.14)',
                   }}
                 >
-                  {/* Number Circle */}
+                  {/* 数字圆标 */}
                   <div className="flex-shrink-0 relative z-10">
                     <motion.div
                       className="w-20 h-20 rounded-2xl flex items-center justify-center"
@@ -117,7 +117,7 @@ export default function HowItWorksSection({ language }: HowItWorksSectionProps) 
                       {step.desc}
                     </p>
 
-                    {/* Code Block */}
+                    {/* 代码块 */}
                     <div
                       className="inline-flex items-center gap-2 px-4 py-2 rounded-lg font-mono text-sm"
                       style={{
@@ -135,7 +135,7 @@ export default function HowItWorksSection({ language }: HowItWorksSectionProps) 
           </div>
         </div>
 
-        {/* Risk Warning */}
+        {/* 风险警告 */}
         <motion.div
           className="mt-12 p-6 rounded-2xl flex items-start gap-4"
           style={{

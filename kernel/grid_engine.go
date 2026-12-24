@@ -13,41 +13,41 @@ import (
 )
 
 // ============================================================================
-// Grid Trading Context and Types
+// 网格交易上下文与类型
 // ============================================================================
 
-// GridLevelInfo represents a single grid level's current state
+// GridLevelInfo 表示单个网格价位的当前状态
 type GridLevelInfo struct {
-	CloseOrderID     string `json:"-"` // Exchange ID of an unconfirmed stop
-	CloseClientIndex int64  `json:"-"` // Submitted stop awaiting confirmation
-	ClientOrderIndex int64  `json:"-"` // Exchange lookup key for pending orders
+	CloseOrderID     string `json:"-"` // 未确认止损的交易所 ID
+	CloseClientIndex int64  `json:"-"` // 已提交但等待确认的止损
+	ClientOrderIndex int64  `json:"-"` // 待处理订单的交易所查询键
 
-	Index         int                   `json:"index"`                 // Level index (0 = lowest)
-	Price         float64               `json:"price"`                 // Target price for this level
-	State         griddomain.LevelState `json:"state"`                 // explicit lifecycle state
-	Side          griddomain.Side       `json:"side"`                  // buy or sell
-	OrderID       string                `json:"order_id"`              // Current order ID (if pending)
-	OrderPrice    float64               `json:"order_price,omitempty"` // Limit price actually requested
-	OrderQuantity float64               `json:"order_quantity"`        // Unfilled quantity
-	PositionSize  float64               `json:"position_size"`         // Position size (if filled)
-	PositionEntry float64               `json:"position_entry"`        // Entry price (if filled)
-	AllocatedUSD  float64               `json:"allocated_usd"`         // USD allocated to this level
-	UnrealizedPnL float64               `json:"unrealized_pnl"`        // Unrealized P&L (if filled)
+	Index         int                   `json:"index"`                 // 价位索引（0 = 最低）
+	Price         float64               `json:"price"`                 // 此价位的目标价格
+	State         griddomain.LevelState `json:"state"`                 // 显式生命周期状态
+	Side          griddomain.Side       `json:"side"`                  // 买入或卖出
+	OrderID       string                `json:"order_id"`              // 当前订单 ID（如有挂单）
+	OrderPrice    float64               `json:"order_price,omitempty"` // 实际请求的限价
+	OrderQuantity float64               `json:"order_quantity"`        // 未成交数量
+	PositionSize  float64               `json:"position_size"`         // 仓位数量（如已成交）
+	PositionEntry float64               `json:"position_entry"`        // 入场价（如已成交）
+	AllocatedUSD  float64               `json:"allocated_usd"`         // 分配给此价位的 USD
+	UnrealizedPnL float64               `json:"unrealized_pnl"`        // 未实现盈亏（如已成交）
 }
 
-// HasWorkingEntry includes submissions which may already be live on the exchange.
+// HasWorkingEntry 包含可能已在交易所生效的提交订单。
 func (l GridLevelInfo) HasWorkingEntry() bool {
 	return l.State.HasWorkingEntry()
 }
 
-// GridContext contains all information needed for AI grid decision making
+// GridContext 包含 AI 网格决策所需的全部信息
 type GridContext struct {
-	// Basic info
+	// 基本信息
 	Symbol       string  `json:"symbol"`
 	CurrentTime  string  `json:"current_time"`
 	CurrentPrice float64 `json:"current_price"`
 
-	// Grid configuration
+	// 网格配置
 	GridCount       int     `json:"grid_count"`
 	TotalInvestment float64 `json:"total_investment"`
 	Leverage        int     `json:"leverage"`
@@ -56,13 +56,13 @@ type GridContext struct {
 	GridSpacing     float64 `json:"grid_spacing"`
 	Distribution    string  `json:"distribution"`
 
-	// Grid state
+	// 网格状态
 	Levels           []GridLevelInfo `json:"levels"`
 	ActiveOrderCount int             `json:"active_order_count"`
 	FilledLevelCount int             `json:"filled_level_count"`
 	IsPaused         bool            `json:"is_paused"`
 
-	// Market data
+	// 行情数据
 	ATR14           float64 `json:"atr14"`
 	BollingerUpper  float64 `json:"bollinger_upper"`
 	BollingerMiddle float64 `json:"bollinger_middle"`
@@ -80,10 +80,10 @@ type GridContext struct {
 	PriceChange1h   float64 `json:"price_change_1h"`
 	PriceChange4h   float64 `json:"price_change_4h"`
 
-	// Account info
+	// 账户信息
 	TotalEquity      float64 `json:"total_equity"`
 	AvailableBalance float64 `json:"available_balance"`
-	CurrentPosition  float64 `json:"current_position"` // Net position size
+	CurrentPosition  float64 `json:"current_position"` // 净仓位数量
 	UnrealizedPnL    float64 `json:"unrealized_pnl"`
 
 	// Performance
@@ -93,18 +93,18 @@ type GridContext struct {
 	MaxDrawdown   float64 `json:"max_drawdown"`
 	DailyPnL      float64 `json:"daily_pnl"`
 
-	// Box indicators (Donchian Channels)
+	// 箱体指标（唐奇安通道）
 	BoxData *market.BoxData `json:"box_data,omitempty"`
 
-	// Grid direction (neutral, long, short, long_bias, short_bias)
+	// 网格方向（neutral、long、short、long_bias、short_bias）
 	CurrentDirection string `json:"current_direction,omitempty"`
 }
 
 // ============================================================================
-// Grid Prompt Building
+// 网格提示词构建
 // ============================================================================
 
-// BuildGridSystemPrompt builds the system prompt for grid trading AI
+// BuildGridSystemPrompt 为网格交易 AI 构建系统提示词
 func BuildGridSystemPrompt(config *store.GridStrategyConfig, lang string) string {
 	if lang == "zh" {
 		return buildGridSystemPromptZh(config)
@@ -216,7 +216,7 @@ Example:
 `, config.Symbol, config.Symbol, config.GridCount, config.TotalInvestment, config.Leverage, config.Distribution)
 }
 
-// BuildGridUserPrompt builds the user prompt with current grid context
+// BuildGridUserPrompt 使用当前网格上下文构建用户提示词
 func BuildGridUserPrompt(ctx *GridContext, lang string) string {
 	if lang == "zh" {
 		return buildGridUserPromptZh(ctx)
@@ -229,7 +229,7 @@ func buildGridUserPromptZh(ctx *GridContext) string {
 
 	sb.WriteString(fmt.Sprintf("## Current Time: %s\n\n", ctx.CurrentTime))
 
-	// Market data section
+	// 市场数据部分
 	sb.WriteString("## Market Data\n")
 	sb.WriteString(fmt.Sprintf("- Current Price: $%.2f\n", ctx.CurrentPrice))
 	sb.WriteString(fmt.Sprintf("- 1h Change: %.2f%%\n", ctx.PriceChange1h))
@@ -243,7 +243,7 @@ func buildGridUserPromptZh(ctx *GridContext) string {
 	sb.WriteString(fmt.Sprintf("- Funding Rate: %.4f%%\n", ctx.FundingRate*100))
 	sb.WriteString("\n")
 
-	// Box Indicator Section
+	// 箱体指标部分
 	if ctx.BoxData != nil {
 		sb.WriteString("## Box Indicator (Donchian Channel)\n\n")
 		sb.WriteString("| Box Level | Upper | Lower | Width |\n")
@@ -268,7 +268,7 @@ func buildGridUserPromptZh(ctx *GridContext) string {
 
 		sb.WriteString(fmt.Sprintf("\nCurrent Price: %.2f\n", ctx.BoxData.CurrentPrice))
 
-		// Check position relative to boxes
+		// 检查仓位相对于箱体的位置
 		price := ctx.BoxData.CurrentPrice
 		if price > ctx.BoxData.LongUpper || price < ctx.BoxData.LongLower {
 			sb.WriteString("⚠️ Breakout: price broke out of the long-term box!\n")
@@ -278,7 +278,7 @@ func buildGridUserPromptZh(ctx *GridContext) string {
 		sb.WriteString("\n")
 	}
 
-	// Account section
+	// 账户部分
 	sb.WriteString("## Account Status\n")
 	sb.WriteString(fmt.Sprintf("- Total Equity: $%.2f\n", ctx.TotalEquity))
 	sb.WriteString(fmt.Sprintf("- Available Balance: $%.2f\n", ctx.AvailableBalance))
@@ -286,7 +286,7 @@ func buildGridUserPromptZh(ctx *GridContext) string {
 	sb.WriteString(fmt.Sprintf("- Unrealized PnL: $%.2f\n", ctx.UnrealizedPnL))
 	sb.WriteString("\n")
 
-	// Grid state section
+	// 网格状态部分
 	sb.WriteString("## Grid State\n")
 	sb.WriteString(fmt.Sprintf("- Grid Range: $%.2f - $%.2f\n", ctx.LowerPrice, ctx.UpperPrice))
 	sb.WriteString(fmt.Sprintf("- Grid Spacing: $%.2f\n", ctx.GridSpacing))
@@ -309,7 +309,7 @@ func buildGridUserPromptZh(ctx *GridContext) string {
 	}
 	sb.WriteString("\n")
 
-	// Grid levels detail
+	// 网格价位详情
 	sb.WriteString("## Grid Level Details\n")
 	sb.WriteString("| Level | Price | State | Side | Order Qty | Position Qty | Unrealized PnL |\n")
 	sb.WriteString("|------|------|------|------|----------|----------|------------|\n")
@@ -320,7 +320,7 @@ func buildGridUserPromptZh(ctx *GridContext) string {
 	}
 	sb.WriteString("\n")
 
-	// Performance section
+	// 表现部分
 	sb.WriteString("## Performance Statistics\n")
 	sb.WriteString(fmt.Sprintf("- Total Profit: $%.2f\n", ctx.TotalProfit))
 	sb.WriteString(fmt.Sprintf("- Total Trades: %d\n", ctx.TotalTrades))
@@ -340,7 +340,7 @@ func buildGridUserPromptEn(ctx *GridContext) string {
 
 	sb.WriteString(fmt.Sprintf("## Current Time: %s\n\n", ctx.CurrentTime))
 
-	// Market data section
+	// 市场数据部分
 	sb.WriteString("## Market Data\n")
 	sb.WriteString(fmt.Sprintf("- Current Price: $%.2f\n", ctx.CurrentPrice))
 	sb.WriteString(fmt.Sprintf("- 1h Change: %.2f%%\n", ctx.PriceChange1h))
@@ -354,7 +354,7 @@ func buildGridUserPromptEn(ctx *GridContext) string {
 	sb.WriteString(fmt.Sprintf("- Funding Rate: %.4f%%\n", ctx.FundingRate*100))
 	sb.WriteString("\n")
 
-	// Box Indicator Section
+	// 箱体指标部分
 	if ctx.BoxData != nil {
 		sb.WriteString("## Box Indicators (Donchian Channels)\n\n")
 		sb.WriteString("| Box Level | Upper | Lower | Width |\n")
@@ -379,7 +379,7 @@ func buildGridUserPromptEn(ctx *GridContext) string {
 
 		sb.WriteString(fmt.Sprintf("\nCurrent Price: %.2f\n", ctx.BoxData.CurrentPrice))
 
-		// Check position relative to boxes
+		// 检查仓位相对于箱体的位置
 		price := ctx.BoxData.CurrentPrice
 		if price > ctx.BoxData.LongUpper || price < ctx.BoxData.LongLower {
 			sb.WriteString("⚠️ BREAKOUT: Price outside long-term box!\n")
@@ -389,7 +389,7 @@ func buildGridUserPromptEn(ctx *GridContext) string {
 		sb.WriteString("\n")
 	}
 
-	// Account section
+	// 账户部分
 	sb.WriteString("## Account Status\n")
 	sb.WriteString(fmt.Sprintf("- Total Equity: $%.2f\n", ctx.TotalEquity))
 	sb.WriteString(fmt.Sprintf("- Available Balance: $%.2f\n", ctx.AvailableBalance))
@@ -397,7 +397,7 @@ func buildGridUserPromptEn(ctx *GridContext) string {
 	sb.WriteString(fmt.Sprintf("- Unrealized PnL: $%.2f\n", ctx.UnrealizedPnL))
 	sb.WriteString("\n")
 
-	// Grid state section
+	// 网格状态部分
 	sb.WriteString("## Grid Status\n")
 	sb.WriteString(fmt.Sprintf("- Grid Range: $%.2f - $%.2f\n", ctx.LowerPrice, ctx.UpperPrice))
 	sb.WriteString(fmt.Sprintf("- Grid Spacing: $%.2f\n", ctx.GridSpacing))
@@ -420,7 +420,7 @@ func buildGridUserPromptEn(ctx *GridContext) string {
 	}
 	sb.WriteString("\n")
 
-	// Grid levels detail
+	// 网格价位详情
 	sb.WriteString("## Grid Levels Detail\n")
 	sb.WriteString("| Level | Price | State | Side | Order Qty | Position | Unrealized PnL |\n")
 	sb.WriteString("|-------|-------|-------|------|-----------|----------|----------------|\n")
@@ -431,7 +431,7 @@ func buildGridUserPromptEn(ctx *GridContext) string {
 	}
 	sb.WriteString("\n")
 
-	// Performance section
+	// 表现部分
 	sb.WriteString("## Performance Stats\n")
 	sb.WriteString(fmt.Sprintf("- Total Profit: $%.2f\n", ctx.TotalProfit))
 	sb.WriteString(fmt.Sprintf("- Total Trades: %d\n", ctx.TotalTrades))
@@ -447,30 +447,30 @@ func buildGridUserPromptEn(ctx *GridContext) string {
 }
 
 // ============================================================================
-// Grid Decision Functions
+// 网格决策函数
 // ============================================================================
 
-// GetGridDecisions gets AI decisions for grid trading
+// GetGridDecisions 获取网格交易的 AI 决策
 func GetGridDecisions(ctx *GridContext, mcpClient mcp.AIClient, config *store.GridStrategyConfig, lang string) (*FullDecision, error) {
 	startTime := time.Now()
 
-	// Build prompts
+	// 构建提示词
 	systemPrompt := BuildGridSystemPrompt(config, lang)
 	userPrompt := BuildGridUserPrompt(ctx, lang)
 
 	logger.Infof("🤖 [Grid] Calling AI for grid decisions...")
 
-	// Call AI
+	// 调用 AI
 	response, err := mcpClient.CallWithMessages(systemPrompt, userPrompt)
 	if err != nil {
 		return nil, fmt.Errorf("AI call failed: %w", err)
 	}
 
-	// Parse decisions from response
+	// 从响应解析决策
 	decisions, err := parseGridDecisions(response, ctx.Symbol)
 	if err != nil {
 		logger.Warnf("Failed to parse grid decisions: %v", err)
-		// Return hold decision as fallback
+		// 回退返回 hold 决策
 		decisions = []Decision{{
 			Symbol:     ctx.Symbol,
 			Action:     "hold",
@@ -482,7 +482,7 @@ func GetGridDecisions(ctx *GridContext, mcpClient mcp.AIClient, config *store.Gr
 	duration := time.Since(startTime).Milliseconds()
 	logger.Infof("⏱️ [Grid] AI call duration: %d ms, decisions: %d", duration, len(decisions))
 
-	// Extract chain of thought from response
+	// 从响应提取思维链
 	cotTrace := extractCoTTrace(response)
 
 	return &FullDecision{
@@ -496,9 +496,9 @@ func GetGridDecisions(ctx *GridContext, mcpClient mcp.AIClient, config *store.Gr
 	}, nil
 }
 
-// parseGridDecisions parses AI response into grid decisions
+// parseGridDecisions 将 AI 响应解析为网格决策
 func parseGridDecisions(response string, symbol string) ([]Decision, error) {
-	// Try to find JSON array in response
+	// 尝试在响应中查找 JSON 数组
 	jsonStr := extractJSONArray(response)
 	if jsonStr == "" {
 		return nil, fmt.Errorf("no JSON array found in response")
@@ -509,12 +509,12 @@ func parseGridDecisions(response string, symbol string) ([]Decision, error) {
 		return nil, fmt.Errorf("failed to parse JSON: %w", err)
 	}
 
-	// Validate and set default symbol
+	// 校验并设置默认 symbol
 	for i := range decisions {
 		if decisions[i].Symbol == "" {
 			decisions[i].Symbol = symbol
 		}
-		// Validate action
+		// 校验动作
 		if !isValidGridAction(decisions[i].Action) {
 			logger.Warnf("Invalid grid action: %s", decisions[i].Action)
 		}
@@ -523,15 +523,15 @@ func parseGridDecisions(response string, symbol string) ([]Decision, error) {
 	return decisions, nil
 }
 
-// extractJSONArray extracts JSON array from AI response
+// extractJSONArray 从 AI 响应中提取 JSON 数组
 func extractJSONArray(response string) string {
-	// Try to find ```json code block first
+	// 先尝试查找 ```json 代码块
 	matches := reJSONFence.FindStringSubmatch(response)
 	if len(matches) > 1 {
 		return matches[1]
 	}
 
-	// Try to find raw JSON array
+	// 尝试查找原始 JSON 数组
 	matches = reJSONArray.FindStringSubmatch(response)
 	if len(matches) > 0 {
 		return matches[0]
@@ -540,7 +540,7 @@ func extractJSONArray(response string) string {
 	return ""
 }
 
-// isValidGridAction checks if action is a valid grid action
+// isValidGridAction 检查 action 是否为有效网格动作
 func isValidGridAction(action string) bool {
 	validActions := map[string]bool{
 		"place_buy_limit":   true,
@@ -551,7 +551,7 @@ func isValidGridAction(action string) bool {
 		"resume_grid":       true,
 		"adjust_grid":       true,
 		"hold":              true,
-		// Also support standard actions for compatibility
+		// 同时支持标准动作以保持兼容
 		"open_long":   true,
 		"open_short":  true,
 		"close_long":  true,
@@ -561,29 +561,29 @@ func isValidGridAction(action string) bool {
 }
 
 // ============================================================================
-// Grid Context Builder Helpers
+// 网格上下文构建辅助函数
 // ============================================================================
 
-// BuildGridContextFromMarketData builds grid context from market data
+// BuildGridContextFromMarketData 根据市场数据构建网格上下文
 func BuildGridContextFromMarketData(mktData *market.Data, config *store.GridStrategyConfig) *GridContext {
 	ctx := &GridContext{
 		Symbol:       config.Symbol,
 		CurrentTime:  time.Now().Format("2006-01-02 15:04:05"),
 		CurrentPrice: mktData.CurrentPrice,
 
-		// Grid config
+		// 网格配置
 		GridCount:       config.GridCount,
 		TotalInvestment: config.TotalInvestment,
 		Leverage:        config.Leverage,
 		Distribution:    config.Distribution,
 
-		// Market data
+		// 行情数据
 		PriceChange1h: mktData.PriceChange1h,
 		PriceChange4h: mktData.PriceChange4h,
 		FundingRate:   mktData.FundingRate,
 	}
 
-	// Extract indicators from timeframe data
+	// 从时间周期数据提取指标
 	if mktData.TimeframeData != nil {
 		if tf5m, ok := mktData.TimeframeData["5m"]; ok {
 			if len(tf5m.BOLLUpper) > 0 {
@@ -601,7 +601,7 @@ func BuildGridContextFromMarketData(mktData *market.Data, config *store.GridStra
 		}
 	}
 
-	// Extract longer term context
+	// 提取较长期上下文
 	if mktData.LongerTermContext != nil {
 		if ctx.ATR14 == 0 {
 			ctx.ATR14 = mktData.LongerTermContext.ATR14
@@ -612,7 +612,7 @@ func BuildGridContextFromMarketData(mktData *market.Data, config *store.GridStra
 	ctx.EMA20 = mktData.CurrentEMA20
 	ctx.MACD = mktData.CurrentMACD
 
-	// Calculate EMA distance
+	// 计算 EMA 距离
 	if ctx.EMA50 > 0 {
 		ctx.EMADistance = (ctx.EMA20 - ctx.EMA50) / ctx.EMA50 * 100
 	}

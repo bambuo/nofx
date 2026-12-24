@@ -8,21 +8,21 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// CryptoHandler Encryption API handler
+// CryptoHandler 加密 API 处理器
 type CryptoHandler struct {
 	cryptoService *crypto.CryptoService
 }
 
-// NewCryptoHandler Creates encryption handler
+// NewCryptoHandler 创建加密处理器
 func NewCryptoHandler(cryptoService *crypto.CryptoService) *CryptoHandler {
 	return &CryptoHandler{
 		cryptoService: cryptoService,
 	}
 }
 
-// ==================== Crypto Config Endpoint ====================
+// ==================== 加密配置端点 ====================
 
-// HandleGetCryptoConfig Get crypto configuration
+// HandleGetCryptoConfig 获取加密配置
 func (h *CryptoHandler) HandleGetCryptoConfig(c *gin.Context) {
 	cfg := config.Get()
 	c.JSON(http.StatusOK, gin.H{
@@ -30,9 +30,9 @@ func (h *CryptoHandler) HandleGetCryptoConfig(c *gin.Context) {
 	})
 }
 
-// ==================== Public Key Endpoint ====================
+// ==================== 公钥端点 ====================
 
-// HandleGetPublicKey Get server public key
+// HandleGetPublicKey 获取服务器公钥
 func (h *CryptoHandler) HandleGetPublicKey(c *gin.Context) {
 	cfg := config.Get()
 	if !cfg.TransportEncryption {
@@ -52,29 +52,29 @@ func (h *CryptoHandler) HandleGetPublicKey(c *gin.Context) {
 	})
 }
 
-// ==================== Encrypted Data Decryption ====================
+// ==================== 加密数据解密 ====================
 //
-// SECURITY: there is deliberately NO public decrypt endpoint. Transport
-// encryption is one-directional — clients encrypt sensitive fields to the
-// server's RSA public key and the authenticated config-update handlers
-// (handleUpdateModelConfigs / handleUpdateExchangeConfigs / handleCreateExchange)
-// decrypt them server-side via cryptoService.DecryptSensitiveData. Exposing a
-// generic decrypt route would turn the server into a decryption oracle that any
-// unauthenticated caller could use to recover the plaintext of a captured
-// ciphertext, defeating the entire transport-encryption layer.
+// 安全：特意不提供公开解密端点。传输
+// 加密是单向的 —— 客户端用服务器 RSA 公钥加密敏感字段，
+// 由已认证的配置更新处理器
+// （即 handleUpdateModelConfigs / handleUpdateExchangeConfigs / handleCreateExchange 等处理器）
+// 在服务端通过 cryptoService.DecryptSensitiveData 解密。如果暴露
+// 通用解密路由，服务器会成为解密预言机，任何未认证调用方都能
+// 用它恢复截获密文的明文，从而彻底破坏整个传输加密层。
+// （传输加密因此失效。）
 
-// ==================== Audit Log Query Endpoint ====================
+// ==================== 审计日志查询端点 ====================
 
-// Audit log functionality removed, not needed in current simplified implementation
+// 审计日志功能已移除，当前简化实现不需要
 
-// ==================== Utility Functions ====================
+// ==================== 工具函数 ====================
 
-// isValidPrivateKey Validate private key format
+// isValidPrivateKey 校验私钥格式
 func isValidPrivateKey(key string) bool {
-	// EVM private key: 64 hex characters (optional 0x prefix)
+	// EVM 私钥：64 个十六进制字符（可选 0x 前缀）
 	if len(key) == 64 || (len(key) == 66 && key[:2] == "0x") {
 		return true
 	}
-	// TODO: Add validation for other chains
+	// TODO：为其他链添加校验
 	return false
 }

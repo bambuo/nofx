@@ -14,58 +14,58 @@ import (
 	"time"
 )
 
-// FundingRateCache is the funding rate cache structure
-// Binance Funding Rate only updates every 8 hours, using 1-hour cache can significantly reduce API calls
+// FundingRateCache 是资金费率缓存结构
+// Binance 资金费率每 8 小时才更新一次，使用 1 小时缓存可显著减少 API 调用
 type FundingRateCache struct {
 	Rate      float64
 	UpdatedAt time.Time
 }
 
 var (
-	fundingRateMap sync.Map // map[string]*FundingRateCache
+	fundingRateMap sync.Map // 映射类型：map[string]*FundingRateCache
 	frCacheTTL     = 1 * time.Hour
 )
 
-// Get retrieves market data for the specified token (uses Binance data by default)
+// Get 获取指定代币的市场数据（默认使用 Binance 数据）
 func Get(symbol string) (*Data, error) {
 	return GetWithExchange(symbol, "binance")
 }
 
-// GetWithExchange retrieves market data for the specified token using exchange-specific data
+// GetWithExchange 使用交易所专用数据获取指定代币的市场数据
 func GetWithExchange(symbol, exchange string) (*Data, error) {
 	var klines3m, klines4h []Kline
 	var err error
-	// Normalize symbol
+	// 规范化交易符号
 	symbol = Normalize(symbol)
 
-	// Check if this is an xyz dex asset (use Hyperliquid API)
+	// 检查是否为 xyz dex 资产（使用 Hyperliquid API）
 	isXyzAsset := IsXyzDexAsset(symbol)
 
-	// For hyperliquid exchange, also use Hyperliquid API
+	// 对于 hyperliquid 交易所，也使用 Hyperliquid API
 	useHyperliquidAPI := isXyzAsset || strings.ToLower(exchange) == "hyperliquid"
 
-	// Get 3-minute K-line data (or 5-minute for xyz assets as 3m may not be available)
+	// 获取 3 分钟 K 线数据（xyz 资产可能没有 3 分钟周期，改用 5 分钟）
 	if useHyperliquidAPI {
-		// Use Hyperliquid API for xyz dex assets (use 5m since 3m may not be available)
+		// 对 xyz dex 资产使用 Hyperliquid API（因 3 分钟可能不可用而使用 5 分钟）
 		klines3m, err = getKlinesFromHyperliquid(symbol, "5m", 100)
 		if err != nil {
 			return nil, fmt.Errorf("Failed to get 5-minute K-line from Hyperliquid: %v", err)
 		}
 	} else {
-		// Use CoinAnk for regular crypto assets with exchange-specific data
+		// 普通加密资产使用 CoinAnk，并按交易所获取数据
 		klines3m, err = getKlinesFromCoinAnk(symbol, "3m", exchange, 100)
 		if err != nil {
 			return nil, fmt.Errorf("Failed to get 3-minute K-line from CoinAnk (%s): %v", exchange, err)
 		}
 	}
 
-	// Data staleness detection: Prevent DOGEUSDT-style price freeze issues
+	// 数据陈旧检测：防止 DOGEUSDT 式价格冻结问题
 	if isStaleData(klines3m, symbol) {
 		logger.Infof("⚠️  WARNING: %s detected stale data (consecutive price freeze), skipping symbol", symbol)
 		return nil, fmt.Errorf("%s data is stale, possible cache failure", symbol)
 	}
 
-	// Get 4-hour K-line data
+	// 获取 4 小时 K 线数据
 	if useHyperliquidAPI {
 		klines4h, err = getKlinesFromHyperliquid(symbol, "4h", 100)
 		if err != nil {
@@ -78,7 +78,7 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 		}
 	}
 
-	// Check if data is empty
+	// 检查数据是否为空
 	if len(klines3m) == 0 {
 		return nil, fmt.Errorf("3-minute K-line data is empty")
 	}
@@ -86,23 +86,23 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 		return nil, fmt.Errorf("4-hour K-line data is empty")
 	}
 
-	// Calculate current indicators (based on 3-minute latest data)
+	// 计算当前指标（基于最新 3 分钟数据）
 	currentPrice := klines3m[len(klines3m)-1].Close
 	currentEMA20 := calculateEMA(klines3m, 20)
 	currentMACD := calculateMACD(klines3m)
 	currentRSI7 := calculateRSI(klines3m, 7)
 
-	// Calculate price change percentage
-	// 1-hour price change = price from 20 3-minute K-lines ago
+	// 计算价格变化百分比
+	// 1 小时涨跌幅 = 20 根 3 分钟 K 线前的价格
 	priceChange1h := 0.0
-	if len(klines3m) >= 21 { // Need at least 21 K-lines (current + 20 previous)
+	if len(klines3m) >= 21 { // 至少需要 21 根 K 线（当前 + 之前 20 根）
 		price1hAgo := klines3m[len(klines3m)-21].Close
 		if price1hAgo > 0 {
 			priceChange1h = ((currentPrice - price1hAgo) / price1hAgo) * 100
 		}
 	}
 
-	// 4-hour price change = price from 1 4-hour K-line ago
+	// 4 小时涨跌幅 = 1 根 4 小时 K 线前的价格
 	priceChange4h := 0.0
 	if len(klines4h) >= 2 {
 		price4hAgo := klines4h[len(klines4h)-2].Close
@@ -111,20 +111,20 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 		}
 	}
 
-	// Get OI data
+	// 获取 OI 数据
 	oiData, err := getOpenInterestData(symbol)
 	if err != nil {
-		// OI failure doesn't affect overall result, use default values
+		// OI 获取失败不影响整体结果，使用默认值
 		oiData = &OIData{Latest: 0, Average: 0}
 	}
 
-	// Get Funding Rate
+	// 获取资金费率
 	fundingRate, _ := getFundingRate(symbol)
 
-	// Calculate intraday series data
+	// 计算日内序列数据
 	intradayData := calculateIntradaySeries(klines3m)
 
-	// Calculate longer-term data
+	// 计算较长期数据
 	longerTermData := calculateLongerTermData(klines4h)
 
 	return &Data{
@@ -142,10 +142,10 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 	}, nil
 }
 
-// GetWithTimeframes retrieves market data for specified multiple timeframes
-// timeframes: list of timeframes, e.g. ["5m", "15m", "1h", "4h"]
-// primaryTimeframe: primary timeframe (used for calculating current indicators), defaults to timeframes[0]
-// count: number of K-lines for each timeframe
+// GetWithTimeframes 获取指定多个时间周期的市场数据
+// timeframes：时间周期列表，例如 ["5m", "15m", "1h", "4h"]
+// primaryTimeframe：主时间周期（用于计算当前指标），默认为 timeframes[0]
+// count：每个时间周期的 K 线数量
 func GetWithTimeframes(symbol string, timeframes []string, primaryTimeframe string, count int) (*Data, error) {
 	symbol = Normalize(symbol)
 
@@ -153,38 +153,38 @@ func GetWithTimeframes(symbol string, timeframes []string, primaryTimeframe stri
 		return nil, fmt.Errorf("at least one timeframe is required")
 	}
 
-	// If primary timeframe is not specified, use the first one
+	// 如果未指定主时间周期，则使用第一个
 	if primaryTimeframe == "" {
 		primaryTimeframe = timeframes[0]
 	}
 
-	// Ensure primary timeframe is in the list
+	// 确保主时间周期位于列表中
 	hasPrimary := slices.Contains(timeframes, primaryTimeframe)
 	if !hasPrimary {
 		timeframes = append([]string{primaryTimeframe}, timeframes...)
 	}
 
-	// Store data for all timeframes
+	// 存储所有时间周期的数据
 	timeframeData := make(map[string]*TimeframeSeriesData)
 	var primaryKlines []Kline
 
-	// Check if this is an xyz dex asset (use Hyperliquid API)
+	// 检查是否为 xyz dex 资产（使用 Hyperliquid API）
 	isXyzAsset := IsXyzDexAsset(symbol)
 
-	// Get K-line data for each timeframe
+	// 获取每个时间周期的 K 线数据
 	for _, tf := range timeframes {
 		var klines []Kline
 		var err error
 
 		if isXyzAsset {
-			// Use Hyperliquid API for xyz dex assets
+			// 对 xyz dex 资产使用 Hyperliquid API
 			klines, err = getKlinesFromHyperliquid(symbol, tf, 200)
 			if err != nil {
 				logger.Infof("⚠️ Failed to get %s %s K-line from Hyperliquid: %v", symbol, tf, err)
 				continue
 			}
 		} else {
-			// Use CoinAnk for regular crypto assets (default to Binance)
+			// 普通加密资产使用 CoinAnk（默认 Binance）
 			klines, err = getKlinesFromCoinAnk(symbol, tf, "binance", 200)
 			if err != nil {
 				logger.Infof("⚠️ Failed to get %s %s K-line from CoinAnk: %v", symbol, tf, err)
@@ -197,44 +197,44 @@ func GetWithTimeframes(symbol string, timeframes []string, primaryTimeframe stri
 			continue
 		}
 
-		// Save primary timeframe K-lines for calculating base indicators
+		// 保存主时间周期 K 线以计算基础指标
 		if tf == primaryTimeframe {
 			primaryKlines = klines
 		}
 
-		// Calculate series data for this timeframe (use count from config)
+		// 计算此时间周期的序列数据（使用配置中的 count）
 		seriesData := calculateTimeframeSeries(klines, tf, count)
 		timeframeData[tf] = seriesData
 	}
 
-	// If primary timeframe data is empty, return error
+	// 如果主时间周期数据为空，返回错误
 	if len(primaryKlines) == 0 {
 		return nil, fmt.Errorf("Primary timeframe %s K-line data is empty", primaryTimeframe)
 	}
 
-	// Data staleness detection
+	// 数据陈旧检测
 	if isStaleData(primaryKlines, symbol) {
 		logger.Infof("⚠️  WARNING: %s detected stale data (consecutive price freeze), skipping symbol", symbol)
 		return nil, fmt.Errorf("%s data is stale, possible cache failure", symbol)
 	}
 
-	// Calculate current indicators (based on primary timeframe latest data)
+	// 计算当前指标（基于主时间周期最新数据）
 	currentPrice := primaryKlines[len(primaryKlines)-1].Close
 	currentEMA20 := calculateEMA(primaryKlines, 20)
 	currentMACD := calculateMACD(primaryKlines)
 	currentRSI7 := calculateRSI(primaryKlines, 7)
 
-	// Calculate price changes
-	priceChange1h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 60)  // 1 hour
-	priceChange4h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 240) // 4 hours
+	// 计算价格变化
+	priceChange1h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 60)  // 1 小时
+	priceChange4h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 240) // 4 小时
 
-	// Get OI data
+	// 获取 OI 数据
 	oiData, err := getOpenInterestData(symbol)
 	if err != nil {
 		oiData = &OIData{Latest: 0, Average: 0}
 	}
 
-	// Get Funding Rate
+	// 获取资金费率
 	fundingRate, _ := getFundingRate(symbol)
 
 	return &Data{
@@ -251,7 +251,7 @@ func GetWithTimeframes(symbol string, timeframes []string, primaryTimeframe stri
 	}, nil
 }
 
-// getOpenInterestData retrieves OI data
+// getOpenInterestData 获取 OI 数据
 func getOpenInterestData(symbol string) (*OIData, error) {
 	url := fmt.Sprintf("https://fapi.binance.com/fapi/v1/openInterest?symbol=%s", symbol)
 
@@ -281,23 +281,23 @@ func getOpenInterestData(symbol string) (*OIData, error) {
 
 	return &OIData{
 		Latest:  oi,
-		Average: oi * 0.999, // Approximate average
+		Average: oi * 0.999, // 近似平均值
 	}, nil
 }
 
-// getFundingRate retrieves funding rate (optimized: uses 1-hour cache)
+// getFundingRate 获取资金费率（优化：使用 1 小时缓存）
 func getFundingRate(symbol string) (float64, error) {
-	// Check cache (1-hour validity)
-	// Funding Rate only updates every 8 hours, 1-hour cache is very reasonable
+	// 检查缓存（有效期 1 小时）
+	// 资金费率每 8 小时才更新一次，1 小时缓存非常合理
 	if cached, ok := fundingRateMap.Load(symbol); ok {
 		cache := cached.(*FundingRateCache)
 		if time.Since(cache.UpdatedAt) < frCacheTTL {
-			// Cache hit, return directly
+			// 缓存命中，直接返回
 			return cache.Rate, nil
 		}
 	}
 
-	// Cache expired or doesn't exist, call API
+	// 缓存已过期或不存在时调用 API
 	url := fmt.Sprintf("https://fapi.binance.com/fapi/v1/premiumIndex?symbol=%s", symbol)
 
 	apiClient := NewAPIClient()
@@ -328,7 +328,7 @@ func getFundingRate(symbol string) (float64, error) {
 
 	rate, _ := strconv.ParseFloat(result.LastFundingRate, 64)
 
-	// Update cache
+	// 更新缓存
 	fundingRateMap.Store(symbol, &FundingRateCache{
 		Rate:      rate,
 		UpdatedAt: time.Now(),
@@ -337,11 +337,11 @@ func getFundingRate(symbol string) (float64, error) {
 	return rate, nil
 }
 
-// Format formats and outputs market data
+// Format 格式化并输出市场数据
 func Format(data *Data) string {
 	var sb strings.Builder
 
-	// Format price with dynamic precision
+	// 按动态精度格式化价格
 	priceStr := formatPriceWithDynamicPrecision(data.CurrentPrice)
 	sb.WriteString(fmt.Sprintf("current_price = %s, current_ema20 = %.3f, current_macd = %.3f, current_rsi (7 period) = %.3f\n\n",
 		priceStr, data.CurrentEMA20, data.CurrentMACD, data.CurrentRSI7))
@@ -350,7 +350,7 @@ func Format(data *Data) string {
 		data.Symbol))
 
 	if data.OpenInterest != nil {
-		// Format OI data with dynamic precision
+		// 按动态精度格式化 OI 数据
 		oiLatestStr := formatPriceWithDynamicPrecision(data.OpenInterest.Latest)
 		oiAverageStr := formatPriceWithDynamicPrecision(data.OpenInterest.Average)
 		sb.WriteString(fmt.Sprintf("Open Interest: Latest: %s Average: %s\n\n",
@@ -410,9 +410,9 @@ func Format(data *Data) string {
 		}
 	}
 
-	// Multi-timeframe data (new)
+	// 多时间周期数据（新增）
 	if len(data.TimeframeData) > 0 {
-		// Output sorted by timeframe
+		// 按时间周期排序输出
 		timeframeOrder := []string{"1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "3d", "1w"}
 		for _, tf := range timeframeOrder {
 			if tfData, ok := data.TimeframeData[tf]; ok {
@@ -425,9 +425,9 @@ func Format(data *Data) string {
 	return sb.String()
 }
 
-// formatTimeframeData formats data for a single timeframe
+// formatTimeframeData 格式化单个时间周期的数据
 func formatTimeframeData(sb *strings.Builder, data *TimeframeSeriesData) {
-	// Use OHLCV table format if kline data is available
+	// 如果 K 线数据可用，使用 OHLCV 表格格式
 	if len(data.Klines) > 0 {
 		sb.WriteString("Time(UTC)      Open      High      Low       Close     Volume\n")
 		for i, k := range data.Klines {
@@ -442,14 +442,14 @@ func formatTimeframeData(sb *strings.Builder, data *TimeframeSeriesData) {
 		}
 		sb.WriteString("\n")
 	} else if len(data.MidPrices) > 0 {
-		// Fallback to old format for backward compatibility
+		// 回退到旧格式以保持向后兼容
 		sb.WriteString(fmt.Sprintf("Mid prices: %s\n\n", formatFloatSlice(data.MidPrices)))
 		if len(data.Volume) > 0 {
 			sb.WriteString(fmt.Sprintf("Volume: %s\n\n", formatFloatSlice(data.Volume)))
 		}
 	}
 
-	// Technical indicators
+	// 技术指标
 	if len(data.EMA20Values) > 0 {
 		sb.WriteString(fmt.Sprintf("EMA20: %s\n", formatFloatSlice(data.EMA20Values)))
 	}
@@ -477,38 +477,38 @@ func formatTimeframeData(sb *strings.Builder, data *TimeframeSeriesData) {
 	sb.WriteString("\n")
 }
 
-// formatPriceWithDynamicPrecision dynamically selects precision based on price range
-// This perfectly supports all coins from ultra-low price meme coins (< 0.0001) to BTC/ETH
+// formatPriceWithDynamicPrecision 根据价格区间动态选择精度
+// 这完美支持从超低价 meme 币（< 0.0001）到 BTC/ETH 的所有币种
 func formatPriceWithDynamicPrecision(price float64) string {
 	switch {
 	case price < 0.0001:
-		// Ultra-low price meme coins: 1000SATS, 1000WHY, DOGS
-		// 0.00002070 → "0.00002070" (8 decimal places)
+		// 超低价 meme 币：1000SATS、1000WHY、DOGS
+		// 0.00002070 → "0.00002070"（8 位小数）
 		return fmt.Sprintf("%.8f", price)
 	case price < 0.001:
-		// Low price meme coins: NEIRO, HMSTR, HOT, NOT
-		// 0.00015060 → "0.000151" (6 decimal places)
+		// 低价 meme 币：NEIRO、HMSTR、HOT、NOT
+		// 0.00015060 → "0.000151"（6 位小数）
 		return fmt.Sprintf("%.6f", price)
 	case price < 0.01:
-		// Mid-low price coins: PEPE, SHIB, MEME
-		// 0.00556800 → "0.005568" (6 decimal places)
+		// 中低价币种：PEPE、SHIB、MEME
+		// 0.00556800 → "0.005568"（6 位小数）
 		return fmt.Sprintf("%.6f", price)
 	case price < 1.0:
-		// Low price coins: ASTER, DOGE, ADA, TRX
-		// 0.9954 → "0.9954" (4 decimal places)
+		// 低价币种：ASTER、DOGE、ADA、TRX
+		// 0.9954 → "0.9954"（4 位小数）
 		return fmt.Sprintf("%.4f", price)
 	case price < 100:
-		// Mid price coins: SOL, AVAX, LINK, MATIC
-		// 23.4567 → "23.4567" (4 decimal places)
+		// 中价币种：SOL、AVAX、LINK、MATIC
+		// 23.4567 → "23.4567"（4 位小数）
 		return fmt.Sprintf("%.4f", price)
 	default:
-		// High price coins: BTC, ETH (save tokens)
-		// 45678.9123 → "45678.91" (2 decimal places)
+		// 高价币种：BTC、ETH（节省 token）
+		// 45678.9123 → "45678.91"（2 位小数）
 		return fmt.Sprintf("%.2f", price)
 	}
 }
 
-// formatFloatSlice formats float64 slice to string (using dynamic precision)
+// formatFloatSlice 将 float64 切片格式化为字符串（使用动态精度）
 func formatFloatSlice(values []float64) string {
 	strValues := make([]string, len(values))
 	for i, v := range values {
@@ -517,7 +517,7 @@ func formatFloatSlice(values []float64) string {
 	return "[" + strings.Join(strValues, ", ") + "]"
 }
 
-// xyz dex assets that should NOT get USDT suffix
+// 不应添加 USDT 后缀的 xyz dex 资产
 var xyzDexAssets = map[string]bool{
 	// Stocks
 	"TSLA": true, "NVDA": true, "AAPL": true, "MSFT": true, "META": true,
@@ -533,13 +533,13 @@ var xyzDexAssets = map[string]bool{
 	"XYZ100": true,
 }
 
-// IsXyzDexAsset checks if a symbol is an xyz dex asset
+// IsXyzDexAsset 检查 symbol 是否为 xyz dex 资产
 func IsXyzDexAsset(symbol string) bool {
 	base := strings.ToUpper(symbol)
 	if strings.HasSuffix(base, "-USDC") || strings.HasPrefix(strings.ToLower(base), "xyz:") {
 		return hyperliquid.IsXYZAsset(base)
 	}
-	// Remove any prefix/suffix
+	// 移除任意前缀/后缀
 	base = strings.TrimPrefix(base, "XYZ:")
 	for _, suffix := range []string{"USDT", "USD", "-USDC"} {
 		if before, ok := strings.CutSuffix(base, suffix); ok {
@@ -550,33 +550,33 @@ func IsXyzDexAsset(symbol string) bool {
 	return xyzDexAssets[base] || hyperliquid.IsXYZAsset(base)
 }
 
-// Normalize normalizes symbol
-// For crypto: ensures it's a USDT trading pair
-// For xyz dex assets (stocks, forex, commodities): uses xyz: prefix without USDT suffix
+// Normalize 规范化 symbol
+// 对于加密货币：确保其为 USDT 交易对
+// 对于 xyz dex 资产（股票、外汇、商品）：使用 xyz: 前缀，不添加 USDT 后缀
 func Normalize(symbol string) string {
 	symbol = strings.ToUpper(symbol)
 	if strings.HasSuffix(symbol, "-USDC") {
 		return hyperliquid.FormatCoinForAPI(symbol)
 	}
 
-	// Check if this is an xyz dex asset
+	// 检查是否为 xyz DEX 资产
 	if IsXyzDexAsset(symbol) {
 		return hyperliquid.FormatCoinForAPI(symbol)
 	}
 
-	// Remove exchange-specific separators (Gate uses BTC_USDT, OKX uses BTC-USDT-SWAP)
+	// 移除交易所专用分隔符（Gate 使用 BTC_USDT，OKX 使用 BTC-USDT-SWAP）
 	symbol = strings.ReplaceAll(symbol, "_", "")
 	symbol = strings.ReplaceAll(symbol, "-SWAP", "")
 	symbol = strings.ReplaceAll(symbol, "-", "")
 
-	// For regular crypto assets
+	// 对于普通加密资产
 	if strings.HasSuffix(symbol, "USDT") {
 		return symbol
 	}
 	return symbol + "USDT"
 }
 
-// parseFloat parses float value
+// parseFloat 解析浮点数值
 func parseFloat(v any) (float64, error) {
 	switch val := v.(type) {
 	case string:
@@ -592,7 +592,7 @@ func parseFloat(v any) (float64, error) {
 	}
 }
 
-// BuildDataFromKlines constructs market data snapshot from preloaded K-line series.
+// BuildDataFromKlines 根据预加载的 K 线序列构建市场数据快照。
 func BuildDataFromKlines(symbol string, primary []Kline, longer []Kline) (*Data, error) {
 	if len(primary) == 0 {
 		return nil, fmt.Errorf("primary series is empty")
@@ -641,32 +641,32 @@ func priceChangeFromSeries(series []Kline, duration time.Duration) float64 {
 	return 0
 }
 
-// isStaleData detects stale data (consecutive price freeze)
-// Fix DOGEUSDT-style issue: consecutive N periods with completely unchanged prices indicate data source anomaly
+// isStaleData 检测陈旧数据（连续价格冻结）
+// 修复 DOGEUSDT 式问题：连续 N 个周期价格完全不变表明数据源异常
 func isStaleData(klines []Kline, symbol string) bool {
 	if len(klines) < 5 {
-		return false // Insufficient data to determine
+		return false // 数据不足，无法判断
 	}
 
-	// Detection threshold: 5 consecutive 3-minute periods with unchanged price (15 minutes without fluctuation)
+	// 检测阈值：连续 5 个 3 分钟周期价格不变（15 分钟无波动）
 	const stalePriceThreshold = 5
-	const priceTolerancePct = 0.0001 // 0.01% fluctuation tolerance (avoid false positives)
+	const priceTolerancePct = 0.0001 // 0.01% 波动容差（避免误报）
 
-	// Take the last stalePriceThreshold K-lines
+	// 取最后 stalePriceThreshold 根 K 线
 	recentKlines := klines[len(klines)-stalePriceThreshold:]
 	firstPrice := recentKlines[0].Close
 
-	// Check if all prices are within tolerance
+	// 检查所有价格是否都在容差内
 	for i := 1; i < len(recentKlines); i++ {
 		priceDiff := math.Abs(recentKlines[i].Close-firstPrice) / firstPrice
 		if priceDiff > priceTolerancePct {
-			return false // Price fluctuation exists, data is normal
+			return false // 存在价格波动，数据正常
 		}
 	}
 
-	// Additional check: MACD and volume
-	// If price is unchanged but MACD/volume shows normal fluctuation, it might be a real market situation (extremely low volatility)
-	// Check if volume is also 0 (data completely frozen)
+	// 额外检查：MACD 与成交量
+	// 如果价格未变但 MACD/成交量显示正常波动，可能是真实市场行情（波动率极低）
+	// 检查成交量是否也为 0（数据完全冻结）
 	allVolumeZero := true
 	for _, k := range recentKlines {
 		if k.Volume > 0 {
@@ -680,7 +680,7 @@ func isStaleData(klines []Kline, symbol string) bool {
 		return true
 	}
 
-	// Price frozen but has volume: might be extremely low volatility market, allow but log warning
+	// 价格冻结但有成交量：可能是波动率极低的市场，予以放行但记录警告
 	logger.Infof("⚠️  %s detected extreme price stability (no fluctuation for %d consecutive periods), but volume is normal", symbol, stalePriceThreshold)
 	return false
 }

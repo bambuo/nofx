@@ -23,10 +23,10 @@ func TestGridBinanceStopAcknowledgement(t *testing.T) {
 			l := &at.gridState.Levels[0]
 			*l = kernel.GridLevelInfo{State: "filled", Side: "buy", PositionEntry: 100, PositionSize: 1}
 			at.checkAndExecuteStopLoss()
-			// Neither acknowledgement includes an actual executed quantity.
+			// 两个确认都不包含实际成交数量。
 			{
 				require.Equal(t, "111", l.CloseOrderID)
-				at.checkAndExecuteStopLoss() // query failed; still awaiting the same order
+				at.checkAndExecuteStopLoss() // 查询失败；仍在等待同一订单
 				s.statuses = map[string]map[string]any{"111": {"status": futures.OrderStatusTypeFilled, "executedQty": "1", "orderId": int64(111)}}
 				at.checkAndExecuteStopLoss()
 			}

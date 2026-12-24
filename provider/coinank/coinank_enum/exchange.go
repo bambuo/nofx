@@ -2,7 +2,7 @@ package coinank_enum
 
 type Exchange string
 
-const ( // all maybe support exchange
+const ( // 可能支持的所有交易所
 	Binance     Exchange = "Binance"
 	Huobi       Exchange = "Huobi"
 	Okex        Exchange = "Okex"

@@ -30,22 +30,22 @@ var (
 		"connection refused",
 		"temporary failure",
 		"no such host",
-		"stream error",   // HTTP/2 stream error
-		"INTERNAL_ERROR", // Server internal error
-		"status 429",     // Rate limit / upstream gateway throttling
+		"stream error",   // HTTP/2 流错误
+		"INTERNAL_ERROR", // 服务器内部错误
+		"status 429",     // 速率限制 / 上游网关限流
 		"rate_limit_error",
 		"upstream_empty_output",
-		"status 502", // Bad Gateway
-		"status 503", // Service Unavailable
-		"status 520", // Cloudflare origin error
-		"status 524", // Cloudflare timeout
+		"status 502", // 网关错误
+		"status 503", // 服务不可用
+		"status 520", // Cloudflare 源站错误
+		"status 524", // Cloudflare 超时
 	}
 
-	// TokenUsageCallback is called after each AI request with token usage info
+	// 每次 AI 请求后调用 TokenUsageCallback，传入 token 用量信息
 	TokenUsageCallback func(usage TokenUsage)
 )
 
-// TokenUsage represents token usage from AI API response
+// TokenUsage 表示 AI API 响应中的 token 用量
 type TokenUsage struct {
 	Provider         string
 	Model            string
@@ -54,61 +54,61 @@ type TokenUsage struct {
 	TotalTokens      int
 }
 
-// Client AI API configuration
+// Client AI API 配置
 type Client struct {
 	Provider   string
 	APIKey     string
 	BaseURL    string
 	Model      string
-	UseFullURL bool // Whether to use full URL (without appending /chat/completions)
-	MaxTokens  int  // Maximum tokens for AI response
+	UseFullURL bool // 是否使用完整 URL（不追加 /chat/completions）
+	MaxTokens  int  // AI 响应的最大 token 数
 
-	HTTPClient *http.Client // Exported for sub-packages
-	Log        Logger       // Exported for sub-packages
-	Cfg        *Config      // Exported for sub-packages
+	HTTPClient *http.Client // 导出供子包使用
+	Log        Logger       // 导出供子包使用
+	Cfg        *Config      // 导出供子包使用
 
-	// Hooks are used to implement dynamic dispatch (polymorphism)
-	// When provider.DeepSeekClient embeds Client, Hooks point to DeepSeekClient
-	// This way methods called in Call() are automatically dispatched to the overridden version
+	// Hooks 用于实现动态分派（多态）
+	// 当 provider.DeepSeekClient 嵌入 Client 时，Hooks 指向 DeepSeekClient
+	// 这样 Call() 中调用的方法会自动分派到重写版本
 	Hooks ClientHooks
 }
 
-// New creates default client (backward compatible)
+// New 创建默认客户端（向后兼容）
 //
-// Deprecated: Recommend using NewClient(...opts) for better flexibility
+// 已弃用：推荐使用 NewClient(...opts) 以获得更好的灵活性
 func New() AIClient {
 	return NewClient()
 }
 
-// NewClient creates client (supports options pattern)
+// NewClient 创建客户端（支持选项模式）
 //
-// Usage examples:
+// 用法示例：
 //
-//	// Basic usage (backward compatible)
-//	client := mcp.NewClient()
+//	// 基本用法（向后兼容）
+//	示例代码：client := mcp.NewClient()
 //
-//	// Custom logger
-//	client := mcp.NewClient(mcp.WithLogger(customLogger))
+//	// 自定义日志器
+//	示例代码：client := mcp.NewClient(mcp.WithLogger(customLogger))
 //
-//	// Custom timeout
-//	client := mcp.NewClient(mcp.WithTimeout(60*time.Second))
+//	// 自定义超时
+//	示例代码：client := mcp.NewClient(mcp.WithTimeout(60*time.Second))
 //
-//	// Combine multiple options
-//	client := mcp.NewClient(
-//	    mcp.WithDeepSeekConfig("sk-xxx"),
-//	    mcp.WithLogger(customLogger),
-//	    mcp.WithTimeout(60*time.Second),
+//	// 组合多个选项
+//	示例代码：client := mcp.NewClient(
+//	    示例代码：mcp.WithDeepSeekConfig("sk-xxx"),
+//	    示例代码：mcp.WithLogger(customLogger),
+//	    示例代码：mcp.WithTimeout(60*time.Second),
 //	)
 func NewClient(opts ...ClientOption) AIClient {
-	// 1. Create default config
+	// 1. 创建默认配置
 	cfg := DefaultConfig()
 
-	// 2. Apply user options
+	// 2. 应用用户选项
 	for _, opt := range opts {
 		opt(cfg)
 	}
 
-	// 3. Create client instance
+	// 3. 创建客户端实例
 	client := &Client{
 		Provider:   cfg.Provider,
 		APIKey:     cfg.APIKey,
@@ -121,25 +121,25 @@ func NewClient(opts ...ClientOption) AIClient {
 		Cfg:        cfg,
 	}
 
-	// 4. Set default Provider (if not set)
+	// 4. 设置默认 Provider（如未设置）
 	if client.Provider == "" {
 		client.Provider = ProviderDeepSeek
 		client.BaseURL = DefaultDeepSeekBaseURL
 		client.Model = DefaultDeepSeekModel
 	}
 
-	// 5. Set hooks to point to self
+	// 5. 将 hooks 指向自身
 	client.Hooks = client
 
 	return client
 }
 
-// SetCustomAPI sets custom OpenAI-compatible API
+// SetCustomAPI 设置自定义 OpenAI 兼容 API
 func (client *Client) SetAPIKey(apiKey, apiURL, customModel string) {
 	client.Provider = ProviderCustom
 	client.APIKey = apiKey
 
-	// Check if URL ends with #, if so use full URL (without appending /chat/completions)
+	// 检查 URL 是否以 # 结尾，是则使用完整 URL（不追加 /chat/completions）
 	if before, ok := strings.CutSuffix(apiURL, "#"); ok {
 		client.BaseURL = before
 		client.UseFullURL = true
@@ -155,13 +155,13 @@ func (client *Client) SetTimeout(timeout time.Duration) {
 	client.HTTPClient.Timeout = timeout
 }
 
-// CallWithMessages template method - fixed retry flow (cannot be overridden)
+// CallWithMessages 模板方法 —— 固定重试流程（不可重写）
 func (client *Client) CallWithMessages(systemPrompt, userPrompt string) (string, error) {
 	if client.APIKey == "" {
 		return "", fmt.Errorf("AI API key not set, please call SetAPIKey first")
 	}
 
-	// Fixed retry flow
+	// 固定重试流程
 	var lastErr error
 	maxRetries := client.Cfg.MaxRetries
 
@@ -170,7 +170,7 @@ func (client *Client) CallWithMessages(systemPrompt, userPrompt string) (string,
 			client.Log.Warnf("⚠️  AI API call failed, retrying (%d/%d)...", attempt, maxRetries)
 		}
 
-		// Call the fixed single-call flow
+		// 调用固定的单次请求流程
 		result, err := client.Hooks.Call(systemPrompt, userPrompt)
 		if err == nil {
 			if attempt > 1 {
@@ -180,12 +180,12 @@ func (client *Client) CallWithMessages(systemPrompt, userPrompt string) (string,
 		}
 
 		lastErr = err
-		// Check if error is retryable via hooks (supports custom retry strategy)
+		// 通过 hooks 检查错误是否可重试（支持自定义重试策略）
 		if !client.Hooks.IsRetryableError(err) {
 			return "", err
 		}
 
-		// Wait before retry
+		// 重试前等待
 		if attempt < maxRetries {
 			waitTime := client.Cfg.RetryWaitBase * time.Duration(attempt)
 			client.Log.Infof("⏳ Waiting %v before retry...", waitTime)
@@ -203,23 +203,23 @@ func (client *Client) SetAuthHeader(reqHeader http.Header) {
 }
 
 func (client *Client) BuildMCPRequestBody(systemPrompt, userPrompt string) map[string]any {
-	// Build messages array
+	// 构建消息数组
 	messages := []map[string]string{}
 
-	// If system prompt exists, add system message
+	// 如果存在系统提示词则添加系统消息
 	if systemPrompt != "" {
 		messages = append(messages, map[string]string{
 			"role":    "system",
 			"content": systemPrompt,
 		})
 	}
-	// Add user message
+	// 添加用户消息
 	messages = append(messages, map[string]string{
 		"role":    "user",
 		"content": userPrompt,
 	})
 
-	// Guard: truncate messages if they would exceed the model's context window
+	// 守卫：如果消息会超出模型上下文窗口则截断
 	if client.Cfg.MaxContext > 0 {
 		truncated, removed := truncateMessages(messages, client.Cfg.MaxContext, client.MaxTokens)
 		if removed > 0 {
@@ -229,13 +229,13 @@ func (client *Client) BuildMCPRequestBody(systemPrompt, userPrompt string) map[s
 		}
 	}
 
-	// Build request body
+	// 构建请求体
 	requestBody := map[string]any{
 		"model":       client.Model,
 		"messages":    messages,
-		"temperature": client.Cfg.Temperature, // Use configured temperature
+		"temperature": client.Cfg.Temperature, // 使用配置的 temperature
 	}
-	// OpenAI newer models use max_completion_tokens instead of max_tokens
+	// OpenAI 较新模型使用 max_completion_tokens 而非 max_tokens
 	if client.Provider == ProviderOpenAI {
 		requestBody["max_completion_tokens"] = client.MaxTokens
 	} else {
@@ -244,7 +244,7 @@ func (client *Client) BuildMCPRequestBody(systemPrompt, userPrompt string) map[s
 	return requestBody
 }
 
-// MarshalRequestBody can be used to marshal the request body and can be overridden
+// MarshalRequestBody 可用于序列化请求体且可被重写
 func (client *Client) MarshalRequestBody(requestBody map[string]any) ([]byte, error) {
 	jsonData, err := json.Marshal(requestBody)
 	if err != nil {
@@ -261,8 +261,8 @@ func (client *Client) ParseMCPResponse(body []byte) (string, error) {
 	return r.Content, nil
 }
 
-// ParseMCPResponseFull parses the OpenAI-format response body and returns both
-// the text content and any tool calls.
+// ParseMCPResponseFull 解析 OpenAI 格式响应体并同时返回
+// 文本内容与任意工具调用。
 func (client *Client) ParseMCPResponseFull(body []byte) (*LLMResponse, error) {
 	var result struct {
 		Choices []struct {
@@ -287,7 +287,7 @@ func (client *Client) ParseMCPResponseFull(body []byte) (*LLMResponse, error) {
 		return nil, fmt.Errorf("API returned empty response")
 	}
 
-	// Report token usage if callback is set
+	// 如设置了回调则报告 token 用量
 	if TokenUsageCallback != nil && result.Usage.TotalTokens > 0 {
 		TokenUsageCallback(TokenUsage{
 			Provider:         client.Provider,
@@ -314,7 +314,7 @@ func (client *Client) BuildUrl() string {
 }
 
 func (client *Client) BuildRequest(url string, jsonData []byte) (*http.Request, error) {
-	// Create HTTP request
+	// 创建 HTTP 请求
 	req, err := http.NewRequest("POST", url, bytes.NewBuffer(jsonData))
 	if err != nil {
 		return nil, fmt.Errorf("fail to build request: %w", err)
@@ -322,7 +322,7 @@ func (client *Client) BuildRequest(url string, jsonData []byte) (*http.Request, 
 
 	req.Header.Set("Content-Type", "application/json")
 
-	// Set auth header via hooks (supports overriding)
+	// 通过 hooks 设置认证请求头（支持重写）
 	client.Hooks.SetAuthHeader(req.Header)
 
 	return req, nil
@@ -360,53 +360,53 @@ func sleepWithContext(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// Call single AI API call (fixed flow, cannot be overridden)
+// 执行单次 AI API 调用（固定流程，不可重写）
 func (client *Client) Call(systemPrompt, userPrompt string) (string, error) {
-	// Print current AI configuration
+	// 输出当前 AI 配置
 	client.Log.Infof("📡 [%s] Request AI Server: BaseURL: %s", client.String(), client.BaseURL)
 	client.Log.Debugf("[%s] UseFullURL: %v", client.String(), client.UseFullURL)
 	if len(client.APIKey) > 8 {
 		client.Log.Debugf("[%s]   API Key: %s...%s", client.String(), client.APIKey[:4], client.APIKey[len(client.APIKey)-4:])
 	}
 
-	// Step 1: Build request body (via hooks for dynamic dispatch)
+	// 步骤 1：构建请求体（通过 hooks 动态分派）
 	requestBody := client.Hooks.BuildMCPRequestBody(systemPrompt, userPrompt)
 
-	// Step 2: Serialize request body (via hooks for dynamic dispatch)
+	// 步骤 2：序列化请求体（通过 hooks 动态分派）
 	jsonData, err := client.Hooks.MarshalRequestBody(requestBody)
 	if err != nil {
 		return "", err
 	}
 
-	// Step 3: Build URL (via hooks for dynamic dispatch)
+	// 步骤 3：构建 URL（通过 hooks 动态分派）
 	url := client.Hooks.BuildUrl()
 	client.Log.Infof("📡 [MCP %s] Request URL: %s", client.String(), url)
 
-	// Step 4: Create HTTP request (fixed logic)
+	// 步骤 4：创建 HTTP 请求（固定逻辑）
 	req, err := client.Hooks.BuildRequest(url, jsonData)
 	if err != nil {
 		return "", fmt.Errorf("failed to create request: %w", err)
 	}
 
-	// Step 5: Send HTTP request (fixed logic)
+	// 步骤 5：发送 HTTP 请求（固定逻辑）
 	resp, err := client.HTTPClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("failed to send request: %w", err)
 	}
 	defer resp.Body.Close()
 
-	// Step 6: Read response body (fixed logic)
+	// 步骤 6：读取响应体（固定逻辑）
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return "", fmt.Errorf("failed to read response: %w", err)
 	}
 
-	// Step 7: Check HTTP status code (fixed logic)
+	// 步骤 7：检查 HTTP 状态码（固定逻辑）
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("API returned error (status %d): %s", resp.StatusCode, string(body))
 	}
 
-	// Step 8: Parse response (via hooks for dynamic dispatch)
+	// 步骤 8：解析响应（通过 hooks 动态分派）
 	result, err := client.Hooks.ParseMCPResponse(body)
 	if err != nil {
 		return "", fmt.Errorf("fail to parse AI server response: %w", err)
@@ -420,13 +420,13 @@ func (client *Client) String() string {
 		client.Provider, client.Model)
 }
 
-// BaseClient returns the underlying *Client (satisfies ClientEmbedder interface).
+// BaseClient 返回底层 *Client（满足 ClientEmbedder 接口）。
 func (c *Client) BaseClient() *Client { return c }
 
-// IsRetryableError determines if error is retryable (network errors, timeouts, etc.)
+// IsRetryableError 判断错误是否可重试（网络错误、超时等）
 func (client *Client) IsRetryableError(err error) bool {
 	errStr := err.Error()
-	// Network errors, timeouts, EOF, etc. can be retried
+	// 网络错误、超时、EOF 等可以重试
 	for _, retryable := range client.Cfg.RetryableErrors {
 		if strings.Contains(errStr, retryable) {
 			return true
@@ -436,21 +436,21 @@ func (client *Client) IsRetryableError(err error) bool {
 }
 
 // ============================================================
-// Builder Pattern API (Advanced Features)
+// 构建器模式 API（高级功能）
 // ============================================================
 
-// CallWithRequest calls AI API using Request object (supports advanced features)
+// CallWithRequest 使用 Request 对象调用 AI API（支持高级功能）
 func (client *Client) CallWithRequest(req *Request) (string, error) {
 	if client.APIKey == "" {
 		return "", fmt.Errorf("AI API key not set, please call SetAPIKey first")
 	}
 
-	// If Model is not set in Request, use Client's Model
+	// 如果 Request 中未设置 Model，使用 Client 的 Model
 	if req.Model == "" {
 		req.Model = client.Model
 	}
 
-	// Fixed retry flow
+	// 固定重试流程
 	var lastErr error
 	maxRetries := client.Cfg.MaxRetries
 
@@ -459,7 +459,7 @@ func (client *Client) CallWithRequest(req *Request) (string, error) {
 			client.Log.Warnf("⚠️  AI API call failed, retrying (%d/%d)...", attempt, maxRetries)
 		}
 
-		// Call single request
+		// 执行单次请求
 		result, err := client.callWithRequest(req)
 		if err == nil {
 			if attempt > 1 {
@@ -469,12 +469,12 @@ func (client *Client) CallWithRequest(req *Request) (string, error) {
 		}
 
 		lastErr = err
-		// Check if error is retryable
+		// 检查错误是否可重试
 		if !client.Hooks.IsRetryableError(err) {
 			return "", err
 		}
 
-		// Wait before retry
+		// 重试前等待
 		if attempt < maxRetries {
 			waitTime := client.Cfg.RetryWaitBase * time.Duration(attempt)
 			client.Log.Infof("⏳ Waiting %v before retry...", waitTime)
@@ -487,7 +487,7 @@ func (client *Client) CallWithRequest(req *Request) (string, error) {
 	return "", fmt.Errorf("still failed after %d retries: %w", maxRetries, lastErr)
 }
 
-// CallWithRequestFull calls the AI API and returns both text content and tool calls.
+// CallWithRequestFull 调用 AI API，同时返回文本内容和工具调用。
 func (client *Client) CallWithRequestFull(req *Request) (*LLMResponse, error) {
 	if client.APIKey == "" {
 		return nil, fmt.Errorf("AI API key not set, please call SetAPIKey first")
@@ -520,7 +520,7 @@ func (client *Client) CallWithRequestFull(req *Request) (*LLMResponse, error) {
 	return nil, fmt.Errorf("still failed after %d retries: %w", maxRetries, lastErr)
 }
 
-// callWithRequestFull single call that returns LLMResponse (content + tool calls).
+// callWithRequestFull 执行单次调用并返回 LLMResponse（content + tool calls）。
 func (client *Client) callWithRequestFull(req *Request) (*LLMResponse, error) {
 	client.Log.Infof("📡 [%s] Request AI Server (full): BaseURL: %s", client.String(), client.BaseURL)
 
@@ -553,9 +553,9 @@ func (client *Client) callWithRequestFull(req *Request) (*LLMResponse, error) {
 	return client.Hooks.ParseMCPResponseFull(body)
 }
 
-// callWithRequest single AI API call (using Request object)
+// callWithRequest 执行单次 AI API 调用（使用 Request 对象）
 func (client *Client) callWithRequest(req *Request) (string, error) {
-	// Print current AI configuration
+	// 输出当前 AI 配置
 	client.Log.Infof("📡 [%s] Request AI Server with Builder: BaseURL: %s", client.String(), client.BaseURL)
 	client.Log.Debugf("[%s] Messages count: %d", client.String(), len(req.Messages))
 
@@ -597,33 +597,33 @@ func (client *Client) callWithRequest(req *Request) (string, error) {
 	return result, nil
 }
 
-// BuildRequestBodyFromRequest builds request body from Request object
+// BuildRequestBodyFromRequest 根据 Request 对象构建请求体
 func (client *Client) BuildRequestBodyFromRequest(req *Request) map[string]any {
-	// Convert Message to API format — must use map[string]any to support
-	// tool-call messages (tool_calls, tool_call_id fields).
+	// 将 Message 转换为 API 格式 —— 必须使用 map[string]any 才能支持
+	// 工具调用消息（tool_calls、tool_call_id 字段）。
 	messages := make([]map[string]any, 0, len(req.Messages))
 	for _, msg := range req.Messages {
 		m := map[string]any{"role": msg.Role}
 		if len(msg.ToolCalls) > 0 {
-			// Assistant message that contains tool invocations.
-			// content must be null/omitted for OpenAI compatibility.
+			// 包含工具调用的 assistant 消息。
+			// 为兼容 OpenAI，content 必须为 null 或省略。
 			m["tool_calls"] = msg.ToolCalls
 		} else if msg.ToolCallID != "" {
-			// Tool result message (role="tool").
+			// 工具结果消息（role="tool"）。
 			m["tool_call_id"] = msg.ToolCallID
 			m["content"] = msg.Content
 		} else {
 			m["content"] = msg.Content
 		}
-		// DeepSeek thinking models require reasoning_content to be echoed back
-		// in multi-turn conversations when present in assistant messages.
+		// 当 assistant 消息包含思考内容时，DeepSeek 思考模型要求
+		// 在多轮对话中回传 reasoning_content。
 		if msg.ReasoningContent != "" {
 			m["reasoning_content"] = msg.ReasoningContent
 		}
 		messages = append(messages, m)
 	}
 
-	// Guard: truncate messages if they would exceed the model's context window
+	// 守卫：如果消息会超出模型上下文窗口则截断
 	maxOut := client.MaxTokens
 	if req.MaxTokens != nil {
 		maxOut = *req.MaxTokens
@@ -637,21 +637,21 @@ func (client *Client) BuildRequestBodyFromRequest(req *Request) map[string]any {
 		}
 	}
 
-	// Build basic request body
+	// 构建基础请求体
 	requestBody := map[string]any{
 		"model":    req.Model,
 		"messages": messages,
 	}
 
-	// Add optional parameters (only add non-nil parameters)
+	// 添加可选参数（仅添加非 nil 参数）
 	if req.Temperature != nil {
 		requestBody["temperature"] = *req.Temperature
 	} else {
-		// If not set in Request, use Client's configuration
+		// 如果 Request 中未设置，使用 Client 配置
 		requestBody["temperature"] = client.Cfg.Temperature
 	}
 
-	// OpenAI newer models use max_completion_tokens instead of max_tokens
+	// OpenAI 较新模型使用 max_completion_tokens 而非 max_tokens
 	tokenKey := "max_tokens"
 	if client.Provider == ProviderOpenAI {
 		tokenKey = "max_completion_tokens"
@@ -659,7 +659,7 @@ func (client *Client) BuildRequestBodyFromRequest(req *Request) map[string]any {
 	if req.MaxTokens != nil {
 		requestBody[tokenKey] = *req.MaxTokens
 	} else {
-		// If not set in Request, use Client's MaxTokens
+		// 如果 Request 中未设置，使用 Client 的 MaxTokens
 		requestBody[tokenKey] = client.MaxTokens
 	}
 
@@ -694,12 +694,12 @@ func (client *Client) BuildRequestBodyFromRequest(req *Request) map[string]any {
 	return requestBody
 }
 
-// CallWithRequestStream streams the LLM response via SSE (Server-Sent Events).
-// onChunk is called with the full accumulated text so far after each received chunk.
-// Returns the complete final text when the stream ends.
+// CallWithRequestStream 通过 SSE（Server-Sent Events）流式返回 LLM 响应。
+// 每收到一个分块后，用截至当前的完整累积文本调用 onChunk。
+// 流结束时返回完整最终文本。
 //
-// Idle timeout: if no chunk arrives for 30 seconds the stream is cancelled automatically.
-// This prevents the scanner from blocking indefinitely on a hung or stalled connection.
+// 空闲超时：30 秒内没有分块到达则自动取消流。
+// 这可防止扫描器在挂起或停滞的连接上无限阻塞。
 func (client *Client) CallWithRequestStream(req *Request, onChunk func(string)) (string, error) {
 	if client.APIKey == "" {
 		return "", fmt.Errorf("AI API key not set")
@@ -721,8 +721,8 @@ func (client *Client) CallWithRequestStream(req *Request, onChunk func(string)) 
 		return "", err
 	}
 
-	// Idle-timeout watchdog: cancel the request if no SSE line arrives for 60 seconds.
-	// This breaks the scanner out of an indefinitely blocking Read on a hung connection.
+	// 空闲超时看门狗：60 秒内没有 SSE 行到达则取消请求。
+	// 这使扫描器能够从挂起连接上的无限阻塞 Read 中退出。
 	const idleTimeout = 60 * time.Second
 	ctx, cancel := context.WithCancel(contextFromRequest(req))
 	defer cancel()
@@ -735,10 +735,10 @@ func (client *Client) CallWithRequestStream(req *Request, onChunk func(string)) 
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				cancel() // idle timeout: kill the connection
+				cancel() // 空闲超时：终止连接
 				return
 			case <-resetCh:
-				// received a line — reset the idle timer
+				// 收到一行 —— 重置空闲计时器
 				if !t.Stop() {
 					select {
 					case <-t.C:
@@ -772,11 +772,11 @@ func (client *Client) CallWithRequestStream(req *Request, onChunk func(string)) 
 	return text, err
 }
 
-// ParseSSEStream reads an SSE response body, accumulates text deltas,
-// and calls onChunk with the full accumulated text after each chunk.
-// If onLine is non-nil, it is called after each raw SSE line is scanned
-// (useful for resetting idle-timeout watchdogs).
-// Returns the complete accumulated text and any parsed token usage (nil if absent).
+// ParseSSEStream 读取 SSE 响应体，累积文本增量，
+// 并在每个分块后用完整累积文本调用 onChunk。
+// 如果 onLine 非 nil，在扫描每条原始 SSE 行后调用它
+// （用于重置空闲超时看门狗）。
+// 返回完整累积文本和解析出的 token 用量（不存在时为 nil）。
 func ParseSSEStream(body io.Reader, onChunk func(string), onLine func()) (string, *TokenUsage, error) {
 	var accumulated strings.Builder
 	var usage *TokenUsage
@@ -810,7 +810,7 @@ func ParseSSEStream(body io.Reader, onChunk func(string), onLine func()) (string
 			} `json:"usage,omitempty"`
 		}
 		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
-			continue // skip malformed chunks
+			continue // 跳过格式错误的分块
 		}
 
 		if chunk.Usage != nil && chunk.Usage.TotalTokens > 0 {
@@ -843,8 +843,8 @@ func ParseSSEStream(body io.Reader, onChunk func(string), onLine func()) (string
 	return accumulated.String(), usage, nil
 }
 
-// ReportStreamUsage fires TokenUsageCallback with the given usage, provider, and model.
-// No-op if usage is nil or callback is unset.
+// ReportStreamUsage 使用给定的 usage、provider 和 model 触发 TokenUsageCallback。
+// usage 为 nil 或未设置回调时不做任何操作。
 func ReportStreamUsage(usage *TokenUsage, provider, model string) {
 	if usage == nil || TokenUsageCallback == nil || usage.TotalTokens <= 0 {
 		return

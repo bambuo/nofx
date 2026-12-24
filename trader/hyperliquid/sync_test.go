@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// TestHyperliquidOrderDirectionParsing tests Dir field parsing
+// TestHyperliquidOrderDirectionParsing 测试 Dir 字段解析
 func TestHyperliquidOrderDirectionParsing(t *testing.T) {
 	tests := []struct {
 		name            string
@@ -52,8 +52,8 @@ func TestHyperliquidOrderDirectionParsing(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Mock fill data structure from Hyperliquid SDK
-			// We'll test the parsing logic directly
+			// 模拟 Hyperliquid SDK 的成交数据结构
+			// 我们将直接测试解析逻辑
 			var orderAction string
 			switch tt.dirField {
 			case "Open Long":
@@ -73,9 +73,9 @@ func TestHyperliquidOrderDirectionParsing(t *testing.T) {
 	}
 }
 
-// TestHyperliquidPositionBuilding tests the complete flow of position building
+// TestHyperliquidPositionBuilding 测试仓位构建完整流程
 func TestHyperliquidPositionBuilding(t *testing.T) {
-	// Setup in-memory database
+	// 设置内存数据库
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
@@ -83,7 +83,7 @@ func TestHyperliquidPositionBuilding(t *testing.T) {
 		t.Fatalf("Failed to create test database: %v", err)
 	}
 
-	// Initialize stores
+	// 初始化存储
 	positionStore := store.NewPositionStore(db)
 	if err := positionStore.InitTables(); err != nil {
 		t.Fatalf("Failed to initialize position tables: %v", err)
@@ -96,9 +96,9 @@ func TestHyperliquidPositionBuilding(t *testing.T) {
 	exchangeType := "hyperliquid"
 	symbol := "ETHUSDT"
 
-	// Test Case 1: Open Long → Close Long (should result in 0 position)
+	// 测试用例 1：开多 → 平多（结果应为 0 仓位）
 	t.Run("Open and Close Long", func(t *testing.T) {
-		// Open Long: BUY 0.1 ETH @ 3500
+		// 开多：BUY 0.1 ETH @ 3500
 		err := posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,
 			symbol, "LONG", "open_long",
@@ -109,7 +109,7 @@ func TestHyperliquidPositionBuilding(t *testing.T) {
 			t.Fatalf("Failed to process open long: %v", err)
 		}
 
-		// Verify position created
+		// 验证仓位已创建
 		positions, err := positionStore.GetOpenPositions(traderID)
 		if err != nil {
 			t.Fatalf("Failed to get positions: %v", err)
@@ -121,18 +121,18 @@ func TestHyperliquidPositionBuilding(t *testing.T) {
 			t.Errorf("Expected quantity 0.1, got %f", positions[0].Quantity)
 		}
 
-		// Close Long: SELL 0.1 ETH @ 3600
+		// 平多：SELL 0.1 ETH @ 3600
 		err = posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,
 			symbol, "LONG", "close_long",
-			0.1, 3600, 0.5, 10.0, // PnL = (3600-3500)*0.1 = 10
+			0.1, 3600, 0.5, 10.0, // 盈亏：PnL = (3600-3500)*0.1 = 10
 			time.Now().UnixMilli(), "order-2",
 		)
 		if err != nil {
 			t.Fatalf("Failed to process close long: %v", err)
 		}
 
-		// Verify position closed
+		// 验证仓位已关闭
 		positions, err = positionStore.GetOpenPositions(traderID)
 		if err != nil {
 			t.Fatalf("Failed to get positions: %v", err)
@@ -142,12 +142,12 @@ func TestHyperliquidPositionBuilding(t *testing.T) {
 		}
 	})
 
-	// Clear positions for next test
+	// 清空仓位以进行下一测试
 	db.Exec("DELETE FROM trader_positions")
 
-	// Test Case 2: Open Short → Close Short with BUY (the bug scenario!)
+	// 测试用例 2：开空 → 用 BUY 平空（缺陷场景！）
 	t.Run("Open Short then Close with BUY", func(t *testing.T) {
-		// Open Short: SELL 0.05 ETH @ 3500
+		// 开空：SELL 0.05 ETH @ 3500
 		err := posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,
 			symbol, "SHORT", "open_short",
@@ -158,7 +158,7 @@ func TestHyperliquidPositionBuilding(t *testing.T) {
 			t.Fatalf("Failed to process open short: %v", err)
 		}
 
-		// Verify SHORT position created
+		// 验证 SHORT 仓位已创建
 		positions, err := positionStore.GetOpenPositions(traderID)
 		if err != nil {
 			t.Fatalf("Failed to get positions: %v", err)
@@ -170,19 +170,19 @@ func TestHyperliquidPositionBuilding(t *testing.T) {
 			t.Errorf("Expected SHORT position, got %s", positions[0].Side)
 		}
 
-		// Close Short: BUY 0.05 ETH @ 3400
-		// ⚠️ This is the critical test - BUY should close SHORT, not open LONG!
+		// 平空：BUY 0.05 ETH @ 3400
+		// ⚠️ 这是关键测试 —— BUY 应关闭 SHORT，而不是开 LONG！
 		err = posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,
 			symbol, "SHORT", "close_short",
-			0.05, 3400, 0.25, 5.0, // PnL = (3500-3400)*0.05 = 5
+			0.05, 3400, 0.25, 5.0, // 盈亏：PnL = (3500-3400)*0.05 = 5
 			time.Now().UnixMilli(), "order-4",
 		)
 		if err != nil {
 			t.Fatalf("Failed to process close short: %v", err)
 		}
 
-		// Verify position CLOSED (not opened a new LONG!)
+		// 验证仓位已 CLOSED（而不是开了一个新 LONG！）
 		positions, err = positionStore.GetOpenPositions(traderID)
 		if err != nil {
 			t.Fatalf("Failed to get positions: %v", err)
@@ -195,12 +195,12 @@ func TestHyperliquidPositionBuilding(t *testing.T) {
 		}
 	})
 
-	// Clear positions
+	// 清空仓位
 	db.Exec("DELETE FROM trader_positions")
 
-	// Test Case 3: Position Averaging (Open → Add → Close)
+	// 测试用例 3：仓位均价（开仓 → 加仓 → 平仓）
 	t.Run("Position Averaging", func(t *testing.T) {
-		// Open Long: BUY 0.1 ETH @ 3500
+		// 开多：BUY 0.1 ETH @ 3500
 		err := posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,
 			symbol, "LONG", "open_long",
@@ -211,7 +211,7 @@ func TestHyperliquidPositionBuilding(t *testing.T) {
 			t.Fatalf("Failed to process first open: %v", err)
 		}
 
-		// Add to Long: BUY 0.1 ETH @ 3600
+		// 加多：BUY 0.1 ETH @ 3600
 		err = posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,
 			symbol, "LONG", "open_long",
@@ -222,7 +222,7 @@ func TestHyperliquidPositionBuilding(t *testing.T) {
 			t.Fatalf("Failed to process add position: %v", err)
 		}
 
-		// Verify averaged position
+		// 验证加权均价后的仓位
 		positions, err := positionStore.GetOpenPositions(traderID)
 		if err != nil {
 			t.Fatalf("Failed to get positions: %v", err)
@@ -238,7 +238,7 @@ func TestHyperliquidPositionBuilding(t *testing.T) {
 			t.Errorf("Expected avg price %f, got %f", expectedAvgPrice, positions[0].EntryPrice)
 		}
 
-		// Close all: SELL 0.2 ETH @ 3700
+		// 全部平仓：SELL 0.2 ETH @ 3700
 		err = posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,
 			symbol, "LONG", "close_long",
@@ -249,7 +249,7 @@ func TestHyperliquidPositionBuilding(t *testing.T) {
 			t.Fatalf("Failed to process close: %v", err)
 		}
 
-		// Verify fully closed
+		// 验证已完全平仓
 		positions, err = positionStore.GetOpenPositions(traderID)
 		if err != nil {
 			t.Fatalf("Failed to get positions: %v", err)
@@ -259,12 +259,12 @@ func TestHyperliquidPositionBuilding(t *testing.T) {
 		}
 	})
 
-	// Clear positions
+	// 清空仓位
 	db.Exec("DELETE FROM trader_positions")
 
-	// Test Case 4: Partial Close
+	// 测试用例 4：部分平仓
 	t.Run("Partial Close", func(t *testing.T) {
-		// Open Long: BUY 1.0 ETH @ 3500
+		// 开多：BUY 1.0 ETH @ 3500
 		err := posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,
 			symbol, "LONG", "open_long",
@@ -275,7 +275,7 @@ func TestHyperliquidPositionBuilding(t *testing.T) {
 			t.Fatalf("Failed to process open: %v", err)
 		}
 
-		// Partial Close: SELL 0.3 ETH @ 3600
+		// 部分平仓：SELL 0.3 ETH @ 3600
 		err = posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,
 			symbol, "LONG", "close_long",
@@ -286,7 +286,7 @@ func TestHyperliquidPositionBuilding(t *testing.T) {
 			t.Fatalf("Failed to process partial close: %v", err)
 		}
 
-		// Verify remaining position
+		// 验证剩余仓位
 		positions, err := positionStore.GetOpenPositions(traderID)
 		if err != nil {
 			t.Fatalf("Failed to get positions: %v", err)
@@ -303,9 +303,9 @@ func TestHyperliquidPositionBuilding(t *testing.T) {
 	})
 }
 
-// TestHyperliquidBugScenario tests the exact bug we fixed
+// TestHyperliquidBugScenario 测试我们修复的具体缺陷
 func TestHyperliquidBugScenario(t *testing.T) {
-	// Setup database
+	// 设置数据库
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
@@ -324,25 +324,25 @@ func TestHyperliquidBugScenario(t *testing.T) {
 	exchangeID := "test-exchange"
 	exchangeType := "hyperliquid"
 
-	// Simulate the exact scenario from the bug report
-	// Account has 30 USDT, should not be able to hold 1.7 ETH
+	// 模拟缺陷报告中的确切场景
+	// 账户只有 30 USDT，不应能持有 1.7 ETH
 
 	trades := []struct {
-		action   string
-		side     string
-		symbol   string
-		qty      float64
-		price    float64
-		fee      float64
-		pnl      float64
+		action string
+		side   string
+		symbol string
+		qty    float64
+		price  float64
+		fee    float64
+		pnl    float64
 	}{
-		// Order 853: Open Short
+		// 订单 853：开空
 		{"open_short", "SHORT", "ETHUSDT", 0.0472, 3500, 0.2, 0},
-		// Order 854: Close Short (was incorrectly classified as open_long)
+		// 订单 854：平空（曾被错误分类为 open_long）
 		{"close_short", "SHORT", "ETHUSDT", 0.0472, 3400, 0.2, 4.72},
-		// Order 855: Open Long
+		// 订单 855：开多
 		{"open_long", "LONG", "ETHUSDT", 0.05, 3450, 0.2, 0},
-		// Order 856: Close Long
+		// 订单 856：平多
 		{"close_long", "LONG", "ETHUSDT", 0.05, 3550, 0.2, 5.0},
 	}
 
@@ -359,7 +359,7 @@ func TestHyperliquidBugScenario(t *testing.T) {
 		}
 	}
 
-	// Verify: Should have 0 open positions
+	// 验证：应有 0 个未平仓仓位
 	positions, err := positionStore.GetOpenPositions(traderID)
 	if err != nil {
 		t.Fatalf("Failed to get positions: %v", err)
@@ -372,7 +372,7 @@ func TestHyperliquidBugScenario(t *testing.T) {
 		}
 	}
 
-	// Verify closed positions have correct PnL
+	// 验证已平仓仓位具有正确 PnL
 	allPositions, err := positionStore.GetClosedPositions(traderID, 100)
 	if err != nil {
 		t.Fatalf("Failed to get closed positions: %v", err)
@@ -385,8 +385,8 @@ func TestHyperliquidBugScenario(t *testing.T) {
 		}
 	}
 
-	expectedTotalPnL := 4.72 + 5.0 // Sum of both close trades
-	// Use tolerance for floating point comparison
+	expectedTotalPnL := 4.72 + 5.0 // 两笔平仓成交之和
+	// 浮点比较使用容差
 	if math.Abs(totalPnL-expectedTotalPnL) > 0.01 {
 		t.Errorf("Expected total PnL %.2f, got %.2f", expectedTotalPnL, totalPnL)
 	}

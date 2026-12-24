@@ -9,13 +9,13 @@ function td(lang: string, zh: string, id: string, en: string) {
 }
 
 /**
- * KlineChart shows a live candlestick chart. History is seeded from the backend
- * kline endpoint, then the latest bar streams in real time from Hyperliquid's
- * public `candle` WebSocket (the forming candle ticks live and rolls over each
- * interval). Resolves crypto majors to the main dex and synthetic markets to
- * the `xyz:` builder dex, matching the order book.
+ * KlineChart 显示实时蜡烛图。历史数据由后端 kline 端点
+ * 预填充，随后最新柱线从 Hyperliquid 公开 `candle` WebSocket
+ * 实时流式传入（未完成蜡烛实时跳动，并在每个周期
+ * 切换）。主流加密货币解析到主 DEX，合成市场解析到
+ * `xyz:` 构建者 DEX，与订单簿一致。
  *
- * Real OHLC only — no synthetic data.
+ * 仅使用真实 OHLC —— 无合成数据。
  */
 
 const HL_INFO = 'https://api.hyperliquid.xyz/info'
@@ -29,9 +29,9 @@ function baseSymbol(raw: string): string {
 
 interface KlineChartProps {
   symbol: string
-  /** target chart height in px (ignored when fill) */
+  /* * 目标图表高度（px，fill 模式下忽略） */
   height?: number
-  /** stretch the chart to fill the parent's remaining height */
+  /* * 拉伸图表以填满父容器剩余高度 */
   fill?: boolean
   language?: string
 }
@@ -39,14 +39,14 @@ interface KlineChartProps {
 export function KlineChart({ symbol, height = 360, fill = false, language = 'en' }: KlineChartProps) {
   const base = baseSymbol(symbol || '')
 
-  // history seed (resynced occasionally; the WS carries the live bar)
+  // 历史种子（偶尔重新同步；实时柱线由 WS 提供）
   const { data: seed, isLoading } = useSWR(
     base ? ['kline', base, INTERVAL] : null,
     () => api.getKlines(base, INTERVAL, 'hyperliquid', MAX_BARS, true),
     { refreshInterval: 60000, revalidateOnFocus: false, shouldRetryOnError: false, keepPreviousData: true },
   )
 
-  // resolve the Hyperliquid coin id (xyz: dex membership)
+  // 解析 Hyperliquid coin id（xyz: dex 成员关系）
   const [xyzSet, setXyzSet] = useState<Set<string>>(new Set())
   useEffect(() => {
     let alive = true
@@ -65,7 +65,7 @@ export function KlineChart({ symbol, height = 360, fill = false, language = 'en'
   }, [])
   const coin = useMemo(() => (base ? (xyzSet.has(base) ? `xyz:${base}` : base) : ''), [base, xyzSet])
 
-  // live bar from the candle WS
+  // 来自 candle WS 的实时柱线
   const [liveBar, setLiveBar] = useState<Kline | null>(null)
   const [wsLive, setWsLive] = useState(false)
   const pending = useRef<Kline | null>(null)
@@ -115,13 +115,13 @@ export function KlineChart({ symbol, height = 360, fill = false, language = 'en'
       try {
         ws?.send(JSON.stringify({ method: 'unsubscribe', subscription: { type: 'candle', coin, interval: INTERVAL } }))
       } catch {
-        /* socket gone */
+        /* socket 已关闭 */
       }
       ws?.close()
     }
   }, [coin])
 
-  // merge the live bar into the seeded history
+  // 将实时柱线合并进种子历史
   const candles = useMemo(() => {
     const hist = seed ?? []
     if (!liveBar) return hist

@@ -1,6 +1,6 @@
 name: PR Docker Compose Healthcheck
 
-# Verify docker-compose.yml healthcheck config works correctly in Alpine containers
+# 验证 docker-compose.yml 的健康检查配置可在 Alpine 容器中正常工作
 on:
   pull_request:
     branches:
@@ -27,7 +27,7 @@ jobs:
       - name: Create minimal .env for testing
         run: |
           cat > .env <<EOF
-          # Minimal config for healthcheck testing
+          # 用于健康检查测试的最小配置
           NOFX_BACKEND_PORT=8080
           NOFX_FRONTEND_PORT=3000
           NOFX_TIMEZONE=UTC
@@ -101,7 +101,7 @@ jobs:
         run: |
           echo "🔍 Verifying healthcheck commands use Alpine-compatible tools..."
 
-          # Check that docker-compose.yml uses wget (not curl)
+          # 检查 docker-compose.yml 使用 wget（而非 curl）
           if grep -q 'test:.*curl' docker-compose.yml; then
             echo "❌ ERROR: docker-compose.yml uses 'curl' which doesn't exist in Alpine!"
             echo ""
@@ -120,12 +120,12 @@ jobs:
         run: |
           echo "🧪 Testing healthcheck commands directly..."
 
-          # Test backend healthcheck command
+          # 测试后端健康检查命令
           echo "Testing backend healthcheck..."
           docker exec nofx-trading wget --no-verbose --tries=1 --spider http://localhost:8080/api/health
           echo "✅ Backend healthcheck command works"
 
-          # Test frontend healthcheck command
+          # 测试前端健康检查命令
           echo "Testing frontend healthcheck..."
           docker exec nofx-frontend wget --no-verbose --tries=1 --spider http://127.0.0.1/health
           echo "✅ Frontend healthcheck command works"

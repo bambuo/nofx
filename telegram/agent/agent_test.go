@@ -11,9 +11,9 @@ import (
 	"nofx/mcp"
 )
 
-// mockLLM implements mcp.AIClient using pre-programmed LLMResponse objects.
-// Native function calling: CallWithRequestFull is the primary method;
-// CallWithRequest and CallWithRequestStream are stubs kept for interface compliance.
+// mockLLM 使用预先编排的 LLMResponse 对象实现 mcp.AIClient。
+// 原生函数调用：CallWithRequestFull 是主要方法；
+// CallWithRequest 和 CallWithRequestStream 是为满足接口而保留的桩方法。
 type mockLLM struct {
 	responses []*mcp.LLMResponse
 	calls     int
@@ -58,7 +58,7 @@ func (m *mockLLM) next() (*mcp.LLMResponse, error) {
 	return &mcp.LLMResponse{Content: "OK"}, nil
 }
 
-// toolCall builds a mock LLM response that contains a single tool invocation.
+// toolCall 构建包含单次工具调用的模拟 LLM 响应。
 func toolCall(id, method, path string, body string) *mcp.LLMResponse {
 	if body == "" {
 		body = "{}"
@@ -75,7 +75,7 @@ func toolCall(id, method, path string, body string) *mcp.LLMResponse {
 	}
 }
 
-// textReply builds a mock LLM response with a plain-text final answer.
+// textReply 构建包含纯文本最终答案的模拟 LLM 响应。
 func textReply(content string) *mcp.LLMResponse {
 	return &mcp.LLMResponse{Content: content}
 }
@@ -86,7 +86,7 @@ func mockGetLLM(llm *mockLLM) func() mcp.AIClient {
 
 const testPrompt = "You are a test assistant."
 
-// mockAPIServer creates a test HTTP server with configurable route handlers.
+// mockAPIServer 创建可配置路由处理器的测试 HTTP 服务器。
 func mockAPIServer(handlers map[string]string) (*httptest.Server, int) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := r.Method + " " + r.URL.Path
@@ -94,7 +94,7 @@ func mockAPIServer(handlers map[string]string) (*httptest.Server, int) {
 			w.Write([]byte(body)) //nolint:errcheck
 			return
 		}
-		// Also try path-only match (for GET)
+		// 也尝试仅匹配路径（用于 GET）
 		if body, ok := handlers[r.URL.Path]; ok {
 			w.Write([]byte(body)) //nolint:errcheck
 			return
@@ -107,9 +107,9 @@ func mockAPIServer(handlers map[string]string) (*httptest.Server, int) {
 	return srv, port
 }
 
-// ── Basic agent behaviour ──────────────────────────────────────────────────
+// ── 基础代理行为 ──────────────────────────────────────────────────
 
-// TestAgentDirectReply: LLM replies with text (no tool calls) — one LLM call.
+// TestAgentDirectReply：LLM 回复文本（无工具调用）—— 一次 LLM 调用。
 func TestAgentDirectReply(t *testing.T) {
 	llm := &mockLLM{responses: []*mcp.LLMResponse{textReply("Hello! How can I help you?")}}
 	a := New(8080, "tok", "test-user", mockGetLLM(llm), testPrompt)
@@ -124,7 +124,7 @@ func TestAgentDirectReply(t *testing.T) {
 	}
 }
 
-// TestAgentAPICall: LLM makes one tool call, gets result, gives final reply — two LLM calls.
+// TestAgentAPICall：LLM 调用一次工具、获得结果并给出最终回复 —— 两次 LLM 调用。
 func TestAgentAPICall(t *testing.T) {
 	srv, port := mockAPIServer(map[string]string{
 		"/api/my-traders": `[{"trader_id":"t1","trader_name":"BTC Trader","is_running":false}]`,
@@ -147,7 +147,7 @@ func TestAgentAPICall(t *testing.T) {
 	}
 }
 
-// TestAgentMultiStep: LLM chains two tool calls before final reply — three LLM calls.
+// TestAgentMultiStep：LLM 在最终回复前串行调用两次工具 —— 三次 LLM 调用。
 func TestAgentMultiStep(t *testing.T) {
 	srv, port := mockAPIServer(map[string]string{
 		"/api/account":   `{"total_equity":1000}`,
@@ -172,7 +172,7 @@ func TestAgentMultiStep(t *testing.T) {
 	}
 }
 
-// TestAgentAPIResultInContext: tool result must appear as a tool message in the next LLM call.
+// TestAgentAPIResultInContext：工具结果必须作为 tool 消息出现在下一次 LLM 调用中。
 func TestAgentAPIResultInContext(t *testing.T) {
 	srv, port := mockAPIServer(map[string]string{
 		"/api/account": `{"balance":1234.56}`,
@@ -186,7 +186,7 @@ func TestAgentAPIResultInContext(t *testing.T) {
 	a := New(port, "tok", "test-user", mockGetLLM(llm), testPrompt)
 	a.Run("show balance", nil)
 
-	// The last request must contain a tool-result message with the balance data.
+	// 最后一次请求必须包含带余额数据的工具结果消息。
 	found := false
 	for _, msg := range llm.lastMsgs {
 		if msg.Role == "tool" && strings.Contains(msg.Content, "balance") {
@@ -199,21 +199,21 @@ func TestAgentAPIResultInContext(t *testing.T) {
 	}
 }
 
-// ── Narration-free architecture tests ─────────────────────────────────────
+// ── 无旁白架构测试 ─────────────────────────────────────
 
-// TestNarrationStructurallyImpossible: when ToolCalls are present in the response,
-// any Content field is ignored and never surfaced to the user.
-// In real LLM APIs, Content is always empty alongside ToolCalls, but we verify
-// our agent handles a malformed response defensively.
+// TestNarrationStructurallyImpossible：当响应中存在 ToolCalls 时，
+// 任何 Content 字段都会被忽略，绝不会展示给用户。
+// 真实 LLM API 中 ToolCalls 同时出现的 Content 总为空，但我们验证
+// 代理会防御性地处理格式异常的响应。
 func TestNarrationStructurallyImpossible(t *testing.T) {
 	srv, port := mockAPIServer(map[string]string{
 		"/api/strategies": `[{"id":"s1","name":"BTC Trend"}]`,
 	})
 	defer srv.Close()
 
-	// Simulate a (malformed) response that has both Content and ToolCalls.
+	// 模拟同时包含 Content 和 ToolCalls 的（异常）响应。
 	malformed := &mcp.LLMResponse{
-		Content: "Now I will look up your strategies.", // narration — must NOT reach user
+		Content: "Now I will look up your strategies.", // 旁白 —— 绝不能到达用户
 		ToolCalls: []mcp.ToolCall{{
 			ID:   "c1",
 			Type: "function",
@@ -239,7 +239,7 @@ func TestNarrationStructurallyImpossible(t *testing.T) {
 	}
 }
 
-// TestOnChunkCalledWithFinalReply: onChunk receives the complete final reply.
+// TestOnChunkCalledWithFinalReply：onChunk 接收完整的最终回复。
 func TestOnChunkCalledWithFinalReply(t *testing.T) {
 	srv, port := mockAPIServer(map[string]string{
 		"/api/account": `{"equity":500}`,
@@ -260,7 +260,7 @@ func TestOnChunkCalledWithFinalReply(t *testing.T) {
 	if reply != "Equity: 500 USDT." {
 		t.Fatalf("unexpected reply: %q", reply)
 	}
-	// Should have received ⏳ for the tool call, then the final reply.
+	// 应已收到工具调用的 ⏳，随后收到最终回复。
 	if len(chunks) < 2 {
 		t.Fatalf("expected at least 2 chunks (⏳ + final), got: %v", chunks)
 	}
@@ -270,10 +270,10 @@ func TestOnChunkCalledWithFinalReply(t *testing.T) {
 	}
 }
 
-// ── Workflow tests ─────────────────────────────────────────────────────────
+// ── 工作流测试 ─────────────────────────────────────────────────────────
 
-// TestCreateStrategyWorkflow: simulates creating a BTC trend strategy.
-// Verifies: POST strategy → GET verify → final reply shows strategy info.
+// TestCreateStrategyWorkflow：模拟创建 BTC 趋势策略。
+// 验证：POST 创建策略 → GET 验证 → 最终回复显示策略信息。
 func TestCreateStrategyWorkflow(t *testing.T) {
 	srv, port := mockAPIServer(map[string]string{
 		"POST /api/strategies":   `{"id":"s1","name":"BTC Trend"}`,
@@ -297,8 +297,8 @@ func TestCreateStrategyWorkflow(t *testing.T) {
 	}
 }
 
-// TestFullSetupWorkflow: create strategy → verify → create trader → start trader.
-// This is the "create strategy and start it" workflow.
+// TestFullSetupWorkflow：创建策略 → 验证 → 创建交易员 → 启动交易员。
+// 这是 "创建策略并启动" 的工作流。
 func TestFullSetupWorkflow(t *testing.T) {
 	calls := map[string]int{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -348,7 +348,7 @@ func TestFullSetupWorkflow(t *testing.T) {
 	}
 }
 
-// TestStartExistingTrader: when trader already exists, just start it.
+// TestStartExistingTrader：交易员已存在时直接启动它。
 func TestStartExistingTrader(t *testing.T) {
 	calls := map[string]int{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -383,16 +383,16 @@ func TestStartExistingTrader(t *testing.T) {
 	}
 }
 
-// ── Safety limit ───────────────────────────────────────────────────────────
+// ── 安全上限 ───────────────────────────────────────────────────────────
 
-// TestMaxIterations: agent terminates after maxIterations and returns fallback message.
+// TestMaxIterations：代理在达到 maxIterations 后终止并返回回退消息。
 func TestMaxIterations(t *testing.T) {
 	srv, port := mockAPIServer(map[string]string{
 		"/api/account": `{"ok":true}`,
 	})
 	defer srv.Close()
 
-	// Always returns another tool call — should hit max iterations.
+	// 始终返回另一次工具调用 —— 应触发最大迭代次数。
 	responses := make([]*mcp.LLMResponse, maxIterations+2)
 	for i := range responses {
 		responses[i] = toolCall(fmt.Sprintf("c%d", i), "GET", "/api/account", "{}")
@@ -405,13 +405,13 @@ func TestMaxIterations(t *testing.T) {
 	if reply == "" {
 		t.Fatalf("expected a fallback reply, got empty string")
 	}
-	// Agent should have made exactly maxIterations tool-call LLM calls.
+	// 代理总共应恰好发起 maxIterations 次带工具调用的 LLM 请求。
 	if llm.calls != maxIterations {
 		t.Fatalf("expected %d LLM calls (max iterations), got %d", maxIterations, llm.calls)
 	}
 }
 
-// TestToolCallIDPropagated: tool result messages carry the correct ToolCallID.
+// TestToolCallIDPropagated：工具结果消息携带正确的 ToolCallID。
 func TestToolCallIDPropagated(t *testing.T) {
 	srv, port := mockAPIServer(map[string]string{
 		"/api/account": `{"balance":999}`,
@@ -425,7 +425,7 @@ func TestToolCallIDPropagated(t *testing.T) {
 	a := New(port, "tok", "test-user", mockGetLLM(llm), testPrompt)
 	a.Run("check balance", nil)
 
-	// Find the tool result message and verify ToolCallID matches.
+	// 查找工具结果消息并验证 ToolCallID 匹配。
 	found := false
 	for _, msg := range llm.lastMsgs {
 		if msg.Role == "tool" && msg.ToolCallID == "call-xyz-123" {

@@ -11,26 +11,26 @@ import (
 	"gorm.io/gorm"
 )
 
-// ExchangeStore exchange storage
+// ExchangeStore 交易所存储
 type ExchangeStore struct {
 	db *gorm.DB
 }
 
-// Exchange exchange configuration
+// Exchange 交易所配置
 type Exchange struct {
 	ID                      string                 `gorm:"primaryKey" json:"id"`
 	ExchangeType            string                 `gorm:"column:exchange_type;not null;default:''" json:"exchange_type"`
 	AccountName             string                 `gorm:"column:account_name;not null;default:''" json:"account_name"`
 	UserID                  string                 `gorm:"column:user_id;not null;default:default;index" json:"user_id"`
 	Name                    string                 `gorm:"not null" json:"name"`
-	Type                    string                 `gorm:"not null" json:"type"` // "cex" or "dex"
+	Type                    string                 `gorm:"not null" json:"type"` // "cex" 或 "dex"
 	Enabled                 bool                   `gorm:"default:false" json:"enabled"`
 	APIKey                  crypto.EncryptedString `gorm:"column:api_key;default:''" json:"apiKey"`
 	SecretKey               crypto.EncryptedString `gorm:"column:secret_key;default:''" json:"secretKey"`
 	Passphrase              crypto.EncryptedString `gorm:"column:passphrase;default:''" json:"passphrase"`
 	Testnet                 bool                   `gorm:"default:false" json:"testnet"`
 	HyperliquidWalletAddr   string                 `gorm:"column:hyperliquid_wallet_addr;default:''" json:"hyperliquidWalletAddr"`
-	HyperliquidUnifiedAcct  bool                   `gorm:"column:hyperliquid_unified_account;default:true" json:"hyperliquidUnifiedAccount"` // Unified Account mode (Spot as collateral)
+	HyperliquidUnifiedAcct  bool                   `gorm:"column:hyperliquid_unified_account;default:true" json:"hyperliquidUnifiedAccount"` // 统一账户模式（现货作为保证金）
 	AsterUser               string                 `gorm:"column:aster_user;default:''" json:"asterUser"`
 	AsterSigner             string                 `gorm:"column:aster_signer;default:''" json:"asterSigner"`
 	AsterPrivateKey         crypto.EncryptedString `gorm:"column:aster_private_key;default:''" json:"asterPrivateKey"`
@@ -44,18 +44,18 @@ type Exchange struct {
 
 func (Exchange) TableName() string { return "exchanges" }
 
-// NewExchangeStore creates a new ExchangeStore
+// NewExchangeStore 创建新的 ExchangeStore
 func NewExchangeStore(db *gorm.DB) *ExchangeStore {
 	return &ExchangeStore{db: db}
 }
 
 func (s *ExchangeStore) initTables() error {
-	// For PostgreSQL with existing table, skip AutoMigrate
+	// PostgreSQL 已存在表时跳过 AutoMigrate
 	if s.db.Dialector.Name() == "postgres" {
 		var tableExists int64
 		s.db.Raw(`SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'exchanges'`).Scan(&tableExists)
 		if tableExists > 0 {
-			// Still run schema/data migrations
+			// 仍执行 schema/数据迁移
 			s.migrateToMultiAccount()
 			s.db.Model(&Exchange{}).Where("account_name = '' OR account_name IS NULL").Update("account_name", "Default")
 			if err := s.cleanupIncompleteExchangeConfigs(); err != nil {
@@ -69,12 +69,12 @@ func (s *ExchangeStore) initTables() error {
 		return err
 	}
 
-	// Run migration to multi-account if needed
+	// 必要时迁移到多账户结构
 	if err := s.migrateToMultiAccount(); err != nil {
 		logger.Warnf("Multi-account migration warning: %v", err)
 	}
 
-	// Fix empty account_name for existing records
+	// 修复现有记录中为空的 account_name
 	s.db.Model(&Exchange{}).Where("account_name = '' OR account_name IS NULL").Update("account_name", "Default")
 	if err := s.cleanupIncompleteExchangeConfigs(); err != nil {
 		logger.Warnf("Exchange cleanup migration warning: %v", err)
@@ -118,9 +118,9 @@ func (s *ExchangeStore) cleanupIncompleteExchangeConfigs() error {
 	return nil
 }
 
-// migrateToMultiAccount migrates old schema (id=exchange_type) to new schema (id=UUID)
+// migrateToMultiAccount 将旧 schema（id=exchange_type）迁移到新 schema（id=UUID）
 func (s *ExchangeStore) migrateToMultiAccount() error {
-	// Check if migration is needed by looking for old-style IDs (non-UUID)
+	// 通过查找旧式 ID（非 UUID）检查是否需要迁移
 	var count int64
 	err := s.db.Model(&Exchange{}).
 		Where("exchange_type = '' AND id IN ?", []string{"binance", "bybit", "okx", "bitget", "hyperliquid", "aster", "lighter"}).
@@ -135,7 +135,7 @@ func (s *ExchangeStore) migrateToMultiAccount() error {
 
 	logger.Infof("🔄 Migrating %d exchange records to multi-account schema...", count)
 
-	// Get all old records
+	// 获取所有旧记录
 	var records []Exchange
 	err = s.db.Where("exchange_type = '' AND id IN ?", []string{"binance", "bybit", "okx", "bitget", "hyperliquid", "aster", "lighter"}).
 		Find(&records).Error
@@ -143,20 +143,20 @@ func (s *ExchangeStore) migrateToMultiAccount() error {
 		return err
 	}
 
-	// Begin transaction
+	// 开始事务
 	return s.db.Transaction(func(tx *gorm.DB) error {
 		for _, r := range records {
 			newID := uuid.New().String()
-			oldID := r.ID // This is the exchange type (e.g., "binance")
+			oldID := r.ID // 这是交易所类型（例如 "binance"）
 
-			// Update traders table to use new UUID
+			// 更新 traders 表以使用新的 UUID
 			if err := tx.Exec("UPDATE traders SET exchange_id = ? WHERE exchange_id = ? AND user_id = ?",
 				newID, oldID, r.UserID).Error; err != nil {
 				logger.Errorf("Failed to update traders for exchange %s: %v", oldID, err)
 				return err
 			}
 
-			// Update the exchange record
+			// 更新交易所记录
 			if err := tx.Model(&Exchange{}).
 				Where("id = ? AND user_id = ?", oldID, r.UserID).
 				Updates(map[string]any{
@@ -175,11 +175,11 @@ func (s *ExchangeStore) migrateToMultiAccount() error {
 }
 
 func (s *ExchangeStore) initDefaultData() error {
-	// No longer pre-populate exchanges - create on demand when user configures
+	// 不再预置交易所 —— 在用户配置时按需创建
 	return nil
 }
 
-// List gets user's exchange list
+// List 获取用户的交易所列表
 func (s *ExchangeStore) List(userID string) ([]*Exchange, error) {
 	var exchanges []*Exchange
 	err := s.db.Where("user_id = ?", userID).Order("exchange_type, account_name").Find(&exchanges).Error
@@ -189,7 +189,7 @@ func (s *ExchangeStore) List(userID string) ([]*Exchange, error) {
 	return exchanges, nil
 }
 
-// GetByID gets a specific exchange by UUID
+// GetByID 按 UUID 获取指定交易所
 func (s *ExchangeStore) GetByID(userID, id string) (*Exchange, error) {
 	var exchange Exchange
 	err := s.db.Where("id = ? AND user_id = ?", id, userID).First(&exchange).Error
@@ -199,7 +199,7 @@ func (s *ExchangeStore) GetByID(userID, id string) (*Exchange, error) {
 	return &exchange, nil
 }
 
-// getExchangeNameAndType returns the display name and type for an exchange type
+// getExchangeNameAndType 返回交易所类型的显示名称和类型
 func getExchangeNameAndType(exchangeType string) (name string, typ string) {
 	switch exchangeType {
 	case "binance":
@@ -223,7 +223,7 @@ func getExchangeNameAndType(exchangeType string) (name string, typ string) {
 	}
 }
 
-// Create creates a new exchange account with UUID
+// Create 使用 UUID 创建新的交易所账户
 func (s *ExchangeStore) Create(userID, exchangeType, accountName string, enabled bool,
 	apiKey, secretKey, passphrase string, testnet bool,
 	hyperliquidWalletAddr string, hyperliquidUnifiedAcct bool,
@@ -273,7 +273,7 @@ func (s *ExchangeStore) Create(userID, exchangeType, accountName string, enabled
 	return id, nil
 }
 
-// Update updates exchange configuration by UUID
+// Update 按 UUID 更新交易所配置
 func (s *ExchangeStore) Update(userID, id string, enabled bool, apiKey, secretKey, passphrase string, testnet bool,
 	hyperliquidWalletAddr string, hyperliquidUnifiedAcct bool,
 	asterUser, asterSigner, asterPrivateKey, lighterWalletAddr, lighterPrivateKey, lighterApiKeyPrivateKey string, lighterApiKeyIndex int) error {
@@ -292,7 +292,7 @@ func (s *ExchangeStore) Update(userID, id string, enabled bool, apiKey, secretKe
 		"updated_at":                  time.Now().UTC(),
 	}
 
-	// Only update encrypted fields if not empty
+	// 仅在非空时更新加密字段
 	if apiKey != "" {
 		updates["api_key"] = crypto.EncryptedString(apiKey)
 	}
@@ -322,7 +322,7 @@ func (s *ExchangeStore) Update(userID, id string, enabled bool, apiKey, secretKe
 	return nil
 }
 
-// UpdateAccountName updates the account name for an exchange
+// UpdateAccountName 更新交易所的账户名称
 func (s *ExchangeStore) UpdateAccountName(userID, id, accountName string) error {
 	result := s.db.Model(&Exchange{}).
 		Where("id = ? AND user_id = ?", id, userID).
@@ -339,7 +339,7 @@ func (s *ExchangeStore) UpdateAccountName(userID, id, accountName string) error 
 	return nil
 }
 
-// Delete deletes an exchange account
+// Delete 删除交易所账户
 func (s *ExchangeStore) Delete(userID, id string) error {
 	result := s.db.Where("id = ? AND user_id = ?", id, userID).Delete(&Exchange{})
 	if result.Error != nil {
@@ -352,20 +352,20 @@ func (s *ExchangeStore) Delete(userID, id string) error {
 	return nil
 }
 
-// CreateLegacy creates exchange configuration (legacy API for backward compatibility)
-// This method is deprecated, use Create instead
+// CreateLegacy 创建交易所配置（用于向后兼容的旧版 API）
+// 此方法已弃用，请改用 Create
 func (s *ExchangeStore) CreateLegacy(userID, id, name, typ string, enabled bool, apiKey, secretKey string, testnet bool,
 	hyperliquidWalletAddr, asterUser, asterSigner, asterPrivateKey string) error {
 
-	// Check if this is an old-style ID (exchange type as ID)
+	// 检查是否为旧式 ID（以交易所类型作为 ID）
 	if id == "binance" || id == "bybit" || id == "okx" || id == "bitget" || id == "hyperliquid" || id == "aster" || id == "lighter" {
 		_, err := s.Create(userID, id, "Default", enabled, apiKey, secretKey, "", testnet,
-			hyperliquidWalletAddr, true, // Default to Unified Account mode
+			hyperliquidWalletAddr, true, // 默认使用统一账户模式
 			asterUser, asterSigner, asterPrivateKey, "", "", "", 0)
 		return err
 	}
 
-	// Otherwise assume it's already a UUID
+	// 否则假定它已经是 UUID
 	exchange := &Exchange{
 		ID:                    id,
 		UserID:                userID,

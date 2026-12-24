@@ -7,7 +7,7 @@ import (
 	"strconv"
 )
 
-// Kline get kline data ,startTime and size is optional
+// Kline 获取 K 线数据，startTime 和 size 可选
 func (c *CoinankClient) Kline(ctx context.Context, symbol string, exchange coinank_enum.Exchange,
 	startTime int64, endTime int64,
 	size int, interval coinank_enum.Interval) ([]KlineResult, error) {

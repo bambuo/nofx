@@ -113,7 +113,7 @@ func TestSanitizeExchangeConfigForLog(t *testing.T) {
 
 	result := SanitizeExchangeConfigForLog(exchanges)
 
-	// Check Binance configuration
+	// 检查 Binance 配置
 	binanceConfig, ok := result["binance"].(map[string]any)
 	if !ok {
 		t.Fatal("binance config not found or wrong type")
@@ -137,7 +137,7 @@ func TestSanitizeExchangeConfigForLog(t *testing.T) {
 		t.Errorf("expected masked secret_key='bina****cdef', got %q", maskedSecretKey)
 	}
 
-	// Check OKX passphrase is masked (regression: previously not covered)
+	// 检查 OKX passphrase 已脱敏（回归：此前未覆盖）
 	okxConfig, ok := result["okx"].(map[string]any)
 	if !ok {
 		t.Fatal("okx config not found or wrong type")
@@ -150,7 +150,7 @@ func TestSanitizeExchangeConfigForLog(t *testing.T) {
 		t.Errorf("expected masked passphrase='okx_****alue', got %q", maskedPassphrase)
 	}
 
-	// Check Lighter API key private key is masked (regression: previously not covered)
+	// 检查 Lighter API key 私钥已脱敏（回归：此前未覆盖）
 	lighterConfig, ok := result["lighter"].(map[string]any)
 	if !ok {
 		t.Fatal("lighter config not found or wrong type")
@@ -163,7 +163,7 @@ func TestSanitizeExchangeConfigForLog(t *testing.T) {
 		t.Errorf("expected masked lighter_api_key_private_key='ligh****cdef', got %q", maskedLighterAPIKey)
 	}
 
-	// Check Hyperliquid configuration
+	// 检查 Hyperliquid 配置
 	hlConfig, ok := result["hyperliquid"].(map[string]any)
 	if !ok {
 		t.Fatal("hyperliquid config not found or wrong type")
@@ -174,16 +174,16 @@ func TestSanitizeExchangeConfigForLog(t *testing.T) {
 		t.Fatal("hyperliquid_wallet_addr not found or wrong type")
 	}
 
-	// Wallet address should not be masked
+	// 钱包地址不应脱敏
 	if walletAddr != "0x1234567890abcdef1234567890abcdef12345678" {
 		t.Errorf("wallet address should not be masked, got %q", walletAddr)
 	}
 }
 
-// TestSanitizeExchangeConfigForLog_NoPlaintextSecrets renders the sanitized log
-// output exactly as the handler does (`%+v`) and asserts that no plaintext
-// secret — including the passphrase and lighter API key private key that were
-// historically not redacted — survives into the log line.
+// TestSanitizeExchangeConfigForLog_NoPlaintextSecrets 按处理器方式（`%+v`）渲染脱敏日志，
+// 并断言没有任何明文密钥进入日志行，包括历史上未隐去的
+// passphrase 和 lighter API key 私钥。
+// （这些内容原本未脱敏。）
 func TestSanitizeExchangeConfigForLog_NoPlaintextSecrets(t *testing.T) {
 	secrets := map[string]string{
 		"api_key":                     "binance_api_key_1234567890abcdef",

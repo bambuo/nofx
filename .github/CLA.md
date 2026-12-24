@@ -1,52 +1,52 @@
-# NOFX Contributor License Agreement
+# NOFX 贡献者许可协议
 
-Thank you for your interest in contributing to NOFX. This Contributor License Agreement ("CLA") documents the rights granted by contributors to the Project.
+感谢您愿意为 NOFX 做出贡献。本贡献者许可协议（CLA）用于说明贡献者向项目授予的权利。
 
-## 1. Definitions
+## 1. 定义
 
-- **"Contribution"** means any code, documentation, or other original work submitted to the Project.
-- **"You"** means the individual or entity submitting the Contribution.
-- **"Project"** means NOFX (https://github.com/NoFxAiOS/nofx).
+- **“贡献”**：提交给项目的任何代码、文档或其他原创作品。
+- **“您”**：提交贡献的个人或实体。
+- **“项目”**：NOFX（https://github.com/NoFxAiOS/nofx）。
 
-## 2. Grant of Rights
+## 2. 权利授予
 
-By submitting a Contribution, you grant the Project a perpetual, worldwide, non-exclusive, royalty-free, irrevocable license to:
+提交贡献即表示您向项目授予永久、全球范围、非独占、免版税且不可撤销的许可，允许项目：
 
-- Use, copy, modify, and distribute your Contribution
-- Sublicense your Contribution under the AGPL-3.0 license
-- Create derivative works from your Contribution
+- 使用、复制、修改和分发您的贡献。
+- 依据 AGPL-3.0 许可再许可您的贡献。
+- 基于您的贡献创作衍生作品。
 
-## 3. Patent License
+## 3. 专利许可
 
-You grant the Project a perpetual, worldwide, non-exclusive, royalty-free, irrevocable patent license to make, use, sell, and distribute your Contribution.
+您向项目授予永久、全球范围、非独占、免版税且不可撤销的专利许可，允许项目制造、使用、销售和分发您的贡献。
 
-## 4. Your Representations
+## 4. 陈述与保证
 
-You represent that:
+您声明并保证：
 
-- You have the legal right to grant this license
-- Your Contribution is your original work
-- Your Contribution does not violate any third-party rights
-- If you are employed, you have permission from your employer to make this Contribution
+- 您拥有授予本许可的合法权利。
+- 贡献由您原创。
+- 贡献不侵犯任何第三方权利。
+- 如您受雇于某机构，您已获得雇主允许提交该贡献。
 
-## 5. No Warranty
+## 5. 不作担保
 
-Your Contribution is provided "AS IS" without any warranty of any kind.
+贡献按“现状”提供，不附带任何明示或暗示担保。
 
-## 6. Project License
+## 6. 项目许可
 
-All Contributions will be distributed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**.
+所有贡献均依据 **GNU Affero General Public License v3.0（AGPL-3.0）** 分发。
 
-## 7. Applicable Law
+## 7. 适用法律
 
-This Agreement is governed by international copyright treaties including:
+本协议受国际著作权条约约束，包括：
 
-- Berne Convention
-- TRIPS Agreement (WTO)
-- WIPO Copyright Treaty (WCT)
+- 《伯尔尼公约》
+- WTO《与贸易有关的知识产权协定》（TRIPS）
+- 《世界知识产权组织版权条约》（WCT）
 
 ---
 
-By signing this CLA, you acknowledge that you have read and agree to these terms.
+签署本 CLA 即表示您确认已阅读并同意上述条款。
 
-**Contact**: contact@vergex.trade
+**联系方式：** contact@vergex.trade

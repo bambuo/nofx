@@ -14,14 +14,14 @@ import (
 	"nofx/trader/types"
 )
 
-// Use a random starting offset across processes and a single sequence for all markets.
+// 跨进程使用随机起始偏移，并为所有市场使用单一序列。
 var clientOrderSequence = rand.Int64N(txtypes.MaxClientOrderIndex)
 
 func nextClientOrderIndex() int64 {
 	return atomic.AddInt64(&clientOrderSequence, 1)%txtypes.MaxClientOrderIndex + 1
 }
 
-// accountOrders includes inactive orders, including limits filled before the first read.
+// accountOrders 包含非活跃订单，包括首次读取前已成交的限价单。
 func (t *LighterTraderV2) awaitOrder(market uint16, clientID int64, terminal bool) (OrderResponse, error) {
 	params := url.Values{"client_order_indexes": {strconv.FormatInt(clientID, 10)}}
 	for attempt := range 5 {
@@ -60,7 +60,7 @@ func (t *LighterTraderV2) awaitOrder(market uint16, clientID int64, terminal boo
 	return OrderResponse{}, fmt.Errorf("order not confirmed")
 }
 
-// Keep reduce-only protection live until both the fill and a flat account are confirmed.
+// 在成交和账户空仓都确认前，保持只减仓保护单有效。
 func (t *LighterTraderV2) closePosition(symbol string, quantity float64, side string) (map[string]any, error) {
 	if t.txClient == nil {
 		return nil, fmt.Errorf("TxClient not initialized")
@@ -82,9 +82,9 @@ func (t *LighterTraderV2) closePosition(symbol string, quantity float64, side st
 		quantity = before.Size
 	}
 	isAsk := side == "long"
-	// A concurrent strategy may add new protection during the close. Only
-	// clean up orders observed before submission and still active afterwards.
-	// Snapshot failure must not prevent a reduce-only exit.
+	// 并发策略可能在平仓期间添加新保护单。只
+	// 清理提交前已观察到且之后仍活跃的订单。
+	// 快照失败不得阻止只减仓退出。
 	var snapshot []OrderResponse
 	var snapshotErr error
 	if quantity == before.Size {
@@ -137,7 +137,7 @@ func (t *LighterTraderV2) closePosition(symbol string, quantity float64, side st
 	return result, nil
 }
 
-// OrderByClientIndex resolves a grid order even after it leaves the active book.
+// OrderByClientIndex 即使在网格订单离开活跃订单簿后仍能解析该订单。
 func (t *LighterTraderV2) OrderByClientIndex(symbol string, index int64) (*types.LimitOrderResult, error) {
 	market, err := t.getMarketInfo(symbol)
 	if err != nil {

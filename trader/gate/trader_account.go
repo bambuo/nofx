@@ -10,9 +10,9 @@ import (
 	"github.com/gateio/gateapi-go/v6"
 )
 
-// GetBalance retrieves account balance
+// GetBalance 获取账户余额
 func (t *GateTrader) GetBalance() (map[string]any, error) {
-	// Check cache
+	// 检查缓存
 	t.balanceCacheMutex.RLock()
 	if t.cachedBalance != nil && time.Since(t.balanceCacheTime) < t.cacheDuration {
 		cached := t.cachedBalance
@@ -21,7 +21,7 @@ func (t *GateTrader) GetBalance() (map[string]any, error) {
 	}
 	t.balanceCacheMutex.RUnlock()
 
-	// Fetch from API
+	// 从 API 获取
 	accounts, _, err := t.client.FuturesApi.ListFuturesAccounts(t.ctx, "usdt")
 	if err != nil {
 		return nil, fmt.Errorf("failed to get balance: %w", err)
@@ -46,7 +46,7 @@ func (t *GateTrader) GetBalance() (map[string]any, error) {
 		"totalUnrealizedProfit": unrealizedPnl,
 	}
 
-	// Update cache
+	// 更新缓存
 	t.balanceCacheMutex.Lock()
 	t.cachedBalance = result
 	t.balanceCacheTime = time.Now()
@@ -55,9 +55,9 @@ func (t *GateTrader) GetBalance() (map[string]any, error) {
 	return result, nil
 }
 
-// GetPositions retrieves all open positions
+// GetPositions 获取所有未平仓仓位
 func (t *GateTrader) GetPositions() ([]map[string]any, error) {
-	// Check cache
+	// 检查缓存
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
 		cached := t.cachedPositions
@@ -68,9 +68,9 @@ func (t *GateTrader) GetPositions() ([]map[string]any, error) {
 	return t.GetFreshPositions()
 }
 
-// GetFreshPositions bypasses cached balances for order risk checks.
+// GetFreshPositions 绕过缓存，用于订单风险检查。
 func (t *GateTrader) GetFreshPositions() ([]map[string]any, error) {
-	// Fetch from API
+	// 从 API 获取
 	positions, _, err := t.client.FuturesApi.ListPositions(t.ctx, "usdt", nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
@@ -79,7 +79,7 @@ func (t *GateTrader) GetFreshPositions() ([]map[string]any, error) {
 	var result []map[string]any
 	for _, pos := range positions {
 		if pos.Size == 0 {
-			continue // Skip empty positions
+			continue // 跳过空仓位
 		}
 
 		entryPrice, _ := strconv.ParseFloat(pos.EntryPrice, 64)
@@ -88,14 +88,14 @@ func (t *GateTrader) GetFreshPositions() ([]map[string]any, error) {
 		unrealizedPnl, _ := strconv.ParseFloat(pos.UnrealisedPnl, 64)
 		leverage, _ := strconv.ParseFloat(pos.Leverage, 64)
 
-		// Gate returns position size in contracts, need to convert to base currency
-		// Each contract = quanto_multiplier base currency
+		// Gate 以合约张数返回仓位数量，需转换为基础币种
+		// 每张合约 = quanto_multiplier 个基础币种
 		contractSize := float64(pos.Size)
 		if pos.Size < 0 {
 			contractSize = float64(-pos.Size)
 		}
 
-		// Get quanto_multiplier from contract info to convert contracts to actual quantity
+		// 从合约信息获取 quanto_multiplier 将张数转换为实际数量
 		quantoMultiplier := 1.0
 		contract, err := t.getContract(pos.Contract)
 		if err == nil && contract != nil {
@@ -105,10 +105,10 @@ func (t *GateTrader) GetFreshPositions() ([]map[string]any, error) {
 			}
 		}
 
-		// Convert contract count to actual token quantity
+		// 将合约张数转换为实际代币数量
 		positionAmt := contractSize * quantoMultiplier
 
-		// Determine side based on position size
+		// 根据仓位数量确定方向
 		side := "long"
 		if pos.Size < 0 {
 			side = "short"
@@ -126,7 +126,7 @@ func (t *GateTrader) GetFreshPositions() ([]map[string]any, error) {
 		})
 	}
 
-	// Update cache
+	// 更新缓存
 	t.positionsCacheMutex.Lock()
 	t.cachedPositions = result
 	t.positionsCacheTime = time.Now()
@@ -135,7 +135,7 @@ func (t *GateTrader) GetFreshPositions() ([]map[string]any, error) {
 	return result, nil
 }
 
-// GetClosedPnL retrieves closed position PnL records
+// GetClosedPnL 获取已平仓仓位 PnL 记录
 func (t *GateTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.ClosedPnLRecord, error) {
 	if limit <= 0 {
 		limit = 100

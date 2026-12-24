@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// testTime returns a deterministic timestamp offset by n minutes.
+// testTime 返回偏移 n 分钟的确定性时间戳。
 func testTime(n int) time.Time {
 	return time.Date(2026, 1, 2, 10, n, 0, 0, time.UTC)
 }
@@ -71,7 +71,7 @@ func TestRebuildPositionsFromTrades_SimpleLongOpenClose(t *testing.T) {
 	if !floatsClose(r.RealizedPnL, 10.0) {
 		t.Errorf("RealizedPnL = %v, want 10", r.RealizedPnL)
 	}
-	// Fee should be entry fee + exit fee.
+	// 手续费应为入场手续费 + 出场手续费。
 	if !floatsClose(r.Fee, 0.3) {
 		t.Errorf("Fee = %v, want 0.3 (entry 0.1 + exit 0.2)", r.Fee)
 	}
@@ -131,7 +131,7 @@ func TestRebuildPositionsFromTrades_PartialClose(t *testing.T) {
 		if r.Side != "long" {
 			t.Errorf("records[%d].Side = %q, want long", i, r.Side)
 		}
-		// FIFO: both partial closes consume the single open at 100.
+		// FIFO：两次部分平仓消耗价格为 100 的唯一未平仓成交。
 		if !floatsClose(r.EntryPrice, 100.0) {
 			t.Errorf("records[%d].EntryPrice = %v, want 100", i, r.EntryPrice)
 		}
@@ -150,17 +150,17 @@ func TestRebuildPositionsFromTrades_PartialClose(t *testing.T) {
 		t.Errorf("records[1].ExitPrice = %v, want 120", records[1].ExitPrice)
 	}
 
-	// First partial close: exit fee 0.1 + proportional entry fee 0.4*(1/2) = 0.3.
+	// 第一次部分平仓：出场手续费 0.1 + 按比例入场手续费 0.4*(1/2) = 0.3。
 	if !floatsClose(records[0].Fee, 0.3) {
 		t.Errorf("records[0].Fee = %v, want 0.3", records[0].Fee)
 	}
-	// Second partial close consumes the remaining half of the open trade:
-	// exit fee 0.1 + remaining entry fee 0.2 = 0.3. Total entry fee attributed
-	// across both closes must equal the 0.4 actually paid.
+	// 第二次部分平仓消耗未平仓成交剩余的一半：
+	// 出场手续费 0.1 + 剩余入场手续费 0.2 = 0.3。两次平仓归集的入场手续费
+	// 合计必须等于实际支付的 0.4。
 	if !floatsClose(records[1].Fee, 0.3) {
 		t.Errorf("records[1].Fee = %v, want 0.3", records[1].Fee)
 	}
-	totalEntryFee := records[0].Fee + records[1].Fee - 0.2 // subtract the two exit fees
+	totalEntryFee := records[0].Fee + records[1].Fee - 0.2 // 减去两笔出场手续费
 	if !floatsClose(totalEntryFee, 0.4) {
 		t.Errorf("total attributed entry fee = %v, want 0.4 (fee actually paid)", totalEntryFee)
 	}
@@ -204,18 +204,18 @@ func TestRebuildPositionsFromTrades_MultipleOpensWeightedEntry(t *testing.T) {
 	}
 
 	r := records[0]
-	// Weighted average: (100*1 + 110*1) / 2 = 105.
+	// 加权平均：(100*1 + 110*1) / 2 = 105.
 	if !floatsClose(r.EntryPrice, 105.0) {
 		t.Errorf("EntryPrice = %v, want 105", r.EntryPrice)
 	}
 	if !floatsClose(r.Quantity, 2.0) {
 		t.Errorf("Quantity = %v, want 2", r.Quantity)
 	}
-	// Exit fee 0.2 + both entry fees 0.1 + 0.1.
+	// 出场手续费 0.2 + 两笔入场手续费 0.1 + 0.1。
 	if !floatsClose(r.Fee, 0.4) {
 		t.Errorf("Fee = %v, want 0.4", r.Fee)
 	}
-	// EntryTime is the first matched open trade's time.
+	// EntryTime 是首个匹配的未平仓成交的时间。
 	if !r.EntryTime.Equal(testTime(0)) {
 		t.Errorf("EntryTime = %v, want %v", r.EntryTime, testTime(0))
 	}
@@ -290,7 +290,7 @@ func TestRebuildPositionsFromTrades_OneWayModeShort(t *testing.T) {
 		{
 			TradeID:  "open1",
 			Symbol:   "SOLUSDT",
-			Side:     "SELL", // sell with zero PnL opens a short in one-way mode
+			Side:     "SELL", // 单向模式下零 PnL 的卖出开空仓
 			Price:    100.0,
 			Quantity: 1.0,
 			Fee:      0.05,
@@ -299,7 +299,7 @@ func TestRebuildPositionsFromTrades_OneWayModeShort(t *testing.T) {
 		{
 			TradeID:     "close1",
 			Symbol:      "SOLUSDT",
-			Side:        "BUY", // buy with non-zero PnL closes the short
+			Side:        "BUY", // 非零 PnL 的买入平掉空仓
 			Price:       90.0,
 			Quantity:    1.0,
 			RealizedPnL: 10.0,
@@ -378,7 +378,7 @@ func TestRebuildPositionsFromTrades_PnLFallbackEntryPrice(t *testing.T) {
 			if !floatsClose(r.EntryPrice, tt.wantEntry) {
 				t.Errorf("EntryPrice = %v, want %v", r.EntryPrice, tt.wantEntry)
 			}
-			// Without a matching open trade, entry time falls back to exit time.
+			// 没有匹配的未平仓成交时，入场时间回退到出场时间。
 			if !r.EntryTime.Equal(r.ExitTime) {
 				t.Errorf("EntryTime = %v, want exit time %v", r.EntryTime, r.ExitTime)
 			}
@@ -445,7 +445,7 @@ func TestRebuildPositionsFromTrades_InvalidTrades(t *testing.T) {
 }
 
 func TestRebuildPositionsFromTrades_UnsortedInputUsesChronologicalFIFO(t *testing.T) {
-	// Deliberately out of chronological order: close first, opens reversed.
+	// 故意打乱时间顺序：平仓在前，开仓倒序。
 	trades := []TradeRecord{
 		{
 			TradeID:     "close1",
@@ -479,7 +479,7 @@ func TestRebuildPositionsFromTrades_UnsortedInputUsesChronologicalFIFO(t *testin
 		t.Fatalf("got %d records, want 1", len(records))
 	}
 
-	// FIFO after time sort: the earliest open (price 100) is matched first.
+	// 时间排序后的 FIFO：最早的开仓（价格 100）先匹配。
 	if !floatsClose(records[0].EntryPrice, 100.0) {
 		t.Errorf("EntryPrice = %v, want 100 (earliest open via FIFO)", records[0].EntryPrice)
 	}

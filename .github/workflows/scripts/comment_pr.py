@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Post or update coverage report comment on GitHub Pull Request.
+在 GitHub Pull Request 上发布或更新覆盖率报告评论。
 
-This script generates a formatted coverage report comment and posts it to a PR,
-or updates an existing coverage comment if one already exists.
+此脚本生成格式化的覆盖率报告评论并发布到 PR，
+如果已有覆盖率评论则更新现有评论。
 """
 
 import os
@@ -14,7 +14,7 @@ from typing import Optional
 
 
 def read_file(file_path: str) -> str:
-    """Read file content."""
+    """读取文件内容。"""
     try:
         with open(file_path, 'r') as f:
             return f.read()
@@ -26,21 +26,21 @@ def read_file(file_path: str) -> str:
 def generate_comment_body(coverage: str, emoji: str, status: str,
                           badge_color: str, coverage_report_path: str) -> str:
     """
-    Generate the PR comment body.
+    生成 PR 评论文本。
 
-    Args:
-        coverage: Coverage percentage (e.g., "75.5%")
-        emoji: Status emoji
-        status: Status text
-        badge_color: Badge color
-        coverage_report_path: Path to detailed coverage report
+    参数：
+        coverage：覆盖率百分比（例如 "75.5%"）
+        emoji：状态 emoji
+        status：状态文本
+        badge_color：徽标颜色
+        coverage_report_path：详细覆盖率报告路径
 
-    Returns:
-        Formatted comment body in markdown
+    返回：
+        Markdown 格式的评论文本
     """
     coverage_report = read_file(coverage_report_path)
 
-    # URL encode the coverage percentage for the badge
+    # 对覆盖率百分比进行 URL 编码用于徽标
     coverage_encoded = coverage.replace('%', '%25')
 
     comment = f"""## {emoji} Go Test Coverage Report
@@ -70,15 +70,15 @@ def generate_comment_body(coverage: str, emoji: str, status: str,
 
 def find_existing_comment(token: str, repo: str, pr_number: int) -> Optional[int]:
     """
-    Find existing coverage comment in the PR.
+    在 PR 中查找已有覆盖率评论。
 
-    Args:
-        token: GitHub token
-        repo: Repository in format "owner/repo"
-        pr_number: Pull request number
+    参数：
+        token：GitHub token
+        repo："owner/repo" 格式的仓库
+        pr_number：Pull Request 编号
 
-    Returns:
-        Comment ID if found, None otherwise
+    返回：
+        找到时返回评论 ID，否则返回 None
     """
     url = f"https://api.github.com/repos/{repo}/issues/{pr_number}/comments"
     headers = {
@@ -91,7 +91,7 @@ def find_existing_comment(token: str, repo: str, pr_number: int) -> Optional[int
         response.raise_for_status()
         comments = response.json()
 
-        # Look for existing coverage comment
+        # 查找已有覆盖率评论
         for comment in comments:
             if (comment.get('user', {}).get('type') == 'Bot' and
                 'Go Test Coverage Report' in comment.get('body', '')):
@@ -105,16 +105,16 @@ def find_existing_comment(token: str, repo: str, pr_number: int) -> Optional[int
 
 def post_comment(token: str, repo: str, pr_number: int, body: str) -> bool:
     """
-    Post a new comment to the PR.
+    向 PR 发布新评论。
 
-    Args:
-        token: GitHub token
-        repo: Repository in format "owner/repo"
-        pr_number: Pull request number
-        body: Comment body
+    参数：
+        token：GitHub token
+        repo："owner/repo" 格式的仓库
+        pr_number：Pull Request 编号
+        body：评论文本
 
-    Returns:
-        True if successful, False otherwise
+    返回：
+        成功返回 True，否则返回 False
     """
     url = f"https://api.github.com/repos/{repo}/issues/{pr_number}/comments"
     headers = {
@@ -137,16 +137,16 @@ def post_comment(token: str, repo: str, pr_number: int, body: str) -> bool:
 
 def update_comment(token: str, repo: str, comment_id: int, body: str) -> bool:
     """
-    Update an existing comment.
+    更新已有评论。
 
-    Args:
-        token: GitHub token
-        repo: Repository in format "owner/repo"
-        comment_id: Comment ID to update
-        body: New comment body
+    参数：
+        token：GitHub token
+        repo："owner/repo" 格式的仓库
+        comment_id：要更新的评论 ID
+        body：新的评论文本
 
-    Returns:
-        True if successful, False otherwise
+    返回：
+        成功返回 True，否则返回 False
     """
     url = f"https://api.github.com/repos/{repo}/issues/comments/{comment_id}"
     headers = {
@@ -169,13 +169,13 @@ def update_comment(token: str, repo: str, comment_id: int, body: str) -> bool:
 
 def is_fork_pr(event_path: str) -> bool:
     """
-    Check if the PR is from a fork.
+    检查 PR 是否来自 Fork。
 
-    Args:
-        event_path: Path to GitHub event JSON file
+    参数：
+        event_path：GitHub 事件 JSON 文件路径
 
-    Returns:
-        True if fork PR, False otherwise
+    返回：
+        是 Fork PR 返回 True，否则返回 False
     """
     try:
         with open(event_path, 'r') as f:
@@ -192,13 +192,13 @@ def is_fork_pr(event_path: str) -> bool:
 
 
 def main():
-    """Main entry point."""
-    # Get environment variables
+    """主入口。"""
+    # 获取环境变量
     token = os.environ.get('GITHUB_TOKEN')
     repo = os.environ.get('GITHUB_REPOSITORY')
     event_path = os.environ.get('GITHUB_EVENT_PATH', '')
 
-    # Get arguments
+    # 获取参数
     if len(sys.argv) < 6:
         print("Usage: comment_pr.py <pr_number> <coverage> <emoji> <status> <badge_color> [coverage_report_path]",
               file=sys.stderr)
@@ -211,7 +211,7 @@ def main():
     badge_color = sys.argv[5]
     coverage_report_path = sys.argv[6] if len(sys.argv) > 6 else 'coverage_report.md'
 
-    # Validate environment
+    # 校验环境
     if not token:
         print("Error: GITHUB_TOKEN environment variable not set", file=sys.stderr)
         sys.exit(1)
@@ -220,18 +220,18 @@ def main():
         print("Error: GITHUB_REPOSITORY environment variable not set", file=sys.stderr)
         sys.exit(1)
 
-    # Check if fork PR
+    # 检查是否为 Fork PR
     if event_path and is_fork_pr(event_path):
         print("ℹ️  Fork PR detected - skipping comment (no write permissions)")
         sys.exit(0)
 
-    # Generate comment body
+    # 生成评论文本
     comment_body = generate_comment_body(coverage, emoji, status, badge_color, coverage_report_path)
 
-    # Check for existing comment
+    # 检查已有评论
     existing_comment_id = find_existing_comment(token, repo, pr_number)
 
-    # Post or update comment
+    # 发布或更新评论
     if existing_comment_id:
         print(f"Found existing comment (ID: {existing_comment_id}), updating...")
         success = update_comment(token, repo, existing_comment_id, comment_body)

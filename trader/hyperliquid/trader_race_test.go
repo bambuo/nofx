@@ -8,9 +8,9 @@ import (
 	"github.com/sonirico/go-hyperliquid"
 )
 
-// TestMetaConcurrentAccess tests that concurrent access to meta field is safe
+// TestMetaConcurrentAccess 测试并发访问 meta 字段的安全性
 func TestMetaConcurrentAccess(t *testing.T) {
-	// Create a HyperliquidTrader instance with meta initialized
+	// 创建已初始化 meta 的 HyperliquidTrader 实例
 	ht := &HyperliquidTrader{
 		ctx: context.Background(),
 		meta: &hyperliquid.Meta{
@@ -22,14 +22,14 @@ func TestMetaConcurrentAccess(t *testing.T) {
 		metaMutex: sync.RWMutex{},
 	}
 
-	// Number of concurrent goroutines
+	// 并发 goroutine 数量
 	concurrency := 100
 	var wg sync.WaitGroup
 
-	// Test concurrent reads (getSzDecimals)
+	// 测试并发读取（getSzDecimals）
 	for range concurrency {
 		wg.Go(func() {
-			// This should not cause race conditions
+			// 这不应导致竞态条件
 			decimals := ht.getSzDecimals("BTC")
 			if decimals != 5 {
 				t.Errorf("Expected decimals 5, got %d", decimals)
@@ -40,7 +40,7 @@ func TestMetaConcurrentAccess(t *testing.T) {
 	wg.Wait()
 }
 
-// TestMetaConcurrentReadWrite tests concurrent reads and writes to meta field
+// TestMetaConcurrentReadWrite 测试 meta 字段的并发读写
 func TestMetaConcurrentReadWrite(t *testing.T) {
 	ht := &HyperliquidTrader{
 		ctx: context.Background(),
@@ -55,19 +55,19 @@ func TestMetaConcurrentReadWrite(t *testing.T) {
 	var wg sync.WaitGroup
 	concurrency := 50
 
-	// Concurrent readers
+	// 并发读取方
 	for range concurrency {
 		wg.Go(func() {
 			ht.getSzDecimals("BTC")
 		})
 	}
 
-	// Concurrent writers (simulating meta refresh)
+	// 并发写入方（模拟 meta 刷新）
 	for i := range 10 {
 		wg.Add(1)
 		go func(iteration int) {
 			defer wg.Done()
-			// Simulate meta update
+			// 模拟 meta 更新
 			ht.metaMutex.Lock()
 			ht.meta = &hyperliquid.Meta{
 				Universe: []hyperliquid.AssetInfo{
@@ -81,7 +81,7 @@ func TestMetaConcurrentReadWrite(t *testing.T) {
 
 	wg.Wait()
 
-	// Verify meta is not nil after all operations
+	// 验证所有操作后 meta 不为 nil
 	ht.metaMutex.RLock()
 	if ht.meta == nil {
 		t.Error("Meta should not be nil after concurrent operations")
@@ -89,14 +89,14 @@ func TestMetaConcurrentReadWrite(t *testing.T) {
 	ht.metaMutex.RUnlock()
 }
 
-// TestGetSzDecimals_NilMeta tests getSzDecimals with nil meta
+// TestGetSzDecimals_NilMeta 测试 meta 为 nil 时的 getSzDecimals
 func TestGetSzDecimals_NilMeta(t *testing.T) {
 	ht := &HyperliquidTrader{
 		meta:      nil,
 		metaMutex: sync.RWMutex{},
 	}
 
-	// Should return default value 4 when meta is nil
+	// meta 为 nil 时应返回默认值 4
 	decimals := ht.getSzDecimals("BTC")
 	expectedDecimals := 4
 
@@ -105,7 +105,7 @@ func TestGetSzDecimals_NilMeta(t *testing.T) {
 	}
 }
 
-// TestGetSzDecimals_ValidMeta tests getSzDecimals with valid meta
+// TestGetSzDecimals_ValidMeta 测试有效 meta 时的 getSzDecimals
 func TestGetSzDecimals_ValidMeta(t *testing.T) {
 	ht := &HyperliquidTrader{
 		meta: &hyperliquid.Meta{
@@ -137,8 +137,8 @@ func TestGetSzDecimals_ValidMeta(t *testing.T) {
 	}
 }
 
-// TestMetaMutex_NoRaceCondition tests that using -race detector finds no issues
-// Run with: go test -race -run TestMetaMutex_NoRaceCondition
+// TestMetaMutex_NoRaceCondition 测试使用 -race 检测器不会发现问题
+// 运行：go test -race -run TestMetaMutex_NoRaceCondition
 func TestMetaMutex_NoRaceCondition(t *testing.T) {
 	ht := &HyperliquidTrader{
 		ctx: context.Background(),
@@ -154,7 +154,7 @@ func TestMetaMutex_NoRaceCondition(t *testing.T) {
 	var wg sync.WaitGroup
 	iterations := 1000
 
-	// Massive concurrent reads
+	// 大量并发读取
 	for range iterations {
 		wg.Go(func() {
 			ht.getSzDecimals("BTC")
@@ -162,7 +162,7 @@ func TestMetaMutex_NoRaceCondition(t *testing.T) {
 		})
 	}
 
-	// Concurrent writes
+	// 并发写入
 	for i := range 100 {
 		wg.Add(1)
 		go func(idx int) {
@@ -181,6 +181,6 @@ func TestMetaMutex_NoRaceCondition(t *testing.T) {
 
 	wg.Wait()
 
-	// If we reach here without race detector errors, the test passes
+	// 如果到达此处且竞态检测器无报错，测试通过
 	t.Log("No race conditions detected in concurrent meta access")
 }

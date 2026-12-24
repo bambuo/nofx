@@ -13,7 +13,7 @@ func TestEstimateTokens_DefaultConfig(t *testing.T) {
 		t.Errorf("token estimate %d seems unreasonably high for default config", est.Total)
 	}
 
-	// Breakdown should sum approximately to total (before 15% margin)
+	// Breakdown 各项之和应约等于总计（15% 余量之前）
 	subtotal := est.Breakdown.SystemPrompt + est.Breakdown.MarketData +
 		est.Breakdown.FixedOverhead
 	expectedTotal := subtotal * 115 / 100
@@ -21,12 +21,12 @@ func TestEstimateTokens_DefaultConfig(t *testing.T) {
 		t.Errorf("total %d != breakdown subtotal %d * 1.15 = %d", est.Total, subtotal, expectedTotal)
 	}
 
-	// Should have model limits
+	// 应包含各模型上限
 	if len(est.ModelLimits) == 0 {
 		t.Error("expected model limits to be populated")
 	}
 
-	// Default config should be ok for all models
+	// 默认配置应对所有模型均处于安全范围
 	for _, ml := range est.ModelLimits {
 		if ml.Level == "danger" {
 			t.Errorf("default config should not exceed %s limit, got %d%%", ml.Name, ml.UsagePct)
@@ -41,8 +41,8 @@ func TestEstimateTokens_ZhVsEn(t *testing.T) {
 	enEst := enConfig.EstimateTokens()
 	zhEst := zhConfig.EstimateTokens()
 
-	// Chinese config should have more tokens for system prompt due to CJK encoding
-	// but total can vary — just ensure both are reasonable
+	// 由于 CJK 编码，中文配置的系统提示词 token 数应更多
+	// 但总数可能变化 —— 只需确保二者都合理
 	if enEst.Total <= 0 || zhEst.Total <= 0 {
 		t.Errorf("both estimates should be positive: en=%d, zh=%d", enEst.Total, zhEst.Total)
 	}
@@ -50,7 +50,7 @@ func TestEstimateTokens_ZhVsEn(t *testing.T) {
 
 func TestEstimateTokens_HighConfig(t *testing.T) {
 	config := GetDefaultStrategyConfig("en")
-	// Push config to extremes (beyond clamped limits)
+	// 将配置推向极端（超出限制范围）
 	config.CoinSource.SourceType = "static"
 	config.CoinSource.StaticCoins = []string{"BTCUSDT", "ETHUSDT", "SOLUSDT", "DOGEUSDT", "XRPUSDT"}
 	config.Indicators.Klines.SelectedTimeframes = []string{"1m", "3m", "5m", "15m", "1h", "4h"}
@@ -63,14 +63,14 @@ func TestEstimateTokens_HighConfig(t *testing.T) {
 
 	est := config.EstimateTokens()
 
-	// Should produce a higher estimate than default
+	// 应产生比默认配置更高的估算值
 	defaultCfg := GetDefaultStrategyConfig("en")
 	defaultEst := defaultCfg.EstimateTokens()
 	if est.Total <= defaultEst.Total {
 		t.Errorf("high config estimate %d should be greater than default %d", est.Total, defaultEst.Total)
 	}
 
-	// Should have some models in warning/danger
+	// 应有一些模型处于 warning/danger 状态
 	hasDanger := false
 	for _, ml := range est.ModelLimits {
 		if ml.Level == "danger" || ml.Level == "warning" {
@@ -78,7 +78,7 @@ func TestEstimateTokens_HighConfig(t *testing.T) {
 			break
 		}
 	}
-	// With 5 coins * 6 timeframes * 100 klines, this should exceed small models
+	// 5 个币种 * 6 个时间周期 * 100 根 K 线时，应超过小型模型的上下文上限
 	if !hasDanger {
 		t.Logf("high config estimate: %d tokens", est.Total)
 	}

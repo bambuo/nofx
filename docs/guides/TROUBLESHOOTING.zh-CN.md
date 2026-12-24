@@ -154,11 +154,11 @@ cat decision_logs/your_trader_id/$(ls -t decision_logs/your_trader_id/ | head -1
 
 1. **编辑 Docker 配置文件:**
    ```bash
-   # Linux
+   # Linux 系统
    sudo nano /etc/docker/daemon.json
 
-   # macOS (Docker Desktop)
-   # Settings → Docker Engine
+   # macOS（Docker Desktop）系统
+   # 设置 → Docker Engine
    ```
 
 2. **添加国内镜像源:**
@@ -176,10 +176,10 @@ cat decision_logs/your_trader_id/$(ls -t decision_logs/your_trader_id/ | head -1
 
 3. **重启 Docker:**
    ```bash
-   # Linux
+   # Linux 系统
    sudo systemctl restart docker
 
-   # macOS/Windows
+   # macOS/Windows 系统
    # 重启 Docker Desktop
    ```
 

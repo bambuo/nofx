@@ -23,12 +23,12 @@ type OpenAIClient struct {
 
 func (c *OpenAIClient) BaseClient() *mcp.Client { return c.Client }
 
-// NewOpenAIClient creates OpenAI client (backward compatible)
+// NewOpenAIClient 创建 OpenAI 客户端（向后兼容）
 func NewOpenAIClient() mcp.AIClient {
 	return NewOpenAIClientWithOptions()
 }
 
-// NewOpenAIClientWithOptions creates OpenAI client (supports options pattern)
+// NewOpenAIClientWithOptions 创建 OpenAI 客户端（支持选项模式）
 func NewOpenAIClientWithOptions(opts ...mcp.ClientOption) mcp.AIClient {
 	openaiOpts := []mcp.ClientOption{
 		mcp.WithProvider(mcp.ProviderOpenAI),
@@ -67,7 +67,7 @@ func (c *OpenAIClient) SetAPIKey(apiKey string, customURL string, customModel st
 	}
 }
 
-// OpenAI uses standard Bearer auth
+// OpenAI 使用标准 Bearer 认证
 func (c *OpenAIClient) SetAuthHeader(reqHeaders http.Header) {
 	c.Client.SetAuthHeader(reqHeaders)
 }

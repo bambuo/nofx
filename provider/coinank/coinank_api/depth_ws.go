@@ -15,7 +15,7 @@ type DepthWs struct {
 	DepthV3Ch <-chan *WsResult[DepthV3]
 }
 
-// DepthWsConn connect ws , read data from DepthV3Ch
+// DepthWsConn 连接 WebSocket，从 DepthV3Ch 读取数据
 func DepthWsConn(ctx context.Context) (*DepthWs, error) {
 	conn, ch, err := depth_ws(ctx)
 	if err != nil {
@@ -28,7 +28,7 @@ func DepthWsConn(ctx context.Context) (*DepthWs, error) {
 	return ws, nil
 }
 
-// Subscribe subscribe depth
+// Subscribe 订阅深度
 func (ws *DepthWs) Subscribe(symbol string, exchange coinank_enum.Exchange, step string) error {
 	var args = "depthV3@" + symbol + "@" + string(exchange) + "@SWAP@" + step
 	info := SubscribeInfo{
@@ -46,7 +46,7 @@ func (ws *DepthWs) Subscribe(symbol string, exchange coinank_enum.Exchange, step
 	return nil
 }
 
-// UnSubscribe unsubscribe depth
+// UnSubscribe 取消订阅深度
 func (ws *DepthWs) UnSubscribe(symbol string, exchange coinank_enum.Exchange, step string) error {
 	var args = "depthV3@" + symbol + "@" + string(exchange) + "@SWAP@" + step
 	info := SubscribeInfo{
@@ -64,7 +64,7 @@ func (ws *DepthWs) UnSubscribe(symbol string, exchange coinank_enum.Exchange, st
 	return nil
 }
 
-// Close websocket
+// 关闭 WebSocket
 func (ws *DepthWs) Close() error {
 	return ws.conn.Close()
 }

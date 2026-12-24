@@ -9,28 +9,28 @@ import (
 )
 
 // ============================================================================
-// Prompt Building - System Prompt
+// 提示词构建 —— 系统提示词
 // ============================================================================
 
-// BuildSystemPrompt builds System Prompt according to strategy configuration
+// BuildSystemPrompt 根据策略配置构建系统提示词
 func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string) string {
 	var sb strings.Builder
 	riskControl := e.config.RiskControl
 	promptSections := e.config.PromptSections
-	// System prompts are intentionally English-only. UI copy can be localized,
-	// but the model contract should stay language-stable for an international
-	// open-source project and for reproducible trading behavior.
+	// 系统提示词有意仅使用英文。UI 文案可以本地化，
+	// 但模型契约应保持语言稳定，以适用于国际化
+	// 开源项目并保证交易行为可复现。
 	lang := LangEnglish
 	zh := false
 	singleSymbol, primarySymbol := e.singleSymbolInfo()
 
-	// 0. Data Dictionary & Schema (ensure AI understands all fields)
+	// 0. 数据字典与 Schema（确保 AI 理解所有字段）
 	sb.WriteString(GetSchemaPrompt(lang))
 	sb.WriteString("\n\n")
 	sb.WriteString("---\n\n")
 
-	// 1. Role definition (editable; falls back to a generic intro in the
-	//    correct language so we don't mix EN headings with ZH custom text).
+	// 1. 角色定义（可编辑；回退到使用正确语言的
+	//    通用介绍，避免将英文标题与中文自定义文本混用）。
 	roleDefinition := englishOnlyPromptSection(promptSections.RoleDefinition)
 	if roleDefinition != "" {
 		sb.WriteString(roleDefinition)
@@ -43,15 +43,15 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 		sb.WriteString("Your task is to make trading decisions based on the provided market data.\n\n")
 	}
 
-	// 2. Trading mode variant
+	// 2. 交易模式变体
 	writeModeVariant(&sb, variant, zh)
 
-	// 3. Hard constraints (risk control).
+	// 3. 硬性约束（风控）。
 	//
-	// `singleSymbol` is true for strategies that deliberately trade just one
-	// instrument (the quick-create flow, single-asset templates). For those,
-	// the "BTC/ETH vs Altcoin" two-tier categorization is irrelevant and
-	// actively misleading — we surface a single position-value limit instead.
+	// 对于专为只交易一个标的而设计的策略，`singleSymbol` 为 true
+	// （快速创建流程、单资产模板）。对于这些策略，
+	// "BTC/ETH vs Altcoin" 两级分类不相关且
+	// 会产生误导 —— 我们改为提供单一的仓位价值上限。
 	btcEthPosValueRatio := riskControl.BTCETHMaxPositionValueRatio
 	if btcEthPosValueRatio <= 0 {
 		btcEthPosValueRatio = 5.0
@@ -63,7 +63,7 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 
 	writeHardConstraints(&sb, accountEquity, riskControl, btcEthPosValueRatio, altcoinPosValueRatio, singleSymbol, primarySymbol, zh)
 
-	// 4. Trading frequency (editable)
+	// 4. 交易频率（可编辑）
 	tradingFrequency := englishOnlyPromptSection(promptSections.TradingFrequency)
 	if tradingFrequency != "" {
 		sb.WriteString(tradingFrequency)
@@ -82,7 +82,7 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 		sb.WriteString("If you find yourself trading every cycle → standards too low; if closing positions < 45 minutes → too impulsive.\n\n")
 	}
 
-	// 5. Entry standards (editable)
+	// 5. 入场标准（可编辑）
 	entryStandards := englishOnlyPromptSection(promptSections.EntryStandards)
 	if entryStandards != "" {
 		sb.WriteString(entryStandards)
@@ -109,7 +109,7 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 		sb.WriteString(fmt.Sprintf("\nFeel free to use any effective analysis method, but **confidence ≥ %d** is required to open positions; avoid low-quality behaviors such as single-indicator entries, contradictory signals, sideways chop, or re-entering immediately after a close.\n\n", riskControl.MinConfidence))
 	}
 
-	// 6. Decision process (editable)
+	// 6. 决策流程（可编辑）
 	decisionProcess := englishOnlyPromptSection(promptSections.DecisionProcess)
 	if decisionProcess != "" {
 		sb.WriteString(decisionProcess)
@@ -126,20 +126,20 @@ func (e *StrategyEngine) BuildSystemPrompt(accountEquity float64, variant string
 		sb.WriteString("3. Write chain of thought first, then output structured JSON\n\n")
 	}
 
-	// 7. Output format — schema spec stays in English (this is a parser
-	//    contract; reasoning copy is localized below).
+	// 7. 输出格式 —— schema 规范保持英文（这是解析器
+	//    契约；推理文案在下方本地化）。
 	writeOutputFormat(&sb, accountEquity, btcEthPosValueRatio, riskControl, singleSymbol, primarySymbol, zh)
 
-	// 8. Custom Prompt.
+	// 8. 自定义提示词。
 	//
-	// For single-symbol Hyperliquid XYZ assets (US equities, commodities,
-	// forex), we replace any stored CustomPrompt with a built-in English
-	// stock-trader template. This serves two purposes:
-	//   1. The auto-generated CustomPrompt from the quick-create flow used
-	//      to be Chinese (matching UI language), which produced an
-	//      incoherent mixed-language final prompt that confused the LLM.
-	//   2. It guarantees a stock-specific, US-equity-tuned briefing
-	//      regardless of when the strategy was first created.
+	// 对于单标的 Hyperliquid XYZ 资产（美股、商品、
+	// 外汇），我们会用内置的英文股票交易员模板替换任何已存储的 CustomPrompt。
+	// 这有两个目的：
+	//   1. 快速创建流程自动生成的 CustomPrompt 过去
+	//      为中文（匹配 UI 语言），导致产生
+	//      混杂语言、缺乏连贯性的最终提示词，使 LLM 困惑。
+	//   2. 它保证无论策略何时首次创建，都提供针对股票的、
+	//      为美股调校的简报。
 	customPrompt := englishOnlyPromptSection(e.config.CustomPrompt)
 	if singleSymbol && market.IsXyzDexAsset(primarySymbol) {
 		customPrompt = buildXYZStockCustomPrompt(primarySymbol)
@@ -174,10 +174,10 @@ func englishOnlyPromptSection(section string) string {
 	return trimmed
 }
 
-// buildXYZStockCustomPrompt returns the canonical English directional stock
-// briefing the agent uses for single-symbol Hyperliquid USDC perpetuals on
-// the XYZ board. Symbol is inlined for LLM grounding so it never confuses the
-// trading instrument.
+// buildXYZStockCustomPrompt 返回标准英文股票方向
+// 简报，供代理用于 XYZ 列表上的单标的 Hyperliquid USDC 永续合约。
+// symbol 会内联以供 LLM 锚定，避免混淆
+// 交易标的。
 func buildXYZStockCustomPrompt(symbol string) string {
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("Trade ONLY the Hyperliquid USDC perpetual %s (US equity / xyz board).\n\n", symbol))
@@ -221,10 +221,10 @@ func buildXYZStockCustomPrompt(symbol string) string {
 	return sb.String()
 }
 
-// singleSymbolInfo returns (true, "ARM-USDC") for static-coin strategies that
-// trade exactly one instrument. Multi-symbol strategies return (false, "").
-// The flag is used to drop crypto-specific "BTC/ETH vs Altcoin" labeling and
-// to put the actual trading symbol into the JSON example.
+// 对于恰好交易一个标的的 static-coin 策略，singleSymbolInfo 返回
+// (true, "ARM-USDC")。多标的策略返回 (false, "")。
+// 此标志用于去掉加密专属的 "BTC/ETH vs Altcoin" 标签，
+// 并将实际交易 symbol 放入 JSON 示例。
 func (e *StrategyEngine) singleSymbolInfo() (bool, string) {
 	coinSource := e.config.CoinSource
 	if coinSource.SourceType == "static" && len(coinSource.StaticCoins) == 1 {
@@ -268,8 +268,8 @@ func writeHardConstraints(sb *strings.Builder, accountEquity float64, riskContro
 	}
 
 	if singleSymbol {
-		// One symbol — pick the higher of the two configured ratios so the
-		// limit isn't accidentally clamped to the altcoin cap for a stock.
+		// 单个 symbol —— 取两个已配置比例中较高者，使股票的上限
+		// 不会被意外限制到山寨币上限。
 		ratio := altcoinPosValueRatio
 		if btcEthPosValueRatio > ratio {
 			ratio = btcEthPosValueRatio
@@ -326,7 +326,7 @@ func writeHardConstraints(sb *strings.Builder, accountEquity float64, riskContro
 		sb.WriteString(fmt.Sprintf("- Min Confidence: ≥%d to open position\n\n", riskControl.MinConfidence))
 	}
 
-	// Position sizing guidance
+	// 仓位规模指导
 	exampleRatio := btcEthPosValueRatio
 	if singleSymbol {
 		exampleRatio = altcoinPosValueRatio
@@ -354,7 +354,7 @@ func writeHardConstraints(sb *strings.Builder, accountEquity float64, riskContro
 }
 
 func writeOutputFormat(sb *strings.Builder, accountEquity, btcEthPosValueRatio float64, riskControl store.RiskControlConfig, singleSymbol bool, primarySymbol string, zh bool) {
-	// Output format schema MUST stay English/structural; parser depends on it.
+	// 输出格式 schema 必须保持英文/结构化；解析器依赖它。
 	sb.WriteString("# Output Format (Strictly Follow)\n\n")
 	if zh {
 		sb.WriteString("**Must use XML tags <reasoning> and <decision> to separate chain of thought and decision JSON, avoiding parsing errors**\n\n")
@@ -377,15 +377,15 @@ func writeOutputFormat(sb *strings.Builder, accountEquity, btcEthPosValueRatio f
 	}
 	sb.WriteString("```json\n[\n")
 
-	// Build a JSON example using the actual trading symbol when the strategy
-	// is single-symbol. Falls back to the legacy BTC/ETH two-line example
-	// only for multi-symbol strategies that genuinely have BTC/ETH on tap.
+	// 策略为单标的时，使用实际交易 symbol 构建 JSON 示例。
+	// 仅在确实包含 BTC/ETH 的多标策略中回退到旧版
+	// BTC/ETH 双行示例。
 	if singleSymbol {
 		lev := riskControl.AltcoinMaxLeverage
 		if riskControl.BTCETHMaxLeverage > lev {
 			lev = riskControl.BTCETHMaxLeverage
 		}
-		ratio := btcEthPosValueRatio // already chosen as the larger above when single-symbol
+		ratio := btcEthPosValueRatio // 单标的时已在上方选择较大值
 		size := accountEquity * ratio
 		sb.WriteString(fmt.Sprintf("  {\"symbol\": \"%s\", \"action\": \"open_long\", \"leverage\": %d, \"position_size_usd\": %.0f, \"stop_loss\": 0, \"take_profit\": 0, \"confidence\": 85, \"risk_usd\": 0},\n", primarySymbol, lev, size))
 		sb.WriteString(fmt.Sprintf("  {\"symbol\": \"%s\", \"action\": \"wait\"}\n", primarySymbol))
@@ -491,25 +491,25 @@ func (e *StrategyEngine) writeAvailableIndicators(sb *strings.Builder, zh bool) 
 }
 
 // ============================================================================
-// Prompt Building - User Prompt
+// 提示词构建 —— 用户提示词
 // ============================================================================
 
-// BuildUserPrompt builds User Prompt based on strategy configuration
+// BuildUserPrompt 根据策略配置构建用户提示词
 func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 	var sb strings.Builder
 
-	// System status
+	// 系统状态
 	sb.WriteString(fmt.Sprintf("Time: %s | Period: #%d | Runtime: %d minutes\n\n",
 		ctx.CurrentTime, ctx.CallCount, ctx.RuntimeMinutes))
 
-	// BTC market
+	// BTC 市场
 	if btcData, hasBTC := ctx.MarketDataMap["BTCUSDT"]; hasBTC {
 		sb.WriteString(fmt.Sprintf("BTC: %.2f (1h: %+.2f%%, 4h: %+.2f%%) | MACD: %.4f | RSI: %.2f\n\n",
 			btcData.CurrentPrice, btcData.PriceChange1h, btcData.PriceChange4h,
 			btcData.CurrentMACD, btcData.CurrentRSI7))
 	}
 
-	// Account information
+	// 账户信息
 	sb.WriteString(fmt.Sprintf("Account: Equity %.2f | Balance %.2f (%.1f%%) | PnL %+.2f%% | Margin %.1f%% | Positions %d\n\n",
 		ctx.Account.TotalEquity,
 		ctx.Account.AvailableBalance,
@@ -518,7 +518,7 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		ctx.Account.MarginUsedPct,
 		ctx.Account.PositionCount))
 
-	// Recently completed orders (placed before positions to ensure visibility)
+	// 最近完成的订单（置于仓位前以确保可见）
 	if len(ctx.RecentOrders) > 0 {
 		sb.WriteString("## Recent Completed Trades\n")
 		for i, order := range ctx.RecentOrders {
@@ -535,12 +535,12 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		sb.WriteString("\n")
 	}
 
-	// Historical trading statistics (helps AI understand past performance)
+	// 历史交易统计（帮助 AI 理解过去表现）
 	if ctx.TradingStats != nil && ctx.TradingStats.TotalTrades > 0 {
-		// Get language from strategy config
+		// 从策略配置获取语言
 		lang := e.GetLanguage()
 
-		// Win/Loss ratio
+		// 盈亏比
 		var winLossRatio float64
 		if ctx.TradingStats.AvgLoss > 0 {
 			winLossRatio = ctx.TradingStats.AvgWin / ctx.TradingStats.AvgLoss
@@ -559,7 +559,7 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 				ctx.TradingStats.AvgLoss,
 				ctx.TradingStats.MaxDrawdownPct))
 
-			// Performance hints based on profit factor, sharpe, and drawdown
+			// 基于盈利因子、夏普比率和回撤的表现提示
 			if ctx.TradingStats.ProfitFactor >= 1.5 && ctx.TradingStats.SharpeRatio >= 1 {
 				sb.WriteString("Performance: GOOD - maintain current strategy\n")
 			} else if ctx.TradingStats.ProfitFactor < 1 {
@@ -582,7 +582,7 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 				ctx.TradingStats.AvgLoss,
 				ctx.TradingStats.MaxDrawdownPct))
 
-			// Performance hints based on profit factor, sharpe, and drawdown
+			// 基于盈利因子、夏普比率和回撤的表现提示
 			if ctx.TradingStats.ProfitFactor >= 1.5 && ctx.TradingStats.SharpeRatio >= 1 {
 				sb.WriteString("Performance: GOOD - maintain current strategy\n")
 			} else if ctx.TradingStats.ProfitFactor < 1 {
@@ -596,7 +596,7 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		sb.WriteString("\n")
 	}
 
-	// Position information
+	// 仓位信息
 	if len(ctx.Positions) > 0 {
 		sb.WriteString("## Current Positions\n")
 		for i, pos := range ctx.Positions {
@@ -606,10 +606,10 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 		sb.WriteString("Current Positions: None\n\n")
 	}
 
-	// Candidate coins (exclude coins already in positions to avoid duplicate data)
+	// 候选币种（排除已在仓位中的币种，避免数据重复）
 	positionSymbols := make(map[string]bool)
 	for _, pos := range ctx.Positions {
-		// Normalize symbol to handle both "ETH" and "ETHUSDT" formats
+		// 规范化 symbol，同时处理 "ETH" 和 "ETHUSDT" 格式
 		normalizedSymbol := market.Normalize(pos.Symbol)
 		positionSymbols[normalizedSymbol] = true
 	}
@@ -617,7 +617,7 @@ func (e *StrategyEngine) BuildUserPrompt(ctx *Context) string {
 	sb.WriteString(fmt.Sprintf("## Candidate Coins (%d coins)\n\n", len(ctx.MarketDataMap)))
 	displayedCount := 0
 	for _, coin := range ctx.CandidateCoins {
-		// Skip if this coin is already a position (data already shown in positions section)
+		// 如果该币种已在仓位中则跳过（数据已在仓位部分展示）
 		normalizedCoinSymbol := market.Normalize(coin.Symbol)
 		if positionSymbols[normalizedCoinSymbol] {
 			continue
@@ -709,14 +709,14 @@ func (e *StrategyEngine) formatCoinSourceTag(sources []string) string {
 }
 
 // ============================================================================
-// Market Data Formatting
+// 市场数据格式化
 // ============================================================================
 
 func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 	var sb strings.Builder
 	indicators := e.config.Indicators
 
-	// Clearly label the coin symbol
+	// 清晰标注币种 symbol
 	sb.WriteString(fmt.Sprintf("=== %s Market Data ===\n\n", data.Symbol))
 	sb.WriteString(fmt.Sprintf("current_price = %.4f", data.CurrentPrice))
 
@@ -756,7 +756,7 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 			}
 		}
 	} else {
-		// Compatible with old data format
+		// 兼容旧数据格式
 		if data.IntradaySeries != nil {
 			klineConfig := indicators.Klines
 			sb.WriteString(fmt.Sprintf("Intraday series (%s intervals, oldest → latest):\n\n", klineConfig.PrimaryTimeframe))

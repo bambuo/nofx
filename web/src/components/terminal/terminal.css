@@ -1,8 +1,8 @@
 /*
- * NOFX orchestration terminal theme — cream paper + vermilion accent.
- * Scoped under .nofx-terminal so it can be built and previewed without
- * disturbing the global Neo-Gold theme. The global flip (task #6) promotes
- * these tokens to :root once the look is approved.
+ * NOFX 编排终端主题 —— 奶油纸色 + 朱红强调色。
+ * 限定在 .nofx-terminal 下，便于构建和预览，且不会
+ * 干扰全局 Neo-Gold 主题。全局切换（任务 #6）会在外观确认后
+ * 将这些令牌提升到 :root。
  */
 @import url('https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap');
 
@@ -17,7 +17,7 @@
   --tm-rule: #1a1813;
   --tm-head: #16140f;
 
-  /* brand + semantic */
+  /* 品牌 + 语义 */
   --tm-red: #e0483b;
   --tm-red-soft: #f6d9d2;
   --tm-up: #2e8b57;
@@ -37,13 +37,13 @@
   box-sizing: border-box;
 }
 
-/* pixel display numbers (hero P/L, big counters) */
+/* 像素风展示数字（主视觉盈亏、大号计数器） */
 .tm-px {
   font-family: var(--tm-px);
   letter-spacing: 0.02em;
 }
 
-/* small-caps label, the workhorse meta text */
+/* 小型大写标签，常用的元信息文本 */
 .tm-sc {
   font-size: 10px;
   letter-spacing: 0.15em;
@@ -56,9 +56,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* order-book per-row flash — each row is keyed by PRICE and the flash overlay
-   is keyed by SIZE, so only the levels whose size actually changed flash, and
-   they flash independently (green = size grew / red = size shrank). */
+/* 订单簿逐行闪烁 —— 每行以 PRICE 为键，闪烁覆盖层
+   以 SIZE 为键，因此只有数量实际变化的档位会闪烁，且
+   各自独立闪烁（绿色 = 数量增加 / 红色 = 数量减少）。 */
 @keyframes ob-up {
   0% {
     background: rgba(46, 139, 87, 0.34);
@@ -101,12 +101,12 @@
   background: var(--tm-hair);
 }
 
-/* bordered cell — the basic terminal box */
+/* 带边框单元格 —— 基础终端框 */
 .tm-box {
   border: 1px solid var(--tm-ink);
 }
 
-/* radar ping + beam motion for the topology */
+/* 拓扑图的雷达脉冲 + 光束运动 */
 @keyframes tm-ping {
   0% {
     r: 30;

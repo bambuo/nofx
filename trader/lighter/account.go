@@ -12,8 +12,8 @@ import (
 	"strings"
 )
 
-// getFullAccountInfo Fetch full account info from Lighter API (includes balance and positions)
-// Supports both main accounts and sub-accounts
+// getFullAccountInfo 从 Lighter API 获取完整账户信息（包括余额和仓位）
+// 同时支持主账户和子账户
 func (t *LighterTraderV2) getFullAccountInfo() (*AccountInfo, error) {
 	endpoint := fmt.Sprintf("%s/api/v1/account?by=l1_address&value=%s", t.baseURL, t.walletAddr)
 
@@ -37,18 +37,18 @@ func (t *LighterTraderV2) getFullAccountInfo() (*AccountInfo, error) {
 		return nil, fmt.Errorf("failed to get account (status %d): %s", resp.StatusCode, string(body))
 	}
 
-	// Parse response - Lighter may return accounts in "accounts" or "sub_accounts" field
+	// 解析响应 —— Lighter 可能在 "accounts" 或 "sub_accounts" 字段返回账户
 	var accountResp AccountResponse
 	if err := json.Unmarshal(body, &accountResp); err != nil {
 		return nil, fmt.Errorf("failed to parse account response: %w", err)
 	}
 
-	// Check for API error code
+	// 检查 API 错误码
 	if accountResp.Code != 0 && accountResp.Code != 200 {
 		return nil, fmt.Errorf("Lighter API error (code %d): %s", accountResp.Code, accountResp.Message)
 	}
 
-	// Combine both accounts and sub_accounts - some users have sub-accounts
+	// 合并 accounts 和 sub_accounts —— 部分用户有子账户
 	var allAccounts []AccountInfo
 	allAccounts = append(allAccounts, accountResp.Accounts...)
 	allAccounts = append(allAccounts, accountResp.SubAccounts...)
@@ -57,22 +57,22 @@ func (t *LighterTraderV2) getFullAccountInfo() (*AccountInfo, error) {
 		return nil, fmt.Errorf("no account found for wallet address: %s (try depositing funds first at app.lighter.xyz)", t.walletAddr)
 	}
 
-	// Find the account that matches our stored accountIndex, or use the first one
+	// 查找匹配已保存 accountIndex 的账户，否则使用第一个
 	var account *AccountInfo
 	for i := range allAccounts {
 		acc := &allAccounts[i]
-		// Use index field if account_index is 0
+		// 如果 account_index 为 0，则使用 index 字段
 		if acc.AccountIndex == 0 && acc.Index != 0 {
 			acc.AccountIndex = acc.Index
 		}
-		// Match by stored accountIndex if we have one
+		// 如有已保存的 accountIndex 则据此匹配
 		if t.accountIndex != 0 && acc.AccountIndex == t.accountIndex {
 			account = acc
 			break
 		}
 	}
 
-	// If no specific match, use the first account
+	// 如果没有特定匹配，使用第一个账户
 	if account == nil {
 		account = &allAccounts[0]
 		if account.AccountIndex == 0 && account.Index != 0 {
@@ -83,38 +83,38 @@ func (t *LighterTraderV2) getFullAccountInfo() (*AccountInfo, error) {
 	return account, nil
 }
 
-// GetBalance Get account balance (implements Trader interface)
+// GetBalance 获取账户余额（实现 Trader 接口）
 func (t *LighterTraderV2) GetBalance() (map[string]any, error) {
 	balance, err := t.GetAccountBalance()
 	if err != nil {
 		return nil, err
 	}
 
-	// Calculate wallet balance (total equity - unrealized PnL)
+	// 计算钱包余额（总净值 - 未实现 PnL）
 	walletBalance := balance.TotalEquity - balance.UnrealizedPnL
 
-	// Return in standard format compatible with auto_types.go
-	// (totalEquity = totalWalletBalance + totalUnrealizedProfit)
+	// 以兼容 auto_types.go 的标准格式返回
+	// 计算公式：totalEquity = totalWalletBalance + totalUnrealizedProfit
 	return map[string]any{
-		"totalWalletBalance":    walletBalance,            // Wallet balance (excluding unrealized PnL)
-		"totalUnrealizedProfit": balance.UnrealizedPnL,    // Unrealized PnL
-		"availableBalance":      balance.AvailableBalance, // Available balance
-		// Keep additional fields for reference
+		"totalWalletBalance":    walletBalance,            // 钱包余额（不含未实现 PnL）
+		"totalUnrealizedProfit": balance.UnrealizedPnL,    // 未实现 PnL
+		"availableBalance":      balance.AvailableBalance, // 可用余额
+		// 保留额外字段供参考
 		"total_equity":       balance.TotalEquity,
 		"margin_used":        balance.MarginUsed,
 		"maintenance_margin": balance.MaintenanceMargin,
 	}, nil
 }
 
-// GetAccountBalance Get detailed account balance information
+// GetAccountBalance 获取详细账户余额信息
 func (t *LighterTraderV2) GetAccountBalance() (*AccountBalance, error) {
-	// Get full account info from Lighter API
+	// 从 Lighter API 获取完整账户信息
 	accountInfo, err := t.getFullAccountInfo()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get account info: %w", err)
 	}
 
-	// Parse string values to float64
+	// 将字符串值解析为 float64
 	availableBalance, err := types.ParseFloatField("available_balance", accountInfo.AvailableBalance)
 	if err != nil {
 		return nil, err
@@ -136,24 +136,24 @@ func (t *LighterTraderV2) GetAccountBalance() (*AccountBalance, error) {
 		return nil, err
 	}
 
-	// Use collateral as total equity if total_equity is 0
+	// 如果 total_equity 为 0，则使用 collateral 作为总净值
 	if totalEquity == 0 {
 		totalEquity = collateral
 	}
 
-	// Calculate margin used (collateral - available)
+	// 计算已用保证金（collateral - available）
 	marginUsed := collateral - availableBalance
 	if marginUsed < 0 {
 		marginUsed = 0
 	}
 
-	// Calculate maintenance margin from positions
-	// Lighter API doesn't return maintenance_margin directly, estimate from initial_margin_fraction
+	// 根据仓位计算维持保证金
+	// Lighter API 不直接返回 maintenance_margin，根据 initial_margin_fraction 估算
 	var maintenanceMargin float64
 	for _, pos := range accountInfo.Positions {
 		posValue, _ := strconv.ParseFloat(pos.PositionValue, 64)
 		imf, _ := strconv.ParseFloat(pos.InitialMarginFraction, 64)
-		// Maintenance margin is typically ~half of initial margin
+		// 维持保证金通常约为初始保证金的一半
 		if imf > 0 {
 			maintenanceMargin += posValue * (imf / 100.0) * 0.5
 		}
@@ -173,7 +173,7 @@ func (t *LighterTraderV2) GetAccountBalance() (*AccountBalance, error) {
 	return balance, nil
 }
 
-// GetPositions Get all positions (implements Trader interface)
+// GetPositions 获取所有仓位（实现 Trader 接口）
 func (t *LighterTraderV2) GetPositions() ([]map[string]any, error) {
 	positions, err := t.GetPositionsRaw("")
 	if err != nil {
@@ -182,15 +182,15 @@ func (t *LighterTraderV2) GetPositions() ([]map[string]any, error) {
 
 	result := make([]map[string]any, 0, len(positions))
 	for _, pos := range positions {
-		// Return in standard format compatible with auto_types.go
+		// 以兼容 auto_types.go 的标准格式返回
 		result = append(result, map[string]any{
 			"symbol":           pos.Symbol,
 			"side":             pos.Side,
-			"positionAmt":      pos.Size,             // Standard field name
-			"entryPrice":       pos.EntryPrice,       // Standard field name
-			"markPrice":        pos.MarkPrice,        // Standard field name
-			"liquidationPrice": pos.LiquidationPrice, // Standard field name
-			"unRealizedProfit": pos.UnrealizedPnL,    // Standard field name
+			"positionAmt":      pos.Size,             // 标准字段名
+			"entryPrice":       pos.EntryPrice,       // 标准字段名
+			"markPrice":        pos.MarkPrice,        // 标准字段名
+			"liquidationPrice": pos.LiquidationPrice, // 标准字段名
+			"unRealizedProfit": pos.UnrealizedPnL,    // 标准字段名
 			"leverage":         pos.Leverage,
 			"marginUsed":       pos.MarginUsed,
 		})
@@ -199,9 +199,9 @@ func (t *LighterTraderV2) GetPositions() ([]map[string]any, error) {
 	return result, nil
 }
 
-// GetPositionsRaw Get all positions (returns raw type)
+// GetPositionsRaw 获取所有仓位（返回原始类型）
 func (t *LighterTraderV2) GetPositionsRaw(symbol string) ([]Position, error) {
-	// Get full account info from Lighter API
+	// 从 Lighter API 获取完整账户信息
 	accountInfo, err := t.getFullAccountInfo()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get account info: %w", err)
@@ -210,56 +210,56 @@ func (t *LighterTraderV2) GetPositionsRaw(symbol string) ([]Position, error) {
 	if accountInfo.AccountIndex != t.accountIndex || accountInfo.Positions == nil {
 		return nil, fmt.Errorf("missing positions for account %d", t.accountIndex)
 	}
-	// Normalize symbol for filtering
+	// 规范化 symbol 以供筛选
 	normalizedSymbol := ""
 	if symbol != "" {
 		normalizedSymbol = normalizeSymbol(symbol)
 	}
 
-	// Convert Lighter positions to our Position type
+	// 将 Lighter 仓位转换为我们的 Position 类型
 	var positions []Position
 	for _, lPos := range accountInfo.Positions {
-		// Filter by symbol if specified
+		// 如果指定了交易对象则进行过滤
 		if normalizedSymbol != "" && !strings.EqualFold(lPos.Symbol, normalizedSymbol) {
 			continue
 		}
 
-		// Parse fields from Lighter API response
+		// 从 Lighter API 响应解析字段
 		size, err := strconv.ParseFloat(lPos.Position, 64)
 		if err != nil || math.IsNaN(size) || math.IsInf(size, 0) || size < 0 || (size > 0 && lPos.Sign != 1 && lPos.Sign != -1) {
 			return nil, fmt.Errorf("invalid position for %s", lPos.Symbol)
 		}
-		entryPrice, _ := strconv.ParseFloat(lPos.AvgEntryPrice, 64) // API returns "avg_entry_price"
+		entryPrice, _ := strconv.ParseFloat(lPos.AvgEntryPrice, 64) // API 返回 "avg_entry_price"
 		positionValue, _ := strconv.ParseFloat(lPos.PositionValue, 64)
 		liqPrice, _ := strconv.ParseFloat(lPos.LiquidationPrice, 64)
 		pnl, _ := strconv.ParseFloat(lPos.UnrealizedPnl, 64)
 		initialMarginFraction, _ := strconv.ParseFloat(lPos.InitialMarginFraction, 64)
 		allocatedMargin, _ := strconv.ParseFloat(lPos.AllocatedMargin, 64)
 
-		// Skip empty positions
+		// 跳过空仓位
 		if size == 0 {
 			continue
 		}
 
-		// Calculate mark price from position value: mark_price = position_value / position
+		// 根据仓位价值计算标记价格：mark_price = position_value / position
 		markPrice := 0.0
 		if size != 0 {
 			markPrice = positionValue / size
 		}
 
-		// Calculate leverage from initial margin fraction: leverage = 100 / margin_fraction
+		// 根据初始保证金比例计算杠杆：leverage = 100 / margin_fraction
 		leverage := 1.0
 		if initialMarginFraction > 0 {
 			leverage = 100.0 / initialMarginFraction
 		}
 
-		// Calculate margin used (for cross margin, use position_value / leverage)
+		// 计算已用保证金（全仓使用 position_value / leverage）
 		marginUsed := allocatedMargin
 		if marginUsed == 0 && leverage > 0 {
 			marginUsed = positionValue / leverage
 		}
 
-		// Determine side based on sign field (1 = long, -1 = short)
+		// 根据 sign 字段确定方向（1 = 多头，-1 = 空头）
 		side := "long"
 		if lPos.Sign < 0 {
 			side = "short"
@@ -286,7 +286,7 @@ func (t *LighterTraderV2) GetPositionsRaw(symbol string) ([]Position, error) {
 	return positions, nil
 }
 
-// GetPosition Get position for specified symbol
+// GetPosition 获取指定 symbol 的仓位
 func (t *LighterTraderV2) GetPosition(symbol string) (*Position, error) {
 	positions, err := t.GetPositionsRaw(symbol)
 	if err != nil {
@@ -300,21 +300,21 @@ func (t *LighterTraderV2) GetPosition(symbol string) (*Position, error) {
 		}
 	}
 
-	return nil, nil // No position
+	return nil, nil // 无仓位
 }
 
-// GetMarketPrice Get market price (implements Trader interface)
+// GetMarketPrice 获取市场价格（实现 Trader 接口）
 func (t *LighterTraderV2) GetMarketPrice(symbol string) (float64, error) {
-	// Normalize symbol to Lighter format
+	// 将 symbol 规范化为 Lighter 格式
 	normalizedSymbol := normalizeSymbol(symbol)
 
-	// Get market_id first
+	// 先获取 market_id
 	marketID, err := t.getMarketIndex(symbol)
 	if err != nil {
 		return 0, fmt.Errorf("failed to get market ID: %w", err)
 	}
 
-	// Use orderBookDetails endpoint which contains price info
+	// 使用包含价格信息的 orderBookDetails 端点
 	endpoint := fmt.Sprintf("%s/api/v1/orderBookDetails?market_id=%d", t.baseURL, marketID)
 
 	req, err := http.NewRequest("GET", endpoint, nil)
@@ -337,7 +337,7 @@ func (t *LighterTraderV2) GetMarketPrice(symbol string) (float64, error) {
 		return 0, fmt.Errorf("failed to get market price (status %d): %s", resp.StatusCode, string(body))
 	}
 
-	// Parse response
+	// 解析响应
 	var apiResp struct {
 		Code             int `json:"code"`
 		OrderBookDetails []struct {
@@ -356,7 +356,7 @@ func (t *LighterTraderV2) GetMarketPrice(symbol string) (float64, error) {
 		return 0, fmt.Errorf("API error code: %d", apiResp.Code)
 	}
 
-	// Find the market
+	// 查找市场
 	for _, ob := range apiResp.OrderBookDetails {
 		if strings.EqualFold(ob.Symbol, normalizedSymbol) {
 			price := ob.LastTradePrice
@@ -372,23 +372,23 @@ func (t *LighterTraderV2) GetMarketPrice(symbol string) (float64, error) {
 	return 0, fmt.Errorf("market not found: %s", normalizedSymbol)
 }
 
-// FormatQuantity Format quantity to correct precision (implements Trader interface)
+// FormatQuantity 将数量格式化为正确精度（实现 Trader 接口）
 func (t *LighterTraderV2) FormatQuantity(symbol string, quantity float64) (string, error) {
-	// TODO: Get symbol precision from API
-	// Using default precision for now
+	// TODO：从 API 获取 symbol 精度
+	// 目前使用默认精度
 	return fmt.Sprintf("%.4f", quantity), nil
 }
 
-// GetOrderBook Get order book (implements GridTrader interface)
-// Returns bids and asks as [][]float64 where each element is [price, quantity]
+// GetOrderBook 获取订单簿（实现 GridTrader 接口）
+// 将买卖盘返回为 [][]float64，每个元素为 [price, quantity]
 func (t *LighterTraderV2) GetOrderBook(symbol string, depth int) (bids, asks [][]float64, err error) {
-	// Get market_id first
+	// 先获取 market_id
 	marketID, err := t.getMarketIndex(symbol)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to get market ID: %w", err)
 	}
 
-	// Get order book from Lighter API
+	// 从 Lighter API 获取订单簿
 	endpoint := fmt.Sprintf("%s/api/v1/orderBook?market_id=%d", t.baseURL, marketID)
 
 	req, err := http.NewRequest("GET", endpoint, nil)
@@ -411,12 +411,12 @@ func (t *LighterTraderV2) GetOrderBook(symbol string, depth int) (bids, asks [][
 		return nil, nil, fmt.Errorf("failed to get order book (status %d): %s", resp.StatusCode, string(body))
 	}
 
-	// Parse response
+	// 解析响应
 	var apiResp struct {
 		Code int `json:"code"`
 		Data struct {
-			Bids [][]any `json:"bids"` // [[price, quantity], ...]
-			Asks [][]any `json:"asks"` // [[price, quantity], ...]
+			Bids [][]any `json:"bids"` // 格式：[[price, quantity], ...]
+			Asks [][]any `json:"asks"` // 格式：[[price, quantity], ...]
 		} `json:"data"`
 	}
 
@@ -428,7 +428,7 @@ func (t *LighterTraderV2) GetOrderBook(symbol string, depth int) (bids, asks [][
 		return nil, nil, fmt.Errorf("API error code: %d", apiResp.Code)
 	}
 
-	// Helper to parse price/quantity from interface{}
+	// 从 interface{} 解析价格/数量的辅助函数
 	parseFloat := func(v any) float64 {
 		if f, ok := v.(float64); ok {
 			return f
@@ -440,7 +440,7 @@ func (t *LighterTraderV2) GetOrderBook(symbol string, depth int) (bids, asks [][
 		return 0
 	}
 
-	// Convert bids to [][]float64
+	// 将买盘转换为 [][]float64
 	maxBids := len(apiResp.Data.Bids)
 	if depth > 0 && depth < maxBids {
 		maxBids = depth
@@ -456,7 +456,7 @@ func (t *LighterTraderV2) GetOrderBook(symbol string, depth int) (bids, asks [][
 		}
 	}
 
-	// Convert asks to [][]float64
+	// 将卖盘转换为 [][]float64
 	maxAsks := len(apiResp.Data.Asks)
 	if depth > 0 && depth < maxAsks {
 		maxAsks = depth

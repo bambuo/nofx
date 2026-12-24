@@ -10,9 +10,9 @@ import (
 	"time"
 )
 
-// GetBalance gets account balance
+// GetBalance 获取账户余额
 func (t *BitgetTrader) GetBalance() (map[string]any, error) {
-	// Check cache
+	// 检查缓存
 	t.balanceCacheMutex.RLock()
 	if t.cachedBalance != nil && time.Since(t.balanceCacheTime) < t.cacheDuration {
 		t.balanceCacheMutex.RUnlock()
@@ -31,10 +31,10 @@ func (t *BitgetTrader) GetBalance() (map[string]any, error) {
 
 	var accounts []struct {
 		MarginCoin    string `json:"marginCoin"`
-		Available     string `json:"available"`     // Available balance
-		AccountEquity string `json:"accountEquity"` // Total equity
-		UsdtEquity    string `json:"usdtEquity"`    // USDT equity
-		UnrealizedPL  string `json:"unrealizedPL"`  // Unrealized P&L
+		Available     string `json:"available"`     // 可用余额
+		AccountEquity string `json:"accountEquity"` // 总净值
+		UsdtEquity    string `json:"usdtEquity"`    // USDT 净值
+		UnrealizedPL  string `json:"unrealizedPL"`  // 未实现盈亏
 	}
 
 	if err := json.Unmarshal(data, &accounts); err != nil {
@@ -65,7 +65,7 @@ func (t *BitgetTrader) GetBalance() (map[string]any, error) {
 		"total_equity":          totalEquity,
 	}
 
-	// Update cache
+	// 更新缓存
 	t.balanceCacheMutex.Lock()
 	t.cachedBalance = result
 	t.balanceCacheTime = time.Now()
@@ -74,7 +74,7 @@ func (t *BitgetTrader) GetBalance() (map[string]any, error) {
 	return result, nil
 }
 
-// SetMarginMode sets margin mode
+// SetMarginMode 设置保证金模式
 func (t *BitgetTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 	symbol = t.convertSymbol(symbol)
 
@@ -106,7 +106,7 @@ func (t *BitgetTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 	return nil
 }
 
-// SetLeverage sets leverage
+// SetLeverage 设置杠杆
 func (t *BitgetTrader) SetLeverage(symbol string, leverage int) error {
 	symbol = t.convertSymbol(symbol)
 
@@ -130,7 +130,7 @@ func (t *BitgetTrader) SetLeverage(symbol string, leverage int) error {
 	return nil
 }
 
-// GetMarketPrice gets market price
+// GetMarketPrice 获取市场价格
 func (t *BitgetTrader) GetMarketPrice(symbol string) (float64, error) {
 	symbol = t.convertSymbol(symbol)
 
@@ -164,8 +164,8 @@ func (t *BitgetTrader) GetMarketPrice(symbol string) (float64, error) {
 	return price, nil
 }
 
-// GetOrderBook gets the order book for a symbol
-// Implements GridTrader interface
+// GetOrderBook 获取指定交易对象的订单簿
+// 实现 GridTrader 接口
 func (t *BitgetTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]float64, err error) {
 	symbol = t.convertSymbol(symbol)
 	path := fmt.Sprintf("/api/v2/mix/market/depth?symbol=%s&productType=USDT-FUTURES&limit=%d", symbol, depth)
@@ -184,7 +184,7 @@ func (t *BitgetTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]fl
 		return nil, nil, fmt.Errorf("failed to parse order book: %w", err)
 	}
 
-	// Parse bids
+	// 解析买盘
 	for _, b := range result.Bids {
 		if len(b) >= 2 {
 			price, _ := strconv.ParseFloat(b[0], 64)
@@ -193,7 +193,7 @@ func (t *BitgetTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]fl
 		}
 	}
 
-	// Parse asks
+	// 解析卖盘
 	for _, a := range result.Asks {
 		if len(a) >= 2 {
 			price, _ := strconv.ParseFloat(a[0], 64)

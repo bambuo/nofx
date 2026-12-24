@@ -16,26 +16,26 @@ const (
 	BaseURL = "https://api.twelvedata.com"
 )
 
-// Bar represents a single OHLCV bar from Twelve Data
+// Bar 表示 Twelve Data 的单根 OHLCV K 线
 type Bar struct {
-	Datetime string  `json:"datetime"`
-	Open     string  `json:"open"`
-	High     string  `json:"high"`
-	Low      string  `json:"low"`
-	Close    string  `json:"close"`
-	Volume   string  `json:"volume,omitempty"`
+	Datetime string `json:"datetime"`
+	Open     string `json:"open"`
+	High     string `json:"high"`
+	Low      string `json:"low"`
+	Close    string `json:"close"`
+	Volume   string `json:"volume,omitempty"`
 }
 
-// TimeSeriesResponse represents the response from Twelve Data time_series API
+// TimeSeriesResponse 表示 Twelve Data time_series API 的响应
 type TimeSeriesResponse struct {
-	Meta   Meta   `json:"meta"`
-	Values []Bar  `json:"values"`
-	Status string `json:"status"`
-	Code   int    `json:"code,omitempty"`
+	Meta    Meta   `json:"meta"`
+	Values  []Bar  `json:"values"`
+	Status  string `json:"status"`
+	Code    int    `json:"code,omitempty"`
 	Message string `json:"message,omitempty"`
 }
 
-// Meta contains metadata about the time series
+// Meta 包含时间序列的元数据
 type Meta struct {
 	Symbol           string `json:"symbol"`
 	Interval         string `json:"interval"`
@@ -46,7 +46,7 @@ type Meta struct {
 	ExchangeTimezone string `json:"exchange_timezone,omitempty"`
 }
 
-// QuoteResponse represents the response from Twelve Data quote API
+// QuoteResponse 表示 Twelve Data quote API 的响应
 type QuoteResponse struct {
 	Symbol           string `json:"symbol"`
 	Name             string `json:"name"`
@@ -68,13 +68,13 @@ type QuoteResponse struct {
 	Message          string `json:"message,omitempty"`
 }
 
-// Client is the Twelve Data API client
+// Client 是 Twelve Data API 客户端
 type Client struct {
 	apiKey string
 	client *http.Client
 }
 
-// NewClient creates a new Twelve Data client from config
+// NewClient 根据配置创建 Twelve Data 客户端
 func NewClient() *Client {
 	return &Client{
 		apiKey: config.Get().TwelveDataKey,
@@ -84,7 +84,7 @@ func NewClient() *Client {
 	}
 }
 
-// NewClientWithKey creates a new Twelve Data client with provided key
+// NewClientWithKey 使用提供的密钥创建 Twelve Data 客户端
 func NewClientWithKey(apiKey string) *Client {
 	return &Client{
 		apiKey: apiKey,
@@ -94,14 +94,14 @@ func NewClientWithKey(apiKey string) *Client {
 	}
 }
 
-// GetTimeSeries fetches historical bars for a symbol
-// interval: 1min, 5min, 15min, 30min, 45min, 1h, 2h, 4h, 1day, 1week, 1month
+// GetTimeSeries 获取 symbol 的历史 K 线
+// interval 取值：1min、5min、15min、30min、45min、1h、2h、4h、1day、1week、1month
 func (c *Client) GetTimeSeries(ctx context.Context, symbol string, interval string, limit int) (*TimeSeriesResponse, error) {
 	if c.apiKey == "" {
 		return nil, fmt.Errorf("twelve data API key not configured")
 	}
 
-	// Build URL
+	// 构建 URL
 	endpoint := fmt.Sprintf("%s/time_series", BaseURL)
 	params := url.Values{}
 	params.Set("symbol", symbol)
@@ -111,32 +111,32 @@ func (c *Client) GetTimeSeries(ctx context.Context, symbol string, interval stri
 
 	fullURL := endpoint + "?" + params.Encode()
 
-	// Create request
+	// 创建请求
 	req, err := http.NewRequestWithContext(ctx, "GET", fullURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	// Execute request
+	// 执行请求
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute request: %w", err)
 	}
 	defer resp.Body.Close()
 
-	// Read response
+	// 读取响应
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
-	// Parse response
+	// 解析响应
 	var result TimeSeriesResponse
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, fmt.Errorf("failed to parse response: %w", err)
 	}
 
-	// Check for API errors
+	// 检查 API 错误
 	if result.Status == "error" {
 		return nil, fmt.Errorf("twelve data API error: %s", result.Message)
 	}
@@ -144,13 +144,13 @@ func (c *Client) GetTimeSeries(ctx context.Context, symbol string, interval stri
 	return &result, nil
 }
 
-// GetQuote fetches real-time quote for a symbol
+// GetQuote 获取 symbol 的实时报价
 func (c *Client) GetQuote(ctx context.Context, symbol string) (*QuoteResponse, error) {
 	if c.apiKey == "" {
 		return nil, fmt.Errorf("twelve data API key not configured")
 	}
 
-	// Build URL
+	// 构建 URL
 	endpoint := fmt.Sprintf("%s/quote", BaseURL)
 	params := url.Values{}
 	params.Set("symbol", symbol)
@@ -158,32 +158,32 @@ func (c *Client) GetQuote(ctx context.Context, symbol string) (*QuoteResponse, e
 
 	fullURL := endpoint + "?" + params.Encode()
 
-	// Create request
+	// 创建请求
 	req, err := http.NewRequestWithContext(ctx, "GET", fullURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	// Execute request
+	// 执行请求
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute request: %w", err)
 	}
 	defer resp.Body.Close()
 
-	// Read response
+	// 读取响应
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
-	// Parse response
+	// 解析响应
 	var result QuoteResponse
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, fmt.Errorf("failed to parse response: %w", err)
 	}
 
-	// Check for API errors
+	// 检查 API 错误
 	if result.Status == "error" {
 		return nil, fmt.Errorf("twelve data API error: %s", result.Message)
 	}
@@ -191,17 +191,17 @@ func (c *Client) GetQuote(ctx context.Context, symbol string) (*QuoteResponse, e
 	return &result, nil
 }
 
-// MapTimeframe maps common timeframe strings to Twelve Data format
+// MapTimeframe 将通用时间周期字符串映射为 Twelve Data 格式
 func MapTimeframe(interval string) string {
 	switch interval {
 	case "1m":
 		return "1min"
 	case "3m":
-		return "5min" // Twelve Data doesn't have 3m, use 5m
+		return "5min" // Twelve Data 不支持 3m，改用 5m
 	case "5m":
 		return "5min"
 	case "10m":
-		return "15min" // Twelve Data doesn't have 10m, use 15m
+		return "15min" // Twelve Data 不支持 10m，改用 15m
 	case "15m":
 		return "15min"
 	case "30m":
@@ -213,25 +213,25 @@ func MapTimeframe(interval string) string {
 	case "4h":
 		return "4h"
 	case "6h":
-		return "4h" // Twelve Data doesn't have 6h, use 4h
+		return "4h" // Twelve Data 不支持 6h，改用 4h
 	case "8h":
-		return "4h" // Twelve Data doesn't have 8h, use 4h
+		return "4h" // Twelve Data 不支持 8h，改用 4h
 	case "12h":
-		return "4h" // Twelve Data doesn't have 12h, use 4h
+		return "4h" // Twelve Data 不支持 12h，改用 4h
 	case "1d":
 		return "1day"
 	case "3d":
-		return "1day" // Twelve Data doesn't have 3d, use 1d
+		return "1day" // Twelve Data 不支持 3d，改用 1d
 	case "1w":
 		return "1week"
 	case "1M":
 		return "1month"
 	default:
-		return "5min" // Default to 5 minutes
+		return "5min" // 默认使用 5 分钟
 	}
 }
 
-// ParseBar converts a Twelve Data bar to numeric values
+// ParseBar 将 Twelve Data K 线转换为数值
 func ParseBar(bar Bar) (open, high, low, close, volume float64, timestamp int64, err error) {
 	open, err = strconv.ParseFloat(bar.Open, 64)
 	if err != nil {
@@ -250,12 +250,12 @@ func ParseBar(bar Bar) (open, high, low, close, volume float64, timestamp int64,
 		return 0, 0, 0, 0, 0, 0, fmt.Errorf("failed to parse close: %w", err)
 	}
 
-	// Volume might be empty for forex
+	// 外汇的成交量可能为空
 	if bar.Volume != "" {
 		volume, _ = strconv.ParseFloat(bar.Volume, 64)
 	}
 
-	// Parse datetime - format is "2024-01-15 09:30:00" or "2024-01-15"
+	// 解析日期时间 —— 格式为 "2024-01-15 09:30:00" 或 "2024-01-15"
 	var t time.Time
 	if len(bar.Datetime) > 10 {
 		t, err = time.Parse("2006-01-02 15:04:05", bar.Datetime)

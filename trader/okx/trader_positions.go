@@ -8,9 +8,9 @@ import (
 	"time"
 )
 
-// GetPositions gets all positions
+// GetPositions 获取全部仓位
 func (t *OKXTrader) GetPositions() ([]map[string]any, error) {
-	// Check cache
+	// 检查缓存
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
 		cached := t.cachedPositions
@@ -22,7 +22,7 @@ func (t *OKXTrader) GetPositions() ([]map[string]any, error) {
 	return t.GetFreshPositions()
 }
 
-// GetFreshPositions bypasses cached balances for order risk checks.
+// GetFreshPositions 绕过缓存，用于订单风险检查。
 func (t *OKXTrader) GetFreshPositions() ([]map[string]any, error) {
 	logger.Infof("🔄 Calling OKX API to get positions...")
 	data, err := t.doRequest("GET", okxPositionPath+"?instType=SWAP", nil)
@@ -40,9 +40,9 @@ func (t *OKXTrader) GetFreshPositions() ([]map[string]any, error) {
 		Lever   string `json:"lever"`
 		LiqPx   string `json:"liqPx"`
 		Margin  string `json:"margin"`
-		MgnMode string `json:"mgnMode"` // Margin mode: "cross" or "isolated"
-		CTime   string `json:"cTime"`   // Position created time (ms)
-		UTime   string `json:"uTime"`   // Position last update time (ms)
+		MgnMode string `json:"mgnMode"` // 保证金模式："cross" 或 "isolated"
+		CTime   string `json:"cTime"`   // 仓位创建时间（毫秒）
+		UTime   string `json:"uTime"`   // 仓位最后更新时间（毫秒）
 	}
 
 	if err := json.Unmarshal(data, &positions); err != nil {
@@ -64,12 +64,12 @@ func (t *OKXTrader) GetFreshPositions() ([]map[string]any, error) {
 		leverage, _ := strconv.ParseFloat(pos.Lever, 64)
 		liqPrice, _ := strconv.ParseFloat(pos.LiqPx, 64)
 
-		// Convert symbol format
+		// 转换 symbol 格式
 		symbol := t.convertSymbolBack(pos.InstId)
 		logger.Infof("🔍 OKX symbol conversion: %s → %s", pos.InstId, symbol)
 
-		// In net mode OKX reports posSide="net"; the sign of pos carries the
-		// direction. Preserve that direction before converting pos to a magnitude.
+		// 净持仓模式下 OKX 报告 posSide="net"；pos 的符号表示
+		// 方向。在将 pos 转为绝对值前保留该方向。
 		side := "long"
 		if pos.PosSide == "short" || contractCount < 0 {
 			side = "short"
@@ -78,8 +78,8 @@ func (t *OKXTrader) GetFreshPositions() ([]map[string]any, error) {
 			contractCount = -contractCount
 		}
 
-		// Convert contract count to actual position amount (in base asset)
-		// positionAmt = contractCount * ctVal
+		// 将合约张数转换为实际仓位数量（基础资产）
+		// 仓位数量：positionAmt = contractCount * ctVal
 		inst, err := t.getInstrument(symbol)
 		posAmt := contractCount
 		if err == nil && inst.CtVal > 0 {
@@ -87,11 +87,11 @@ func (t *OKXTrader) GetFreshPositions() ([]map[string]any, error) {
 			logger.Debugf("  📊 OKX position %s: contracts=%.4f, ctVal=%.6f, posAmt=%.6f", symbol, contractCount, inst.CtVal, posAmt)
 		}
 
-		// Parse timestamps
+		// 解析时间戳
 		cTime, _ := strconv.ParseInt(pos.CTime, 10, 64)
 		uTime, _ := strconv.ParseInt(pos.UTime, 10, 64)
 
-		// Default to cross margin mode if not specified
+		// 未指定时默认使用全仓保证金模式
 		mgnMode := pos.MgnMode
 		if mgnMode == "" {
 			mgnMode = "cross"
@@ -106,14 +106,14 @@ func (t *OKXTrader) GetFreshPositions() ([]map[string]any, error) {
 			"leverage":         leverage,
 			"liquidationPrice": liqPrice,
 			"side":             side,
-			"mgnMode":          mgnMode, // Margin mode: "cross" or "isolated"
-			"createdTime":      cTime,   // Position open time (ms)
-			"updatedTime":      uTime,   // Position last update time (ms)
+			"mgnMode":          mgnMode, // 保证金模式："cross" 或 "isolated"
+			"createdTime":      cTime,   // 仓位开仓时间（毫秒）
+			"updatedTime":      uTime,   // 仓位最后更新时间（毫秒）
 		}
 		result = append(result, posMap)
 	}
 
-	// Update cache
+	// 更新缓存
 	t.positionsCacheMutex.Lock()
 	t.cachedPositions = result
 	t.positionsCacheTime = time.Now()
@@ -122,7 +122,7 @@ func (t *OKXTrader) GetFreshPositions() ([]map[string]any, error) {
 	return result, nil
 }
 
-// InvalidatePositionCache clears the position cache to force fresh data on next call
+// InvalidatePositionCache 清除仓位缓存，使下次调用强制获取最新数据
 func (t *OKXTrader) InvalidatePositionCache() {
 	t.positionsCacheMutex.Lock()
 	t.cachedPositions = nil
@@ -130,11 +130,11 @@ func (t *OKXTrader) InvalidatePositionCache() {
 	t.positionsCacheMutex.Unlock()
 }
 
-// getInstrument gets instrument info
+// getInstrument 获取合约信息
 func (t *OKXTrader) getInstrument(symbol string) (*OKXInstrument, error) {
 	instId := t.convertSymbol(symbol)
 
-	// Check cache
+	// 检查缓存
 	t.instrumentsCacheMutex.RLock()
 	if inst, ok := t.instrumentsCache[instId]; ok && time.Since(t.instrumentsCacheTime) < 5*time.Minute {
 		t.instrumentsCacheMutex.RUnlock()
@@ -142,7 +142,7 @@ func (t *OKXTrader) getInstrument(symbol string) (*OKXInstrument, error) {
 	}
 	t.instrumentsCacheMutex.RUnlock()
 
-	// Get instrument info
+	// 获取交易规则信息
 	path := fmt.Sprintf("%s?instType=SWAP&instId=%s", okxInstrumentsPath, instId)
 	data, err := t.doRequest("GET", path, nil)
 	if err != nil {
@@ -155,7 +155,7 @@ func (t *OKXTrader) getInstrument(symbol string) (*OKXInstrument, error) {
 		CtMult   string `json:"ctMult"`
 		LotSz    string `json:"lotSz"`
 		MinSz    string `json:"minSz"`
-		MaxMktSz string `json:"maxMktSz"` // Maximum market order size
+		MaxMktSz string `json:"maxMktSz"` // 市价单最大数量
 		TickSz   string `json:"tickSz"`
 		CtType   string `json:"ctType"`
 	}
@@ -187,7 +187,7 @@ func (t *OKXTrader) getInstrument(symbol string) (*OKXInstrument, error) {
 		CtType:   inst.CtType,
 	}
 
-	// Update cache
+	// 更新缓存
 	t.instrumentsCacheMutex.Lock()
 	t.instrumentsCache[instId] = instrument
 	t.instrumentsCacheTime = time.Now()

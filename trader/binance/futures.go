@@ -15,27 +15,27 @@ import (
 	"github.com/adshao/go-binance/v2/futures"
 )
 
-// getBrOrderID generates unique order ID (for futures contracts)
-// Format: x-{BR_ID}{TIMESTAMP}{RANDOM}
-// Futures limit is 32 characters, use this limit consistently
-// Uses nanosecond timestamp + random number to ensure global uniqueness (collision probability < 10^-20)
+// getBrOrderID 生成唯一订单 ID（用于期货合约）
+// 格式：x-{BR_ID}{TIMESTAMP}{RANDOM}
+// 期货限制为 32 个字符，统一遵循该限制
+// 使用纳秒时间戳和随机数确保全局唯一（碰撞概率 < 10^-20）
 func getBrOrderID() string {
-	brID := "KzrpZaP9" // Futures br ID
+	brID := "KzrpZaP9" // 期货 broker ID
 
-	// Calculate available space: 32 - len("x-KzrpZaP9") = 32 - 11 = 21 characters
-	// Allocation: 13-digit timestamp + 8-digit random = 21 characters (perfect utilization)
-	timestamp := time.Now().UnixNano() % 10000000000000 // 13-digit nanosecond timestamp
+	// 计算可用空间：32 - len("x-KzrpZaP9") = 32 - 11 = 21 个字符
+	// 分配：13 位时间戳 + 8 位随机数 = 21 个字符（充分利用）
+	timestamp := time.Now().UnixNano() % 10000000000000 // 13 位纳秒时间戳
 
-	// Generate 4-byte random number (8 hex digits)
+	// 生成 4 字节随机数（8 个十六进制数字）
 	randomBytes := make([]byte, 4)
 	rand.Read(randomBytes)
 	randomHex := hex.EncodeToString(randomBytes)
 
-	// Format: x-KzrpZaP9{13-digit timestamp}{8-digit random}
-	// Example: x-KzrpZaP91234567890123abcdef12 (exactly 31 characters)
+	// 格式：x-KzrpZaP9{13 位时间戳}{8 位随机数}
+	// 示例：x-KzrpZaP91234567890123abcdef12（恰好 31 个字符）
 	orderID := fmt.Sprintf("x-%s%d%s", brID, timestamp, randomHex)
 
-	// Ensure not exceeding 32-character limit (theoretically exactly 31 characters)
+	// 确保不超过 32 字符限制（理论上恰好 31 个字符）
 	if len(orderID) > 32 {
 		orderID = orderID[:32]
 	}
@@ -43,29 +43,29 @@ func getBrOrderID() string {
 	return orderID
 }
 
-// FuturesTrader Binance futures trader
+// FuturesTrader Binance 期货交易员
 type FuturesTrader struct {
 	client *futures.Client
 
-	// Balance cache
+	// 余额缓存
 	cachedBalance     map[string]any
 	balanceCacheTime  time.Time
 	balanceCacheMutex sync.RWMutex
 
-	// Position cache
+	// 仓位缓存
 	cachedPositions     []map[string]any
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 
-	// Cache validity period (15 seconds)
+	// 缓存有效期（15 秒）
 	cacheDuration time.Duration
 }
 
-// NewFuturesTrader creates futures trader
+// NewFuturesTrader 创建期货交易员
 func NewFuturesTrader(apiKey, secretKey string, userId string) *FuturesTrader {
 	client := futures.NewClient(apiKey, secretKey)
-	// The SDK defaults to http.DefaultClient, which has no timeout — a hung
-	// connection would stall the trading loop indefinitely.
+	// SDK 默认使用无超时的 http.DefaultClient —— 挂起的
+	// 连接会让交易循环无限阻塞。
 	client.HTTPClient = &http.Client{Timeout: 30 * time.Second}
 
 	hookRes := hook.HookExec[hook.NewBinanceTraderResult](hook.NEW_BINANCE_TRADER, userId, client)
@@ -73,15 +73,15 @@ func NewFuturesTrader(apiKey, secretKey string, userId string) *FuturesTrader {
 		client = hookRes.GetResult()
 	}
 
-	// Sync time to avoid "Timestamp ahead" error
+	// 同步时间以避免 "Timestamp ahead" 错误
 	syncBinanceServerTime(client)
 	trader := &FuturesTrader{
 		client:        client,
-		cacheDuration: 15 * time.Second, // 15-second cache
+		cacheDuration: 15 * time.Second, // 15 秒缓存
 	}
 
-	// Set dual-side position mode (Hedge Mode)
-	// This is required because the code uses PositionSide (LONG/SHORT)
+	// 设置双向持仓模式（对冲模式）
+	// 这是必需的，因为代码使用 PositionSide（LONG/SHORT）
 	if err := trader.setDualSidePosition(); err != nil {
 		logger.Infof("⚠️ Failed to set dual-side position mode: %v (ignore this warning if already in dual-side mode)", err)
 	}
@@ -89,20 +89,20 @@ func NewFuturesTrader(apiKey, secretKey string, userId string) *FuturesTrader {
 	return trader
 }
 
-// setDualSidePosition sets dual-side position mode (called during initialization)
+// setDualSidePosition 设置双向持仓模式（初始化时调用）
 func (t *FuturesTrader) setDualSidePosition() error {
-	// Try to set dual-side position mode
+	// 尝试设置双向持仓模式
 	err := t.client.NewChangePositionModeService().
-		DualSide(true). // true = dual-side position (Hedge Mode)
+		DualSide(true). // true = 双向持仓（对冲模式）
 		Do(context.Background())
 
 	if err != nil {
-		// If error message contains "No need to change", it means already in dual-side position mode
+		// 如果错误消息包含 "No need to change"，说明已是双向持仓模式
 		if strings.Contains(err.Error(), "No need to change position side") {
 			logger.Infof("  ✓ Account is already in dual-side position mode (Hedge Mode)")
 			return nil
 		}
-		// Other errors are returned (but won't interrupt initialization in the caller)
+		// 其他错误会返回（但调用方初始化不会因此中断）
 		return err
 	}
 
@@ -111,7 +111,7 @@ func (t *FuturesTrader) setDualSidePosition() error {
 	return nil
 }
 
-// syncBinanceServerTime syncs Binance server time to ensure request timestamps are valid
+// syncBinanceServerTime 同步 Binance 服务器时间，确保请求时间戳有效
 func syncBinanceServerTime(client *futures.Client) {
 	serverTime, err := client.NewServerTimeService().Do(context.Background())
 	if err != nil {
@@ -125,7 +125,7 @@ func syncBinanceServerTime(client *futures.Client) {
 	logger.Infof("⏱ Binance server time synced, offset %dms", offset)
 }
 
-// Helper functions
+// 辅助函数
 
 func contains(s, substr string) bool {
 	return len(s) >= len(substr) && stringContains(s, substr)
@@ -140,12 +140,12 @@ func stringContains(s, substr string) bool {
 	return false
 }
 
-// calculatePrecision calculates precision from stepSize
+// calculatePrecision 根据 stepSize 计算精度
 func calculatePrecision(stepSize string) int {
-	// Remove trailing zeros
+	// 去除尾随零
 	stepSize = trimTrailingZeros(stepSize)
 
-	// Find decimal point
+	// 查找小数点
 	dotIndex := -1
 	for i := 0; i < len(stepSize); i++ {
 		if stepSize[i] == '.' {
@@ -154,28 +154,28 @@ func calculatePrecision(stepSize string) int {
 		}
 	}
 
-	// If no decimal point or decimal point is at the end, precision is 0
+	// 如果没有小数点或小数点位于末尾，精度为 0
 	if dotIndex == -1 || dotIndex == len(stepSize)-1 {
 		return 0
 	}
 
-	// Return number of digits after decimal point
+	// 返回小数点后的位数
 	return len(stepSize) - dotIndex - 1
 }
 
-// trimTrailingZeros removes trailing zeros
+// trimTrailingZeros 移除尾随零
 func trimTrailingZeros(s string) string {
-	// If no decimal point, return directly
+	// 如果没有小数点则直接返回
 	if !stringContains(s, ".") {
 		return s
 	}
 
-	// Iterate backwards to remove trailing zeros
+	// 从后向前遍历以移除尾随零
 	for len(s) > 0 && s[len(s)-1] == '0' {
 		s = s[:len(s)-1]
 	}
 
-	// If last character is decimal point, remove it too
+	// 如果最后一个字符是小数点，也一并移除
 	if len(s) > 0 && s[len(s)-1] == '.' {
 		s = s[:len(s)-1]
 	}

@@ -124,10 +124,10 @@ npm install
 cd ..
 
 # 安装 TA-Lib（必需）
-# macOS:
+# macOS 系统：
 brew install ta-lib
 
-# Ubuntu/Debian:
+# Ubuntu/Debian 系统：
 sudo apt-get install libta-lib0-dev
 ```
 

@@ -1,4 +1,4 @@
-# NOFX Web Dashboard
+# NOFX Web 仪表盘
 
 基于 Vite + React + TypeScript 的AI自动交易监控面板
 

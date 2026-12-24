@@ -10,8 +10,8 @@ import (
 	"strings"
 )
 
-// IOC orders are terminal at acknowledgement. Preserve the actual executed
-// quantity; a zero fill is an error rather than a successful market order.
+// IOC 订单在确认时即进入终态。保留实际成交
+// 数量；零成交应视为错误，而非成功的市价单。
 func executionResult(result map[string]any) (map[string]any, error) {
 	if result == nil {
 		return nil, fmt.Errorf("missing Aster order response")
@@ -52,25 +52,25 @@ func numericField(value any) float64 {
 	return 0
 }
 
-// Aggressive limit prices simulate market orders: buy slightly above and sell
-// slightly below the current price so limit orders fill immediately while
-// capping slippage at 1%.
+// 激进限价模拟市价单：买入略高于、卖出略低于
+// 略低于当前价，使限价单立即成交，同时
+// 将滑点限制在 1%。
 const (
 	aggressiveBuyPriceFactor  = 1.01
 	aggressiveSellPriceFactor = 0.99
 )
 
-// OpenLong Open long position
+// OpenLong 开多头仓位
 func (t *AsterTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	// Cancel all pending orders before opening position to prevent position stacking from residual orders
+	// 开仓前撤销所有挂单，防止残余订单导致仓位叠加
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel pending orders (continuing to open position): %v", err)
 	}
 
-	// Set leverage first (non-fatal if position already exists)
+	// 先设置杠杆（仓位已存在时非致命）
 	if err := t.SetLeverage(symbol, leverage); err != nil {
-		// Error -2030: Cannot adjust leverage when position exists
-		// This is expected when adding to an existing position, continue with current leverage
+		// 错误 -2030：仓位存在时无法调整杠杆
+		// 加仓到现有仓位时属预期，继续使用当前杠杆
 		if strings.Contains(err.Error(), "-2030") {
 			logger.Infof("  ⚠ Cannot change leverage (position exists), using current leverage: %v", err)
 		} else {
@@ -78,16 +78,16 @@ func (t *AsterTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 		}
 	}
 
-	// Get current price
+	// 获取当前价格
 	price, err := t.GetMarketPrice(symbol)
 	if err != nil {
 		return nil, err
 	}
 
-	// Use limit order to simulate market order (price set slightly higher to ensure execution)
+	// 使用限价单模拟市价单（价格略高以确保成交）
 	limitPrice := price * aggressiveBuyPriceFactor
 
-	// Format price and quantity to correct precision
+	// 按正确精度格式化价格和数量
 	formattedPrice, err := t.formatPrice(symbol, limitPrice)
 	if err != nil {
 		return nil, err
@@ -97,13 +97,13 @@ func (t *AsterTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 		return nil, err
 	}
 
-	// Get precision information
+	// 获取精度信息
 	prec, err := t.getPrecision(symbol)
 	if err != nil {
 		return nil, err
 	}
 
-	// Convert to string with correct precision format
+	// 转换为正确精度格式的字符串
 	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
 	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
 
@@ -133,17 +133,17 @@ func (t *AsterTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 	return executionResult(result)
 }
 
-// OpenShort Open short position
+// OpenShort 开空头仓位
 func (t *AsterTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	// Cancel all pending orders before opening position to prevent position stacking from residual orders
+	// 开仓前撤销所有挂单，防止残余订单导致仓位叠加
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel pending orders (continuing to open position): %v", err)
 	}
 
-	// Set leverage first (non-fatal if position already exists)
+	// 先设置杠杆（仓位已存在时非致命）
 	if err := t.SetLeverage(symbol, leverage); err != nil {
-		// Error -2030: Cannot adjust leverage when position exists
-		// This is expected when adding to an existing position, continue with current leverage
+		// 错误 -2030：仓位存在时无法调整杠杆
+		// 加仓到现有仓位时属预期，继续使用当前杠杆
 		if strings.Contains(err.Error(), "-2030") {
 			logger.Infof("  ⚠ Cannot change leverage (position exists), using current leverage: %v", err)
 		} else {
@@ -151,16 +151,16 @@ func (t *AsterTrader) OpenShort(symbol string, quantity float64, leverage int) (
 		}
 	}
 
-	// Get current price
+	// 获取当前价格
 	price, err := t.GetMarketPrice(symbol)
 	if err != nil {
 		return nil, err
 	}
 
-	// Use limit order to simulate market order (price set slightly lower to ensure execution)
+	// 使用限价单模拟市价单（价格略低以确保成交）
 	limitPrice := price * aggressiveSellPriceFactor
 
-	// Format price and quantity to correct precision
+	// 按正确精度格式化价格和数量
 	formattedPrice, err := t.formatPrice(symbol, limitPrice)
 	if err != nil {
 		return nil, err
@@ -170,13 +170,13 @@ func (t *AsterTrader) OpenShort(symbol string, quantity float64, leverage int) (
 		return nil, err
 	}
 
-	// Get precision information
+	// 获取精度信息
 	prec, err := t.getPrecision(symbol)
 	if err != nil {
 		return nil, err
 	}
 
-	// Convert to string with correct precision format
+	// 转换为正确精度格式的字符串
 	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
 	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
 
@@ -206,9 +206,9 @@ func (t *AsterTrader) OpenShort(symbol string, quantity float64, leverage int) (
 	return executionResult(result)
 }
 
-// CloseLong Close long position
+// CloseLong 平多头仓位
 func (t *AsterTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
-	// If quantity is 0, get current position quantity
+	// 如果数量为 0，则获取当前仓位数量
 	if quantity == 0 {
 		positions, err := t.GetPositions()
 		if err != nil {
@@ -235,7 +235,7 @@ func (t *AsterTrader) CloseLong(symbol string, quantity float64) (map[string]any
 
 	limitPrice := price * aggressiveSellPriceFactor
 
-	// Format price and quantity to correct precision
+	// 按正确精度格式化价格和数量
 	formattedPrice, err := t.formatPrice(symbol, limitPrice)
 	if err != nil {
 		return nil, err
@@ -245,13 +245,13 @@ func (t *AsterTrader) CloseLong(symbol string, quantity float64) (map[string]any
 		return nil, err
 	}
 
-	// Get precision information
+	// 获取精度信息
 	prec, err := t.getPrecision(symbol)
 	if err != nil {
 		return nil, err
 	}
 
-	// Convert to string with correct precision format
+	// 转换为正确精度格式的字符串
 	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
 	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
 
@@ -282,9 +282,9 @@ func (t *AsterTrader) CloseLong(symbol string, quantity float64) (map[string]any
 	return executionResult(result)
 }
 
-// CloseShort Close short position
+// CloseShort 平空头仓位
 func (t *AsterTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
-	// If quantity is 0, get current position quantity
+	// 如果数量为 0，则获取当前仓位数量
 	if quantity == 0 {
 		positions, err := t.GetPositions()
 		if err != nil {
@@ -293,7 +293,7 @@ func (t *AsterTrader) CloseShort(symbol string, quantity float64) (map[string]an
 
 		for _, pos := range positions {
 			if pos["symbol"] == symbol && pos["side"] == "short" {
-				// Aster's GetPositions has already converted short position quantity to positive, use directly
+				// Aster 的 GetPositions 已将空头仓位数量转为正数，可直接使用
 				quantity = pos["positionAmt"].(float64)
 				break
 			}
@@ -312,7 +312,7 @@ func (t *AsterTrader) CloseShort(symbol string, quantity float64) (map[string]an
 
 	limitPrice := price * aggressiveBuyPriceFactor
 
-	// Format price and quantity to correct precision
+	// 按正确精度格式化价格和数量
 	formattedPrice, err := t.formatPrice(symbol, limitPrice)
 	if err != nil {
 		return nil, err
@@ -322,13 +322,13 @@ func (t *AsterTrader) CloseShort(symbol string, quantity float64) (map[string]an
 		return nil, err
 	}
 
-	// Get precision information
+	// 获取精度信息
 	prec, err := t.getPrecision(symbol)
 	if err != nil {
 		return nil, err
 	}
 
-	// Convert to string with correct precision format
+	// 转换为正确精度格式的字符串
 	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
 	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
 
@@ -372,14 +372,14 @@ func protectiveOrderParams(symbol, orderType, side, stopPrice, quantity string) 
 	}
 }
 
-// SetStopLoss Set stop loss
+// SetStopLoss 设置止损
 func (t *AsterTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
 	side := "SELL"
 	if positionSide == "SHORT" {
 		side = "BUY"
 	}
 
-	// Format price and quantity to correct precision
+	// 按正确精度格式化价格和数量
 	formattedPrice, err := t.formatPrice(symbol, stopPrice)
 	if err != nil {
 		return err
@@ -389,13 +389,13 @@ func (t *AsterTrader) SetStopLoss(symbol string, positionSide string, quantity, 
 		return err
 	}
 
-	// Get precision information
+	// 获取精度信息
 	prec, err := t.getPrecision(symbol)
 	if err != nil {
 		return err
 	}
 
-	// Convert to string with correct precision format
+	// 转换为正确精度格式的字符串
 	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
 	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
 
@@ -405,14 +405,14 @@ func (t *AsterTrader) SetStopLoss(symbol string, positionSide string, quantity, 
 	return err
 }
 
-// SetTakeProfit Set take profit
+// SetTakeProfit 设置止盈
 func (t *AsterTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
 	side := "SELL"
 	if positionSide == "SHORT" {
 		side = "BUY"
 	}
 
-	// Format price and quantity to correct precision
+	// 按正确精度格式化价格和数量
 	formattedPrice, err := t.formatPrice(symbol, takeProfitPrice)
 	if err != nil {
 		return err
@@ -422,13 +422,13 @@ func (t *AsterTrader) SetTakeProfit(symbol string, positionSide string, quantity
 		return err
 	}
 
-	// Get precision information
+	// 获取精度信息
 	prec, err := t.getPrecision(symbol)
 	if err != nil {
 		return err
 	}
 
-	// Convert to string with correct precision format
+	// 转换为正确精度格式的字符串
 	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
 	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
 
@@ -438,9 +438,9 @@ func (t *AsterTrader) SetTakeProfit(symbol string, positionSide string, quantity
 	return err
 }
 
-// CancelStopLossOrders Cancel stop-loss orders only (does not affect take-profit orders)
+// CancelStopLossOrders 仅撤销止损单（不影响止盈单）
 func (t *AsterTrader) CancelStopLossOrders(symbol string) error {
-	// Get all open orders for this symbol
+	// 获取该交易对象的全部挂单
 	params := map[string]any{
 		"symbol": symbol,
 	}
@@ -455,13 +455,13 @@ func (t *AsterTrader) CancelStopLossOrders(symbol string) error {
 		return fmt.Errorf("failed to parse order data: %w", err)
 	}
 
-	// Filter and cancel stop-loss orders (cancel all directions including LONG and SHORT)
+	// 筛选并撤销止损单（撤销包括 LONG 和 SHORT 的所有方向）
 	canceledCount := 0
 	var cancelErrors []error
 	for _, order := range orders {
 		orderType, _ := order["type"].(string)
 
-		// Only cancel stop-loss orders (don't cancel take-profit orders)
+		// 仅撤销止损单（不撤销止盈单）
 		if orderType == "STOP_MARKET" || orderType == "STOP" {
 			orderID, _ := order["orderId"].(float64)
 			positionSide, _ := order["positionSide"].(string)
@@ -489,7 +489,7 @@ func (t *AsterTrader) CancelStopLossOrders(symbol string) error {
 		logger.Infof("  ✓ Canceled %d stop-loss order(s) for %s", canceledCount, symbol)
 	}
 
-	// Return error if all cancellations failed
+	// 如果所有撤销均失败则返回错误
 	if len(cancelErrors) > 0 && canceledCount == 0 {
 		return fmt.Errorf("failed to cancel stop-loss orders: %v", cancelErrors)
 	}
@@ -497,9 +497,9 @@ func (t *AsterTrader) CancelStopLossOrders(symbol string) error {
 	return nil
 }
 
-// CancelTakeProfitOrders Cancel take-profit orders only (does not affect stop-loss orders)
+// CancelTakeProfitOrders 仅撤销止盈单（不影响止损单）
 func (t *AsterTrader) CancelTakeProfitOrders(symbol string) error {
-	// Get all open orders for this symbol
+	// 获取该交易对象的全部挂单
 	params := map[string]any{
 		"symbol": symbol,
 	}
@@ -514,13 +514,13 @@ func (t *AsterTrader) CancelTakeProfitOrders(symbol string) error {
 		return fmt.Errorf("failed to parse order data: %w", err)
 	}
 
-	// Filter and cancel take-profit orders (cancel all directions including LONG and SHORT)
+	// 筛选并撤销止盈单（撤销包括 LONG 和 SHORT 的所有方向）
 	canceledCount := 0
 	var cancelErrors []error
 	for _, order := range orders {
 		orderType, _ := order["type"].(string)
 
-		// Only cancel take-profit orders (don't cancel stop-loss orders)
+		// 仅撤销止盈单（不撤销止损单）
 		if orderType == "TAKE_PROFIT_MARKET" || orderType == "TAKE_PROFIT" {
 			orderID, _ := order["orderId"].(float64)
 			positionSide, _ := order["positionSide"].(string)
@@ -548,7 +548,7 @@ func (t *AsterTrader) CancelTakeProfitOrders(symbol string) error {
 		logger.Infof("  ✓ Canceled %d take-profit order(s) for %s", canceledCount, symbol)
 	}
 
-	// Return error if all cancellations failed
+	// 如果所有撤销均失败则返回错误
 	if len(cancelErrors) > 0 && canceledCount == 0 {
 		return fmt.Errorf("failed to cancel take-profit orders: %v", cancelErrors)
 	}
@@ -556,7 +556,7 @@ func (t *AsterTrader) CancelTakeProfitOrders(symbol string) error {
 	return nil
 }
 
-// CancelAllOrders Cancel all orders
+// CancelAllOrders 撤销所有订单
 func (t *AsterTrader) CancelAllOrders(symbol string) error {
 	params := map[string]any{
 		"symbol": symbol,
@@ -566,9 +566,9 @@ func (t *AsterTrader) CancelAllOrders(symbol string) error {
 	return err
 }
 
-// CancelStopOrders Cancel take-profit/stop-loss orders for this symbol (used to adjust TP/SL positions)
+// CancelStopOrders 撤销此 symbol 的止盈/止损单（用于调整 TP/SL 位置）
 func (t *AsterTrader) CancelStopOrders(symbol string) error {
-	// Get all open orders for this symbol
+	// 获取该交易对象的全部挂单
 	params := map[string]any{
 		"symbol": symbol,
 	}
@@ -583,12 +583,12 @@ func (t *AsterTrader) CancelStopOrders(symbol string) error {
 		return fmt.Errorf("failed to parse order data: %w", err)
 	}
 
-	// Filter and cancel take-profit/stop-loss orders
+	// 筛选并撤销止盈/止损单
 	canceledCount := 0
 	for _, order := range orders {
 		orderType, _ := order["type"].(string)
 
-		// Only cancel stop-loss and take-profit orders
+		// 仅撤销止损单和止盈单
 		if orderType == "STOP_MARKET" ||
 			orderType == "TAKE_PROFIT_MARKET" ||
 			orderType == "STOP" ||
@@ -621,7 +621,7 @@ func (t *AsterTrader) CancelStopOrders(symbol string) error {
 	return nil
 }
 
-// FormatQuantity Format quantity (implements Trader interface)
+// FormatQuantity 格式化数量（实现 Trader 接口）
 func (t *AsterTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
 	formatted, err := t.formatQuantity(symbol, quantity)
 	if err != nil {
@@ -630,7 +630,7 @@ func (t *AsterTrader) FormatQuantity(symbol string, quantity float64) (string, e
 	return fmt.Sprintf("%v", formatted), nil
 }
 
-// GetOrderStatus Get order status
+// GetOrderStatus 获取订单状态
 func (t *AsterTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
 	params := map[string]any{
 		"symbol":  symbol,
@@ -647,7 +647,7 @@ func (t *AsterTrader) GetOrderStatus(symbol string, orderID string) (map[string]
 		return nil, fmt.Errorf("failed to parse order response: %w", err)
 	}
 
-	// Standardize return fields
+	// 标准化返回字段
 	response := map[string]any{
 		"orderId":    result["orderId"],
 		"symbol":     result["symbol"],
@@ -656,10 +656,10 @@ func (t *AsterTrader) GetOrderStatus(symbol string, orderID string) (map[string]
 		"type":       result["type"],
 		"time":       result["time"],
 		"updateTime": result["updateTime"],
-		"commission": 0.0, // Aster may require separate query
+		"commission": 0.0, // Aster 可能需要单独查询
 	}
 
-	// Parse numeric fields
+	// 解析数值字段
 	if avgPrice, ok := result["avgPrice"].(string); ok {
 		if v, err := strconv.ParseFloat(avgPrice, 64); err == nil {
 			response["avgPrice"] = v
@@ -679,7 +679,7 @@ func (t *AsterTrader) GetOrderStatus(symbol string, orderID string) (map[string]
 	return response, nil
 }
 
-// GetOpenOrders gets all open/pending orders for a symbol
+// GetOpenOrders 获取指定交易对象的全部挂单
 func (t *AsterTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	params := map[string]any{
 		"symbol": symbol,
@@ -729,9 +729,9 @@ func (t *AsterTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	return result, nil
 }
 
-// PlaceLimitOrder places a limit order for grid trading
+// PlaceLimitOrder 为网格交易提交限价单
 func (t *AsterTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitOrderResult, error) {
-	// Format price and quantity to correct precision
+	// 按正确精度格式化价格和数量
 	formattedPrice, err := t.formatPrice(req.Symbol, req.Price)
 	if err != nil {
 		return nil, fmt.Errorf("failed to format price: %w", err)
@@ -741,17 +741,17 @@ func (t *AsterTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 		return nil, fmt.Errorf("failed to format quantity: %w", err)
 	}
 
-	// Get precision information
+	// 获取精度信息
 	prec, err := t.getPrecision(req.Symbol)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get precision: %w", err)
 	}
 
-	// Convert to string with correct precision format
+	// 转换为正确精度格式的字符串
 	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
 	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
 
-	// Determine side
+	// 判断方向
 	side := "BUY"
 	if req.Side == "SELL" || req.Side == "Sell" || req.Side == "sell" {
 		side = "SELL"
@@ -767,7 +767,7 @@ func (t *AsterTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 		"price":        priceStr,
 	}
 
-	// Add reduceOnly if specified
+	// 如指定则添加 reduceOnly
 	if req.ReduceOnly {
 		params["reduceOnly"] = "true"
 	}
@@ -782,7 +782,7 @@ func (t *AsterTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 		return nil, fmt.Errorf("failed to parse order response: %w", err)
 	}
 
-	// Extract order ID
+	// 提取订单 ID
 	orderID := ""
 	if id, ok := result["orderId"].(float64); ok {
 		orderID = fmt.Sprintf("%.0f", id)
@@ -790,7 +790,7 @@ func (t *AsterTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 		orderID = id
 	}
 
-	// Extract client order ID
+	// 提取客户端订单 ID
 	clientOrderID := ""
 	if cid, ok := result["clientOrderId"].(string); ok {
 		clientOrderID = cid
@@ -807,7 +807,7 @@ func (t *AsterTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 	}, nil
 }
 
-// CancelOrder cancels a specific order by order ID
+// CancelOrder 按订单 ID 撤销指定订单
 func (t *AsterTrader) CancelOrder(symbol, orderID string) error {
 	params := map[string]any{
 		"symbol":  symbol,

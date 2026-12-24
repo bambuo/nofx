@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	DefaultKimiBaseURL = "https://api.moonshot.ai/v1" // Global endpoint (use api.moonshot.cn for China)
+	DefaultKimiBaseURL = "https://api.moonshot.ai/v1" // 全球端点（中国使用 api.moonshot.cn）
 	DefaultKimiModel   = "moonshot-v1-auto"
 )
 
@@ -23,18 +23,18 @@ type KimiClient struct {
 
 func (c *KimiClient) BaseClient() *mcp.Client { return c.Client }
 
-// NewKimiClient creates Kimi (Moonshot) client (backward compatible)
+// NewKimiClient 创建 Kimi（Moonshot）客户端（向后兼容）
 func NewKimiClient() mcp.AIClient {
 	return NewKimiClientWithOptions()
 }
 
-// NewKimiClientWithOptions creates Kimi client (supports options pattern)
+// NewKimiClientWithOptions 创建 Kimi 客户端（支持选项模式）
 func NewKimiClientWithOptions(opts ...mcp.ClientOption) mcp.AIClient {
 	kimiOpts := []mcp.ClientOption{
 		mcp.WithProvider(mcp.ProviderKimi),
 		mcp.WithModel(DefaultKimiModel),
 		mcp.WithBaseURL(DefaultKimiBaseURL),
-		mcp.WithTemperature(1.0), // Kimi K2.5 only allows temperature=1
+		mcp.WithTemperature(1.0), // Kimi K2.5 仅允许 temperature=1
 	}
 
 	allOpts := append(kimiOpts, opts...)
@@ -68,7 +68,7 @@ func (c *KimiClient) SetAPIKey(apiKey string, customURL string, customModel stri
 	}
 }
 
-// Kimi uses standard OpenAI-compatible API
+// Kimi 使用标准 OpenAI 兼容 API
 func (c *KimiClient) SetAuthHeader(reqHeaders http.Header) {
 	c.Client.SetAuthHeader(reqHeaders)
 }

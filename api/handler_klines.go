@@ -20,9 +20,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// handleKlines K-line data (supports multiple exchanges via coinank)
+// handleKlines K 线数据（通过 coinank 支持多个交易所）
 func (s *Server) handleKlines(c *gin.Context) {
-	// Get query parameters
+	// 获取查询参数
 	symbol := c.Query("symbol")
 	if symbol == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "symbol parameter is required"})
@@ -30,14 +30,14 @@ func (s *Server) handleKlines(c *gin.Context) {
 	}
 
 	interval := c.DefaultQuery("interval", "5m")
-	exchange := c.DefaultQuery("exchange", "binance") // Default to binance for backward compatibility
+	exchange := c.DefaultQuery("exchange", "binance") // 为向后兼容默认使用 binance
 	limitStr := c.DefaultQuery("limit", "1000")
 	limit, err := strconv.Atoi(limitStr)
 	if err != nil || limit <= 0 {
 		limit = 1000
 	}
 
-	// Coinank API has a maximum limit of 1500 klines per request
+	// Coinank API 每次请求最多返回 1500 根 K 线
 	if limit > 1500 {
 		limit = 1500
 	}
@@ -45,31 +45,31 @@ func (s *Server) handleKlines(c *gin.Context) {
 	var klines []market.Kline
 	exchangeLower := strings.ToLower(exchange)
 
-	// Route to appropriate data source based on exchange type
+	// 根据交易所类型路由到相应数据源
 	switch exchangeLower {
 	case "alpaca":
-		// US Stocks via Alpaca
+		// 美股通过 Alpaca
 		klines, err = s.getKlinesFromAlpaca(symbol, interval, limit)
 		if err != nil {
 			SafeInternalError(c, "Get klines from Alpaca", err)
 			return
 		}
 	case "forex", "metals":
-		// Forex and Metals via Twelve Data
+		// 外汇和金属通过 Twelve Data
 		klines, err = s.getKlinesFromTwelveData(symbol, interval, limit)
 		if err != nil {
 			SafeInternalError(c, "Get klines from TwelveData", err)
 			return
 		}
 	case "hyperliquid", "hyperliquid-xyz", "xyz":
-		// Hyperliquid native API - supports both crypto perps and stock perps (xyz dex)
+		// Hyperliquid 原生 API —— 同时支持加密永续合约和股票永续合约（xyz dex）
 		klines, err = s.getKlinesFromHyperliquid(symbol, interval, limit)
 		if err != nil {
 			SafeInternalError(c, "Get klines from Hyperliquid", err)
 			return
 		}
 	default:
-		// Crypto exchanges via CoinAnk
+		// 加密交易所通过 CoinAnk
 		symbol = market.Normalize(symbol)
 		klines, err = s.getKlinesFromCoinank(symbol, interval, exchange, limit)
 		if err != nil {
@@ -81,9 +81,9 @@ func (s *Server) handleKlines(c *gin.Context) {
 	c.JSON(http.StatusOK, klines)
 }
 
-// getKlinesFromCoinank fetches kline data from coinank free/open API for multiple exchanges
+// getKlinesFromCoinank 通过 coinank 免费/开放 API 获取多个交易所的 K 线数据
 func (s *Server) getKlinesFromCoinank(symbol, interval, exchange string, limit int) ([]market.Kline, error) {
-	// Map exchange string to coinank enum
+	// 将 exchange 字符串映射到 coinank 枚举
 	var coinankExchange coinank_enum.Exchange
 	switch strings.ToLower(exchange) {
 	case "binance":
@@ -99,18 +99,18 @@ func (s *Server) getKlinesFromCoinank(symbol, interval, exchange string, limit i
 	case "aster":
 		coinankExchange = coinank_enum.Aster
 	case "lighter":
-		// Lighter doesn't have direct CoinAnk support, use Binance data as fallback
+		// Lighter 没有直接的 CoinAnk 支持，使用 Binance 数据回退
 		coinankExchange = coinank_enum.Binance
 	case "kucoin":
-		// KuCoin doesn't have direct CoinAnk support, use Binance data as fallback
+		// KuCoin 没有直接的 CoinAnk 支持，使用 Binance 数据回退
 		coinankExchange = coinank_enum.Binance
 	default:
-		// For any unknown exchange, default to Binance
+		// 任何未知交易所默认使用 Binance
 		logger.Warnf("⚠️ Unknown exchange '%s', defaulting to Binance for CoinAnk", exchange)
 		coinankExchange = coinank_enum.Binance
 	}
 
-	// Map interval string to coinank enum
+	// 将 interval 字符串映射到 coinank 枚举
 	var coinankInterval coinank_enum.Interval
 	switch interval {
 	case "1s":
@@ -157,25 +157,25 @@ func (s *Server) getKlinesFromCoinank(symbol, interval, exchange string, limit i
 		return nil, fmt.Errorf("unsupported interval for coinank: %s", interval)
 	}
 
-	// Convert symbol format for different exchanges
-	// OKX uses "BTC-USDT-SWAP" format instead of "BTCUSDT"
+	// 为不同交易所转换 symbol 格式
+	// OKX 使用 "BTC-USDT-SWAP" 格式而非 "BTCUSDT"
 	apiSymbol := symbol
 	if coinankExchange == coinank_enum.Okex {
-		// Convert BTCUSDT -> BTC-USDT-SWAP
+		// 将 BTCUSDT 转换为 BTC-USDT-SWAP
 		if before, ok := strings.CutSuffix(symbol, "USDT"); ok {
 			base := before
 			apiSymbol = fmt.Sprintf("%s-USDT-SWAP", base)
 		}
 	}
 
-	// Call coinank free/open API (no authentication required)
+	// 调用 coinank 免费/开放 API（无需身份验证）
 	ctx := context.Background()
 	ts := time.Now().UnixMilli()
-	// Use "To" side to search backward from current time (get historical klines)
+	// 使用 "To" 侧从当前时间向前查找（获取历史 K 线）
 	coinankKlines, err := coinank_api.Kline(ctx, apiSymbol, coinankExchange, ts, coinank_enum.To, limit, coinankInterval)
 	if err != nil {
-		// Free API doesn't support all exchanges (e.g., OKX, Bitget)
-		// Fallback to Binance data as reference
+		// 免费 API 不支持所有交易所（例如 OKX、Bitget）
+		// 回退到 Binance 数据作为参考
 		if coinankExchange != coinank_enum.Binance {
 			logger.Warnf("⚠️ CoinAnk free API doesn't support %s, falling back to Binance data", coinankExchange)
 			coinankKlines, err = coinank_api.Kline(ctx, symbol, coinank_enum.Binance, ts, coinank_enum.To, limit, coinankInterval)
@@ -187,8 +187,8 @@ func (s *Server) getKlinesFromCoinank(symbol, interval, exchange string, limit i
 		}
 	}
 
-	// Convert coinank kline format to market.Kline format
-	// Coinank: Volume = BTC quantity, Quantity = USDT turnover
+	// 将 coinank K 线格式转换为 market.Kline 格式
+	// Coinank：Volume = BTC 数量，Quantity = USDT 成交额
 	klines := make([]market.Kline, len(coinankKlines))
 	for i, ck := range coinankKlines {
 		klines[i] = market.Kline{
@@ -197,8 +197,8 @@ func (s *Server) getKlinesFromCoinank(symbol, interval, exchange string, limit i
 			High:        ck.High,
 			Low:         ck.Low,
 			Close:       ck.Close,
-			Volume:      ck.Volume,   // BTC quantity
-			QuoteVolume: ck.Quantity, // USDT turnover
+			Volume:      ck.Volume,   // BTC 数量
+			QuoteVolume: ck.Quantity, // USDT 成交额
 			CloseTime:   ck.EndTime,
 		}
 	}
@@ -206,22 +206,22 @@ func (s *Server) getKlinesFromCoinank(symbol, interval, exchange string, limit i
 	return klines, nil
 }
 
-// getKlinesFromAlpaca fetches kline data from Alpaca API for US stocks
+// getKlinesFromAlpaca 从 Alpaca API 获取美股 K 线数据
 func (s *Server) getKlinesFromAlpaca(symbol, interval string, limit int) ([]market.Kline, error) {
-	// Create Alpaca client
+	// 创建 Alpaca 客户端
 	client := alpaca.NewClient()
 
-	// Map interval to Alpaca timeframe format
+	// 将 interval 映射为 Alpaca 时间周期格式
 	timeframe := alpaca.MapTimeframe(interval)
 
-	// Fetch bars from Alpaca
+	// 从 Alpaca 获取 K 线
 	ctx := context.Background()
 	bars, err := client.GetBars(ctx, symbol, timeframe, limit)
 	if err != nil {
 		return nil, fmt.Errorf("alpaca API error: %w", err)
 	}
 
-	// Convert Alpaca bars to market.Kline format
+	// 将 Alpaca K 线转换为 market.Kline 格式
 	klines := make([]market.Kline, len(bars))
 	for i, bar := range bars {
 		klines[i] = market.Kline{
@@ -230,8 +230,8 @@ func (s *Server) getKlinesFromAlpaca(symbol, interval string, limit int) ([]mark
 			High:        bar.High,
 			Low:         bar.Low,
 			Close:       bar.Close,
-			Volume:      float64(bar.Volume),             // share count
-			QuoteVolume: float64(bar.Volume) * bar.Close, // turnover = shares * close price (USD)
+			Volume:      float64(bar.Volume),             // 股票数量
+			QuoteVolume: float64(bar.Volume) * bar.Close, // 成交额 = 股数 * 收盘价（USD）
 			CloseTime:   bar.Timestamp.UnixMilli(),
 		}
 	}
@@ -239,23 +239,23 @@ func (s *Server) getKlinesFromAlpaca(symbol, interval string, limit int) ([]mark
 	return klines, nil
 }
 
-// getKlinesFromTwelveData fetches kline data from Twelve Data API for forex and metals
+// getKlinesFromTwelveData 从 Twelve Data API 获取外汇和金属 K 线数据
 func (s *Server) getKlinesFromTwelveData(symbol, interval string, limit int) ([]market.Kline, error) {
-	// Create Twelve Data client
+	// 创建 Twelve Data 客户端
 	client := twelvedata.NewClient()
 
-	// Map interval to Twelve Data timeframe format
+	// 将 interval 映射为 Twelve Data 时间周期格式
 	timeframe := twelvedata.MapTimeframe(interval)
 
-	// Fetch time series from Twelve Data
+	// 从 Twelve Data 获取时间序列
 	ctx := context.Background()
 	result, err := client.GetTimeSeries(ctx, symbol, timeframe, limit)
 	if err != nil {
 		return nil, fmt.Errorf("twelvedata API error: %w", err)
 	}
 
-	// Convert Twelve Data bars to market.Kline format
-	// Note: Twelve Data returns bars in reverse order (newest first)
+	// 将 Twelve Data K 线转换为 market.Kline 格式
+	// 注意：Twelve Data 返回的 K 线为倒序（最新在前）
 	klines := make([]market.Kline, len(result.Values))
 	for i, bar := range result.Values {
 		open, high, low, close, volume, timestamp, err := twelvedata.ParseBar(bar)
@@ -264,7 +264,7 @@ func (s *Server) getKlinesFromTwelveData(symbol, interval string, limit int) ([]
 			continue
 		}
 
-		// Reverse order: put oldest first
+		// 反转顺序：最旧在前
 		idx := len(result.Values) - 1 - i
 		klines[idx] = market.Kline{
 			OpenTime:  timestamp,
@@ -280,24 +280,24 @@ func (s *Server) getKlinesFromTwelveData(symbol, interval string, limit int) ([]
 	return klines, nil
 }
 
-// getKlinesFromHyperliquid fetches kline data from Hyperliquid API
-// Supports both crypto perps (default dex) and stock perps/forex/commodities (xyz dex)
+// getKlinesFromHyperliquid 从 Hyperliquid API 获取 K 线数据
+// 同时支持加密永续合约（默认 dex）和股票永续合约/外汇/商品（xyz dex）
 func (s *Server) getKlinesFromHyperliquid(symbol, interval string, limit int) ([]market.Kline, error) {
-	// Create Hyperliquid client
+	// 创建 Hyperliquid 客户端
 	client := hyperliquid.NewClient()
 
-	// Map interval to Hyperliquid format
+	// 将 interval 映射为 Hyperliquid 格式
 	timeframe := hyperliquid.MapTimeframe(interval)
 
-	// Fetch candles from Hyperliquid
-	// FormatCoinForAPI will automatically add xyz: prefix for stock perps
+	// 从 Hyperliquid 获取 K 线
+	// FormatCoinForAPI 会自动为股票永续合约添加 xyz: 前缀
 	ctx := context.Background()
 	candles, err := client.GetCandles(ctx, symbol, timeframe, limit)
 	if err != nil {
 		return nil, fmt.Errorf("hyperliquid API error: %w", err)
 	}
 
-	// Convert Hyperliquid candles to market.Kline format
+	// 将 Hyperliquid K 线转换为 market.Kline 格式
 	klines := make([]market.Kline, len(candles))
 	for i, candle := range candles {
 		open, _ := strconv.ParseFloat(candle.Open, 64)
@@ -312,8 +312,8 @@ func (s *Server) getKlinesFromHyperliquid(symbol, interval string, limit int) ([
 			High:        high,
 			Low:         low,
 			Close:       close,
-			Volume:      volume,         // contract quantity
-			QuoteVolume: volume * close, // turnover (USD)
+			Volume:      volume,         // 合约数量
+			QuoteVolume: volume * close, // 成交额（USD）
 			CloseTime:   candle.CloseTime,
 		}
 	}
@@ -323,9 +323,9 @@ func (s *Server) getKlinesFromHyperliquid(symbol, interval string, limit int) ([
 
 func hyperliquidXYZDisplayBase(baseSymbol string) string {
 	baseSymbol = strings.ToUpper(strings.TrimSpace(baseSymbol))
-	// User-facing names should be product names, not exchange shorthand tickers.
-	// Keep the internal symbol separate because Hyperliquid's xyz dex still routes
-	// orders/candles by the short coin name (for example xyz:SMSN).
+	// 面向用户的名称应为产品名称，而非交易所缩写代码。
+	// 将内部 symbol 单独保留，因为 Hyperliquid 的 xyz dex 仍按
+	// 短币种名称路由订单/K 线（例如 xyz:SMSN）。
 	fullNames := map[string]string{
 		"XYZ100":    "XYZ100",
 		"TSLA":      "TESLA",
@@ -448,7 +448,7 @@ func hyperliquidCategoryOrder(category string) int {
 	}
 }
 
-// handleSymbols returns available symbols for a given exchange
+// handleSymbols 返回指定交易所的可用 symbol
 func (s *Server) handleSymbols(c *gin.Context) {
 	exchange := c.DefaultQuery("exchange", "hyperliquid")
 
@@ -456,7 +456,7 @@ func (s *Server) handleSymbols(c *gin.Context) {
 		Symbol       string  `json:"symbol"`
 		Display      string  `json:"display"`
 		Name         string  `json:"name"`
-		Category     string  `json:"category"` // crypto, stock, forex, commodity, index
+		Category     string  `json:"category"` // 资产类别：crypto、stock、forex、commodity、index
 		Exchange     string  `json:"exchange"`
 		Volume24h    float64 `json:"volume_24h"`
 		MarkPrice    float64 `json:"mark_price"`
@@ -473,8 +473,8 @@ func (s *Server) handleSymbols(c *gin.Context) {
 	case "hyperliquid", "hyperliquid-xyz", "xyz":
 		ctx := context.Background()
 
-		// hyperliquid-xyz returns the full USDC trading board in product order:
-		// stocks → commodities → indices → forex → pre-IPO → crypto.
+		// hyperliquid-xyz 按产品顺序返回完整 USDC 交易列表：
+		// 股票 → 商品 → 指数 → 外汇 → Pre-IPO → 加密货币。
 		if exchangeLower == "hyperliquid-xyz" || exchangeLower == "xyz" {
 			xyzCoins, err := hyperliquid.GetPerpDexCoins(ctx, hyperliquid.XYZDex)
 			if err != nil {
@@ -502,7 +502,7 @@ func (s *Server) handleSymbols(c *gin.Context) {
 			}
 		}
 
-		// Crypto perps are shown last; only include them on the combined Hyperliquid board.
+		// 加密永续合约排在最后；仅在合并的 Hyperliquid 列表中包含它们。
 		if exchangeLower == "hyperliquid" || exchangeLower == "hyperliquid-xyz" {
 			coins, err := hyperliquid.GetProvider().GetAllCoins(ctx)
 			if err != nil {

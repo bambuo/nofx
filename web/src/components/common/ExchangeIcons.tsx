@@ -6,7 +6,7 @@ interface IconProps {
   className?: string
 }
 
-// Local icon path mapping
+// 本地图标路径映射
 const ICON_PATHS: Record<string, string> = {
   binance: '/exchange-icons/binance.jpg',
   bybit: '/exchange-icons/bybit.png',
@@ -20,7 +20,7 @@ const ICON_PATHS: Record<string, string> = {
   indodax: '/exchange-icons/indodax.png',
 }
 
-// Generic icon component
+// 通用图标组件
 const ExchangeImage: React.FC<IconProps & { src: string; alt: string }> = ({
   width = 24,
   height = 24,
@@ -51,7 +51,7 @@ const ExchangeImage: React.FC<IconProps & { src: string; alt: string }> = ({
   </div>
 )
 
-// Fallback icon
+// 回退图标
 const FallbackIcon: React.FC<IconProps & { label: string }> = ({
   width = 24,
   height = 24,
@@ -78,7 +78,7 @@ const FallbackIcon: React.FC<IconProps & { label: string }> = ({
   </div>
 )
 
-// Returns the icon for an exchange
+// 返回交易所图标
 export const getExchangeIcon = (
   exchangeType: string,
   props: IconProps = {}

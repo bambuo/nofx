@@ -107,7 +107,7 @@ func TestSupportedTimeframes(t *testing.T) {
 		}
 	}
 
-	// Every advertised timeframe must round-trip through NormalizeTimeframe and TFDuration.
+	// 每个对外声明的时间周期都必须能经 NormalizeTimeframe 和 TFDuration 往返转换。
 	for _, tf := range got {
 		norm, err := NormalizeTimeframe(tf)
 		if err != nil {

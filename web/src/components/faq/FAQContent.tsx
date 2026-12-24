@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { t, type Language } from '../../i18n/translations'
 import type { FAQCategory } from '../../data/faqData'
-// RoadmapWidget: removed dynamic embedding; only show external links on demand
+// RoadmapWidget：已移除动态嵌入；仅按需显示外部链接
 
 interface FAQContentProps {
   categories: FAQCategory[]
@@ -57,7 +57,7 @@ export function FAQContent({
     <div className="space-y-12">
       {categories.map((category) => (
         <div key={category.id} className="nofx-glass p-8 rounded-xl border border-[rgba(26,24,19,0.14)]">
-          {/* Category Header */}
+          {/* 分类头部 */}
           <div className="flex items-center gap-3 mb-6 pb-3 border-b border-[rgba(26,24,19,0.14)]">
             <category.icon className="w-7 h-7 text-nofx-gold" />
             <h2 className="text-2xl font-bold text-nofx-text">
@@ -65,7 +65,7 @@ export function FAQContent({
             </h2>
           </div>
 
-          {/* FAQ Items */}
+          {/* FAQ 条目 */}
           <div className="space-y-8">
             {category.items.map((item) => (
               <section

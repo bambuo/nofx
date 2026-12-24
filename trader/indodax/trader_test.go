@@ -8,7 +8,7 @@ import (
 	"nofx/trader/types"
 )
 
-// Test credentials - set via environment variables
+// 测试凭据 —— 通过环境变量设置
 func getIndodaxTestCredentials(t *testing.T) (string, string) {
 	apiKey := os.Getenv("INDODAX_TEST_API_KEY")
 	secretKey := os.Getenv("INDODAX_TEST_SECRET_KEY")
@@ -26,12 +26,12 @@ func createIndodaxTestTrader(t *testing.T) *IndodaxTrader {
 	return trader
 }
 
-// TestIndodaxTrader_InterfaceCompliance tests that IndodaxTrader implements types.Trader
+// TestIndodaxTrader_InterfaceCompliance 测试 IndodaxTrader 实现 types.Trader
 func TestIndodaxTrader_InterfaceCompliance(t *testing.T) {
 	var _ types.Trader = (*IndodaxTrader)(nil)
 }
 
-// TestNewIndodaxTrader tests creating Indodax trader instance
+// TestNewIndodaxTrader 测试创建 Indodax 交易员实例
 func TestNewIndodaxTrader(t *testing.T) {
 	trader := NewIndodaxTrader("test_api_key", "test_secret_key")
 
@@ -52,7 +52,7 @@ func TestNewIndodaxTrader(t *testing.T) {
 	}
 }
 
-// TestIndodaxTrader_SymbolConversion tests symbol format conversion
+// TestIndodaxTrader_SymbolConversion 测试 symbol 格式转换
 func TestIndodaxTrader_SymbolConversion(t *testing.T) {
 	trader := NewIndodaxTrader("test", "test")
 
@@ -78,7 +78,7 @@ func TestIndodaxTrader_SymbolConversion(t *testing.T) {
 	}
 }
 
-// TestIndodaxTrader_SymbolConversionBack tests symbol reversion
+// TestIndodaxTrader_SymbolConversionBack 测试 symbol 反转
 func TestIndodaxTrader_SymbolConversionBack(t *testing.T) {
 	trader := NewIndodaxTrader("test", "test")
 
@@ -102,7 +102,7 @@ func TestIndodaxTrader_SymbolConversionBack(t *testing.T) {
 	}
 }
 
-// TestIndodaxTrader_GetCoinFromSymbol tests coin extraction
+// TestIndodaxTrader_GetCoinFromSymbol 测试币种提取
 func TestIndodaxTrader_GetCoinFromSymbol(t *testing.T) {
 	trader := NewIndodaxTrader("test", "test")
 
@@ -126,7 +126,7 @@ func TestIndodaxTrader_GetCoinFromSymbol(t *testing.T) {
 	}
 }
 
-// TestIndodaxTrader_Sign tests HMAC-SHA512 signature generation
+// TestIndodaxTrader_Sign 测试 HMAC-SHA512 签名生成
 func TestIndodaxTrader_Sign(t *testing.T) {
 	trader := NewIndodaxTrader("api_key", "secret_key")
 
@@ -136,24 +136,24 @@ func TestIndodaxTrader_Sign(t *testing.T) {
 	if signature == "" {
 		t.Error("Expected non-empty signature")
 	}
-	if len(signature) != 128 { // SHA-512 hex = 128 chars
+	if len(signature) != 128 { // SHA-512 十六进制 = 128 个字符
 		t.Errorf("Expected signature length 128, got %d", len(signature))
 	}
 
-	// Same input should produce same signature
+	// 相同输入应产生相同签名
 	signature2 := trader.sign(body)
 	if signature != signature2 {
 		t.Error("Signature should be deterministic")
 	}
 
-	// Different input should produce different signature
+	// 不同输入应产生不同签名
 	signature3 := trader.sign("method=getInfo&nonce=1001")
 	if signature == signature3 {
 		t.Error("Different input should produce different signature")
 	}
 }
 
-// TestIndodaxTrader_Nonce tests nonce incrementation
+// TestIndodaxTrader_Nonce 测试 nonce 递增
 func TestIndodaxTrader_Nonce(t *testing.T) {
 	trader := NewIndodaxTrader("test", "test")
 
@@ -169,48 +169,48 @@ func TestIndodaxTrader_Nonce(t *testing.T) {
 	}
 }
 
-// TestIndodaxTrader_SpotOnlyRestrictions tests that futures-only methods return errors
+// TestIndodaxTrader_SpotOnlyRestrictions 测试仅期货方法返回错误
 func TestIndodaxTrader_SpotOnlyRestrictions(t *testing.T) {
 	trader := NewIndodaxTrader("test", "test")
 
-	// OpenShort should fail
+	// OpenShort 应失败
 	_, err := trader.OpenShort("BTCIDR", 0.001, 1)
 	if err == nil {
 		t.Error("OpenShort should return error on spot exchange")
 	}
 
-	// CloseShort should fail
+	// CloseShort 应失败
 	_, err = trader.CloseShort("BTCIDR", 0.001)
 	if err == nil {
 		t.Error("CloseShort should return error on spot exchange")
 	}
 
-	// SetStopLoss should fail
+	// SetStopLoss 应失败
 	err = trader.SetStopLoss("BTCIDR", "LONG", 0.001, 500000000)
 	if err == nil {
 		t.Error("SetStopLoss should return error on spot exchange")
 	}
 
-	// SetTakeProfit should fail
+	// SetTakeProfit 应失败
 	err = trader.SetTakeProfit("BTCIDR", "LONG", 0.001, 600000000)
 	if err == nil {
 		t.Error("SetTakeProfit should return error on spot exchange")
 	}
 
-	// SetLeverage should NOT fail (no-op)
+	// SetLeverage 不应失败（空操作）
 	err = trader.SetLeverage("BTCIDR", 10)
 	if err != nil {
 		t.Errorf("SetLeverage should not fail (no-op): %v", err)
 	}
 
-	// SetMarginMode should NOT fail (no-op)
+	// SetMarginMode 不应失败（空操作）
 	err = trader.SetMarginMode("BTCIDR", true)
 	if err != nil {
 		t.Errorf("SetMarginMode should not fail (no-op): %v", err)
 	}
 }
 
-// TestIndodaxTrader_ParseFloat tests parseFloat helper
+// TestIndodaxTrader_ParseFloat 测试 parseFloat 辅助函数
 func TestIndodaxTrader_ParseFloat(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -236,15 +236,15 @@ func TestIndodaxTrader_ParseFloat(t *testing.T) {
 	}
 }
 
-// TestIndodaxTrader_ClearCache tests cache clearing
+// TestIndodaxTrader_ClearCache 测试清理缓存
 func TestIndodaxTrader_ClearCache(t *testing.T) {
 	trader := NewIndodaxTrader("test", "test")
 
-	// Set some cached data
+	// 设置一些缓存数据
 	trader.cachedBalance = map[string]any{"test": "data"}
 	trader.cachedPositions = []map[string]any{{"test": "data"}}
 
-	// Clear cache
+	// 清除缓存
 	trader.clearCache()
 
 	if trader.cachedBalance != nil {
@@ -256,10 +256,10 @@ func TestIndodaxTrader_ClearCache(t *testing.T) {
 }
 
 // ============================================================
-// Integration tests (require INDODAX_TEST_API_KEY env vars)
+// 集成测试（需要 INDODAX_TEST_API_KEY 环境变量）
 // ============================================================
 
-// TestIndodaxConnection tests basic API connectivity
+// TestIndodaxConnection 测试基本 API 连通性
 func TestIndodaxConnection(t *testing.T) {
 	trader := createIndodaxTestTrader(t)
 
@@ -276,7 +276,7 @@ func TestIndodaxConnection(t *testing.T) {
 	t.Logf("  user_id: %v", balance["user_id"])
 }
 
-// TestIndodaxGetPositions tests position retrieval
+// TestIndodaxGetPositions 测试仓位获取
 func TestIndodaxGetPositions(t *testing.T) {
 	trader := createIndodaxTestTrader(t)
 
@@ -297,7 +297,7 @@ func TestIndodaxGetPositions(t *testing.T) {
 	}
 }
 
-// TestIndodaxGetMarketPrice tests market price retrieval
+// TestIndodaxGetMarketPrice 测试市场价格获取
 func TestIndodaxGetMarketPrice(t *testing.T) {
 	trader := createIndodaxTestTrader(t)
 
@@ -313,7 +313,7 @@ func TestIndodaxGetMarketPrice(t *testing.T) {
 	}
 }
 
-// TestIndodaxGetOpenOrders tests open orders retrieval
+// TestIndodaxGetOpenOrders 测试挂单获取
 func TestIndodaxGetOpenOrders(t *testing.T) {
 	trader := createIndodaxTestTrader(t)
 
@@ -329,7 +329,7 @@ func TestIndodaxGetOpenOrders(t *testing.T) {
 	}
 }
 
-// TestIndodaxGetClosedPnL tests trade history retrieval
+// TestIndodaxGetClosedPnL 测试成交历史获取
 func TestIndodaxGetClosedPnL(t *testing.T) {
 	trader := createIndodaxTestTrader(t)
 
@@ -347,7 +347,7 @@ func TestIndodaxGetClosedPnL(t *testing.T) {
 	}
 }
 
-// TestIndodaxLoadPairs tests loading trading pairs
+// TestIndodaxLoadPairs 测试加载交易对
 func TestIndodaxLoadPairs(t *testing.T) {
 	trader := createIndodaxTestTrader(t)
 
@@ -361,7 +361,7 @@ func TestIndodaxLoadPairs(t *testing.T) {
 
 	t.Logf("📊 Loaded %d pairs", len(trader.pairCache))
 
-	// Check some known pairs
+	// 检查一些已知交易对
 	knownPairs := []string{"btc_idr", "eth_idr"}
 	for _, pairID := range knownPairs {
 		if pair, ok := trader.pairCache[pairID]; ok {

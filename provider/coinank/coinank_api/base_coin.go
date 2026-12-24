@@ -7,7 +7,7 @@ import (
 	"nofx/provider/coinank/coinank_enum"
 )
 
-// BaseCoinSymbols get base coin from coinank free open api , all params is optional
+// BaseCoinSymbols 从 coinank 免费开放 API 获取基础币种，所有参数均可选
 func BaseCoinSymbols(ctx context.Context, exchangeName coinank_enum.Exchange, symbol string, baseCoin string) ([]BaseCoinResponse, error) {
 	paramsMap := make(map[string]string, 3)
 	if symbol != "" {

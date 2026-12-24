@@ -13,7 +13,7 @@ const (
 	binanceMaxKlineLimit    = 1500
 )
 
-// GetKlinesRange fetches K-line series within specified time range (closed interval), returns data sorted by time in ascending order.
+// GetKlinesRange 获取指定时间范围内（闭区间）的 K 线序列，按时间升序返回。
 func GetKlinesRange(symbol string, timeframe string, start, end time.Time) ([]Kline, error) {
 	symbol = Normalize(symbol)
 	normTF, err := NormalizeTimeframe(timeframe)
@@ -94,7 +94,7 @@ func GetKlinesRange(symbol string, timeframe string, start, end time.Time) ([]Kl
 		last := batch[len(batch)-1]
 		cursor = last.CloseTime + 1
 
-		// If returned quantity is less than request limit, reached the end, can exit early.
+		// 如果返回数量少于请求上限，说明已到末尾，可提前退出。
 		if len(batch) < binanceMaxKlineLimit {
 			break
 		}

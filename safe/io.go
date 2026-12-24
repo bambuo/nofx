@@ -1,4 +1,4 @@
-// Package safe provides safe I/O helpers.
+// safe 包提供安全的 I/O 辅助函数。
 package safe
 
 import (
@@ -6,12 +6,12 @@ import (
 	"io"
 )
 
-// MaxResponseBody is the default maximum size for HTTP response bodies (10MB).
+// MaxResponseBody 是 HTTP 响应体的默认最大大小（10MB）。
 const MaxResponseBody = 10 * 1024 * 1024
 
-// ReadAllLimited reads all bytes from r up to maxBytes.
-// If maxBytes <= 0, it defaults to MaxResponseBody (10MB).
-// Returns an error if the response exceeds the limit.
+// ReadAllLimited 从 r 读取最多 maxBytes 字节。
+// 如果 maxBytes <= 0，则默认使用 MaxResponseBody（10MB）。
+// 响应超过限制时返回错误。
 func ReadAllLimited(r io.Reader, maxBytes ...int64) ([]byte, error) {
 	limit := int64(MaxResponseBody)
 	if len(maxBytes) > 0 && maxBytes[0] > 0 {

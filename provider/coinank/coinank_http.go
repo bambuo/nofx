@@ -12,20 +12,20 @@ import (
 	"time"
 )
 
-// CoinankClient coinank openapi url and apikey
+// CoinankClient 保存 coinank openapi 的 URL 和 apiKey
 type CoinankClient struct {
 	Url    string
 	Apikey string
 }
 
-// CoinankResponse coinank openapi common response
+// CoinankResponse 是 coinank openapi 通用响应
 type CoinankResponse[T any] struct {
 	Success bool   `json:"success"`
 	Code    string `json:"code"`
 	Data    T      `json:"data"`
 }
 
-// PageData coinank openapi pageData in response
+// PageData 是 coinank openapi 响应中的分页数据
 type PageData[T any] struct {
 	List       []T `json:"list"`
 	Pagination struct {
@@ -37,12 +37,12 @@ type PageData[T any] struct {
 
 var HttpError error = errors.New("http client error")
 
-// NewCoinankClient new coinank http client for coinank openapi
+// NewCoinankClient 创建用于 coinank openapi 的 coinank HTTP 客户端
 func NewCoinankClient(url, apikey string) *CoinankClient {
 	return &CoinankClient{url, apikey}
 }
 
-// Get coinank openapi get request
+// Get 发起 coinank openapi GET 请求
 func (c *CoinankClient) Get(ctx context.Context, path string, paramsMap map[string]string) (string, error) {
 	data := url.Values{}
 	for key, value := range paramsMap {
@@ -66,7 +66,7 @@ func (c *CoinankClient) Get(ctx context.Context, path string, paramsMap map[stri
 	return string(body), nil
 }
 
-// Post coinank openapi post request
+// Post 发起 coinank openapi POST 请求
 func (c *CoinankClient) Post(ctx context.Context, path string, data any) (string, error) {
 	fullURL := fmt.Sprintf("%s%s", c.Url, path)
 	postData, err := json.Marshal(data)

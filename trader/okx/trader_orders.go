@@ -12,34 +12,34 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// OpenLong opens long position
+// OpenLong 开多仓
 func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	// Cancel old orders
+	// 撤销旧订单
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
 	}
 
-	// Set leverage
+	// 设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
 		logger.Infof("  ⚠️ Failed to set leverage: %v", err)
 	}
 
 	instId := t.convertSymbol(symbol)
 
-	// Get instrument info and calculate contract size
+	// 获取合约信息并计算合约数量
 	inst, err := t.getInstrument(symbol)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get instrument info: %w", err)
 	}
 
-	// OKX uses contract count, need to convert quantity (in base asset) to contract count
-	// sz = quantity / ctVal (number of contracts = asset amount / asset per contract)
+	// OKX 使用合约张数，需要将数量（基础资产）转换为合约张数
+	// sz = quantity / ctVal（合约张数 = 资产数量 / 每张合约对应资产量）
 	sz := quantity / inst.CtVal
 	szStr := t.formatSize(sz, inst)
 
 	logger.Infof("  📊 OKX OpenLong: quantity=%.6f, ctVal=%.6f, contracts=%.2f", quantity, inst.CtVal, sz)
 
-	// Check max market order size limit
+	// 检查市价单最大数量限制
 	if inst.MaxMktSz > 0 && sz > inst.MaxMktSz {
 		logger.Infof("  ⚠️ OKX market order size %.2f exceeds max %.2f, reducing to max", sz, inst.MaxMktSz)
 		sz = inst.MaxMktSz
@@ -96,34 +96,34 @@ func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map
 	return t.openAcknowledgement(symbol, orders[0].OrdId, submitted)
 }
 
-// OpenShort opens short position
+// OpenShort 开空仓
 func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	// Cancel old orders
+	// 撤销旧订单
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
 	}
 
-	// Set leverage
+	// 设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
 		logger.Infof("  ⚠️ Failed to set leverage: %v", err)
 	}
 
 	instId := t.convertSymbol(symbol)
 
-	// Get instrument info and calculate contract size
+	// 获取合约信息并计算合约数量
 	inst, err := t.getInstrument(symbol)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get instrument info: %w", err)
 	}
 
-	// OKX uses contract count, need to convert quantity (in base asset) to contract count
-	// sz = quantity / ctVal (number of contracts = asset amount / asset per contract)
+	// OKX 使用合约张数，需要将数量（基础资产）转换为合约张数
+	// sz = quantity / ctVal（合约张数 = 资产数量 / 每张合约对应资产量）
 	sz := quantity / inst.CtVal
 	szStr := t.formatSize(sz, inst)
 
 	logger.Infof("  📊 OKX OpenShort: quantity=%.6f, ctVal=%.6f, contracts=%.2f", quantity, inst.CtVal, sz)
 
-	// Check max market order size limit
+	// 检查市价单最大数量限制
 	if inst.MaxMktSz > 0 && sz > inst.MaxMktSz {
 		logger.Infof("  ⚠️ OKX market order size %.2f exceeds max %.2f, reducing to max", sz, inst.MaxMktSz)
 		sz = inst.MaxMktSz
@@ -180,8 +180,8 @@ func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (ma
 	return t.openAcknowledgement(symbol, orders[0].OrdId, submitted)
 }
 
-// A market acknowledgement only confirms acceptance. Probe once so a fast fill
-// can be protected immediately; otherwise leave the order ID for reconciliation.
+// 市价单确认仅表示已受理。探测一次，使快速成交
+// 可立即得到保护；否则保留订单 ID 供对账。
 func (t *OKXTrader) openAcknowledgement(symbol, id string, submitted float64) (map[string]any, error) {
 	if id == "" {
 		return nil, fmt.Errorf("OKX open for %s missing order ID", symbol)
@@ -207,34 +207,34 @@ func (t *OKXTrader) openAcknowledgement(symbol, id string, submitted float64) (m
 	return result, nil
 }
 
-// CloseLong closes long position
+// CloseLong 平多仓
 func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
 	instId := t.convertSymbol(symbol)
 
-	// Get instrument info for contract conversion
+	// 获取合约信息以进行合约数量转换
 	inst, err := t.getInstrument(symbol)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get instrument info: %w", err)
 	}
 
-	// Invalidate position cache and get fresh positions
+	// 使仓位缓存失效并获取最新仓位
 	t.InvalidatePositionCache()
 	positions, err := t.GetPositions()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
 
-	// Find actual position from exchange
+	// 从交易所查找实际仓位
 	var actualQty float64
 	var posFound bool
-	var posMgnMode string = "cross" // Default to cross margin
+	var posMgnMode string = "cross" // 默认使用全仓保证金
 	logger.Infof("🔍 OKX CloseLong: searching for symbol=%s in %d positions", symbol, len(positions))
 	for _, pos := range positions {
 		logger.Infof("🔍 OKX position: symbol=%v, side=%v, positionAmt=%v, mgnMode=%v", pos["symbol"], pos["side"], pos["positionAmt"], pos["mgnMode"])
 		if posSymbol, ok := pos["symbol"].(string); ok && t.convertSymbol(posSymbol) == instId {
 			side := pos["side"].(string)
-			// In net_mode, "long" means positive position
-			// In dual mode, check explicit "long" side
+			// net_mode 下 "long" 表示正仓位
+			// 双向模式下检查显式 "long" 方向
 			if side == "long" || (t.positionMode == "net_mode" && side == "long") {
 				actualQty = pos["positionAmt"].(float64)
 				posFound = true
@@ -255,13 +255,13 @@ func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]any, 
 		}, nil
 	}
 
-	// Use actual quantity from exchange (more accurate than passed quantity)
+	// 使用交易所返回的实际数量（比传入数量更准确）
 	if quantity == 0 || quantity > actualQty {
 		quantity = actualQty
 	}
 
-	// Convert quantity (base asset) to contract count
-	// contracts = quantity / ctVal
+	// 将数量（基础资产）转换为合约张数
+	// 合约张数：contracts = quantity / ctVal
 	contracts := quantity / inst.CtVal
 	szStr := t.formatSize(contracts, inst)
 
@@ -270,7 +270,7 @@ func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]any, 
 
 	body := map[string]any{
 		"instId":  instId,
-		"tdMode":  posMgnMode, // Use position's actual margin mode (cross or isolated)
+		"tdMode":  posMgnMode, // 使用仓位的实际保证金模式（全仓或逐仓）
 		"side":    "sell",
 		"ordType": "market",
 		"sz":      szStr,
@@ -278,7 +278,7 @@ func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]any, 
 		"tag":     okxTag,
 	}
 
-	// Only add posSide in dual mode (long_short_mode)
+	// 仅在双向模式（long_short_mode）下添加 posSide
 	if t.positionMode == "long_short_mode" {
 		body["posSide"] = "long"
 	}
@@ -309,27 +309,27 @@ func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]any, 
 	return t.closeAcknowledgement(symbol, orders[0].OrdId)
 }
 
-// CloseShort closes short position
+// CloseShort 平空仓
 func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
 	instId := t.convertSymbol(symbol)
 
-	// Get instrument info for contract conversion
+	// 获取合约信息以进行合约数量转换
 	inst, err := t.getInstrument(symbol)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get instrument info: %w", err)
 	}
 
-	// Invalidate position cache and get fresh positions
+	// 使仓位缓存失效并获取最新仓位
 	t.InvalidatePositionCache()
 	positions, err := t.GetPositions()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
 
-	// Find actual position from exchange
+	// 从交易所查找实际仓位
 	var actualQty float64
 	var posFound bool
-	var posMgnMode string = "cross" // Default to cross margin
+	var posMgnMode string = "cross" // 默认使用全仓保证金
 	logger.Infof("🔍 OKX CloseShort searching positions: symbol=%s, current position count=%d", symbol, len(positions))
 	for _, pos := range positions {
 		logger.Infof("🔍 OKX position: symbol=%v, side=%v, positionAmt=%v, mgnMode=%v",
@@ -352,18 +352,18 @@ func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]any,
 		}, nil
 	}
 
-	// Use actual quantity from exchange (more accurate than passed quantity)
+	// 使用交易所返回的实际数量（比传入数量更准确）
 	if quantity == 0 || quantity > actualQty {
 		quantity = actualQty
 	}
 
-	// Ensure quantity is positive (OKX sz parameter must be positive)
+	// 确保数量为正（OKX 的 sz 参数必须为正数）
 	if quantity < 0 {
 		quantity = -quantity
 	}
 
-	// Convert quantity (base asset) to contract count
-	// contracts = quantity / ctVal
+	// 将数量（基础资产）转换为合约张数
+	// 合约张数：contracts = quantity / ctVal
 	contracts := quantity / inst.CtVal
 	szStr := t.formatSize(contracts, inst)
 
@@ -372,7 +372,7 @@ func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]any,
 
 	body := map[string]any{
 		"instId":  instId,
-		"tdMode":  posMgnMode, // Use position's actual margin mode (cross or isolated)
+		"tdMode":  posMgnMode, // 使用仓位的实际保证金模式（全仓或逐仓）
 		"side":    "buy",
 		"ordType": "market",
 		"sz":      szStr,
@@ -380,7 +380,7 @@ func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]any,
 		"tag":     okxTag,
 	}
 
-	// Only add posSide in dual mode (long_short_mode)
+	// 仅在双向模式（long_short_mode）下添加 posSide
 	if t.positionMode == "long_short_mode" {
 		body["posSide"] = "short"
 	}
@@ -414,8 +414,8 @@ func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]any,
 	return t.closeAcknowledgement(symbol, orders[0].OrdId)
 }
 
-// OKX sCode confirms acceptance only. Keep other orders live while the
-// caller tracks cumulative fills via GetOrderStatus.
+// OKX 的 sCode 仅确认受理。保持其他订单有效，同时
+// 调用方通过 GetOrderStatus 跟踪累计成交。
 func (t *OKXTrader) closeAcknowledgement(symbol, id string) (map[string]any, error) {
 	t.InvalidatePositionCache()
 	if id == "" {
@@ -424,21 +424,21 @@ func (t *OKXTrader) closeAcknowledgement(symbol, id string) (map[string]any, err
 	return map[string]any{"orderId": id, "symbol": symbol, "status": "NEW"}, nil
 }
 
-// SetStopLoss sets stop loss order
+// SetStopLoss 设置止损单
 func (t *OKXTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
 	instId := t.convertSymbol(symbol)
 
-	// Get instrument info
+	// 获取交易规则信息
 	inst, err := t.getInstrument(symbol)
 	if err != nil {
 		return fmt.Errorf("failed to get instrument info: %w", err)
 	}
 
-	// Calculate contract size: quantity (in base asset) / ctVal (asset per contract)
+	// 计算合约张数：数量（基础资产）/ ctVal（每张合约对应资产量）
 	sz := quantity / inst.CtVal
 	szStr := t.formatSize(sz, inst)
 
-	// Determine direction
+	// 判断方向
 	side := "sell"
 	posSide := "long"
 	if strings.ToUpper(positionSide) == "SHORT" {
@@ -456,7 +456,7 @@ func (t *OKXTrader) SetStopLoss(symbol string, positionSide string, quantity, st
 		"ordType":     "conditional",
 		"sz":          szStr,
 		"slTriggerPx": fmt.Sprintf("%.8f", stopPrice),
-		"slOrdPx":     "-1", // Market price
+		"slOrdPx":     "-1", // 市价
 		"tag":         okxTag,
 	}
 
@@ -469,21 +469,21 @@ func (t *OKXTrader) SetStopLoss(symbol string, positionSide string, quantity, st
 	return nil
 }
 
-// SetTakeProfit sets take profit order
+// SetTakeProfit 设置止盈单
 func (t *OKXTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
 	instId := t.convertSymbol(symbol)
 
-	// Get instrument info
+	// 获取交易规则信息
 	inst, err := t.getInstrument(symbol)
 	if err != nil {
 		return fmt.Errorf("failed to get instrument info: %w", err)
 	}
 
-	// Calculate contract size: quantity (in base asset) / ctVal (asset per contract)
+	// 计算合约张数：数量（基础资产）/ ctVal（每张合约对应资产量）
 	sz := quantity / inst.CtVal
 	szStr := t.formatSize(sz, inst)
 
-	// Determine direction
+	// 判断方向
 	side := "sell"
 	posSide := "long"
 	if strings.ToUpper(positionSide) == "SHORT" {
@@ -501,7 +501,7 @@ func (t *OKXTrader) SetTakeProfit(symbol string, positionSide string, quantity, 
 		"ordType":     "conditional",
 		"sz":          szStr,
 		"tpTriggerPx": fmt.Sprintf("%.8f", takeProfitPrice),
-		"tpOrdPx":     "-1", // Market price
+		"tpOrdPx":     "-1", // 市价
 		"tag":         okxTag,
 	}
 
@@ -514,21 +514,21 @@ func (t *OKXTrader) SetTakeProfit(symbol string, positionSide string, quantity, 
 	return nil
 }
 
-// CancelStopLossOrders cancels stop loss orders
+// CancelStopLossOrders 撤销止损单
 func (t *OKXTrader) CancelStopLossOrders(symbol string) error {
 	return t.cancelAlgoOrders(symbol, "sl")
 }
 
-// CancelTakeProfitOrders cancels take profit orders
+// CancelTakeProfitOrders 撤销止盈单
 func (t *OKXTrader) CancelTakeProfitOrders(symbol string) error {
 	return t.cancelAlgoOrders(symbol, "tp")
 }
 
-// cancelAlgoOrders cancels algo orders
+// cancelAlgoOrders 撤销算法订单
 func (t *OKXTrader) cancelAlgoOrders(symbol string, orderType string) error {
 	instId := t.convertSymbol(symbol)
 
-	// Get pending algo orders
+	// 获取待处理算法订单
 	path := fmt.Sprintf("%s?instType=SWAP&instId=%s&ordType=conditional", okxAlgoPendingPath, instId)
 	data, err := t.doRequest("GET", path, nil)
 	if err != nil {
@@ -568,11 +568,11 @@ func (t *OKXTrader) cancelAlgoOrders(symbol string, orderType string) error {
 	return nil
 }
 
-// CancelAllOrders cancels all pending orders
+// CancelAllOrders 撤销全部挂单
 func (t *OKXTrader) CancelAllOrders(symbol string) error {
 	instId := t.convertSymbol(symbol)
 
-	// Get pending orders
+	// 获取挂单
 	path := fmt.Sprintf("%s?instType=SWAP&instId=%s", okxPendingOrdersPath, instId)
 	data, err := t.doRequest("GET", path, nil)
 	if err != nil {
@@ -588,7 +588,7 @@ func (t *OKXTrader) CancelAllOrders(symbol string) error {
 		return fmt.Errorf("failed to parse pending orders for %s: %w", symbol, err)
 	}
 
-	// Batch cancel
+	// 批量撤单
 	for _, order := range orders {
 		body := map[string]any{
 			"instId": order.InstId,
@@ -599,7 +599,7 @@ func (t *OKXTrader) CancelAllOrders(symbol string) error {
 		}
 	}
 
-	// Also cancel algo orders
+	// 同时撤销算法订单
 	if err := t.cancelAlgoOrders(symbol, ""); err != nil {
 		logger.Infof("  ⚠ Failed to cancel algo orders for %s: %v", symbol, err)
 	}
@@ -611,12 +611,12 @@ func (t *OKXTrader) CancelAllOrders(symbol string) error {
 	return nil
 }
 
-// CancelStopOrders cancels stop loss and take profit orders
+// CancelStopOrders 撤销止损和止盈订单
 func (t *OKXTrader) CancelStopOrders(symbol string) error {
 	return t.cancelAlgoOrders(symbol, "")
 }
 
-// Use the same decimal conversion for the submitted and accumulated contract sizes.
+// 对提交和累计的合约张数使用相同的十进制转换。
 func baseQuantity(contracts string, ctVal float64) (float64, error) {
 	if ctVal <= 0 || math.IsNaN(ctVal) || math.IsInf(ctVal, 0) {
 		return 0, fmt.Errorf("invalid OKX contract value %v", ctVal)
@@ -628,7 +628,7 @@ func baseQuantity(contracts string, ctVal float64) (float64, error) {
 	return size.Mul(decimal.NewFromFloat(ctVal)).InexactFloat64(), nil
 }
 
-// GetOrderStatus gets order status
+// GetOrderStatus 获取订单状态
 func (t *OKXTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
 	instId := t.convertSymbol(symbol)
 	path := fmt.Sprintf("/api/v5/trade/order?instId=%s&ordId=%s", instId, orderID)
@@ -677,7 +677,7 @@ func (t *OKXTrader) GetOrderStatus(symbol string, orderID string) (map[string]an
 		}
 	}
 
-	// Status mapping
+	// 状态映射
 	statusMap := map[string]string{
 		"filled":           "FILLED",
 		"live":             "NEW",
@@ -700,16 +700,16 @@ func (t *OKXTrader) GetOrderStatus(symbol string, orderID string) (map[string]an
 		"type":        order.OrdType,
 		"time":        cTime,
 		"updateTime":  uTime,
-		"commission":  -fee, // OKX returns negative value
+		"commission":  -fee, // OKX 返回负值
 	}, nil
 }
 
-// GetOpenOrders gets all open/pending orders for a symbol
+// GetOpenOrders 获取指定交易对象的全部挂单
 func (t *OKXTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	instId := t.convertSymbol(symbol)
 	var result []types.OpenOrder
 
-	// 1. Get pending limit orders
+	// 1. 获取待处理限价单
 	path := fmt.Sprintf("%s?instId=%s&instType=SWAP", okxPendingOrdersPath, instId)
 	data, err := t.doRequest("GET", path, nil)
 	if err != nil {
@@ -731,7 +731,7 @@ func (t *OKXTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 				price, _ := strconv.ParseFloat(order.Px, 64)
 				quantity, _ := strconv.ParseFloat(order.Sz, 64)
 
-				// Convert OKX side to standard format
+				// 将 OKX side 转换为标准格式
 				side := strings.ToUpper(order.Side)
 				positionSide := strings.ToUpper(order.PosSide)
 				if positionSide == "NET" {
@@ -753,8 +753,8 @@ func (t *OKXTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 		}
 	}
 
-	// 2. Get pending algo orders (stop-loss/take-profit)
-	// OKX requires ordType parameter for algo orders API
+	// 2. 获取待处理算法订单（止损/止盈）
+	// OKX 的 algo orders API 要求 ordType 参数
 	algoPath := fmt.Sprintf("%s?instId=%s&instType=SWAP&ordType=conditional", okxAlgoPendingPath, instId)
 	algoData, err := t.doRequest("GET", algoPath, nil)
 	if err != nil {
@@ -768,8 +768,8 @@ func (t *OKXTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 			PosSide     string `json:"posSide"`
 			OrdType     string `json:"ordType"` // conditional/oco/trigger
 			TriggerPx   string `json:"triggerPx"`
-			SlTriggerPx string `json:"slTriggerPx"` // Stop loss trigger price
-			TpTriggerPx string `json:"tpTriggerPx"` // Take profit trigger price
+			SlTriggerPx string `json:"slTriggerPx"` // 止损触发价
+			TpTriggerPx string `json:"tpTriggerPx"` // 止盈触发价
 			Sz          string `json:"sz"`
 			State       string `json:"state"`
 		}
@@ -783,7 +783,7 @@ func (t *OKXTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 					positionSide = "BOTH"
 				}
 
-				// Check for stop loss order (slTriggerPx is set)
+				// 检查止损订单（已设置 slTriggerPx）
 				if order.SlTriggerPx != "" {
 					slPrice, _ := strconv.ParseFloat(order.SlTriggerPx, 64)
 					if slPrice > 0 {
@@ -801,7 +801,7 @@ func (t *OKXTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 					}
 				}
 
-				// Check for take profit order (tpTriggerPx is set)
+				// 检查止盈订单（已设置 tpTriggerPx）
 				if order.TpTriggerPx != "" {
 					tpPrice, _ := strconv.ParseFloat(order.TpTriggerPx, 64)
 					if tpPrice > 0 {
@@ -819,7 +819,7 @@ func (t *OKXTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 					}
 				}
 
-				// Fallback for trigger orders (triggerPx is set)
+				// 触发订单的回退判断（已设置 triggerPx）
 				if order.TriggerPx != "" && order.SlTriggerPx == "" && order.TpTriggerPx == "" {
 					triggerPrice, _ := strconv.ParseFloat(order.TriggerPx, 64)
 					if triggerPrice > 0 {
@@ -844,25 +844,25 @@ func (t *OKXTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	return result, nil
 }
 
-// PlaceLimitOrder places a limit order for grid trading
-// Implements GridTrader interface
+// PlaceLimitOrder 为网格交易提交限价单
+// 实现 GridTrader 接口
 func (t *OKXTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitOrderResult, error) {
 	instId := t.convertSymbol(req.Symbol)
 
-	// Get instrument info
+	// 获取交易规则信息
 	inst, err := t.getInstrument(req.Symbol)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get instrument info: %w", err)
 	}
 
-	// Set leverage if specified
+	// 如果指定了杠杆则进行设置
 	if req.Leverage > 0 {
 		if err := t.SetLeverage(req.Symbol, req.Leverage); err != nil {
 			logger.Warnf("[OKX] Failed to set leverage: %v", err)
 		}
 	}
 
-	// Convert quantity to contract size
+	// 将数量转换为合约张数
 	sz := req.Quantity / inst.CtVal
 	szStr := t.formatSize(sz, inst)
 	submitted, err := baseQuantity(szStr, inst.CtVal)
@@ -870,7 +870,7 @@ func (t *OKXTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitO
 		return nil, err
 	}
 
-	// Determine side and position side
+	// 确定买卖方向与仓位方向
 	side := "buy"
 	posSide := "long"
 	if req.Side == "SELL" {
@@ -895,7 +895,7 @@ func (t *OKXTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitO
 		body["posSide"] = posSide
 	}
 
-	// Add reduce only if specified
+	// 如果指定了只减仓则添加对应标记
 	if req.ReduceOnly {
 		body["reduceOnly"] = true
 	}
@@ -941,8 +941,8 @@ func (t *OKXTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitO
 	}, nil
 }
 
-// CancelOrder cancels a specific order by ID
-// Implements GridTrader interface
+// CancelOrder 按订单 ID 撤销指定订单
+// 实现 GridTrader 接口
 func (t *OKXTrader) CancelOrder(symbol, orderID string) error {
 	instId := t.convertSymbol(symbol)
 
@@ -960,8 +960,8 @@ func (t *OKXTrader) CancelOrder(symbol, orderID string) error {
 	return nil
 }
 
-// GetOrderBook gets the order book for a symbol
-// Implements GridTrader interface
+// GetOrderBook 获取指定交易对象的订单簿
+// 实现 GridTrader 接口
 func (t *OKXTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]float64, err error) {
 	instId := t.convertSymbol(symbol)
 	path := fmt.Sprintf("/api/v5/market/books?instId=%s&sz=%d", instId, depth)
@@ -984,7 +984,7 @@ func (t *OKXTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]float
 		return nil, nil, nil
 	}
 
-	// Parse bids
+	// 解析买盘
 	for _, b := range result[0].Bids {
 		if len(b) >= 2 {
 			price, _ := strconv.ParseFloat(b[0], 64)
@@ -993,7 +993,7 @@ func (t *OKXTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]float
 		}
 	}
 
-	// Parse asks
+	// 解析卖盘
 	for _, a := range result[0].Asks {
 		if len(a) >= 2 {
 			price, _ := strconv.ParseFloat(a[0], 64)

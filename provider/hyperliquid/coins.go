@@ -16,13 +16,13 @@ import (
 
 const (
 	hyperliquidInfoURL = "https://api.hyperliquid.xyz/info"
-	cacheDuration      = 24 * time.Hour // Cache for 24 hours
+	cacheDuration      = 24 * time.Hour // 缓存 24 小时
 )
 
-// CoinInfo represents basic Hyperliquid market information.
+// CoinInfo 表示 Hyperliquid 基础市场信息。
 type CoinInfo struct {
 	Symbol       string  `json:"symbol"`
-	Volume24h    float64 `json:"volume_24h"` // 24h notional volume in USD
+	Volume24h    float64 `json:"volume_24h"` // 以 USD 计的 24 小时名义成交量
 	MarkPrice    float64 `json:"mark_price"`
 	PrevDayPrice float64 `json:"prev_day_price,omitempty"`
 	Change24hPct float64 `json:"change_24h_pct,omitempty"`
@@ -30,7 +30,7 @@ type CoinInfo struct {
 	SzDecimals   int     `json:"sz_decimals,omitempty"`
 }
 
-// XYZCategory returns the NOFX product category for a Hyperliquid XYZ base symbol.
+// XYZCategory 返回 Hyperliquid XYZ 基础 symbol 对应的 NOFX 产品类别。
 func XYZCategory(baseSymbol string) string {
 	baseSymbol = strings.ToUpper(strings.TrimSpace(strings.TrimPrefix(baseSymbol, "xyz:")))
 	switch baseSymbol {
@@ -49,7 +49,7 @@ func XYZCategory(baseSymbol string) string {
 	}
 }
 
-// CoinProvider provides Hyperliquid coin lists
+// CoinProvider 提供 Hyperliquid 币种列表
 type CoinProvider struct {
 	mu          sync.RWMutex
 	allCoins    []CoinInfo
@@ -63,7 +63,7 @@ var (
 	providerOnce    sync.Once
 )
 
-// GetProvider returns the singleton CoinProvider instance
+// GetProvider 返回单例 CoinProvider 实例
 func GetProvider() *CoinProvider {
 	providerOnce.Do(func() {
 		defaultProvider = &CoinProvider{
@@ -73,7 +73,7 @@ func GetProvider() *CoinProvider {
 	return defaultProvider
 }
 
-// metaResponse represents the response from Hyperliquid meta endpoint
+// metaResponse 表示 Hyperliquid meta 端点的响应
 type metaResponse struct {
 	Universe []struct {
 		Name        string `json:"name"`
@@ -82,9 +82,9 @@ type metaResponse struct {
 	} `json:"universe"`
 }
 
-// assetCtx represents asset context with market data.
+// assetCtx 表示带市场数据的资产上下文。
 type assetCtx struct {
-	DayNtlVlm string `json:"dayNtlVlm"` // 24h notional volume
+	DayNtlVlm string `json:"dayNtlVlm"` // 24 小时名义成交量
 	MarkPx    string `json:"markPx"`
 	PrevDayPx string `json:"prevDayPx"`
 }
@@ -116,7 +116,7 @@ func fetchPerpDexCoins(ctx context.Context, client *http.Client, dex string) ([]
 		return nil, fmt.Errorf("API returned status %d", resp.StatusCode)
 	}
 
-	// Response is an array: [meta, [assetCtxs...]]
+	// 响应是一个数组：[meta, [assetCtxs...]]
 	var rawResp []json.RawMessage
 	if err := json.NewDecoder(resp.Body).Decode(&rawResp); err != nil {
 		return nil, fmt.Errorf("failed to decode response: %w", err)
@@ -164,10 +164,10 @@ func fetchPerpDexCoins(ctx context.Context, client *http.Client, dex string) ([]
 	return coins, nil
 }
 
-// perpDexCacheTTL bounds how often the perp-dex symbol board is re-fetched.
-// The tradable symbol list changes rarely; prices/volume on the board are
-// display hints, so short staleness is far better than hammering the
-// Hyperliquid API (which rate-limits with 429) on every panel render.
+// perpDexCacheTTL 限制 perp-dex 符号列表的重新抓取频率。
+// 可交易符号列表很少变化；列表上的价格/成交量只是
+// 显示提示，因此短暂陈旧远好于在每次面板渲染时频繁请求
+// Hyperliquid API（会以 429 限流）。
 const perpDexCacheTTL = 5 * time.Minute
 
 type perpDexCacheEntry struct {
@@ -182,13 +182,13 @@ type perpDexCacheStore struct {
 
 var perpDexCoinCache = &perpDexCacheStore{entries: map[string]perpDexCacheEntry{}}
 
-// fetchPerpDexCoinsFn is swappable in tests.
+// fetchPerpDexCoinsFn 可在测试中替换。
 var fetchPerpDexCoinsFn = fetchPerpDexCoins
 
-// GetPerpDexCoins returns current tradable USDC perp assets for a given
-// Hyperliquid dex, served from a TTL cache. When the upstream fetch fails
-// (e.g. HTTP 429 rate limiting) and stale data exists, the stale board is
-// served instead of an error so the UI keeps working.
+// GetPerpDexCoins 返回指定
+// Hyperliquid dex 当前可交易的 USDC 永续资产，由 TTL 缓存提供。当上游抓取失败
+// （例如 HTTP 429 限流）且存在陈旧数据时，返回旧列表
+// 而非错误，以便 UI 继续工作。
 func GetPerpDexCoins(ctx context.Context, dex string) ([]CoinInfo, error) {
 	perpDexCoinCache.mu.Lock()
 	defer perpDexCoinCache.mu.Unlock()
@@ -212,14 +212,14 @@ func GetPerpDexCoins(ctx context.Context, dex string) ([]CoinInfo, error) {
 	return copyCoins(coins), nil
 }
 
-// copyCoins returns a defensive copy so callers cannot mutate the cache.
+// copyCoins 返回防御性副本，防止调用方修改缓存。
 func copyCoins(coins []CoinInfo) []CoinInfo {
 	out := make([]CoinInfo, len(coins))
 	copy(out, coins)
 	return out
 }
 
-// fetchCoins fetches all default Hyperliquid crypto coins and sorts by volume
+// fetchCoins 获取 Hyperliquid 所有默认加密货币并按成交量排序
 func (p *CoinProvider) fetchCoins(ctx context.Context) error {
 	coins, err := fetchPerpDexCoins(ctx, p.httpClient, "")
 	if err != nil {
@@ -230,7 +230,7 @@ func (p *CoinProvider) fetchCoins(ctx context.Context) error {
 	defer p.mu.Unlock()
 
 	p.allCoins = coins
-	// Main coins are top 20 by volume
+	// 主流币种为成交量前 20 名
 	if len(coins) > 20 {
 		p.mainCoins = coins[:20]
 	} else {
@@ -243,7 +243,7 @@ func (p *CoinProvider) fetchCoins(ctx context.Context) error {
 	return nil
 }
 
-// ensureUpdated checks if cache is stale and refreshes if needed
+// ensureUpdated 检查缓存是否陈旧并在需要时刷新
 func (p *CoinProvider) ensureUpdated(ctx context.Context) error {
 	p.mu.RLock()
 	needsUpdate := time.Since(p.lastUpdated) > cacheDuration || len(p.allCoins) == 0
@@ -255,7 +255,7 @@ func (p *CoinProvider) ensureUpdated(ctx context.Context) error {
 	return nil
 }
 
-// GetAllCoins returns all available Hyperliquid perp coins
+// GetAllCoins 返回 Hyperliquid 所有可用的永续合约币种
 func (p *CoinProvider) GetAllCoins(ctx context.Context) ([]CoinInfo, error) {
 	if err := p.ensureUpdated(ctx); err != nil {
 		return nil, err
@@ -264,13 +264,13 @@ func (p *CoinProvider) GetAllCoins(ctx context.Context) ([]CoinInfo, error) {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 
-	// Return a copy to avoid mutation
+	// 返回副本以避免外部修改
 	result := make([]CoinInfo, len(p.allCoins))
 	copy(result, p.allCoins)
 	return result, nil
 }
 
-// GetMainCoins returns top N coins by 24h volume
+// GetMainCoins 返回 24 小时成交量前 N 的币种
 func (p *CoinProvider) GetMainCoins(ctx context.Context, limit int) ([]CoinInfo, error) {
 	if err := p.ensureUpdated(ctx); err != nil {
 		return nil, err
@@ -283,7 +283,7 @@ func (p *CoinProvider) GetMainCoins(ctx context.Context, limit int) ([]CoinInfo,
 		limit = 20
 	}
 
-	// Return top N coins
+	// 返回前 N 个币种
 	count := min(limit, len(p.allCoins))
 
 	result := make([]CoinInfo, count)
@@ -291,7 +291,7 @@ func (p *CoinProvider) GetMainCoins(ctx context.Context, limit int) ([]CoinInfo,
 	return result, nil
 }
 
-// GetCoinSymbols returns just the symbol names (for compatibility)
+// GetCoinSymbols 仅返回 symbol 名称（为兼容）
 func GetAllCoinSymbols(ctx context.Context) ([]string, error) {
 	coins, err := GetProvider().GetAllCoins(ctx)
 	if err != nil {
@@ -305,7 +305,7 @@ func GetAllCoinSymbols(ctx context.Context) ([]string, error) {
 	return symbols, nil
 }
 
-// GetMainCoinSymbols returns top N coin symbols by volume
+// GetMainCoinSymbols 返回成交量前 N 的币种 symbol
 func GetMainCoinSymbols(ctx context.Context, limit int) ([]string, error) {
 	coins, err := GetProvider().GetMainCoins(ctx, limit)
 	if err != nil {
@@ -319,7 +319,7 @@ func GetMainCoinSymbols(ctx context.Context, limit int) ([]string, error) {
 	return symbols, nil
 }
 
-// ForceRefresh forces a refresh of the coin cache
+// ForceRefresh 强制刷新币种缓存
 func (p *CoinProvider) ForceRefresh(ctx context.Context) error {
 	return p.fetchCoins(ctx)
 }

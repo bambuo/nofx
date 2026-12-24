@@ -20,22 +20,22 @@ func traderLogTag(traderID, traderName string) string {
 	return fmt.Sprintf("[trader_id=%s]", traderID)
 }
 
-// CompetitionCache competition data cache
+// CompetitionCache 竞赛数据缓存
 type CompetitionCache struct {
 	data      map[string]any
 	timestamp time.Time
 	mu        sync.RWMutex
 }
 
-// TraderManager manages multiple trader instances
+// TraderManager 管理多个交易员实例
 type TraderManager struct {
-	traders          map[string]*trader.AutoTrader // key: trader ID
-	loadErrors       map[string]error              // key: trader ID, stores last load error
+	traders          map[string]*trader.AutoTrader // 键：交易员 ID
+	loadErrors       map[string]error              // 键：交易员 ID，值为最近一次加载错误
 	competitionCache *CompetitionCache
 	mu               sync.RWMutex
 }
 
-// NewTraderManager creates a trader manager
+// NewTraderManager 创建交易员管理器
 func NewTraderManager() *TraderManager {
 	return &TraderManager{
 		traders:    make(map[string]*trader.AutoTrader),
@@ -46,14 +46,14 @@ func NewTraderManager() *TraderManager {
 	}
 }
 
-// GetLoadError returns the last load error for a trader
+// GetLoadError 返回交易员最近一次加载错误
 func (tm *TraderManager) GetLoadError(traderID string) error {
 	tm.mu.RLock()
 	defer tm.mu.RUnlock()
 	return tm.loadErrors[traderID]
 }
 
-// GetTrader retrieves a trader by ID
+// GetTrader 按 ID 获取交易员
 func (tm *TraderManager) GetTrader(id string) (*trader.AutoTrader, error) {
 	tm.mu.RLock()
 	defer tm.mu.RUnlock()
@@ -65,7 +65,7 @@ func (tm *TraderManager) GetTrader(id string) (*trader.AutoTrader, error) {
 	return t, nil
 }
 
-// GetAllTraders retrieves all traders
+// GetAllTraders 获取所有交易员
 func (tm *TraderManager) GetAllTraders() map[string]*trader.AutoTrader {
 	tm.mu.RLock()
 	defer tm.mu.RUnlock()
@@ -75,7 +75,7 @@ func (tm *TraderManager) GetAllTraders() map[string]*trader.AutoTrader {
 	return result
 }
 
-// GetTraderIDs retrieves all trader IDs
+// GetTraderIDs 获取所有交易员 ID
 func (tm *TraderManager) GetTraderIDs() []string {
 	tm.mu.RLock()
 	defer tm.mu.RUnlock()
@@ -87,7 +87,7 @@ func (tm *TraderManager) GetTraderIDs() []string {
 	return ids
 }
 
-// StartAll starts all traders
+// StartAll 启动所有交易员
 func (tm *TraderManager) StartAll() {
 	tm.mu.RLock()
 	defer tm.mu.RUnlock()
@@ -103,7 +103,7 @@ func (tm *TraderManager) StartAll() {
 	}
 }
 
-// StopAll stops all traders
+// StopAll 停止所有交易员
 func (tm *TraderManager) StopAll() {
 	tm.mu.RLock()
 	defer tm.mu.RUnlock()
@@ -114,16 +114,16 @@ func (tm *TraderManager) StopAll() {
 	}
 }
 
-// AutoStartRunningTraders automatically starts traders marked as running in the database
+// AutoStartRunningTraders 自动启动数据库中标记为运行中的交易员
 func (tm *TraderManager) AutoStartRunningTraders(st *store.Store) {
-	// Get all trader configurations (single query)
+	// 获取所有交易员配置（单次查询）
 	traderList, err := st.Trader().ListAll()
 	if err != nil {
 		logger.Infof("⚠️ Failed to get trader list: %v", err)
 		return
 	}
 
-	// Build set of running trader IDs
+	// 构建运行中交易员 ID 集合
 	runningTraderIDs := make(map[string]bool)
 	for _, traderCfg := range traderList {
 		if traderCfg.IsRunning {
@@ -157,7 +157,7 @@ func (tm *TraderManager) AutoStartRunningTraders(st *store.Store) {
 	}
 }
 
-// GetComparisonData retrieves comparison data
+// GetComparisonData 获取对比数据
 func (tm *TraderManager) GetComparisonData() (map[string]any, error) {
 	tm.mu.RLock()
 	defer tm.mu.RUnlock()
@@ -194,12 +194,12 @@ func (tm *TraderManager) GetComparisonData() (map[string]any, error) {
 	return comparison, nil
 }
 
-// GetCompetitionData retrieves competition data (all traders across platform)
+// GetCompetitionData 获取竞赛数据（全平台所有交易员）
 func (tm *TraderManager) GetCompetitionData() (map[string]any, error) {
-	// Check if cache is valid (within 30 seconds)
+	// 检查缓存是否有效（30 秒内）
 	tm.competitionCache.mu.RLock()
 	if time.Since(tm.competitionCache.timestamp) < 30*time.Second && len(tm.competitionCache.data) > 0 {
-		// Return cached data
+		// 返回缓存数据
 		cachedData := make(map[string]any)
 		maps.Copy(cachedData, tm.competitionCache.data)
 		tm.competitionCache.mu.RUnlock()
@@ -210,7 +210,7 @@ func (tm *TraderManager) GetCompetitionData() (map[string]any, error) {
 
 	tm.mu.RLock()
 
-	// Get all trader list (only those with ShowInCompetition = true)
+	// 获取所有交易员列表（仅 ShowInCompetition = true 的交易员）
 	allTraders := make([]*trader.AutoTrader, 0, len(tm.traders))
 	for id, t := range tm.traders {
 		if t.GetShowInCompetition() {
@@ -224,10 +224,10 @@ func (tm *TraderManager) GetCompetitionData() (map[string]any, error) {
 
 	logger.Infof("🔄 Refreshing competition data, trader count: %d", len(allTraders))
 
-	// Concurrently fetch trader data
+	// 并发获取交易员数据
 	traders := tm.getConcurrentTraderData(allTraders)
 
-	// Sort by profit rate (descending)
+	// 按收益率降序排序
 	sort.Slice(traders, func(i, j int) bool {
 		pnlPctI, okI := traders[i]["total_pnl_pct"].(float64)
 		pnlPctJ, okJ := traders[j]["total_pnl_pct"].(float64)
@@ -240,7 +240,7 @@ func (tm *TraderManager) GetCompetitionData() (map[string]any, error) {
 		return pnlPctI > pnlPctJ
 	})
 
-	// Limit to top 50
+	// 限制为前 50 名
 	totalCount := len(traders)
 	limit := 50
 	if len(traders) > limit {
@@ -250,9 +250,9 @@ func (tm *TraderManager) GetCompetitionData() (map[string]any, error) {
 	comparison := make(map[string]any)
 	comparison["traders"] = traders
 	comparison["count"] = len(traders)
-	comparison["total_count"] = totalCount // Total number of traders
+	comparison["total_count"] = totalCount // 交易员总数
 
-	// Update cache
+	// 更新缓存
 	tm.competitionCache.mu.Lock()
 	tm.competitionCache.data = comparison
 	tm.competitionCache.timestamp = time.Now()
@@ -261,24 +261,24 @@ func (tm *TraderManager) GetCompetitionData() (map[string]any, error) {
 	return comparison, nil
 }
 
-// getConcurrentTraderData concurrently fetches data for multiple traders
+// getConcurrentTraderData 并发获取多个交易员的数据
 func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) []map[string]any {
 	type traderResult struct {
 		index int
 		data  map[string]any
 	}
 
-	// Create result channel
+	// 创建结果通道
 	resultChan := make(chan traderResult, len(traders))
 
-	// Concurrently fetch data for each trader
+	// 并发获取每个交易员的数据
 	for i, t := range traders {
 		go func(index int, trader *trader.AutoTrader) {
-			// Set timeout to 10 seconds for single trader (increased from 3s for DEX reliability)
+			// 为单个交易员设置 10 秒超时（为提升 DEX 可靠性，从 3 秒增加）
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 
-			// Use channel for timeout control
+			// 使用通道控制超时
 			accountChan := make(chan map[string]any, 1)
 			errorChan := make(chan error, 1)
 
@@ -296,7 +296,7 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 
 			select {
 			case account := <-accountChan:
-				// Successfully got account info
+				// 成功获取账户信息
 				traderData = map[string]any{
 					"trader_id":              trader.GetID(),
 					"trader_name":            trader.GetName(),
@@ -311,7 +311,7 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 					"system_prompt_template": trader.GetSystemPromptTemplate(),
 				}
 			case err := <-errorChan:
-				// Failed to get account info
+				// 获取账户信息失败
 				logger.Infof("⚠️ Failed to get account info for trader %s (%s/%s): %v", trader.GetName(), trader.GetID(), trader.GetExchange(), err)
 				traderData = map[string]any{
 					"trader_id":              trader.GetID(),
@@ -350,7 +350,7 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 		}(i, t)
 	}
 
-	// Collect all results
+	// 收集所有结果
 	results := make([]map[string]any, len(traders))
 	for range traders {
 		result := <-resultChan
@@ -360,21 +360,21 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 	return results
 }
 
-// GetTopTradersData retrieves top 5 traders data (for performance comparison)
+// GetTopTradersData 获取前 5 名交易员的数据（用于表现对比）
 func (tm *TraderManager) GetTopTradersData() (map[string]any, error) {
-	// Reuse competition data cache, as top 5 is filtered from all data
+	// 复用竞赛数据缓存，因为前 5 名是从全量数据中筛选的
 	competitionData, err := tm.GetCompetitionData()
 	if err != nil {
 		return nil, err
 	}
 
-	// Extract top 5 from competition data
+	// 从竞赛数据中提取前 5 名
 	allTraders, ok := competitionData["traders"].([]map[string]any)
 	if !ok {
 		return nil, fmt.Errorf("invalid competition data format")
 	}
 
-	// Limit to top 5
+	// 限制为前 5 名
 	limit := 5
 	topTraders := allTraders
 	if len(allTraders) > limit {
@@ -389,15 +389,15 @@ func (tm *TraderManager) GetTopTradersData() (map[string]any, error) {
 	return result, nil
 }
 
-// RemoveTrader removes a trader from memory (does not affect database)
-// Used to force reload when updating trader configuration
-// If the trader is running, it will be stopped first
+// RemoveTrader 从内存中移除交易员（不影响数据库）
+// 用于在更新交易员配置时强制重新加载
+// 如果交易员正在运行，会先将其停止
 func (tm *TraderManager) RemoveTrader(traderID string) {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
 
 	if t, exists := tm.traders[traderID]; exists {
-		// Stop the trader if it's running (this ensures the goroutine exits)
+		// 如果交易员正在运行则停止它（确保 goroutine 退出）
 		status := t.GetStatus()
 		if isRunning, ok := status["is_running"].(bool); ok && isRunning {
 			logger.Infof("⏹ Stopping trader %s before removing from memory...", traderID)
@@ -433,12 +433,12 @@ func ensureHyperliquidNativeStrategy(traderName, exchangeType string, cfg *store
 	}
 }
 
-// LoadUserTradersFromStore loads traders from store for a specific user to memory
+// LoadUserTradersFromStore 将指定用户的交易员从存储加载到内存
 func (tm *TraderManager) LoadUserTradersFromStore(st *store.Store, userID string) error {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
 
-	// Get all traders for the specified user
+	// 获取指定用户的所有交易员
 	traders, err := st.Trader().List(userID)
 	if err != nil {
 		return fmt.Errorf("failed to get trader list for user %s: %w", userID, err)
@@ -446,7 +446,7 @@ func (tm *TraderManager) LoadUserTradersFromStore(st *store.Store, userID string
 
 	logger.Infof("📋 Loading trader configurations for user %s: %d traders", userID, len(traders))
 
-	// Get AI model and exchange lists (query only once outside loop)
+	// 获取 AI 模型和交易所列表（在循环外只查询一次）
 	aiModels, err := st.AIModel().List(userID)
 	if err != nil {
 		logger.Infof("⚠️ Failed to get AI model config for user %s: %v", userID, err)
@@ -459,15 +459,15 @@ func (tm *TraderManager) LoadUserTradersFromStore(st *store.Store, userID string
 		return fmt.Errorf("failed to get exchange config: %w", err)
 	}
 
-	// Load configuration for each trader
+	// 加载每个交易员的配置
 	for _, traderCfg := range traders {
-		// Check if this trader is already loaded
+		// 检查该交易员是否已加载
 		if _, exists := tm.traders[traderCfg.ID]; exists {
-			// Trader already loaded - this is normal, no need to log
+			// 交易员已加载 —— 属于正常情况，无需记录日志
 			continue
 		}
 
-		// Find AI model config from already queried list
+		// 从已查询的列表中查找 AI 模型配置
 		var aiModelCfg *store.AIModel
 		for _, model := range aiModels {
 			if model.ID == traderCfg.AIModelID {
@@ -494,7 +494,7 @@ func (tm *TraderManager) LoadUserTradersFromStore(st *store.Store, userID string
 			continue
 		}
 
-		// Find exchange config from already queried list
+		// 从已查询的列表中查找交易所配置
 		var exchangeCfg *store.Exchange
 		for _, exchange := range exchanges {
 			if exchange.ID == traderCfg.ExchangeID {
@@ -513,15 +513,15 @@ func (tm *TraderManager) LoadUserTradersFromStore(st *store.Store, userID string
 			continue
 		}
 
-		// Use existing method to load trader
+		// 使用现有方法加载交易员
 		logger.Infof("📦 Loading trader %s (AI Model: %s, Exchange: %s/%s, Strategy ID: %s)", traderCfg.Name, aiModelCfg.Provider, exchangeCfg.ExchangeType, exchangeCfg.AccountName, traderCfg.StrategyID)
 		err = tm.addTraderFromStore(traderCfg, aiModelCfg, exchangeCfg, st)
 		if err != nil {
 			logger.Warnf("%s failed to load trader: %v", traderLogTag(traderCfg.ID, traderCfg.Name), err)
-			// Save error for later retrieval
+			// 保存错误以供后续获取
 			tm.loadErrors[traderCfg.ID] = err
 		} else {
-			// Clear any previous error on success
+			// 成功时清除此前的错误
 			delete(tm.loadErrors, traderCfg.ID)
 		}
 	}
@@ -529,12 +529,12 @@ func (tm *TraderManager) LoadUserTradersFromStore(st *store.Store, userID string
 	return nil
 }
 
-// LoadTradersFromStore loads all traders from store to memory (new API)
+// LoadTradersFromStore 将所有交易员从存储加载到内存（新 API）
 func (tm *TraderManager) LoadTradersFromStore(st *store.Store) error {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
 
-	// Get all users
+	// 获取所有用户
 	userIDs, err := st.User().GetAllIDs()
 	if err != nil {
 		return fmt.Errorf("failed to get user list: %w", err)
@@ -544,7 +544,7 @@ func (tm *TraderManager) LoadTradersFromStore(st *store.Store) error {
 
 	var allTraders []*store.Trader
 	for _, userID := range userIDs {
-		// Get traders for each user
+		// 获取每个用户的交易员
 		traders, err := st.Trader().List(userID)
 		if err != nil {
 			logger.Infof("⚠️ Failed to get traders for user %s: %v", userID, err)
@@ -556,9 +556,9 @@ func (tm *TraderManager) LoadTradersFromStore(st *store.Store) error {
 
 	logger.Infof("📋 Total loaded trader configurations: %d", len(allTraders))
 
-	// Get AI model and exchange configs for each trader
+	// 获取每个交易员的 AI 模型和交易所配置
 	for _, traderCfg := range allTraders {
-		// Get AI model config
+		// 获取 AI 模型配置
 		aiModels, err := st.AIModel().List(traderCfg.UserID)
 		if err != nil {
 			logger.Infof("⚠️  Failed to get AI model config: %v", err)
@@ -566,14 +566,14 @@ func (tm *TraderManager) LoadTradersFromStore(st *store.Store) error {
 		}
 
 		var aiModelCfg *store.AIModel
-		// Prioritize exact match on model.ID
+		// 优先精确匹配 model.ID
 		for _, model := range aiModels {
 			if model.ID == traderCfg.AIModelID {
 				aiModelCfg = model
 				break
 			}
 		}
-		// If no exact match, try matching provider (for backward compatibility)
+		// 如果没有精确匹配，尝试匹配 provider（向后兼容）
 		if aiModelCfg == nil {
 			for _, model := range aiModels {
 				if model.Provider == traderCfg.AIModelID {
@@ -594,7 +594,7 @@ func (tm *TraderManager) LoadTradersFromStore(st *store.Store) error {
 			continue
 		}
 
-		// Get exchange config
+		// 获取交易所配置
 		exchanges, err := st.Exchange().List(traderCfg.UserID)
 		if err != nil {
 			logger.Infof("⚠️  Failed to get exchange config: %v", err)
@@ -619,7 +619,7 @@ func (tm *TraderManager) LoadTradersFromStore(st *store.Store) error {
 			continue
 		}
 
-		// Add to TraderManager (ai500APIURL/oiTopAPIURL already obtained from strategy config)
+		// 添加到 TraderManager（ai500APIURL/oiTopAPIURL 已从策略配置获得）
 		err = tm.addTraderFromStore(traderCfg, aiModelCfg, exchangeCfg, st)
 		if err != nil {
 			logger.Warnf("%s failed to add trader: %v", traderLogTag(traderCfg.ID, traderCfg.Name), err)
@@ -631,13 +631,13 @@ func (tm *TraderManager) LoadTradersFromStore(st *store.Store) error {
 	return nil
 }
 
-// addTraderFromStore internal method: adds trader from store configuration
+// addTraderFromStore 内部方法：根据存储配置添加交易员
 func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg *store.AIModel, exchangeCfg *store.Exchange, st *store.Store) error {
 	if _, exists := tm.traders[traderCfg.ID]; exists {
 		return fmt.Errorf("trader ID '%s' already exists", traderCfg.ID)
 	}
 
-	// Load strategy config (must have strategy)
+	// 加载策略配置（必须存在策略）
 	var strategyConfig *store.StrategyConfig
 	strategyConfigRaw := ""
 	if traderCfg.StrategyID != "" {
@@ -646,7 +646,7 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 			return fmt.Errorf("failed to load strategy %s for trader %s: %w", traderCfg.StrategyID, traderCfg.Name, err)
 		}
 		strategyConfigRaw = strategy.Config
-		// Parse JSON config
+		// 解析 JSON 配置
 		strategyConfig, err = strategy.ParseConfig()
 		if err != nil {
 			return fmt.Errorf("failed to parse strategy config for trader %s: %w", traderCfg.Name, err)
@@ -658,14 +658,14 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 		return fmt.Errorf("trader %s has no strategy configured", traderCfg.Name)
 	}
 
-	// Build AutoTraderConfig (ai500APIURL/oiTopAPIURL obtained from strategy config, used in StrategyEngine)
+	// 构建 AutoTraderConfig（ai500APIURL/oiTopAPIURL 从策略配置获得，供 StrategyEngine 使用）
 	traderConfig := trader.AutoTraderConfig{
 		ID:                    traderCfg.ID,
 		Name:                  traderCfg.Name,
 		StrategyID:            traderCfg.StrategyID,
 		AIModel:               aiModelCfg.Provider,
-		Exchange:              exchangeCfg.ExchangeType, // Exchange type: binance/bybit/okx/etc
-		ExchangeID:            exchangeCfg.ID,           // Exchange account UUID (for multi-account)
+		Exchange:              exchangeCfg.ExchangeType, // 交易所类型：binance/bybit/okx 等
+		ExchangeID:            exchangeCfg.ID,           // 交易所账户 UUID（用于多账户）
 		BinanceAPIKey:         "",
 		BinanceSecretKey:      "",
 		HyperliquidPrivateKey: "",
@@ -686,7 +686,7 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 	logger.Infof("📊 Loading trader %s: ScanIntervalMinutes=%d (from DB), ScanInterval=%v",
 		traderCfg.Name, traderCfg.ScanIntervalMinutes, traderConfig.ScanInterval)
 
-	// Set API keys based on exchange type (convert EncryptedString to string)
+	// 根据交易所类型设置 API 密钥（将 EncryptedString 转为 string）
 	switch exchangeCfg.ExchangeType {
 	case "binance":
 		traderConfig.BinanceAPIKey = string(exchangeCfg.APIKey)
@@ -728,24 +728,24 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 		traderConfig.IndodaxSecretKey = string(exchangeCfg.SecretKey)
 	}
 
-	// Set API keys based on AI model (convert EncryptedString to string)
+	// 根据 AI 模型设置 API 密钥（将 EncryptedString 转为 string）
 	switch aiModelCfg.Provider {
 	case "qwen":
 		traderConfig.QwenKey = string(aiModelCfg.APIKey)
 	case "deepseek":
 		traderConfig.DeepSeekKey = string(aiModelCfg.APIKey)
 	default:
-		// For other providers (grok, openai, claude, gemini, kimi, etc.), use CustomAPIKey
+		// 对于其他 provider（grok、openai、claude、gemini、kimi 等），使用 CustomAPIKey
 		traderConfig.CustomAPIKey = string(aiModelCfg.APIKey)
 	}
 
-	// Create trader instance
+	// 创建交易员实例
 	at, err := trader.NewAutoTrader(traderConfig, st, traderCfg.UserID)
 	if err != nil {
 		return fmt.Errorf("failed to create trader: %w", err)
 	}
 
-	// Set custom prompt (if exists)
+	// 设置自定义提示词（如果存在）
 	if traderCfg.CustomPrompt != "" {
 		at.SetCustomPrompt(traderCfg.CustomPrompt)
 		at.SetOverrideBasePrompt(traderCfg.OverrideBasePrompt)
@@ -759,13 +759,13 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 	tm.traders[traderCfg.ID] = at
 	logger.Infof("✓ Trader '%s' (%s + %s/%s) loaded to memory", traderCfg.Name, aiModelCfg.Provider, exchangeCfg.ExchangeType, exchangeCfg.AccountName)
 
-	// Auto-start if trader was running before shutdown
+	// 如果交易员在停机前处于运行状态，则自动启动
 	if traderCfg.IsRunning {
 		logger.Infof("%s 🔄 Auto-starting trader (was running before shutdown)...", traderLogTag(traderCfg.ID, traderCfg.Name))
 		go func(trader *trader.AutoTrader, traderName, traderID, userID string) {
 			if err := trader.Run(); err != nil {
 				logger.Warnf("%s trader stopped with error: %v", traderLogTag(traderID, traderName), err)
-				// Update database to reflect stopped state
+				// 更新数据库以反映停止状态
 				if st != nil {
 					_ = st.Trader().UpdateStatus(userID, traderID, false)
 				}

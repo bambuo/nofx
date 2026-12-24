@@ -28,7 +28,7 @@ export const translations = {
     footerTitle: 'NOFX - AI Trading System',
     footerWarning: '⚠️ Trading involves risk. Use at your own discretion.',
 
-    // Stats Cards
+    // 统计卡片
     totalEquity: 'Total Equity',
     availableBalance: 'Available Balance',
     totalPnL: 'Total P&L',
@@ -36,7 +36,7 @@ export const translations = {
     margin: 'Margin',
     free: 'Free',
 
-    // Positions Table
+    // 仓位表格
     currentPositions: 'Current Positions',
     active: 'Active',
     symbol: 'Symbol',
@@ -56,7 +56,7 @@ export const translations = {
     noPositions: 'No Positions',
     noActivePositions: 'No active trading positions',
 
-    // Recent Decisions
+    // 最近决策
     recentDecisions: 'Recent Decisions',
     lastCycles: 'Last {count} trading cycles',
     noDecisionsYet: 'No Decisions Yet',
@@ -69,13 +69,13 @@ export const translations = {
     collapse: 'Collapse',
     expand: 'Expand',
 
-    // HTTP Errors
+    // HTTP 错误
     requestTimedOut: 'Request timed out',
     requestTimedOutDesc: 'The upstream service took too long to respond',
     networkError: 'Network error',
     networkErrorDesc: 'Unable to reach the server',
 
-    // Equity Chart
+    // 净值图表
     accountEquityCurve: 'Account Equity Curve',
     noHistoricalData: 'No Historical Data',
     dataWillAppear: 'Equity curve will appear after running a few cycles',
@@ -87,13 +87,13 @@ export const translations = {
     allData: 'All Data',
     cycles: 'Cycles',
 
-    // Comparison Chart
+    // 对比图表
     comparisonMode: 'Comparison Mode',
     dataPoints: 'Data Points',
     currentGap: 'Current Gap',
     count: '{count} pts',
 
-    // TradingView Chart
+    // TradingView 图表
     marketChart: 'Market Chart',
     viewChart: 'Click to view chart',
     enterSymbol: 'Enter symbol...',
@@ -101,7 +101,7 @@ export const translations = {
     fullscreen: 'Fullscreen',
     exitFullscreen: 'Exit Fullscreen',
 
-    // Competition Page
+    // 竞赛页面
     aiCompetition: 'AI Competition',
     traders: 'traders',
     liveBattle: 'Live Battle',
@@ -120,7 +120,7 @@ export const translations = {
     pnl: 'P&L',
     pos: 'Pos',
 
-    // AI Traders Management
+    // AI 交易员管理
     manageAITraders: 'Manage your AI trading bots',
     aiModels: 'AI Models',
     exchanges: 'Exchanges',
@@ -160,7 +160,7 @@ export const translations = {
     enabled: 'Enabled',
     save: 'Save',
 
-    // TraderConfigModal - New keys for hardcoded Chinese strings
+    // TraderConfigModal —— 为硬编码中文字符串新增的键
     fetchBalanceEditModeOnly: 'Only can fetch current balance in edit mode',
     balanceFetched: 'Current balance fetched',
     balanceFetchFailed: 'Failed to fetch balance',
@@ -209,7 +209,7 @@ export const translations = {
     editTrader: 'Save Changes',
     createTraderButton: 'Create Trader',
 
-    // AI Model Configuration
+    // AI 模型配置
     officialAPI: 'Official API',
     customAPI: 'Custom API',
     apiKey: 'API Key',
@@ -219,7 +219,7 @@ export const translations = {
     useOfficialAPI: 'Use official API service',
     useCustomAPI: 'Use custom API endpoint',
 
-    // Exchange Configuration
+    // 交易所配置
     secretKey: 'Secret Key',
     privateKey: 'Private Key',
     walletAddress: 'Wallet Address',
@@ -236,7 +236,7 @@ export const translations = {
       'Hyperliquid uses private key for trading authentication',
     hyperliquidWalletAddressDesc:
       'Wallet address corresponding to the private key',
-    // Hyperliquid Agent Wallet (New Security Model)
+    // Hyperliquid Agent 钱包（新安全模型）
     hyperliquidAgentWalletTitle: 'Hyperliquid Agent Wallet Configuration',
     hyperliquidAgentWalletDesc:
       'Use Agent Wallet for secure trading: Agent wallet signs transactions (balance ~0), Main wallet holds funds (never expose private key)',
@@ -248,7 +248,7 @@ export const translations = {
     enterHyperliquidMainWalletAddress: 'Enter Main wallet address',
     hyperliquidMainWalletAddressDesc:
       'Main wallet address that holds your trading funds (never expose its private key)',
-    // Aster API Pro Configuration
+    // Aster API Pro 配置
     asterApiProTitle: 'Aster API Pro Wallet Configuration',
     asterApiProDesc:
       'Use API Pro wallet for secure trading: API wallet signs transactions, main wallet holds funds (never expose main wallet private key)',
@@ -267,7 +267,7 @@ export const translations = {
     enterAsterSigner: 'Enter API Pro wallet address (0x...)',
     enterAsterPrivateKey: 'Enter API Pro wallet private key',
 
-    // LIGHTER Configuration
+    // LIGHTER 配置
     lighterWalletAddress: 'L1 Wallet Address',
     lighterPrivateKey: 'L1 Private Key',
     lighterApiKeyPrivateKey: 'API Key Private Key',
@@ -289,18 +289,18 @@ export const translations = {
       'Full Mode - Supports Poseidon2 signing and real trading',
     lighterPrivateKeyImported: 'LIGHTER private key imported',
 
-    // Exchange names
+    // 交易所名称
     hyperliquidExchangeName: 'Hyperliquid',
     asterExchangeName: 'Aster DEX',
 
-    // Secure input
+    // 安全输入
     secureInputButton: 'Secure Input',
     secureInputReenter: 'Re-enter Securely',
     secureInputClear: 'Clear',
     secureInputHint:
       'Captured via secure two-step input. Use "Re-enter Securely" to update this value.',
 
-    // Two Stage Key Modal
+    // 两阶段密钥弹窗
     twoStageModalTitle: 'Secure Key Input',
     twoStageModalDescription:
       'Use a two-step flow to enter your {length}-character private key safely.',
@@ -331,7 +331,7 @@ export const translations = {
     securityWarning: 'Security Warning',
     saveConfiguration: 'Save Configuration',
 
-    // Trader Configuration
+    // 交易员配置
     positionMode: 'Position Mode',
     crossMarginMode: 'Cross Margin',
     isolatedMarginMode: 'Isolated Margin',
@@ -359,7 +359,7 @@ export const translations = {
     invalidSymbolFormat:
       'Invalid symbol format: {symbol}, use USDT perps or SYMBOL-USDC',
 
-    // System Prompt Templates
+    // 系统提示词模板
     systemPromptTemplate: 'System Prompt Template',
     promptTemplateDefault: 'Default Stable',
     promptTemplateAdaptive: 'Conservative Strategy',
@@ -386,10 +386,10 @@ export const translations = {
     promptDescTaroLongContent:
       'Data-driven decisions, multi-dimensional validation, continuous learning evolution, long position specialist',
 
-    // Loading & Error
+    // 加载与错误
     loading: 'Loading...',
 
-    // AI Traders Page - Additional
+    // AI 交易员页面 —— 补充
     inUse: 'In Use',
     noModelsConfigured: 'No configured AI models',
     noExchangesConfigured: 'No configured exchanges',
@@ -459,7 +459,7 @@ export const translations = {
     copyIPFailed: 'Failed to copy IP address. Please copy manually',
     loadingServerIP: 'Loading server IP...',
 
-    // Error Messages
+    // 错误消息
     createTraderFailed: 'Failed to create trader',
     getTraderConfigFailed: 'Failed to get trader configuration',
     modelConfigNotExist: 'Model configuration does not exist or is not enabled',
@@ -476,7 +476,7 @@ export const translations = {
     saveSignalSourceFailed: 'Failed to save signal source configuration',
     encryptionFailed: 'Failed to encrypt sensitive data',
 
-    // Login & Register
+    // 登录与注册
     login: 'Sign In',
     register: 'Sign Up',
     username: 'Username',
@@ -546,7 +546,7 @@ export const translations = {
     invalidEmail: 'Invalid email format',
     passwordTooShort: 'Password must be at least 6 characters',
 
-    // Landing Page
+    // 落地页
     features: 'Features',
     howItWorks: 'How it Works',
     community: 'Community',
@@ -559,7 +559,7 @@ export const translations = {
     registrationClosedMessage:
       'User registration is currently disabled. Please contact the administrator for access.',
 
-    // Hero Section
+    // 首屏区域
     githubStarsInDays: '2.5K+ GitHub Stars in 3 days',
     heroTitle1: 'Read the Market.',
     heroTitle2: 'Write the Trade.',
@@ -567,14 +567,14 @@ export const translations = {
       'NOFX is the future standard for AI trading — an open, community-driven agentic trading OS. Supporting Binance, Aster DEX and other exchanges, self-hosted, multi-agent competition, let AI automatically make decisions, execute and optimize trades for you.',
     poweredBy: 'Powered by Aster DEX and Binance.',
 
-    // Landing Page CTA
+    // 落地页 CTA
     readyToDefine: 'Ready to define the future of AI trading?',
     startWithCrypto:
       'Starting with crypto markets, expanding to TradFi. NOFX is the infrastructure of AgentFi.',
     getStartedNow: 'Get Started Now',
     viewSourceCode: 'View Source Code',
 
-    // Features Section
+    // 功能区域
     coreFeatures: 'Core Features',
     whyChooseNofx: 'Why Choose NOFX?',
     openCommunityDriven:
@@ -601,7 +601,7 @@ export const translations = {
     secureFeatures3: 'Real-time risk monitoring',
     secureFeatures4: 'Trading log auditing',
 
-    // About Section
+    // 关于区域
     aboutNofx: 'About NOFX',
     whatIsNofx: 'What is NOFX?',
     nofxNotAnotherBot:
@@ -622,7 +622,7 @@ export const translations = {
     startupMessages2: 'API server started on port 8080',
     startupMessages3: 'Web console http://127.0.0.1:3000',
 
-    // How It Works Section
+    // 工作原理区域
     howToStart: 'How to Get Started with NOFX',
     fourSimpleSteps:
       'Four simple steps to start your AI automated trading journey',
@@ -642,9 +642,9 @@ export const translations = {
     riskWarningText:
       'Dev branch is unstable, do not use funds you cannot afford to lose. NOFX is non-custodial, no official strategies. Trading involves risks, invest carefully.',
 
-    // Community Section (testimonials are kept as-is since they are quotes)
+    // 社区区域（用户评价为引文，保持原文）
 
-    // Footer Section
+    // 页脚区域
     futureStandardAI: 'The future standard of AI trading',
     links: 'Links',
     resources: 'Resources',
@@ -652,13 +652,13 @@ export const translations = {
     supporters: 'Supporters',
     strategicInvestment: '(Strategic Investment)',
 
-    // Login Modal
+    // 登录弹窗
     accessNofxPlatform: 'Access NOFX Platform',
     loginRegisterPrompt:
       'Please login or register to access the full AI trading platform',
     registerNewAccount: 'Register New Account',
 
-    // Candidate Coins Warnings
+    // 候选币种警告
     candidateCoins: 'Candidate Coins',
     candidateCoinsZeroWarning: 'Candidate Coins Count is 0',
     possibleReasons: 'Possible Reasons:',
@@ -677,13 +677,13 @@ export const translations = {
       'You have traders that enabled "Use AI500 Data Provider" or "Use OI Top", but signal source API address is not configured yet. This will cause candidate coins count to be 0, and traders cannot work properly.',
     configureSignalSourceNow: 'Configure Signal Source Now',
 
-    // FAQ Page
+    // 常见问题页面
     faqTitle: 'Frequently Asked Questions',
     faqSubtitle: 'Find answers to common questions about NOFX',
     faqStillHaveQuestions: 'Still Have Questions?',
     faqContactUs: 'Join our community or check our GitHub for more help',
 
-    // FAQ Categories
+    // FAQ 分类
     faqCategoryGettingStarted: 'Getting Started',
     faqCategoryInstallation: 'Installation',
     faqCategoryConfiguration: 'Configuration',
@@ -694,7 +694,7 @@ export const translations = {
     faqCategoryAIModels: 'AI Models',
     faqCategoryContributing: 'Contributing',
 
-    // ===== GETTING STARTED =====
+    // ===== 入门 =====
     faqWhatIsNOFX: 'What is NOFX?',
     faqWhatIsNOFXAnswer:
       'NOFX is an open-source AI-powered trading operating system for cryptocurrency and US stock markets. It uses large language models (LLMs) like DeepSeek, GPT, Claude, Gemini to analyze market data and make autonomous trading decisions. Key features include: multi-AI model support, multi-exchange trading, and visual strategy builder.',
@@ -719,7 +719,7 @@ export const translations = {
     faqSystemRequirementsAnswer:
       'Minimum: 2 CPU cores, 2GB RAM, 1GB disk space, stable internet. Recommended: 4GB RAM for running multiple traders. Supported OS: Linux, macOS, or Windows (via Docker or WSL2). Docker is the easiest installation method. For manual installation, you need Go 1.21+, Node.js 18+, and TA-Lib library.',
 
-    // ===== INSTALLATION =====
+    // ===== 安装 =====
     faqHowToInstall: 'How do I install NOFX?',
     faqHowToInstallAnswer:
       'Easiest method (Linux/macOS): Run "curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bash" - this installs Docker containers automatically. Then open http://127.0.0.1:3000 in your browser. For manual installation or development, clone the repository and follow the README instructions.',
@@ -744,7 +744,7 @@ export const translations = {
     faqUpdateNOFXAnswer:
       'For Docker: Run "docker compose pull && docker compose up -d" to pull latest images and restart. For manual installation: "git pull && go build -o nofx" for backend, "cd web && npm install && npm run build" for frontend. Your configurations in data.db are preserved during updates.',
 
-    // ===== CONFIGURATION =====
+    // ===== 配置 =====
     faqConfigureAIModels: 'How do I configure AI models?',
     faqConfigureAIModelsAnswer:
       'Go to Config page → AI Models section. For each model: 1) Get API key from the provider (links provided in UI); 2) Enter API key; 3) Optionally customize base URL and model name; 4) Save. API keys are encrypted before storage. Test the connection after saving to verify it works.',
@@ -769,7 +769,7 @@ export const translations = {
     faqCreateTraderAnswer:
       'Go to Traders page: 1) Click "Create Trader"; 2) Select AI Model (must be configured first); 3) Select Exchange (must be configured first); 4) Select Strategy (or use default); 5) Set decision interval (e.g., 15 minutes); 6) Save, then click "Start" to begin trading. Monitor performance on Dashboard page.',
 
-    // ===== TRADING =====
+    // ===== 交易 =====
     faqHowAIDecides: 'How does the AI make trading decisions?',
     faqHowAIDecidesAnswer:
       'The AI uses Chain of Thought (CoT) reasoning in 4 steps: 1) Position Analysis - reviews current holdings and P/L; 2) Risk Assessment - checks account margin, available balance; 3) Opportunity Evaluation - analyzes market data, indicators, candidate coins; 4) Final Decision - outputs specific action (buy/sell/hold) with reasoning. You can view the full reasoning in decision logs.',
@@ -802,7 +802,7 @@ export const translations = {
     faqAICostsAnswer:
       'Approximate daily costs per trader (15-min intervals): DeepSeek: $0.03-0.20; Qwen: $0.07-0.30; OpenAI: $0.70-2; Claude: $0.30-1. Costs depend on prompt length and response tokens. DeepSeek offers the best cost/performance ratio. Longer decision intervals reduce costs.',
 
-    // ===== TECHNICAL ISSUES =====
+    // ===== 技术问题 =====
     faqPortInUse: 'Port 8080 or 3000 already in use',
     faqPortInUseAnswer:
       'Check what\'s using the port: "lsof -i :8080" (macOS/Linux) or "netstat -ano | findstr 8080" (Windows). Kill the process or change ports in .env: NOFX_BACKEND_PORT=8081, NOFX_FRONTEND_PORT=3001. Restart with "docker compose down && docker compose up -d".',
@@ -835,7 +835,7 @@ export const translations = {
     faqDockerPullFailedAnswer:
       'Docker Hub can be slow in some regions. Solutions: 1) Configure a Docker mirror in /etc/docker/daemon.json: {"registry-mirrors": ["https://mirror.gcr.io"]}; 2) Restart Docker; 3) Retry pull. Alternatively, use GitHub Container Registry (ghcr.io) which may have better connectivity in your region.',
 
-    // ===== SECURITY =====
+    // ===== 安全 =====
     faqAPIKeyStorage: 'How are API keys stored?',
     faqAPIKeyStorageAnswer:
       'API keys are encrypted using AES-256-GCM before storage in the local SQLite database. The encryption key (DATA_ENCRYPTION_KEY) is stored in your .env file. Keys are decrypted only in memory when needed for API calls. Never share your data.db or .env files.',
@@ -852,7 +852,7 @@ export const translations = {
     faqCanNOFXStealFundsAnswer:
       'NOFX is open-source (AGPL-3.0 license) - you can audit all code on GitHub. API keys are stored locally on YOUR machine, never sent to external servers. NOFX only has the permissions you grant via API keys. For maximum safety: use API keys with trading-only permissions (no withdrawal), enable IP whitelist, use a dedicated subaccount.',
 
-    // ===== FEATURES =====
+    // ===== 功能 =====
     faqStrategyStudio: 'What is Strategy Studio?',
     faqStrategyStudioAnswer:
       'Strategy Studio is a visual strategy builder where you configure: 1) Coin Sources - which cryptocurrencies to trade (static list, AI500 top coins, OI ranking); 2) Technical Indicators - EMA, MACD, RSI, ATR, Volume, Open Interest, Funding Rate; 3) Risk Controls - leverage limits, position sizing, margin caps; 4) Custom Prompts - specific instructions for AI. No coding required.',
@@ -865,7 +865,7 @@ export const translations = {
     faqChainOfThoughtAnswer:
       "Chain of Thought is the AI's reasoning process, visible in decision logs. The AI explains its thinking in 4 steps: 1) Current position analysis; 2) Account risk assessment; 3) Market opportunity evaluation; 4) Final decision rationale. This transparency helps you understand WHY the AI made each decision, useful for improving strategies.",
 
-    // ===== AI MODELS =====
+    // ===== AI 模型 =====
     faqWhichAIModelBest: 'Which AI model should I use?',
     faqWhichAIModelBestAnswer:
       'Recommended: DeepSeek for best cost/performance ratio ($0.03-0.20/day at the default interval). Alternatives: OpenAI for best reasoning but expensive; Claude for nuanced analysis; Qwen for competitive pricing. You can run multiple traders with different models to compare. Check the Competition page to see which performs best for your strategy.',
@@ -882,7 +882,7 @@ export const translations = {
     faqCompareAIModelsAnswer:
       'Create multiple traders with different AI models but same strategy/exchange. Run them simultaneously and compare on Competition page. Metrics to watch: ROI, win rate, Sharpe ratio, max drawdown.',
 
-    // ===== CONTRIBUTING =====
+    // ===== 贡献 =====
     faqHowToContribute: 'How can I contribute to NOFX?',
     faqHowToContributeAnswer:
       'NOFX is open-source and welcomes contributions! Ways to contribute: 1) Code - fix bugs, add features (check GitHub Issues); 2) Documentation - improve guides, translate; 3) Bug Reports - report issues with details; 4) Feature Ideas - suggest improvements. Start with issues labeled "good first issue". All contributors may receive airdrop rewards.',
@@ -899,7 +899,7 @@ export const translations = {
     faqReportBugsAnswer:
       'For bugs: Open a GitHub Issue with: 1) Clear description of the problem; 2) Steps to reproduce; 3) Expected vs actual behavior; 4) System info (OS, Docker version, browser); 5) Relevant logs. For SECURITY vulnerabilities: Do NOT open public issues - DM @Web3Tinkle on Twitter instead.',
 
-    // Web Crypto Environment Check
+    // Web Crypto 环境检查
     environmentCheck: {
       button: 'Check Secure Environment',
       checking: 'Checking...',
@@ -932,7 +932,7 @@ export const translations = {
       selectTitle: '2. Select exchange',
     },
 
-    // Two-Stage Key Modal
+    // 两阶段密钥弹窗
     twoStageKey: {
       title: 'Two-Stage Private Key Input',
       stage1Description:
@@ -953,7 +953,7 @@ export const translations = {
       obfuscationManual: 'Manual obfuscation required',
     },
 
-    // Error Messages
+    // 错误消息
     errors: {
       privatekeyIncomplete: 'Please enter at least {expected} characters',
       privatekeyInvalidFormat:
@@ -961,7 +961,7 @@ export const translations = {
       privatekeyObfuscationFailed: 'Clipboard obfuscation failed',
     },
 
-    // Position History
+    // 仓位历史
     positionHistory: {
       title: 'Position History',
       loading: 'Loading position history...',
@@ -985,10 +985,10 @@ export const translations = {
       netPnL: 'Net P&L',
       netPnLDesc: 'After Fees',
       fee: 'Fee',
-      // Direction Stats
+      // 方向统计
       trades: 'Trades',
       avgPnL: 'Avg P&L',
-      // Symbol Performance
+      // 币种表现
       symbolPerformance: 'Symbol Performance',
       // Filters
       symbol: 'Symbol',
@@ -1000,7 +1000,7 @@ export const translations = {
       oldestFirst: 'Oldest First',
       highestPnL: 'Highest P&L',
       lowestPnL: 'Lowest P&L',
-      // Table Headers
+      // 表头
       entry: 'Entry',
       exit: 'Exit',
       qty: 'Qty',
@@ -1011,10 +1011,10 @@ export const translations = {
       closedAt: 'Closed At',
     },
 
-    // Data Page
+    // 数据页面
     dataCenter: 'Data Center',
 
-    // Strategy Market Page
+    // 策略市场页面
     strategyMarket: {
       title: 'STRATEGY MARKET',
       subtitle: 'GLOBAL STRATEGY DATABASE',
@@ -1043,7 +1043,7 @@ export const translations = {
       loading: 'INITIALIZING...',
     },
 
-    // Strategy Studio Page
+    // 策略工作室页面
     strategyStudio: {
       title: 'Strategy Studio',
       subtitle: 'Configure and test trading strategies',
@@ -1120,12 +1120,12 @@ export const translations = {
       tokenTooltip: 'Based on 200K context',
     },
 
-    // Metric Tooltip
+    // 指标提示框
     metricTooltip: {
       formula: 'Formula',
     },
 
-    // Login Required Overlay
+    // 需要登录遮罩
     loginRequired: {
       title: 'SYSTEM ACCESS DENIED',
       accessDenied: 'ACCESS DENIED',
@@ -1142,7 +1142,7 @@ export const translations = {
       abort: 'ABORT',
     },
 
-    // Advanced Chart
+    // 高级图表
     advancedChart: {
       updating: 'Updating...',
       indicators: 'Indicators',
@@ -1153,7 +1153,7 @@ export const translations = {
       units: 'units',
     },
 
-    // Chart With Orders
+    // 带订单图表
     chartWithOrders: {
       failedToLoad: 'Failed to load chart data',
       loading: 'Loading...',
@@ -1161,7 +1161,7 @@ export const translations = {
       sell: 'SELL',
     },
 
-    // Comparison Chart
+    // 对比图表
     comparisonChart: {
       '1d': '1D',
       '3d': '3D',
@@ -1204,7 +1204,7 @@ export const translations = {
       decisionsFetchFailed: 'Decision data unavailable',
     },
 
-    // AITradersPage toast messages
+    // AITradersPage toast 消息
     aiTradersToast: {
       creating: 'Creating...',
       created: 'Created successfully',
@@ -1386,7 +1386,7 @@ export const translations = {
     footerTitle: 'NOFX - AI交易系统',
     footerWarning: '⚠️ 交易有风险，请谨慎使用。',
 
-    // Stats Cards
+    // 统计卡片
     totalEquity: '总净值',
     availableBalance: '可用余额',
     totalPnL: '总盈亏',
@@ -1394,7 +1394,7 @@ export const translations = {
     margin: '保证金',
     free: '空闲',
 
-    // Positions Table
+    // 仓位表格
     currentPositions: '当前持仓',
     active: '活跃',
     symbol: '币种',
@@ -1414,7 +1414,7 @@ export const translations = {
     noPositions: '无持仓',
     noActivePositions: '当前没有活跃的交易持仓',
 
-    // Recent Decisions
+    // 最近决策
     recentDecisions: '最近决策',
     lastCycles: '最近 {count} 个交易周期',
     noDecisionsYet: '暂无决策',
@@ -1427,13 +1427,13 @@ export const translations = {
     collapse: '▼ 收起',
     expand: '▶ 展开',
 
-    // HTTP Errors
+    // HTTP 错误
     requestTimedOut: '请求超时',
     requestTimedOutDesc: '上游服务响应时间过长',
     networkError: '网络错误',
     networkErrorDesc: '无法连接到服务器',
 
-    // Equity Chart
+    // 净值图表
     accountEquityCurve: '账户净值曲线',
     noHistoricalData: '暂无历史数据',
     dataWillAppear: '运行几个周期后将显示收益率曲线',
@@ -1445,13 +1445,13 @@ export const translations = {
     allData: '全部数据',
     cycles: '个',
 
-    // Comparison Chart
+    // 对比图表
     comparisonMode: '对比模式',
     dataPoints: '数据点数',
     currentGap: '当前差距',
     count: '{count} 个',
 
-    // TradingView Chart
+    // TradingView 图表
     marketChart: '行情图表',
     viewChart: '点击查看图表',
     enterSymbol: '输入币种...',
@@ -1459,7 +1459,7 @@ export const translations = {
     fullscreen: '全屏',
     exitFullscreen: '退出全屏',
 
-    // Competition Page
+    // 竞赛页面
     aiCompetition: 'AI竞赛',
     traders: '交易员',
     liveBattle: '实时对战',
@@ -1478,7 +1478,7 @@ export const translations = {
     pnl: '收益',
     pos: '持仓',
 
-    // AI Traders Management
+    // AI 交易员管理
     manageAITraders: '管理您的AI交易机器人',
     aiModels: 'AI模型',
     exchanges: '交易所',
@@ -1517,7 +1517,7 @@ export const translations = {
     enabled: '启用',
     save: '保存',
 
-    // TraderConfigModal - New keys for hardcoded Chinese strings
+    // TraderConfigModal —— 为硬编码中文字符串新增的键
     fetchBalanceEditModeOnly: '只有在编辑模式下才能获取当前余额',
     balanceFetched: '已获取当前余额',
     balanceFetchFailed: '获取余额失败',
@@ -1561,7 +1561,7 @@ export const translations = {
     editTrader: '保存修改',
     createTraderButton: '创建交易员',
 
-    // AI Model Configuration
+    // AI 模型配置
     officialAPI: '官方API',
     customAPI: '自定义API',
     apiKey: 'API密钥',
@@ -1571,7 +1571,7 @@ export const translations = {
     useOfficialAPI: '使用官方API服务',
     useCustomAPI: '使用自定义API端点',
 
-    // Exchange Configuration
+    // 交易所配置
     secretKey: '密钥',
     privateKey: '私钥',
     walletAddress: '钱包地址',
@@ -1633,18 +1633,18 @@ export const translations = {
     lighterV2Description: '完整模式 - 支持 Poseidon2 簽名和真實交易',
     lighterPrivateKeyImported: 'LIGHTER 私鑰已導入',
 
-    // Exchange names
+    // 交易所名称
     hyperliquidExchangeName: 'Hyperliquid',
     asterExchangeName: 'Aster DEX',
 
-    // Secure input
+    // 安全输入
     secureInputButton: '安全输入',
     secureInputReenter: '重新安全输入',
     secureInputClear: '清除',
     secureInputHint:
       '已通过安全双阶段输入设置。若需修改，请点击"重新安全输入"。',
 
-    // Two Stage Key Modal
+    // 两阶段密钥弹窗
     twoStageModalTitle: '安全私钥输入',
     twoStageModalDescription: '使用双阶段流程安全输入长度为 {length} 的私钥。',
     twoStageStage1Title: '步骤一 · 输入前半段',
@@ -1671,7 +1671,7 @@ export const translations = {
     securityWarning: '安全提示',
     saveConfiguration: '保存配置',
 
-    // Trader Configuration
+    // 交易员配置
     positionMode: '仓位模式',
     crossMarginMode: '全仓模式',
     isolatedMarginMode: '逐仓模式',
@@ -1696,7 +1696,7 @@ export const translations = {
     invalidSymbolFormat:
       '无效的币种格式：{symbol}，请使用 USDT 合约或 SYMBOL-USDC',
 
-    // System Prompt Templates
+    // 系统提示词模板
     systemPromptTemplate: '系统提示词模板',
     promptTemplateDefault: '默认稳健',
     promptTemplateAdaptive: '保守策略',
@@ -1722,10 +1722,10 @@ export const translations = {
     promptDescTaroLongContent:
       '数据驱动决策，多维度验证，持续学习进化，长仓专用',
 
-    // Loading & Error
+    // 加载与错误
     loading: '加载中...',
 
-    // AI Traders Page - Additional
+    // AI 交易员页面 —— 补充
     inUse: '正在使用',
     noModelsConfigured: '暂无已配置的AI模型',
     noExchangesConfigured: '暂无已配置的交易所',
@@ -1781,7 +1781,7 @@ export const translations = {
     copyIPFailed: 'IP地址复制失败，请手动复制',
     loadingServerIP: '正在加载服务器IP...',
 
-    // Error Messages
+    // 错误消息
     createTraderFailed: '创建交易员失败',
     getTraderConfigFailed: '获取交易员配置失败',
     modelConfigNotExist: 'AI模型配置不存在或未启用',
@@ -1797,7 +1797,7 @@ export const translations = {
     saveSignalSourceFailed: '保存信号源配置失败',
     encryptionFailed: '加密敏感数据失败',
 
-    // Login & Register
+    // 登录与注册
     login: '登录',
     register: '注册',
     username: '用户名',
@@ -1863,7 +1863,7 @@ export const translations = {
     invalidEmail: '邮箱格式不正确',
     passwordTooShort: '密码至少需要6个字符',
 
-    // Landing Page
+    // 落地页
     features: '功能',
     howItWorks: '如何运作',
     community: '社区',
@@ -1876,7 +1876,7 @@ export const translations = {
     registrationClosedMessage:
       '平台当前不开放新用户注册，如需访问请联系管理员获取账号。',
 
-    // Hero Section
+    // 首屏区域
     githubStarsInDays: '3 天内 2.5K+ GitHub Stars',
     heroTitle1: 'Read the Market.',
     heroTitle2: 'Write the Trade.',
@@ -1884,14 +1884,14 @@ export const translations = {
       'NOFX 是 AI 交易的未来标准——一个开放、社区驱动的代理式交易操作系统。支持 Binance、Aster DEX 等交易所，自托管、多代理竞争，让 AI 为你自动决策、执行和优化交易。',
     poweredBy: '由 Aster DEX 和 Binance 提供支持。',
 
-    // Landing Page CTA
+    // 落地页 CTA
     readyToDefine: '准备好定义 AI 交易的未来吗？',
     startWithCrypto:
       '从加密市场起步，扩展到 TradFi。NOFX 是 AgentFi 的基础架构。',
     getStartedNow: '立即开始',
     viewSourceCode: '查看源码',
 
-    // Features Section
+    // 功能区域
     coreFeatures: '核心功能',
     whyChooseNofx: '为什么选择 NOFX？',
     openCommunityDriven: '开源、透明、社区驱动的 AI 交易操作系统',
@@ -1914,7 +1914,7 @@ export const translations = {
     secureFeatures3: '实时风险监控',
     secureFeatures4: '交易日志审计',
 
-    // About Section
+    // 关于区域
     aboutNofx: '关于 NOFX',
     whatIsNofx: '什么是 NOFX？',
     nofxNotAnotherBot: "NOFX 不是另一个交易机器人，而是 AI 交易的 'Linux' ——",
@@ -1931,7 +1931,7 @@ export const translations = {
     startupMessages2: 'API服务器启动在端口 8080',
     startupMessages3: 'Web 控制台 http://127.0.0.1:3000',
 
-    // How It Works Section
+    // 工作原理区域
     howToStart: '如何开始使用 NOFX',
     fourSimpleSteps: '四个简单步骤，开启 AI 自动交易之旅',
     step1Title: '拉取 GitHub 仓库',
@@ -1949,9 +1949,9 @@ export const translations = {
     riskWarningText:
       'dev 分支不稳定，勿用无法承受损失的资金。NOFX 非托管，无官方策略。交易有风险，投资需谨慎。',
 
-    // Community Section (testimonials are kept as-is since they are quotes)
+    // 社区区域（用户评价为引文，保持原文）
 
-    // Footer Section
+    // 页脚区域
     futureStandardAI: 'AI 交易的未来标准',
     links: '链接',
     resources: '资源',
@@ -1959,12 +1959,12 @@ export const translations = {
     supporters: '支持方',
     strategicInvestment: '(战略投资)',
 
-    // Login Modal
+    // 登录弹窗
     accessNofxPlatform: '访问 NOFX 平台',
     loginRegisterPrompt: '请选择登录或注册以访问完整的 AI 交易平台',
     registerNewAccount: '注册新账号',
 
-    // Candidate Coins Warnings
+    // 候选币种警告
     candidateCoins: '候选币种',
     candidateCoinsZeroWarning: '候选币种数量为 0',
     possibleReasons: '可能原因：',
@@ -1981,13 +1981,13 @@ export const translations = {
       '您有交易员启用了"使用 AI500 数据源"或"使用 OI Top"，但尚未配置信号源 API 地址。这将导致候选币种数量为 0，交易员无法正常工作。',
     configureSignalSourceNow: '立即配置信号源',
 
-    // FAQ Page
+    // 常见问题页面
     faqTitle: '常见问题',
     faqSubtitle: '查找关于 NOFX 的常见问题解答',
     faqStillHaveQuestions: '还有其他问题？',
     faqContactUs: '加入我们的社区或查看 GitHub 获取更多帮助',
 
-    // FAQ Categories
+    // FAQ 分类
     faqCategoryGettingStarted: '入门指南',
     faqCategoryInstallation: '安装部署',
     faqCategoryConfiguration: '配置设置',
@@ -2203,7 +2203,7 @@ export const translations = {
     faqReportBugsAnswer:
       'Bug 报告：在 GitHub 开 Issue，包含：1）问题清晰描述；2）复现步骤；3）预期 vs 实际行为；4）系统信息（OS、Docker 版本、浏览器）；5）相关日志。安全漏洞：不要开公开 issue - 请在 Twitter 私信 @Web3Tinkle。',
 
-    // Web Crypto Environment Check
+    // Web Crypto 环境检查
     environmentCheck: {
       button: '一键检测环境',
       checking: '正在检测...',
@@ -2233,7 +2233,7 @@ export const translations = {
       selectTitle: '2. 选择交易所',
     },
 
-    // Two-Stage Key Modal
+    // 两阶段密钥弹窗
     twoStageKey: {
       title: '两阶段私钥输入',
       stage1Description: '请输入私钥的前 {length} 位字符',
@@ -2251,14 +2251,14 @@ export const translations = {
       obfuscationManual: '需要手动混淆',
     },
 
-    // Error Messages
+    // 错误消息
     errors: {
       privatekeyIncomplete: '请输入至少 {expected} 位字符',
       privatekeyInvalidFormat: '私钥格式无效（应为64位十六进制字符）',
       privatekeyObfuscationFailed: '剪贴板混淆失败',
     },
 
-    // Position History
+    // 仓位历史
     positionHistory: {
       title: '历史仓位',
       loading: '加载历史仓位...',
@@ -2282,10 +2282,10 @@ export const translations = {
       netPnL: '净盈亏',
       netPnLDesc: '扣除手续费后',
       fee: '手续费',
-      // Direction Stats
+      // 方向统计
       trades: '交易次数',
       avgPnL: '平均盈亏',
-      // Symbol Performance
+      // 币种表现
       symbolPerformance: '品种表现',
       // Filters
       symbol: '交易对',
@@ -2297,7 +2297,7 @@ export const translations = {
       oldestFirst: '最早优先',
       highestPnL: '盈利最高',
       lowestPnL: '亏损最多',
-      // Table Headers
+      // 表头
       entry: '开仓价',
       exit: '平仓价',
       qty: '数量',
@@ -2308,10 +2308,10 @@ export const translations = {
       closedAt: '平仓时间',
     },
 
-    // Data Page
+    // 数据页面
     dataCenter: '数据中心',
 
-    // Strategy Market Page
+    // 策略市场页面
     strategyMarket: {
       title: '策略市场',
       subtitle: 'STRATEGY MARKETPLACE',
@@ -2339,7 +2339,7 @@ export const translations = {
       loading: 'INITIALIZING...',
     },
 
-    // Strategy Studio Page
+    // 策略工作室页面
     strategyStudio: {
       title: '策略工作室',
       subtitle: '可视化配置和测试交易策略',
@@ -2415,12 +2415,12 @@ export const translations = {
       tokenTooltip: '基于 200K 上下文计算',
     },
 
-    // Metric Tooltip
+    // 指标提示框
     metricTooltip: {
       formula: '计算公式',
     },
 
-    // Login Required Overlay
+    // 需要登录遮罩
     loginRequired: {
       title: '系统访问受限',
       accessDenied: '访问被拒绝',
@@ -2436,7 +2436,7 @@ export const translations = {
       abort: '中止操作',
     },
 
-    // Advanced Chart
+    // 高级图表
     advancedChart: {
       updating: '更新中...',
       indicators: '指标',
@@ -2447,7 +2447,7 @@ export const translations = {
       units: '个',
     },
 
-    // Chart With Orders
+    // 带订单图表
     chartWithOrders: {
       failedToLoad: '加载图表数据失败',
       loading: '加载中...',
@@ -2455,7 +2455,7 @@ export const translations = {
       sell: 'SELL (卖出)',
     },
 
-    // Comparison Chart
+    // 对比图表
     comparisonChart: {
       '1d': '1天',
       '3d': '3天',
@@ -2668,7 +2668,7 @@ export const translations = {
     footerTitle: 'NOFX - Sistem Trading AI',
     footerWarning: '⚠️ Trading memiliki risiko. Gunakan dengan bijak.',
 
-    // Stats Cards
+    // 统计卡片
     totalEquity: 'Total Ekuitas',
     availableBalance: 'Saldo Tersedia',
     totalPnL: 'Total L/R',
@@ -2676,7 +2676,7 @@ export const translations = {
     margin: 'Margin',
     free: 'Bebas',
 
-    // Positions Table
+    // 仓位表格
     currentPositions: 'Posisi Saat Ini',
     active: 'Aktif',
     symbol: 'Simbol',
@@ -2696,7 +2696,7 @@ export const translations = {
     noPositions: 'Tidak Ada Posisi',
     noActivePositions: 'Tidak ada posisi trading yang aktif',
 
-    // Recent Decisions
+    // 最近决策
     recentDecisions: 'Keputusan Terbaru',
     lastCycles: '{count} siklus trading terakhir',
     noDecisionsYet: 'Belum Ada Keputusan',
@@ -2709,13 +2709,13 @@ export const translations = {
     collapse: 'Tutup',
     expand: 'Buka',
 
-    // HTTP Errors
+    // HTTP 错误
     requestTimedOut: 'Waktu permintaan habis',
     requestTimedOutDesc: 'Layanan upstream terlalu lama merespons',
     networkError: 'Kesalahan jaringan',
     networkErrorDesc: 'Tidak dapat menjangkau server',
 
-    // Equity Chart
+    // 净值图表
     accountEquityCurve: 'Kurva Ekuitas Akun',
     noHistoricalData: 'Tidak Ada Data Historis',
     dataWillAppear:
@@ -2728,13 +2728,13 @@ export const translations = {
     allData: 'Semua Data',
     cycles: 'Siklus',
 
-    // Comparison Chart
+    // 对比图表
     comparisonMode: 'Mode Perbandingan',
     dataPoints: 'Titik Data',
     currentGap: 'Selisih Saat Ini',
     count: '{count} poin',
 
-    // TradingView Chart
+    // TradingView 图表
     marketChart: 'Grafik Pasar',
     viewChart: 'Klik untuk melihat grafik',
     enterSymbol: 'Masukkan simbol...',
@@ -2742,7 +2742,7 @@ export const translations = {
     fullscreen: 'Layar Penuh',
     exitFullscreen: 'Keluar Layar Penuh',
 
-    // Competition Page
+    // 竞赛页面
     aiCompetition: 'Kompetisi AI',
     traders: 'trader',
     liveBattle: 'Pertarungan Langsung',
@@ -2761,7 +2761,7 @@ export const translations = {
     pnl: 'L/R',
     pos: 'Pos',
 
-    // AI Traders Management
+    // AI 交易员管理
     manageAITraders: 'Kelola bot trading AI Anda',
     aiModels: 'Model AI',
     exchanges: 'Bursa',
@@ -2851,7 +2851,7 @@ export const translations = {
     editTrader: 'Simpan Perubahan',
     createTraderButton: 'Buat Trader',
 
-    // AI Model Configuration
+    // AI 模型配置
     officialAPI: 'API Resmi',
     customAPI: 'API Kustom',
     apiKey: 'API Key',
@@ -2861,7 +2861,7 @@ export const translations = {
     useOfficialAPI: 'Gunakan layanan API resmi',
     useCustomAPI: 'Gunakan endpoint API kustom',
 
-    // Exchange Configuration
+    // 交易所配置
     secretKey: 'Secret Key',
     privateKey: 'Private Key',
     walletAddress: 'Alamat Wallet',
@@ -2963,7 +2963,7 @@ export const translations = {
     securityWarning: 'Peringatan Keamanan',
     saveConfiguration: 'Simpan Konfigurasi',
 
-    // Trader Configuration
+    // 交易员配置
     positionMode: 'Mode Posisi',
     crossMarginMode: 'Cross Margin',
     isolatedMarginMode: 'Isolated Margin',
@@ -3017,7 +3017,7 @@ export const translations = {
       'Keputusan berbasis data, validasi multi-dimensi, evolusi pembelajaran berkelanjutan, spesialis posisi long',
     loading: 'Memuat...',
 
-    // AI Traders Page - Additional
+    // AI 交易员页面 —— 补充
     inUse: 'Digunakan',
     noModelsConfigured: 'Belum ada model AI yang dikonfigurasi',
     noExchangesConfigured: 'Belum ada bursa yang dikonfigurasi',
@@ -3087,7 +3087,7 @@ export const translations = {
     copyIPFailed: 'Gagal menyalin alamat IP. Silakan salin secara manual',
     loadingServerIP: 'Memuat IP server...',
 
-    // Error Messages
+    // 错误消息
     createTraderFailed: 'Gagal membuat trader',
     getTraderConfigFailed: 'Gagal mendapatkan konfigurasi trader',
     modelConfigNotExist: 'Konfigurasi model tidak ada atau tidak diaktifkan',
@@ -3103,7 +3103,7 @@ export const translations = {
     saveSignalSourceFailed: 'Gagal menyimpan konfigurasi sumber sinyal',
     encryptionFailed: 'Gagal mengenkripsi data sensitif',
 
-    // Login & Register
+    // 登录与注册
     login: 'Masuk',
     register: 'Daftar',
     username: 'Nama Pengguna',
@@ -3173,7 +3173,7 @@ export const translations = {
     invalidEmail: 'Format email tidak valid',
     passwordTooShort: 'Kata sandi minimal 6 karakter',
 
-    // Landing Page
+    // 落地页
     features: 'Fitur',
     howItWorks: 'Cara Kerja',
     community: 'Komunitas',
@@ -3286,7 +3286,7 @@ export const translations = {
       'Anda memiliki trader yang mengaktifkan "Gunakan Penyedia Data AI500" atau "Gunakan OI Top", tetapi alamat API sumber sinyal belum dikonfigurasi. Ini akan menyebabkan jumlah koin kandidat menjadi 0, dan trader tidak dapat bekerja dengan baik.',
     configureSignalSourceNow: 'Konfigurasi Sumber Sinyal Sekarang',
 
-    // FAQ Page
+    // 常见问题页面
     faqTitle: 'Pertanyaan yang Sering Diajukan',
     faqSubtitle: 'Temukan jawaban untuk pertanyaan umum tentang NOFX',
     faqStillHaveQuestions: 'Masih Punya Pertanyaan?',
@@ -3450,7 +3450,7 @@ export const translations = {
     faqReportBugsAnswer:
       'Buka GitHub Issue dengan: deskripsi masalah, langkah reproduksi, perilaku yang diharapkan vs aktual. Untuk kerentanan keamanan: DM @Web3Tinkle di Twitter.',
 
-    // Web Crypto Environment Check
+    // Web Crypto 环境检查
     environmentCheck: {
       button: 'Periksa Lingkungan Aman',
       checking: 'Memeriksa...',
@@ -3547,10 +3547,10 @@ export const translations = {
       closedAt: 'Ditutup Pada',
     },
 
-    // Data Page
+    // 数据页面
     dataCenter: 'Data Center',
 
-    // Strategy Market Page
+    // 策略市场页面
     strategyMarket: {
       title: 'PASAR STRATEGI',
       subtitle: 'DATABASE STRATEGI GLOBAL',
@@ -3580,7 +3580,7 @@ export const translations = {
       loading: 'MENGINISIALISASI...',
     },
 
-    // Strategy Studio Page
+    // 策略工作室页面
     strategyStudio: {
       title: 'Studio Strategi',
       subtitle: 'Konfigurasi dan uji strategi trading',
@@ -3657,12 +3657,12 @@ export const translations = {
       tokenTooltip: 'Berdasarkan konteks 200K',
     },
 
-    // Metric Tooltip
+    // 指标提示框
     metricTooltip: {
       formula: 'Formula',
     },
 
-    // Login Required Overlay
+    // 需要登录遮罩
     loginRequired: {
       title: 'AKSES SISTEM DITOLAK',
       accessDenied: 'AKSES DITOLAK',
@@ -3679,7 +3679,7 @@ export const translations = {
       abort: 'BATALKAN',
     },
 
-    // Advanced Chart
+    // 高级图表
     advancedChart: {
       updating: 'Memperbarui...',
       indicators: 'Indikator',
@@ -3690,7 +3690,7 @@ export const translations = {
       units: 'unit',
     },
 
-    // Chart With Orders
+    // 带订单图表
     chartWithOrders: {
       failedToLoad: 'Gagal memuat data grafik',
       loading: 'Memuat...',
@@ -3698,7 +3698,7 @@ export const translations = {
       sell: 'JUAL',
     },
 
-    // Comparison Chart
+    // 对比图表
     comparisonChart: {
       '1d': '1H',
       '3d': '3H',
@@ -3897,7 +3897,7 @@ export function t(
   lang: Language,
   params?: Record<string, string | number>
 ): string {
-  // Handle nested keys like 'twoStageKey.title'
+  // 处理嵌套键，例如 'twoStageKey.title'
   const keys = key.split('.')
   let value: any = translations[lang]
 
@@ -3907,7 +3907,7 @@ export function t(
 
   let text = typeof value === 'string' ? value : key
 
-  // Replace parameters like {count}, {gap}, etc.
+  // 替换 {count}、{gap} 等参数。
   if (params) {
     Object.entries(params).forEach(([param, value]) => {
       text = text.replace(`{${param}}`, String(value))

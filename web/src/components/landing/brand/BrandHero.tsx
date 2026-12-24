@@ -15,7 +15,7 @@ export default function BrandHero() {
     return (
         <section className="relative w-full min-h-screen bg-nofx-bg text-nofx-text overflow-hidden flex flex-col pt-16">
 
-            {/* Top Marquee */}
+            {/* 顶部跑马灯 */}
             <div className="w-full bg-nofx-gold text-nofx-bg-lighter font-bold py-2 border-y border-nofx-text/20 z-20">
                 <Marquee speed={40}>
                     <span className="mx-8 text-sm md:text-base uppercase tracking-widest">NOFX AI TRADING • AUTOMATED WEALTH • DECENTRALIZED INTELLIGENCE • PUNK ETHOS •</span>
@@ -25,7 +25,7 @@ export default function BrandHero() {
 
             <div className="flex flex-col lg:flex-row flex-1 relative z-10">
 
-                {/* Left Content */}
+                {/* 左侧内容 */}
                 <div className="flex-1 flex flex-col justify-center px-6 lg:px-16 pt-12 lg:pt-0 relative z-20">
                     <motion.div
                         initial={{ opacity: 0, x: -50 }}
@@ -76,13 +76,13 @@ export default function BrandHero() {
                     </motion.div>
                 </div>
 
-                {/* Right Visual - Trader Terminal */}
+                {/* 右侧视觉 —— 交易员终端 */}
                 <div className="flex-1 relative overflow-visible flex items-center justify-center py-8 lg:py-0 min-h-[600px]">
-                    {/* Background gradient orbs */}
+                    {/* 背景渐变光球 */}
                     <div className="absolute top-1/2 right-[15%] -translate-y-1/2 w-[450px] h-[450px] rounded-full bg-nofx-gold/10 blur-[80px]" />
                     <div className="absolute top-[25%] right-[35%] w-[250px] h-[250px] rounded-full bg-nofx-accent/8 blur-[60px]" />
 
-                    {/* Subtle dot grid */}
+                    {/* 微妙点阵网格 */}
                     <div
                         className="absolute inset-0 opacity-[0.05]"
                         style={{
@@ -91,7 +91,7 @@ export default function BrandHero() {
                         }}
                     />
 
-                    {/* Terminal Panel */}
+                    {/* 终端面板 */}
                     <div className="relative z-10">
                         <AgentTerminal />
                     </div>

@@ -7,16 +7,16 @@ import (
 	"time"
 )
 
-// TestBinanceSyncE2E tests the complete sync flow end-to-end
+// TestBinanceSyncE2E 端到端测试完整同步流程
 func TestBinanceSyncE2E(t *testing.T) {
 	skipIfNoLiveTest(t)
 
-	// Get credentials from environment
+	// 从环境变量读取凭证
 	apiKey, secretKey := getBinanceTestCredentials(t)
 
-	// Create test database using full store initialization (includes table creation)
+	// 使用完整 store 初始化创建测试数据库（包含建表）
 	testDBPath := "/tmp/test_binance_sync.db"
-	os.Remove(testDBPath) // Clean up previous test
+	os.Remove(testDBPath) // 清理上次测试
 
 	st, err := store.New(testDBPath)
 	if err != nil {
@@ -24,10 +24,10 @@ func TestBinanceSyncE2E(t *testing.T) {
 	}
 	db := st.GormDB()
 
-	// Create trader
+	// 创建交易员
 	trader := NewFuturesTrader(apiKey, secretKey, "test-user")
 
-	// Test parameters
+	// 测试参数
 	traderID := "test-trader-id"
 	exchangeID := "test-exchange-id"
 	exchangeType := "binance"
@@ -35,7 +35,7 @@ func TestBinanceSyncE2E(t *testing.T) {
 	t.Logf("🧪 Running end-to-end sync test...")
 	t.Logf("   DB Path: %s", testDBPath)
 
-	// Run sync
+	// 运行同步
 	t.Logf("\n📥 Running SyncOrdersFromBinance...")
 	startTime := time.Now()
 	err = trader.SyncOrdersFromBinance(traderID, exchangeID, exchangeType, st)
@@ -46,21 +46,21 @@ func TestBinanceSyncE2E(t *testing.T) {
 	}
 	t.Logf("✅ Sync completed in %v", elapsed)
 
-	// Check results in database
+	// 检查数据库中的结果
 	orderStore := st.Order()
 
-	// Count orders
+	// 统计订单
 	var orderCount int64
 	db.Model(&store.TraderOrder{}).Where("exchange_id = ?", exchangeID).Count(&orderCount)
 	t.Logf("\n📊 Results:")
 	t.Logf("   Orders in DB: %d", orderCount)
 
-	// Count fills
+	// 统计成交
 	var fillCount int64
 	db.Model(&store.TraderFill{}).Where("exchange_id = ?", exchangeID).Count(&fillCount)
 	t.Logf("   Fills in DB: %d", fillCount)
 
-	// Get symbols
+	// 获取 symbol
 	var symbols []string
 	db.Model(&store.TraderFill{}).
 		Select("DISTINCT symbol").
@@ -68,7 +68,7 @@ func TestBinanceSyncE2E(t *testing.T) {
 		Pluck("symbol", &symbols)
 	t.Logf("   Unique symbols: %d - %v", len(symbols), symbols)
 
-	// Check max trade IDs (test the fix)
+	// 检查最大成交 ID（测试修复）
 	maxTradeIDs, err := orderStore.GetMaxTradeIDsByExchange(exchangeID)
 	if err != nil {
 		t.Logf("   ⚠️ GetMaxTradeIDsByExchange error: %v", err)
@@ -83,7 +83,7 @@ func TestBinanceSyncE2E(t *testing.T) {
 		}
 	}
 
-	// Sample some orders
+	// 抽样部分订单
 	var sampleOrders []store.TraderOrder
 	db.Where("exchange_id = ?", exchangeID).Limit(5).Find(&sampleOrders)
 	if len(sampleOrders) > 0 {
@@ -96,7 +96,7 @@ func TestBinanceSyncE2E(t *testing.T) {
 		}
 	}
 
-	// Test incremental sync - run again, should find no new trades
+	// 测试增量同步 —— 再次运行，应找不到新成交
 	t.Logf("\n🔄 Running incremental sync (should skip existing trades)...")
 	startTime = time.Now()
 	err = trader.SyncOrdersFromBinance(traderID, exchangeID, exchangeType, st)
@@ -106,7 +106,7 @@ func TestBinanceSyncE2E(t *testing.T) {
 	}
 	t.Logf("✅ Incremental sync completed in %v", elapsed)
 
-	// Check counts again - should be the same
+	// 再次检查计数 —— 应相同
 	var newOrderCount int64
 	db.Model(&store.TraderOrder{}).Where("exchange_id = ?", exchangeID).Count(&newOrderCount)
 	t.Logf("   Orders after incremental sync: %d (was %d)", newOrderCount, orderCount)
@@ -117,7 +117,7 @@ func TestBinanceSyncE2E(t *testing.T) {
 		t.Logf("   ✅ No duplicates - incremental sync working correctly")
 	}
 
-	// Test GetLastFillTimeByExchange
+	// 测试 GetLastFillTimeByExchange
 	lastFillTimeMs, err := orderStore.GetLastFillTimeByExchange(exchangeID)
 	if err != nil {
 		t.Logf("   ⚠️ GetLastFillTimeByExchange error: %v", err)
@@ -125,7 +125,7 @@ func TestBinanceSyncE2E(t *testing.T) {
 		lastFillTime := time.UnixMilli(lastFillTimeMs)
 		t.Logf("\n📅 Last fill time from DB: %s", lastFillTime.Format(time.RFC3339))
 
-		// Check if it would be in the future (the bug we fixed)
+		// 检查是否在未来（我们修复的缺陷）
 		now := time.Now().UTC()
 		if lastFillTime.After(now) {
 			t.Logf("   ❌ BUG: Last fill time is in the future! (now: %s)", now.Format(time.RFC3339))
@@ -139,11 +139,11 @@ func TestBinanceSyncE2E(t *testing.T) {
 	t.Logf("\n✅ E2E test completed successfully!")
 }
 
-// TestBinanceSyncWithExistingData tests sync behavior with pre-existing data
+// TestBinanceSyncWithExistingData 测试已有数据时的同步行为
 func TestBinanceSyncWithExistingData(t *testing.T) {
 	skipIfNoLiveTest(t)
 
-	// Get credentials from environment
+	// 从环境变量读取凭证
 	apiKey, secretKey := getBinanceTestCredentials(t)
 
 	testDBPath := "/tmp/test_binance_sync_existing.db"
@@ -162,9 +162,9 @@ func TestBinanceSyncWithExistingData(t *testing.T) {
 	exchangeID := "test-exchange-id"
 	exchangeType := "binance"
 
-	// Insert a fake "old" fill with LOCAL time (simulating the bug scenario)
-	// This tests that our timezone fix works
-	localTime := time.Now().Add(8 * time.Hour) // Simulate +8 timezone stored as if it were UTC
+	// 插入一个使用本地时间的伪造“旧”成交（模拟缺陷场景）
+	// 测试时区修复有效
+	localTime := time.Now().Add(8 * time.Hour) // 模拟 +8 时区被当作 UTC 存储
 	fakeFill := &store.TraderFill{
 		TraderID:        traderID,
 		ExchangeID:      exchangeID,
@@ -176,7 +176,7 @@ func TestBinanceSyncWithExistingData(t *testing.T) {
 		Price:           50000,
 		Quantity:        0.001,
 		QuoteQuantity:   50,
-		CreatedAt:       localTime.UnixMilli(), // This time is "in the future" if interpreted as UTC
+		CreatedAt:       localTime.UnixMilli(), // 如果按 UTC 解释，这个时间“位于未来”
 	}
 	if err := orderStore.CreateFill(fakeFill); err != nil {
 		t.Fatalf("Failed to create fake fill: %v", err)
@@ -186,7 +186,7 @@ func TestBinanceSyncWithExistingData(t *testing.T) {
 	t.Logf("   Fake fill time: %s", localTime.Format(time.RFC3339))
 	t.Logf("   Current UTC time: %s", time.Now().UTC().Format(time.RFC3339))
 
-	// Check GetLastFillTimeByExchange
+	// 检查 GetLastFillTimeByExchange
 	lastFillTimeMs2, _ := orderStore.GetLastFillTimeByExchange(exchangeID)
 	lastFillTime2 := time.UnixMilli(lastFillTimeMs2)
 	t.Logf("   GetLastFillTimeByExchange returned: %s", lastFillTime2.Format(time.RFC3339))
@@ -195,7 +195,7 @@ func TestBinanceSyncWithExistingData(t *testing.T) {
 		t.Logf("   ⚠️ Last fill time is in the future - this is the bug scenario!")
 	}
 
-	// Run sync - it should detect the future time and fall back
+	// 运行同步 —— 应检测到未来时间并回退
 	t.Logf("\n📥 Running sync (should detect future time and fall back)...")
 	err = trader.SyncOrdersFromBinance(traderID, exchangeID, exchangeType, st)
 	if err != nil {
@@ -203,7 +203,7 @@ func TestBinanceSyncWithExistingData(t *testing.T) {
 	}
 	t.Logf("✅ Sync completed")
 
-	// Check that trades were actually synced despite the bad data
+	// 检查尽管数据有误，成交仍已同步
 	var fillCount int64
 	db.Model(&store.TraderFill{}).Where("exchange_id = ?", exchangeID).Count(&fillCount)
 	t.Logf("   Total fills in DB: %d (includes 1 fake)", fillCount)

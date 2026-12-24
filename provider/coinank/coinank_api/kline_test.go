@@ -39,7 +39,7 @@ func TestKlineDaily(t *testing.T) {
 		t.Logf("    Quantity: %.4f (k[7])", k.Quantity)
 		t.Logf("    Count:    %.0f (k[8])", k.Count)
 
-		// Calculation verification
+		// 计算校验
 		if k.Close > 0 && k.Volume > 0 {
 			t.Logf("    --- verification ---")
 			t.Logf("    Volume × Close = %.2f", k.Volume*k.Close)
@@ -47,7 +47,7 @@ func TestKlineDaily(t *testing.T) {
 		}
 	}
 
-	// Print raw JSON
+	// 输出原始 JSON
 	res, _ := json.MarshalIndent(resp, "", "  ")
 	fmt.Printf("\nRaw JSON:\n%s\n", res)
 }

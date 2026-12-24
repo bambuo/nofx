@@ -1,4 +1,4 @@
-// Constants for AI model and provider configuration
+// AI 模型和 provider 配置常量
 
 export interface AIProviderConfig {
   defaultModel: string
@@ -6,7 +6,7 @@ export interface AIProviderConfig {
   apiName: string
 }
 
-// Get friendly AI model display name
+// 获取友好的 AI 模型显示名称
 export function getModelDisplayName(modelId: string): string {
   switch (modelId.toLowerCase()) {
     case 'deepseek':
@@ -20,13 +20,13 @@ export function getModelDisplayName(modelId: string): string {
   }
 }
 
-// Extract name part after underscore
+// 提取下划线后的名称部分
 export function getShortName(fullName: string): string {
   const parts = fullName.split('_')
   return parts.length > 1 ? parts[parts.length - 1] : fullName
 }
 
-// AI Provider configuration - default models and API links
+// AI Provider 配置 —— 默认模型和 API 链接
 export const AI_PROVIDER_CONFIG: Record<string, AIProviderConfig> = {
   deepseek: {
     defaultModel: 'deepseek-chat',
@@ -70,23 +70,23 @@ export const AI_PROVIDER_CONFIG: Record<string, AIProviderConfig> = {
   },
 }
 
-// Helper function to get exchange display name from exchange ID (UUID)
+// 根据交易所 ID（UUID）获取交易所显示名称的辅助函数
 export function getExchangeDisplayName(exchangeId: string | undefined, exchanges: { id: string; exchange_type?: string; name: string; account_name?: string }[]): string {
   if (!exchangeId) return 'Unknown'
   const exchange = exchanges.find(e => e.id === exchangeId)
-  if (!exchange) return exchangeId.substring(0, 8).toUpperCase() + '...' // Show truncated UUID if not found
+  if (!exchange) return exchangeId.substring(0, 8).toUpperCase() + '...' // 未找到时显示截断的 UUID
   const typeName = exchange.exchange_type?.toUpperCase() || exchange.name
   return exchange.account_name ? `${typeName} - ${exchange.account_name}` : typeName
 }
 
-// Helper function to check if exchange is a perp-dex type (wallet-based)
+// 检查交易所是否为 perp-dex 类型（基于钱包）的辅助函数
 export function isPerpDexExchange(exchangeType: string | undefined): boolean {
   if (!exchangeType) return false
   const perpDexTypes = ['hyperliquid', 'lighter', 'aster']
   return perpDexTypes.includes(exchangeType.toLowerCase())
 }
 
-// Helper function to get wallet address for perp-dex exchanges
+// 获取 perp-dex 交易所钱包地址的辅助函数
 export function getWalletAddress(exchange: { exchange_type?: string; hyperliquidWalletAddr?: string; lighterWalletAddr?: string; asterSigner?: string } | undefined): string | undefined {
   if (!exchange) return undefined
   const type = exchange.exchange_type?.toLowerCase()
@@ -102,7 +102,7 @@ export function getWalletAddress(exchange: { exchange_type?: string; hyperliquid
   }
 }
 
-// Helper function to truncate wallet address for display
+// 截断钱包地址以供展示的辅助函数
 export function truncateAddress(address: string, startLen = 6, endLen = 4): string {
   if (address.length <= startLen + endLen + 3) return address
   return `${address.slice(0, startLen)}...${address.slice(-endLen)}`

@@ -7,11 +7,11 @@ import (
 	"gorm.io/gorm"
 )
 
-// ==================== Grid Store Models ====================
-// These models mirror the grid package types but are defined here
-// to avoid import cycles between store and grid packages.
+// ==================== 网格存储模型 ====================
+// 这些模型对应 grid 包中的类型，但定义在此处
+// 以避免 store 与 grid 包之间的循环导入。
 
-// GridConfigModel GORM model for grid_configs table
+// GridConfigModel：grid_configs 表的 GORM 模型
 type GridConfigModel struct {
 	ID        string    `json:"id" gorm:"primaryKey"`
 	UserID    string    `json:"user_id" gorm:"index"`
@@ -39,18 +39,18 @@ type GridConfigModel struct {
 	MinRangingScore      int  `json:"min_ranging_score" gorm:"default:60"`
 	TrendResumeThreshold int  `json:"trend_resume_threshold" gorm:"default:70"`
 
-	// Box indicator periods (1h candles)
-	ShortBoxPeriod int `json:"short_box_period" gorm:"default:72"` // 3 days
-	MidBoxPeriod   int `json:"mid_box_period" gorm:"default:240"`  // 10 days
-	LongBoxPeriod  int `json:"long_box_period" gorm:"default:500"` // 21 days
+	// 箱体指标周期（1 小时 K 线）
+	ShortBoxPeriod int `json:"short_box_period" gorm:"default:72"` // 3 天
+	MidBoxPeriod   int `json:"mid_box_period" gorm:"default:240"`  // 10 天
+	LongBoxPeriod  int `json:"long_box_period" gorm:"default:500"` // 21 天
 
-	// Effective leverage limits by regime level
+	// 各市场状态等级的有效杠杆上限
 	NarrowRegimeLeverage   int `json:"narrow_regime_leverage" gorm:"default:2"`
 	StandardRegimeLeverage int `json:"standard_regime_leverage" gorm:"default:4"`
 	WideRegimeLeverage     int `json:"wide_regime_leverage" gorm:"default:3"`
 	VolatileRegimeLeverage int `json:"volatile_regime_leverage" gorm:"default:2"`
 
-	// Position limits by regime level (percentage of total investment)
+	// 各市场状态等级的仓位上限（占总投入的百分比）
 	NarrowRegimePositionPct   float64 `json:"narrow_regime_position_pct" gorm:"default:40"`
 	StandardRegimePositionPct float64 `json:"standard_regime_position_pct" gorm:"default:70"`
 	WideRegimePositionPct     float64 `json:"wide_regime_position_pct" gorm:"default:60"`
@@ -64,7 +64,7 @@ type GridConfigModel struct {
 	AIModel    string `json:"ai_model" gorm:"default:deepseek-chat"`
 	IsActive   bool   `json:"is_active" gorm:"default:false"`
 
-	// Direction adjustment settings
+	// 方向调整设置
 	EnableDirectionAdjust bool    `json:"enable_direction_adjust" gorm:"default:false"`
 	DirectionBiasRatio    float64 `json:"direction_bias_ratio" gorm:"default:0.7"`
 }
@@ -73,7 +73,7 @@ func (GridConfigModel) TableName() string {
 	return "grid_configs"
 }
 
-// GridInstanceModel GORM model for grid_instances table
+// GridInstanceModel：grid_instances 表的 GORM 模型
 type GridInstanceModel struct {
 	ID        string     `json:"id" gorm:"primaryKey"`
 	ConfigID  string     `json:"config_id" gorm:"index;not null"`
@@ -92,10 +92,10 @@ type GridInstanceModel struct {
 	LastRegimeCheck     time.Time `json:"last_regime_check"`
 	ConsecutiveTrending int       `json:"consecutive_trending"`
 
-	// Current regime level (narrow/standard/wide/volatile/trending)
+	// 当前市场状态等级（narrow/standard/wide/volatile/trending）
 	CurrentRegimeLevel string `json:"current_regime_level" gorm:"default:standard"`
 
-	// Box state
+	// 箱体状态
 	ShortBoxUpper float64 `json:"short_box_upper"`
 	ShortBoxLower float64 `json:"short_box_lower"`
 	MidBoxUpper   float64 `json:"mid_box_upper"`
@@ -103,16 +103,16 @@ type GridInstanceModel struct {
 	LongBoxUpper  float64 `json:"long_box_upper"`
 	LongBoxLower  float64 `json:"long_box_lower"`
 
-	// Breakout state
+	// 突破状态
 	BreakoutLevel        string    `json:"breakout_level" gorm:"default:none"` // none/short/mid/long
 	BreakoutDirection    string    `json:"breakout_direction"`                 // up/down
 	BreakoutConfirmCount int       `json:"breakout_confirm_count" gorm:"default:0"`
 	BreakoutStartTime    time.Time `json:"breakout_start_time"`
 
-	// Position adjustment due to breakout
-	PositionReductionPct float64 `json:"position_reduction_pct" gorm:"default:0"` // 0 = normal, 50 = reduced
+	// 因突破而进行的仓位调整
+	PositionReductionPct float64 `json:"position_reduction_pct" gorm:"default:0"` // 0 = 正常，50 = 已减仓
 
-	// Grid direction adjustment state
+	// 网格方向调整状态
 	CurrentDirection     string    `json:"current_direction" gorm:"default:neutral"`
 	DirectionChangedAt   time.Time `json:"direction_changed_at"`
 	DirectionChangeCount int       `json:"direction_change_count" gorm:"default:0"`
@@ -133,7 +133,7 @@ func (GridInstanceModel) TableName() string {
 	return "grid_instances"
 }
 
-// GridLevelModel GORM model for grid_levels table
+// GridLevelModel：grid_levels 表的 GORM 模型
 type GridLevelModel struct {
 	ID               string     `json:"id" gorm:"primaryKey"`
 	InstanceID       string     `json:"instance_id" gorm:"index;not null"`
@@ -157,7 +157,7 @@ func (GridLevelModel) TableName() string {
 	return "grid_levels"
 }
 
-// GridEventModel GORM model for grid_events table
+// GridEventModel：grid_events 表的 GORM 模型
 type GridEventModel struct {
 	ID          string    `json:"id" gorm:"primaryKey"`
 	InstanceID  string    `json:"instance_id" gorm:"index;not null"`
@@ -180,7 +180,7 @@ func (GridEventModel) TableName() string {
 	return "grid_events"
 }
 
-// GridRegimeAssessmentModel GORM model for grid_regime_assessments table
+// GridRegimeAssessmentModel：grid_regime_assessments 表的 GORM 模型
 type GridRegimeAssessmentModel struct {
 	ID              string    `json:"id" gorm:"primaryKey"`
 	InstanceID      string    `json:"instance_id" gorm:"index;not null"`
@@ -206,27 +206,27 @@ func (GridRegimeAssessmentModel) TableName() string {
 	return "grid_regime_assessments"
 }
 
-// ==================== Grid Store ====================
+// ==================== 网格存储 ====================
 
-// GridStore provides database operations for grid trading
+// GridStore 提供网格交易的数据库操作
 type GridStore struct {
 	db *gorm.DB
 }
 
-// NewGridStore creates a new grid store
+// NewGridStore 创建新的网格存储
 func NewGridStore(db *gorm.DB) *GridStore {
 	return &GridStore{db: db}
 }
 
-// InitTables initializes grid-related tables
+// InitTables 初始化网格相关表
 func (s *GridStore) InitTables() error {
-	// For PostgreSQL with existing tables, skip AutoMigrate to avoid type conflicts
+	// PostgreSQL 中表已存在时跳过 AutoMigrate，避免类型冲突
 	if s.db.Dialector.Name() == "postgres" {
 		var tableExists int64
 		s.db.Raw(`SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'grid_configs'`).Scan(&tableExists)
 
 		if tableExists > 0 {
-			// Tables exist, just ensure indexes
+			// 表已存在，只需确保索引存在
 			s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_grid_configs_user_id ON grid_configs(user_id)`)
 			s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_grid_configs_trader_id ON grid_configs(trader_id)`)
 			s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_grid_instances_config_id ON grid_instances(config_id)`)
@@ -238,7 +238,7 @@ func (s *GridStore) InitTables() error {
 		}
 	}
 
-	// AutoMigrate all grid tables
+	// 自动迁移所有网格表
 	if err := s.db.AutoMigrate(
 		&GridConfigModel{},
 		&GridInstanceModel{},
@@ -252,9 +252,9 @@ func (s *GridStore) InitTables() error {
 	return nil
 }
 
-// ==================== Config Operations ====================
+// ==================== 配置操作 ====================
 
-// SaveGridConfig saves or updates a grid configuration
+// SaveGridConfig 保存或更新网格配置
 func (s *GridStore) SaveGridConfig(config *GridConfigModel) error {
 	config.UpdatedAt = time.Now()
 	if config.CreatedAt.IsZero() {
@@ -263,7 +263,7 @@ func (s *GridStore) SaveGridConfig(config *GridConfigModel) error {
 	return s.db.Save(config).Error
 }
 
-// LoadGridConfig loads a grid configuration by ID
+// LoadGridConfig 按 ID 加载网格配置
 func (s *GridStore) LoadGridConfig(id string) (*GridConfigModel, error) {
 	var config GridConfigModel
 	err := s.db.Where("id = ?", id).First(&config).Error
@@ -273,7 +273,7 @@ func (s *GridStore) LoadGridConfig(id string) (*GridConfigModel, error) {
 	return &config, nil
 }
 
-// LoadGridConfigByTrader loads a grid configuration by trader ID
+// LoadGridConfigByTrader 按交易员 ID 加载网格配置
 func (s *GridStore) LoadGridConfigByTrader(traderID string) (*GridConfigModel, error) {
 	var config GridConfigModel
 	err := s.db.Where("trader_id = ? AND is_active = true", traderID).First(&config).Error
@@ -283,7 +283,7 @@ func (s *GridStore) LoadGridConfigByTrader(traderID string) (*GridConfigModel, e
 	return &config, nil
 }
 
-// ListGridConfigs lists all grid configurations for a user
+// ListGridConfigs 列出用户的所有网格配置
 func (s *GridStore) ListGridConfigs(userID string) ([]GridConfigModel, error) {
 	var configs []GridConfigModel
 	err := s.db.Where("user_id = ?", userID).Order("created_at DESC").Find(&configs).Error
@@ -293,16 +293,16 @@ func (s *GridStore) ListGridConfigs(userID string) ([]GridConfigModel, error) {
 	return configs, nil
 }
 
-// DeleteGridConfig deletes a grid configuration and all related data
+// DeleteGridConfig 删除网格配置及其所有关联数据
 func (s *GridStore) DeleteGridConfig(id string) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		// Get all instances for this config
+		// 获取此配置的所有实例
 		var instances []GridInstanceModel
 		if err := tx.Where("config_id = ?", id).Find(&instances).Error; err != nil {
 			return err
 		}
 
-		// Delete related data for each instance
+		// 删除每个实例的关联数据
 		for _, instance := range instances {
 			if err := tx.Where("instance_id = ?", instance.ID).Delete(&GridLevelModel{}).Error; err != nil {
 				return err
@@ -315,25 +315,25 @@ func (s *GridStore) DeleteGridConfig(id string) error {
 			}
 		}
 
-		// Delete instances
+		// 删除实例
 		if err := tx.Where("config_id = ?", id).Delete(&GridInstanceModel{}).Error; err != nil {
 			return err
 		}
 
-		// Delete config
+		// 删除配置
 		return tx.Where("id = ?", id).Delete(&GridConfigModel{}).Error
 	})
 }
 
-// ==================== Instance Operations ====================
+// ==================== 实例操作 ====================
 
-// SaveGridInstance saves or updates a grid instance
+// SaveGridInstance 保存或更新网格实例
 func (s *GridStore) SaveGridInstance(instance *GridInstanceModel) error {
 	instance.UpdatedAt = time.Now()
 	return s.db.Save(instance).Error
 }
 
-// LoadGridInstance loads a grid instance by config ID
+// LoadGridInstance 按配置 ID 加载网格实例
 func (s *GridStore) LoadGridInstance(configID string) (*GridInstanceModel, error) {
 	var instance GridInstanceModel
 	err := s.db.Where("config_id = ?", configID).
@@ -345,7 +345,7 @@ func (s *GridStore) LoadGridInstance(configID string) (*GridInstanceModel, error
 	return &instance, nil
 }
 
-// LoadGridInstanceByID loads a grid instance by ID
+// LoadGridInstanceByID 按 ID 加载网格实例
 func (s *GridStore) LoadGridInstanceByID(id string) (*GridInstanceModel, error) {
 	var instance GridInstanceModel
 	err := s.db.Where("id = ?", id).First(&instance).Error
@@ -355,7 +355,7 @@ func (s *GridStore) LoadGridInstanceByID(id string) (*GridInstanceModel, error) 
 	return &instance, nil
 }
 
-// ListGridInstances lists all instances for a config
+// ListGridInstances 列出配置的所有实例
 func (s *GridStore) ListGridInstances(configID string) ([]GridInstanceModel, error) {
 	var instances []GridInstanceModel
 	err := s.db.Where("config_id = ?", configID).
@@ -367,15 +367,15 @@ func (s *GridStore) ListGridInstances(configID string) ([]GridInstanceModel, err
 	return instances, nil
 }
 
-// ==================== Level Operations ====================
+// ==================== 价位操作 ====================
 
-// SaveGridLevel saves or updates a grid level
+// SaveGridLevel 保存或更新网格价位
 func (s *GridStore) SaveGridLevel(level *GridLevelModel) error {
 	level.UpdatedAt = time.Now()
 	return s.db.Save(level).Error
 }
 
-// SaveGridLevels saves multiple grid levels
+// SaveGridLevels 保存多个网格价位
 func (s *GridStore) SaveGridLevels(levels []GridLevelModel) error {
 	if len(levels) == 0 {
 		return nil
@@ -387,7 +387,7 @@ func (s *GridStore) SaveGridLevels(levels []GridLevelModel) error {
 	return s.db.Save(&levels).Error
 }
 
-// LoadGridLevels loads all levels for an instance
+// LoadGridLevels 加载实例的所有价位
 func (s *GridStore) LoadGridLevels(instanceID string) ([]GridLevelModel, error) {
 	var levels []GridLevelModel
 	err := s.db.Where("instance_id = ?", instanceID).
@@ -399,14 +399,14 @@ func (s *GridStore) LoadGridLevels(instanceID string) ([]GridLevelModel, error) 
 	return levels, nil
 }
 
-// DeleteGridLevels deletes all levels for an instance
+// DeleteGridLevels 删除实例的所有价位
 func (s *GridStore) DeleteGridLevels(instanceID string) error {
 	return s.db.Where("instance_id = ?", instanceID).Delete(&GridLevelModel{}).Error
 }
 
-// ==================== Event Operations ====================
+// ==================== 事件操作 ====================
 
-// SaveGridEvent saves a grid event
+// SaveGridEvent 保存网格事件
 func (s *GridStore) SaveGridEvent(event *GridEventModel) error {
 	if event.EventTime.IsZero() {
 		event.EventTime = time.Now()
@@ -414,7 +414,7 @@ func (s *GridStore) SaveGridEvent(event *GridEventModel) error {
 	return s.db.Create(event).Error
 }
 
-// LoadRecentGridEvents loads recent events for an instance
+// LoadRecentGridEvents 加载实例的近期事件
 func (s *GridStore) LoadRecentGridEvents(instanceID string, limit int) ([]GridEventModel, error) {
 	var events []GridEventModel
 	query := s.db.Where("instance_id = ?", instanceID).
@@ -429,7 +429,7 @@ func (s *GridStore) LoadRecentGridEvents(instanceID string, limit int) ([]GridEv
 	return events, nil
 }
 
-// LoadGridEventsByType loads events of a specific type
+// LoadGridEventsByType 加载指定类型的事件
 func (s *GridStore) LoadGridEventsByType(instanceID, eventType string, limit int) ([]GridEventModel, error) {
 	var events []GridEventModel
 	query := s.db.Where("instance_id = ? AND event_type = ?", instanceID, eventType).
@@ -444,7 +444,7 @@ func (s *GridStore) LoadGridEventsByType(instanceID, eventType string, limit int
 	return events, nil
 }
 
-// CountGridEvents counts events for an instance
+// CountGridEvents 统计实例的事件数量
 func (s *GridStore) CountGridEvents(instanceID string) (int64, error) {
 	var count int64
 	err := s.db.Model(&GridEventModel{}).
@@ -453,9 +453,9 @@ func (s *GridStore) CountGridEvents(instanceID string) (int64, error) {
 	return count, err
 }
 
-// ==================== Regime Assessment Operations ====================
+// ==================== 市场状态评估操作 ====================
 
-// SaveGridRegimeAssessment saves a regime assessment
+// SaveGridRegimeAssessment 保存市场状态评估
 func (s *GridStore) SaveGridRegimeAssessment(assessment *GridRegimeAssessmentModel) error {
 	if assessment.AssessedAt.IsZero() {
 		assessment.AssessedAt = time.Now()
@@ -463,7 +463,7 @@ func (s *GridStore) SaveGridRegimeAssessment(assessment *GridRegimeAssessmentMod
 	return s.db.Create(assessment).Error
 }
 
-// LoadLatestGridRegime loads the latest regime assessment
+// LoadLatestGridRegime 加载最新的市场状态评估
 func (s *GridStore) LoadLatestGridRegime(instanceID string) (*GridRegimeAssessmentModel, error) {
 	var assessment GridRegimeAssessmentModel
 	err := s.db.Where("instance_id = ?", instanceID).
@@ -475,7 +475,7 @@ func (s *GridStore) LoadLatestGridRegime(instanceID string) (*GridRegimeAssessme
 	return &assessment, nil
 }
 
-// LoadGridRegimeHistory loads regime assessment history
+// LoadGridRegimeHistory 加载市场状态评估历史
 func (s *GridStore) LoadGridRegimeHistory(instanceID string, limit int) ([]GridRegimeAssessmentModel, error) {
 	var assessments []GridRegimeAssessmentModel
 	query := s.db.Where("instance_id = ?", instanceID).
@@ -490,16 +490,16 @@ func (s *GridStore) LoadGridRegimeHistory(instanceID string, limit int) ([]GridR
 	return assessments, nil
 }
 
-// ==================== Statistics Operations ====================
+// ==================== 统计操作 ====================
 
-// GetGridInstanceStatistics returns statistics for an instance
+// GetGridInstanceStatistics 返回实例的统计数据
 func (s *GridStore) GetGridInstanceStatistics(instanceID string) (map[string]any, error) {
 	var instance GridInstanceModel
 	if err := s.db.Where("id = ?", instanceID).First(&instance).Error; err != nil {
 		return nil, err
 	}
 
-	// Count events by type
+	// 按类型统计事件
 	var eventCounts []struct {
 		EventType string
 		Count     int64
@@ -515,7 +515,7 @@ func (s *GridStore) GetGridInstanceStatistics(instanceID string) (map[string]any
 		eventCountMap[ec.EventType] = ec.Count
 	}
 
-	// Get latest regime
+	// 获取最新的市场状态
 	var latestRegime GridRegimeAssessmentModel
 	s.db.Where("instance_id = ?", instanceID).
 		Order("assessed_at DESC").
@@ -547,9 +547,9 @@ func (s *GridStore) GetGridInstanceStatistics(instanceID string) (map[string]any
 	}, nil
 }
 
-// GetGridPerformanceMetrics returns performance metrics for a time period
+// GetGridPerformanceMetrics 返回指定时间段的表现指标
 func (s *GridStore) GetGridPerformanceMetrics(instanceID string, from, to time.Time) (map[string]any, error) {
-	// Count trades in period
+	// 统计时间段内的交易数
 	var tradeCounts struct {
 		TotalFills int64
 		BuyFills   int64
@@ -563,7 +563,7 @@ func (s *GridStore) GetGridPerformanceMetrics(instanceID string, from, to time.T
 			instanceID, from, to).
 		Scan(&tradeCounts)
 
-	// Sum profit/loss
+	// 汇总盈亏
 	var pnlSum struct {
 		TotalPnL float64
 		TotalFee float64
@@ -573,7 +573,7 @@ func (s *GridStore) GetGridPerformanceMetrics(instanceID string, from, to time.T
 		Where("instance_id = ? AND event_time BETWEEN ? AND ?", instanceID, from, to).
 		Scan(&pnlSum)
 
-	// Count regime changes
+	// 统计市场状态变化次数
 	var regimeChanges int64
 	s.db.Model(&GridEventModel{}).
 		Where("instance_id = ? AND event_type = 'regime_change' AND event_time BETWEEN ? AND ?",

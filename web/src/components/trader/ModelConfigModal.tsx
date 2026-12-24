@@ -47,8 +47,8 @@ export function ModelConfigModal({
   const [baseUrl, setBaseUrl] = useState('')
   const [modelName, setModelName] = useState('')
 
-  // Always prefer allModels (supportedModels) for provider/id lookup;
-  // fall back to configuredModels for edit mode details (apiKey etc.)
+  // provider/id 查找始终优先使用 allModels（supportedModels）；
+  // 编辑模式详情（apiKey 等）回退到 configuredModels。
   const selectedModel =
     allModels?.find((m) => m.id === selectedModelId) ||
     configuredModels?.find((m) => m.id === selectedModelId)
@@ -154,7 +154,7 @@ export function ModelConfigModal({
           </div>
         </div>
 
-        {/* Step Indicator */}
+        {/* 步骤指示器 */}
         {!editingModelId && (
           <div className="px-6">
             <ModelStepIndicator currentStep={currentStep} labels={stepLabels} />
@@ -166,7 +166,7 @@ export function ModelConfigModal({
           className="px-6 pb-6 overflow-y-auto"
           style={{ maxHeight: 'calc(100vh - 16rem)' }}
         >
-          {/* Step 0: Select Model */}
+          {/* 步骤 0：选择模型 */}
           {currentStep === 0 && !editingModelId && (
             <ModelSelectionStep
               availableModels={availableModels}
@@ -177,7 +177,7 @@ export function ModelConfigModal({
             />
           )}
 
-          {/* Step 1: Configure — Standard Providers */}
+          {/* 步骤 1：配置 —— 标准 provider */}
           {(currentStep === 1 || editingModelId) && selectedModel && (
             <StandardProviderConfigForm
               selectedModel={selectedModel}
@@ -199,7 +199,7 @@ export function ModelConfigModal({
   )
 }
 
-// --- Sub-components for ModelConfigModal ---
+// --- ModelConfigModal 子组件 ---
 
 function ModelSelectionStep({
   availableModels,
@@ -265,7 +265,7 @@ function StandardProviderConfigForm({
 }) {
   return (
     <form onSubmit={onSubmit} className="space-y-5">
-      {/* Selected Model Header */}
+      {/* 已选模型头部 */}
       <div
         className="p-4 rounded-xl flex items-center gap-4"
         style={{
@@ -312,7 +312,7 @@ function StandardProviderConfigForm({
         )}
       </div>
 
-      {/* Kimi Warning */}
+      {/* Kimi 警告 */}
       {selectedModel.provider === 'kimi' && (
         <div
           className="p-4 rounded-xl"
@@ -330,7 +330,7 @@ function StandardProviderConfigForm({
         </div>
       )}
 
-      {/* API Key / Wallet Private Key */}
+      {/* API Key / 钱包私钥 */}
       {editingModelId && selectedModel && 'has_api_key' in selectedModel && (
         <div
           className="p-3 rounded-xl text-xs"
@@ -385,7 +385,7 @@ function StandardProviderConfigForm({
         />
       </div>
 
-      {/* Custom Base URL */}
+      {/* 自定义 Base URL */}
       <div className="space-y-2">
         <label
           className="flex items-center gap-2 text-sm font-semibold"
@@ -424,7 +424,7 @@ function StandardProviderConfigForm({
         </div>
       </div>
 
-      {/* Custom Model Name */}
+      {/* 自定义模型名称 */}
       <div className="space-y-2">
         <label
           className="flex items-center gap-2 text-sm font-semibold"
@@ -463,7 +463,7 @@ function StandardProviderConfigForm({
         </div>
       </div>
 
-      {/* Info Box */}
+      {/* 信息框 */}
       <div
         className="p-4 rounded-xl"
         style={{

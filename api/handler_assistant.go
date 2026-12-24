@@ -85,7 +85,7 @@ func (s *Server) handleAssistantSessionActions(c *gin.Context) {
 	if svc == nil {
 		return
 	}
-	// Verify ownership/existence through the persisted session.
+	// 通过持久化会话验证所有权/是否存在。
 	if _, err := svc.SessionMessages(c.Request.Context(), c.GetString("user_id"), c.Param("id")); err != nil {
 		if errors.Is(err, assistant.ErrSessionNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Conversation not found"})

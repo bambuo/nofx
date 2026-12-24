@@ -12,17 +12,17 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import { httpClient } from '../../lib/httpClient'
 import { t } from '../../i18n/translations'
 
-// Order marker interface
+// 订单标记接口
 interface OrderMarker {
-  time: number // Unix timestamp (seconds)
+  time: number // Unix 时间戳（秒）
   price: number
-  side: string // BUY, SELL
-  orderAction: string // OPEN_LONG, CLOSE_LONG, STOP_LOSS, TAKE_PROFIT, etc.
-  status: string // NEW, FILLED, CANCELED, etc.
+  side: string // 订单动作取值：BUY、SELL
+  orderAction: string // OPEN_LONG、CLOSE_LONG、STOP_LOSS、TAKE_PROFIT 等
+  status: string // NEW、FILLED、CANCELED 等
   symbol: string
 }
 
-// Kline data interface
+// K 线数据接口
 interface KlineData {
   time: UTCTimestamp
   open: number
@@ -35,9 +35,9 @@ interface KlineData {
 interface ChartWithOrdersProps {
   symbol: string
   interval?: string // 1m, 5m, 15m, 1h, 4h, 1d
-  traderID?: string // Used to fetch orders for this trader
+  traderID?: string // 用于获取该交易员的订单
   height?: number
-  exchange?: string // Exchange type: binance, bybit, okx, bitget, hyperliquid, aster, lighter
+  exchange?: string // 交易所类型：binance、bybit、okx、bitget、hyperliquid、aster、lighter
 }
 
 export function ChartWithOrders({
@@ -45,28 +45,28 @@ export function ChartWithOrders({
   interval = '5m',
   traderID,
   height = 500,
-  exchange = 'binance', // Default to binance
+  exchange = 'binance', // 默认使用 binance
 }: ChartWithOrdersProps) {
   const { language } = useLanguage()
   const chartContainerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const candlestickSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
-  const seriesMarkersRef = useRef<any>(null) // Markers primitive for v5
+  const seriesMarkersRef = useRef<any>(null) // v5 markers 原语
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [tooltipData, setTooltipData] = useState<any>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
 
-  // Parse time: supports Unix timestamp (number) or string format
+  // 解析时间：支持 Unix 时间戳（数字）或字符串格式
   const parseCustomTime = (time: any): number => {
     if (!time) {
       console.warn('[ChartWithOrders] Empty time value')
       return 0
     }
 
-    // If already a number (Unix timestamp)
+    // 如果已经是数字（Unix 时间戳）
     if (typeof time === 'number') {
-      // Determine ms vs seconds: if > 10^12, treat as milliseconds
+      // 判断毫秒还是秒：如果 > 10^12，则按毫秒处理
       if (time > 1000000000000) {
         const seconds = Math.floor(time / 1000)
         console.log('[ChartWithOrders] ✅ Unix timestamp (ms→s):', time, '→', seconds, '(', new Date(time).toISOString(), ')')
@@ -79,7 +79,7 @@ export function ChartWithOrders({
     const timeStr = String(time)
     console.log('[ChartWithOrders] Parsing time string:', timeStr)
 
-    // Try standard ISO format
+    // 尝试标准 ISO 格式
     const isoTime = new Date(timeStr).getTime()
     if (!isNaN(isoTime) && isoTime > 0) {
       const timestamp = Math.floor(isoTime / 1000)
@@ -87,7 +87,7 @@ export function ChartWithOrders({
       return timestamp
     }
 
-    // Parse custom format "MM-DD HH:mm UTC" (for legacy data)
+    // 解析自定义格式 "MM-DD HH:mm UTC"（用于旧数据）
     const match = timeStr.match(/(\d{2})-(\d{2})\s+(\d{2}):(\d{2})\s+UTC/)
     if (match) {
       const currentYear = new Date().getFullYear()
@@ -108,10 +108,10 @@ export function ChartWithOrders({
     return 0
   }
 
-  // Fetch kline data from our service
+  // 从自有服务获取 K 线数据
   const fetchKlineData = async (symbol: string, interval: string): Promise<KlineData[]> => {
     try {
-      const limit = 2000 // Fetch recent 2000 candles (more historical data)
+      const limit = 2000 // 获取最近 2000 根 K 线（更多历史数据）
       const klineUrl = `/api/klines?symbol=${symbol}&interval=${interval}&limit=${limit}&exchange=${exchange}`
 
       const result = await httpClient.request(klineUrl, { silent: true })
@@ -122,10 +122,10 @@ export function ChartWithOrders({
 
       const data = result.data
 
-      // Convert backend data format to lightweight-charts format
-      // Backend returns market.Kline format: {OpenTime, Open, High, Low, Close, Volume, ...}
+      // 将后端数据格式转换为 lightweight-charts 格式
+      // 后端返回 market.Kline 格式：{OpenTime, Open, High, Low, Close, Volume, ...}
       return data.map((candle: any) => ({
-        time: Math.floor(candle.openTime / 1000) as UTCTimestamp, // ms to seconds
+        time: Math.floor(candle.openTime / 1000) as UTCTimestamp, // 毫秒转换为秒
         open: candle.open,
         high: candle.high,
         low: candle.low,
@@ -138,10 +138,10 @@ export function ChartWithOrders({
     }
   }
 
-  // Fetch order data
+  // 获取订单数据
   const fetchOrders = async (traderID: string, symbol: string): Promise<OrderMarker[]> => {
     try {
-      // Fetch filled orders for this trader from backend API
+      // 从后端 API 获取该交易员的已成交订单
       const result = await httpClient.request(
         `/api/orders?trader_id=${traderID}&symbol=${symbol}&status=FILLED&limit=50`,
         { silent: true }
@@ -155,7 +155,7 @@ export function ChartWithOrders({
       const orders = result.data
       const markers: OrderMarker[] = []
 
-      // Convert order data to marker format
+      // 将订单数据转换为 marker 格式
       orders.forEach((order: any) => {
         const createdAt = order.created_at || order.CreatedAt
         const filledAt = order.filled_at || order.FilledAt
@@ -166,14 +166,14 @@ export function ChartWithOrders({
         const status = order.status || order.Status
         const symbol = order.symbol || order.Symbol
 
-        // Use fill time (if available) or creation time
+        // 使用成交时间（如可用）或创建时间
         const orderTime = filledAt || createdAt
         if (!orderTime) return
 
         const timeSeconds = parseCustomTime(orderTime)
         if (timeSeconds === 0) return
 
-        // Use average fill price (if available) or order price
+        // 使用平均成交价（如可用）或订单价格
         const orderPrice = avgPrice || price
         if (!orderPrice || orderPrice === 0) return
 
@@ -195,7 +195,7 @@ export function ChartWithOrders({
     }
   }
 
-  // Initialize chart
+  // 初始化图表
   useEffect(() => {
     if (!chartContainerRef.current) {
       console.error('[ChartWithOrders] Container ref is null')
@@ -205,7 +205,7 @@ export function ChartWithOrders({
     console.log('[ChartWithOrders] Initializing chart for', symbol, interval)
 
     try {
-      // Create chart
+      // 创建图表
       const chart = createChart(chartContainerRef.current, {
       width: chartContainerRef.current.clientWidth,
       height: height,
@@ -218,7 +218,7 @@ export function ChartWithOrders({
         horzLines: { color: 'rgba(26, 24, 19, 0.08)' },
       },
       crosshair: {
-        mode: 1, // Normal crosshair
+        mode: 1, // 普通十字线
       },
       rightPriceScale: {
         borderColor: 'rgba(26, 24, 19, 0.14)',
@@ -244,7 +244,7 @@ export function ChartWithOrders({
 
     chartRef.current = chart
 
-    // Create candlestick series (using v5 API)
+    // 创建 K 线序列（使用 v5 API）
     const candlestickSeries = chart.addSeries(CandlestickSeries, {
       upColor: '#2E8B57',
       downColor: '#D6433A',
@@ -256,7 +256,7 @@ export function ChartWithOrders({
 
     candlestickSeriesRef.current = candlestickSeries as any
 
-    // Responsive resize
+    // 响应式调整尺寸
     const handleResize = () => {
       if (chartContainerRef.current && chartRef.current) {
         chartRef.current.applyOptions({
@@ -267,7 +267,7 @@ export function ChartWithOrders({
 
       window.addEventListener('resize', handleResize)
 
-      // Listen for crosshair movement to show OHLC info
+      // 监听十字线移动以显示 OHLC 信息
       chart.subscribeCrosshairMove((param) => {
         if (!param.time || !param.point || !candlestickSeriesRef.current) {
           setTooltipData(null)
@@ -302,7 +302,7 @@ export function ChartWithOrders({
     }
   }, [height])
 
-  // Load data
+  // 加载数据
   useEffect(() => {
     const loadData = async () => {
       if (!candlestickSeriesRef.current) {
@@ -315,22 +315,22 @@ export function ChartWithOrders({
       setError(null)
 
       try {
-        // 1. Fetch kline data
+        // 1. 获取 K 线数据
         console.log('[ChartWithOrders] Fetching kline data...')
         const klineData = await fetchKlineData(symbol, interval)
         console.log('[ChartWithOrders] Kline data received:', klineData.length, 'candles')
         candlestickSeriesRef.current.setData(klineData)
 
-        // Build kline time set for quick lookup
+        // 构建 K 线时间集合以快速查找
         const klineTimeSet = new Set(klineData.map(k => k.time as number))
         const klineMinTime = klineData.length > 0 ? klineData[0].time : 0
         const klineMaxTime = klineData.length > 0 ? klineData[klineData.length - 1].time : 0
         console.log('[ChartWithOrders] Kline time range:', klineMinTime, '-', klineMaxTime, 'candles:', klineData.length)
 
-        // Calculate interval in seconds
+        // 计算以秒为单位的周期
         const getIntervalSeconds = (interval: string): number => {
           const match = interval.match(/(\d+)([smhd])/)
-          if (!match) return 60 // Default 1 minute
+          if (!match) return 60 // 默认 1 分钟
           const [, num, unit] = match
           const n = parseInt(num)
           switch (unit) {
@@ -344,7 +344,7 @@ export function ChartWithOrders({
         const intervalSeconds = getIntervalSeconds(interval)
         console.log('[ChartWithOrders] Interval:', interval, '=', intervalSeconds, 'seconds')
 
-        // 2. Fetch order data and add markers
+        // 2. 获取订单数据并添加 markers
         if (traderID) {
           console.log('[ChartWithOrders] Fetching orders for trader:', traderID, 'symbol:', symbol)
           const orders = await fetchOrders(traderID, symbol)
@@ -354,7 +354,7 @@ export function ChartWithOrders({
             console.log('[ChartWithOrders] No orders to display')
           }
 
-          // Convert orders to chart markers, aligned to kline time
+          // 将订单转换为图表 markers，并对齐到 K 线时间
           const markers: Array<{
             time: Time
             position: 'belowBar'
@@ -366,10 +366,10 @@ export function ChartWithOrders({
           }> = []
 
           orders.forEach((order) => {
-            // Align order time to kline interval (floor)
+            // 将订单时间向下对齐到 K 线周期
             const alignedTime = Math.floor(order.time / intervalSeconds) * intervalSeconds
 
-            // Check if aligned time exists in kline data
+            // 检查对齐后的时间是否存在于 K 线数据
             if (!klineTimeSet.has(alignedTime)) {
               console.warn('[ChartWithOrders] ⚠️ Skipping order - no matching kline:',
                 order.time, '→', alignedTime, '(', new Date(order.time * 1000).toISOString(), ')')
@@ -393,12 +393,12 @@ export function ChartWithOrders({
           console.log('[ChartWithOrders] Setting', markers.length, 'markers on chart')
 
           try {
-            // Using v5 API: createSeriesMarkers
+            // 使用 v5 API：createSeriesMarkers
             if (seriesMarkersRef.current) {
-              // If already exists, update markers
+              // 如果已存在，更新 markers
               seriesMarkersRef.current.setMarkers(markers)
             } else {
-              // First time creating markers
+              // 首次创建 markers
               seriesMarkersRef.current = createSeriesMarkers(candlestickSeriesRef.current, markers)
             }
             console.log('[ChartWithOrders] ✅ Markers set successfully!')
@@ -407,7 +407,7 @@ export function ChartWithOrders({
           }
         }
 
-        // Auto-fit view
+        // 自动适配视图
         chartRef.current?.timeScale().fitContent()
 
         setLoading(false)
@@ -420,10 +420,10 @@ export function ChartWithOrders({
 
     loadData()
 
-    // Auto-refresh - update kline data every 30 seconds
+    // 自动刷新 —— 每 30 秒更新 K 线数据
     const refreshInterval = setInterval(() => {
       loadData()
-    }, 30000) // 30 seconds
+    }, 30000) // 30 秒
 
     return () => {
       clearInterval(refreshInterval)
@@ -432,7 +432,7 @@ export function ChartWithOrders({
 
   return (
     <div className="relative" style={{ background: '#F1ECE2', borderRadius: '8px', overflow: 'hidden' }}>
-      {/* Title bar */}
+      {/* 标题栏 */}
       <div className="flex items-center justify-between p-4" style={{ borderBottom: '1px solid rgba(26, 24, 19, 0.14)' }}>
         <div className="flex items-center gap-3">
           <span className="text-xl">📈</span>
@@ -447,11 +447,11 @@ export function ChartWithOrders({
         )}
       </div>
 
-      {/* Chart container */}
+      {/* 图表容器 */}
       <div style={{ position: 'relative' }}>
         <div ref={chartContainerRef} />
 
-        {/* OHLC Tooltip */}
+        {/* OHLC 提示框 */}
         {tooltipData && (
           <div
             ref={tooltipRef}
@@ -502,7 +502,7 @@ export function ChartWithOrders({
         )}
       </div>
 
-      {/* Error display */}
+      {/* 错误显示 */}
       {error && (
         <div
           className="absolute inset-0 flex items-center justify-center"

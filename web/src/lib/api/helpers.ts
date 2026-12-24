@@ -5,7 +5,7 @@ export const API_BASE = '/api'
 
 export { CryptoService, httpClient }
 
-// Helper function to get auth headers
+// 获取认证请求头的辅助函数
 export function getAuthHeaders(): Record<string, string> {
   const token = localStorage.getItem('auth_token')
   const headers: Record<string, string> = {
@@ -29,7 +29,7 @@ export async function handleJSONResponse<T>(res: Response): Promise<T> {
         message = data.error || data.message || message
       }
     } catch {
-      /* ignore JSON parse errors */
+      /* 忽略 JSON 解析错误 */
     }
     throw new Error(message || 'Request failed')
   }

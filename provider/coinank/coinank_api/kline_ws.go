@@ -19,7 +19,7 @@ type KlineWs struct {
 	TickersCh <-chan *WsResult[KlineTickers]
 }
 
-// WsConn connect ws , read data from KlineCh and TickersCh
+// WsConn 连接 WebSocket，从 KlineCh 和 TickersCh 读取数据
 func WsConn(ctx context.Context, needKline bool, needTicker bool) (*KlineWs, error) {
 	conn, ch, err := ws(ctx)
 	if err != nil {
@@ -34,7 +34,7 @@ func WsConn(ctx context.Context, needKline bool, needTicker bool) (*KlineWs, err
 	return ws, nil
 }
 
-// Subscribe subscribe kline
+// Subscribe 订阅 K 线
 func (ws *KlineWs) Subscribe(symbol string, exchange coinank_enum.Exchange, interval coinank_enum.Interval) error {
 	var args = "kline@" + symbol + "@" + string(exchange) + "@" + string(interval)
 	info := SubscribeInfo{
@@ -52,7 +52,7 @@ func (ws *KlineWs) Subscribe(symbol string, exchange coinank_enum.Exchange, inte
 	return nil
 }
 
-// UnSubscribe unsubscribe kline
+// UnSubscribe 取消订阅 K 线
 func (ws *KlineWs) UnSubscribe(symbol string, exchange coinank_enum.Exchange, interval coinank_enum.Interval) error {
 	var args = "kline@" + symbol + "@" + string(exchange) + "@" + string(interval)
 	info := SubscribeInfo{
@@ -70,7 +70,7 @@ func (ws *KlineWs) UnSubscribe(symbol string, exchange coinank_enum.Exchange, in
 	return nil
 }
 
-// Close websocket
+// 关闭 WebSocket
 func (ws *KlineWs) Close() error {
 	return ws.conn.Close()
 }

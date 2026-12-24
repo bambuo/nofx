@@ -80,7 +80,7 @@ export default function LiveFeed({ language }: { language: Language }) {
     const copy = liveFeedCopy[language]
 
     useEffect(() => {
-        // Initial population
+        // 初始填充
         const initialLogs = Array.from({ length: 8 }).map((_, i) => generateLog(i, language))
         setLogs(initialLogs)
 
@@ -89,7 +89,7 @@ export default function LiveFeed({ language }: { language: Language }) {
                 const newLog = generateLog(Date.now(), language)
                 return [newLog, ...prev.slice(0, 7)]
             })
-        }, 800) // Fast 800ms updates for HFT feel
+        }, 800) // 800ms 快速更新营造高频交易感
 
         return () => clearInterval(interval)
     }, [language])
@@ -99,7 +99,7 @@ export default function LiveFeed({ language }: { language: Language }) {
 
             <div className="max-w-[1920px] mx-auto px-4 flex flex-col md:flex-row gap-0 md:gap-8 items-stretch h-[240px] md:h-12 text-xs font-mono">
 
-                {/* Left Status Bar (Static) */}
+                {/* 左侧状态栏（静态） */}
                 <div className="hidden md:flex items-center gap-6 text-nofx-text-muted border-r border-[rgba(26,24,19,0.14)] pr-6 shrink-0">
                     <div className="flex items-center gap-2">
                         <div className="w-1.5 h-1.5 bg-nofx-success rounded-full animate-pulse"></div>
@@ -110,10 +110,10 @@ export default function LiveFeed({ language }: { language: Language }) {
                     </div>
                 </div>
 
-                {/* Right Scrolling Log - Vertical on mobile, Single line ticker on Desktop */}
+                {/* 右侧滚动日志 —— 移动端纵向，桌面端单行 ticker */}
                 <div className="flex-1 overflow-hidden relative font-mono text-[10px] md:text-sm h-full flex items-center">
 
-                    {/* Desktop View: Single Line Fade */}
+                    {/* 桌面视图：单行渐隐 */}
                     <div className="hidden md:block w-full h-full relative">
                         {logs.slice(0, 1).map((log) => (
                             <motion.div
@@ -132,7 +132,7 @@ export default function LiveFeed({ language }: { language: Language }) {
                         ))}
                     </div>
 
-                    {/* Mobile View: Vertical Stack */}
+                    {/* 移动视图：纵向堆叠 */}
                     <div className="md:hidden flex flex-col gap-2 w-full p-4 h-full overflow-hidden">
                         {logs.map((log) => (
                             <div key={log.id} className="flex gap-2 w-full truncate border-b border-[rgba(26,24,19,0.10)] pb-1 last:border-0">

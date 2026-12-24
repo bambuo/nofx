@@ -6,9 +6,8 @@ import (
 	"strings"
 )
 
-// AssetClass selects the risk tier for an instrument. XYZ TradFi instruments
-// share the larger notional/leverage tier with BTC/ETH, while only BTC/ETH use
-// the legacy 60 USDT minimum entry check.
+// AssetClass 选择交易对象的风控档位。XYZ 传统金融资产与 BTC/ETH 共用较高的
+// 名义价值和杠杆档位，但仅 BTC/ETH 使用旧的 60 USDT 最低开仓检查。
 type AssetClass uint8
 
 const (
@@ -30,8 +29,7 @@ func ClassifyAsset(symbol string, isXYZ bool) AssetClass {
 	return AssetAltcoin
 }
 
-// RiskLimits is the complete deterministic input to the risk policy. Zero
-// values are normalized to the production defaults by NewRiskPolicy.
+// RiskLimits 是风控策略的完整确定性输入，零值会在 NewRiskPolicy 中归一化为生产默认值。
 type RiskLimits struct {
 	MaxPositions                 int
 	MajorMaxLeverage             int
@@ -106,10 +104,8 @@ type OpenPreflight struct {
 	Adjustments []RiskAdjustment
 }
 
-// PreflightOpen applies proposal-level constraints that do not need live
-// positions or free margin: leverage ownership, configured notional ceiling,
-// minimum entry size and risk/reward. The AI engine uses this before accepting
-// the response into the executable plan.
+// PreflightOpen 检查无需实时仓位或可用保证金的提议级约束：杠杆上限、配置的名义价值上限、
+// 最低开仓额和风险收益比。AI 引擎在接受响应进入可执行计划前调用。
 func (p RiskPolicy) PreflightOpen(open OpenPosition, accountEquity float64, class AssetClass) (OpenPreflight, error) {
 	result := OpenPreflight{Proposal: open}
 	maxLeverage := p.maxLeverage(class)
@@ -158,9 +154,8 @@ type OpenExecutionReview struct {
 	Adjustments []RiskAdjustment
 }
 
-// ReviewOpenForExecution is the authoritative sizing pass immediately before
-// an order is submitted. It uses fresh balance and position counts and returns
-// the exact leverage/notional that may be executed.
+// ReviewOpenForExecution 是提交订单前的权威仓位规模复核。它使用最新余额与持仓数，
+// 返回实际允许执行的杠杆和名义价值。
 func (p RiskPolicy) ReviewOpenForExecution(open OpenPosition, ctx ExecutionRiskContext) (OpenExecutionReview, error) {
 	if ctx.OpenPositions >= p.limits.MaxPositions {
 		return OpenExecutionReview{}, fmt.Errorf("❌ [RISK CONTROL] Already at max positions (%d/%d)", ctx.OpenPositions, p.limits.MaxPositions)
@@ -188,8 +183,7 @@ func (p RiskPolicy) ReviewOpenForExecution(open OpenPosition, ctx ExecutionRiskC
 		})
 	}
 
-	// Leave a buffer for fees, margin overhead and price movement between sizing
-	// and submission.
+	// 为手续费、保证金附加成本和计算规模到提交之间的价格变化预留缓冲。
 	const (
 		marginOverheadFactor     = 1.01
 		takerFeeRate             = 0.001
@@ -237,8 +231,8 @@ func (p RiskPolicy) minPreflightEntry(class AssetClass) float64 {
 }
 
 func riskReward(open OpenPosition) (ratio, riskPct, rewardPct float64) {
-	// Preserve the established 20% implied-entry reference used by the AI
-	// decision validator. This is a sanity ratio, not an execution fill price.
+	// 保留 AI 决策校验器既有的 20% 隐含入场参考点；该值只用于合理性比率检查，
+	// 不代表实际成交价。
 	entry := open.stopLoss + (open.takeProfit-open.stopLoss)*0.2
 	if entry == 0 {
 		return 0, 0, 0
@@ -256,8 +250,7 @@ func riskReward(open OpenPosition) (ratio, riskPct, rewardPct float64) {
 	return ratio, riskPct, rewardPct
 }
 
-// SortProposals returns close intents first, entries second and hold/wait last
-// while preserving original order inside each priority class.
+// SortProposals 按平仓、开仓、持有/等待排序，并在各优先级内部保留原始顺序。
 func SortProposals(proposals []Proposal) []Proposal {
 	if len(proposals) <= 1 {
 		return proposals

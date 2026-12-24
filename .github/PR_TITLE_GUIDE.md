@@ -1,18 +1,18 @@
-# PR Title Guide
+# PR 标题指南
 
-## 📋 Overview
+## 📋 概述
 
-We use the **Conventional Commits** format to maintain consistency in PR titles, but this is **recommended**, not mandatory. It will not prevent your PR from being merged.
+我们建议使用 **Conventional Commits** 格式保持 PR 标题一致。该格式属于建议，并非强制要求，不会阻止 PR 合并。
 
-## ✅ Recommended Format
+## ✅ 推荐格式
 
-```
+```text
 type(scope): description
 ```
 
-### Examples
+示例：
 
-```
+```text
 feat(trader): add new trading strategy
 fix(api): resolve authentication issue
 docs: update README
@@ -20,67 +20,59 @@ chore(deps): update dependencies
 ci(workflow): improve GitHub Actions
 ```
 
----
+## 📖 详细说明
 
-## 📖 Detailed Guide
+### 类型（必填）
 
-### Type - Required
+| 类型 | 含义 | 示例 |
+| --- | --- | --- |
+| `feat` | 新功能 | `feat(trader): add stop-loss feature` |
+| `fix` | 缺陷修复 | `fix(api): handle null response` |
+| `docs` | 文档修改 | `docs: update installation guide` |
+| `style` | 不改变功能的格式调整 | `style: format code with prettier` |
+| `refactor` | 重构 | `refactor(exchange): simplify connection logic` |
+| `perf` | 性能优化 | `perf(ai): optimize prompt processing` |
+| `test` | 新增或修改测试 | `test(trader): add unit tests` |
+| `chore` | 构建流程或辅助工具变更 | `chore: update dependencies` |
+| `ci` | CI/CD 变更 | `ci: add test coverage report` |
+| `security` | 安全修复 | `security: update vulnerable dependencies` |
+| `build` | 构建系统或外部依赖变更 | `build: upgrade webpack to v5` |
 
-Describes the type of change:
+### 范围（可选）
 
-| Type | Description | Example |
-|------|-------------|---------|
-| `feat` | New feature | `feat(trader): add stop-loss feature` |
-| `fix` | Bug fix | `fix(api): handle null response` |
-| `docs` | Documentation change | `docs: update installation guide` |
-| `style` | Code formatting (no functional change) | `style: format code with prettier` |
-| `refactor` | Code refactoring (neither feature nor fix) | `refactor(exchange): simplify connection logic` |
-| `perf` | Performance optimization | `perf(ai): optimize prompt processing` |
-| `test` | Add or modify tests | `test(trader): add unit tests` |
-| `chore` | Build process or auxiliary tool changes | `chore: update dependencies` |
-| `ci` | CI/CD related changes | `ci: add test coverage report` |
-| `security` | Security fixes | `security: update vulnerable dependencies` |
-| `build` | Build system or external dependency changes | `build: upgrade webpack to v5` |
-
-### Scope - Optional
-
-Describes the area affected by the change:
-
-| Scope | Description |
-|-------|-------------|
-| `exchange` | Exchange-related |
-| `trader` | Trader/trading strategy |
-| `ai` | AI model related |
-| `api` | API interface |
-| `ui` | User interface |
-| `frontend` | Frontend code |
-| `backend` | Backend code |
-| `security` | Security related |
-| `deps` | Dependencies |
-| `workflow` | GitHub Actions workflows |
-| `github` | GitHub configuration |
+| 范围 | 含义 |
+| --- | --- |
+| `exchange` | 交易所相关 |
+| `trader` | 交易员或交易策略 |
+| `ai` | AI 模型相关 |
+| `api` | API 接口 |
+| `ui` | 用户界面 |
+| `frontend` | 前端代码 |
+| `backend` | 后端代码 |
+| `security` | 安全相关 |
+| `deps` | 依赖 |
+| `workflow` | GitHub Actions 工作流 |
+| `github` | GitHub 配置 |
 | `actions` | GitHub Actions |
-| `config` | Configuration files |
-| `docker` | Docker related |
-| `build` | Build related |
-| `release` | Release related |
+| `config` | 配置文件 |
+| `docker` | Docker 相关 |
+| `build` | 构建相关 |
+| `release` | 发布相关 |
 
-**Note:** If the change affects multiple scopes, you can omit the scope or choose the most relevant one.
+改动涉及多个范围时可以省略范围，或选择最主要的范围。
 
-### Description - Required
+### 描述（必填）
 
-- Use present tense ("add" not "added")
-- Start with lowercase
-- No period at the end
-- Concisely describe what changed
+- 使用一般现在时，例如 `add` 而不是 `added`。
+- 以小写字母开头。
+- 末尾不加句号。
+- 简洁说明改了什么。
 
----
+## 🎯 完整示例
 
-## 🎯 Complete Examples
+推荐标题：
 
-### ✅ Good PR Titles
-
-```
+```text
 feat(trader): add risk management system
 fix(exchange): resolve connection timeout issue
 docs: add API documentation for trading endpoints
@@ -94,212 +86,52 @@ security(api): fix SQL injection vulnerability
 build(docker): optimize Docker image size
 ```
 
-### ⚠️ Titles That Need Improvement
+需要改进的标题：
 
-| Poor Title | Issue | Improved |
-|-----------|-------|----------|
-| `update code` | Too vague | `refactor(trader): simplify order execution logic` |
-| `Fixed bug` | Capitalized, not specific | `fix(api): handle edge case in login` |
-| `Add new feature.` | Has period, not specific | `feat(ui): add dark mode toggle` |
-| `changes` | Doesn't follow format | `chore: update dependencies` |
-| `feat: Added new trading algo` | Wrong tense | `feat(trader): add new trading algorithm` |
+| 不推荐的标题 | 问题 | 改进示例 |
+| --- | --- | --- |
+| `update code` | 过于模糊 | `refactor(trader): simplify order execution logic` |
+| `Fixed bug` | 首字母大写且不具体 | `fix(api): handle edge case in login` |
+| `Add new feature.` | 有多余句号且不具体 | `feat(ui): add dark mode toggle` |
+| `changes` | 不符合格式 | `chore: update dependencies` |
+| `feat: Added new trading algo` | 时态错误 | `feat(trader): add new trading algorithm` |
 
----
+## 🤖 自动检查行为
 
-## 🤖 Automated Check Behavior
+当标题不符合格式时：
 
-### When PR Title Doesn't Follow Format
+1. **不会阻止合并**：检查项标记为建议性质。
+2. **给出友好提醒**：机器人会在 PR 中评论格式说明和示例。
+3. **可随时更新**：修改标题后会自动重新检查，无需关闭并重新打开 PR。
 
-1. **Won't block merging** ✅
-   - Check is marked as "advisory"
-   - PR can still be reviewed and merged
+## 🔧 配置说明
 
-2. **Provides friendly reminder** 💬
-   - Bot will comment on the PR
-   - Provides format guidance and examples
-   - Suggests how to improve the title
+支持的类型和范围配置在 `.github/workflows/pr-checks.yml`。新增范围时需要同步更新：
 
-3. **Can be updated anytime** 🔄
-   - Re-checks after updating PR title
-   - No need to close and reopen PR
+1. `.github/workflows/pr-checks.yml` 中的 `scopes`。
+2. `.github/workflows/pr-checks-run.yml` 中的正则（可选）。
+3. 本指南。
 
-### Example Comment
+## 📚 为什么使用 Conventional Commits
 
-If your PR title is `update workflow`, you'll receive a comment like this:
+- 自动生成分类清晰的更新日志。
+- 配合语义化版本：`feat` 对应 MINOR，`fix` 对应 PATCH，`BREAKING CHANGE` 对应 MAJOR。
+- 让 PR 目的和 Git 历史更易读。
+- 统一团队提交风格。
 
-```markdown
-## ⚠️ PR Title Format Suggestion
+## ❓ 常见问题
 
-Your PR title doesn't follow the Conventional Commits format,
-but this won't block your PR from being merged.
+**必须遵守吗？** 不是，只是推荐格式。
 
-**Current title:** `update workflow`
+**忘记格式怎么办？** 根据机器人评论修改标题即可。
 
-**Recommended format:** `type(scope): description`
+**一个 PR 可以包含多种改动吗？** 可以，建议选择主要类型，或拆分为多个更易审查的 PR。
 
-### Valid types:
-feat, fix, docs, style, refactor, perf, test, chore, ci, security, build
+**可以省略范围吗？** 可以，范围是可选项。
 
-### Common scopes (optional):
-exchange, trader, ai, api, ui, frontend, backend, security, deps,
-workflow, github, actions, config, docker, build, release
+**如何标记破坏性变更？** 在类型后添加 `!`，或在描述中写入 `BREAKING CHANGE:`。
 
-### Examples:
-- feat(trader): add new trading strategy
-- fix(api): resolve authentication issue
-- docs: update README
-- chore(deps): update dependencies
-- ci(workflow): improve GitHub Actions
-
-**Note:** This is a suggestion to improve consistency.
-Your PR can still be reviewed and merged.
-```
-
----
-
-## 🔧 Configuration Details
-
-### Supported Types
-
-Configured in `.github/workflows/pr-checks.yml`:
-
-```yaml
-types: |
-  feat
-  fix
-  docs
-  style
-  refactor
-  perf
-  test
-  chore
-  ci
-  security
-  build
-```
-
-### Supported Scopes
-
-```yaml
-scopes: |
-  exchange
-  trader
-  ai
-  api
-  ui
-  frontend
-  backend
-  security
-  deps
-  workflow
-  github
-  actions
-  config
-  docker
-  build
-  release
-```
-
-### Adding New Scopes
-
-If you need to add a new scope:
-
-1. Add it to the `scopes` section in `.github/workflows/pr-checks.yml`
-2. Update the regex in `.github/workflows/pr-checks-run.yml` (optional)
-3. Update this documentation
-
----
-
-## 📚 Why Use Conventional Commits?
-
-### Benefits
-
-1. **Automated Changelog** 📝
-   - Automatically generate version changelogs
-   - Clearly categorize different types of changes
-
-2. **Semantic Versioning** 🔢
-   - `feat` → MINOR version (1.1.0)
-   - `fix` → PATCH version (1.0.1)
-   - `BREAKING CHANGE` → MAJOR version (2.0.0)
-
-3. **Better Readability** 👀
-   - Understand PR purpose at a glance
-   - Easier to browse Git history
-
-4. **Team Collaboration** 🤝
-   - Unified commit style
-   - Reduces communication overhead
-
-### Example: Auto-generated Changelog
-
-```markdown
-## v1.2.0 (2025-11-02)
-
-### Features
-- **trader**: add risk management system (#123)
-- **ui**: add dark mode toggle (#125)
-
-### Bug Fixes
-- **api**: resolve authentication issue (#124)
-- **exchange**: fix connection timeout (#126)
-
-### Documentation
-- update API documentation (#127)
-```
-
----
-
-## 🎓 Learning Resources
-
-- **Conventional Commits:** https://www.conventionalcommits.org/
-- **Angular Commit Guidelines:** https://github.com/angular/angular/blob/main/CONTRIBUTING.md#commit
-- **Semantic Versioning:** https://semver.org/
-
----
-
-## ❓ FAQ
-
-### Q: Must I follow this format?
-
-**A:** No. This is recommended but not mandatory. It won't block your PR from being merged. However, following the format improves project maintainability.
-
-### Q: What if I forget?
-
-**A:** The bot will remind you in the PR comments. You can update the title anytime.
-
-### Q: Can I make multiple types of changes in one PR?
-
-**A:** Yes, but it's recommended to:
-- Choose the most significant type
-- Or consider splitting into multiple PRs (easier to review)
-
-### Q: Can I omit the scope?
-
-**A:** Yes. `requireScope: false` means scope is optional.
-
-Example: `docs: update README` (no scope is fine)
-
-### Q: How do I add a new type or scope?
-
-**A:** Submit a PR to modify `.github/workflows/pr-checks.yml` and document the purpose of the new item in this guide.
-
-### Q: How do I indicate Breaking Changes?
-
-**A:** Add `BREAKING CHANGE:` in the description or add `!` after the type:
-
-```
-feat!: remove deprecated API
-feat(api)!: change authentication method
-
-BREAKING CHANGE: The old /auth endpoint is removed
-```
-
----
-
-## 📊 Statistics
-
-Want to see the commit type distribution in your project? Run:
+## 📊 提交类型统计
 
 ```bash
 git log --oneline --no-merges | \
@@ -307,16 +139,10 @@ git log --oneline --no-merges | \
   cut -d' ' -f2 | sort | uniq -c | sort -rn
 ```
 
----
+## ✅ 提交前检查
 
-## ✅ Quick Checklist
-
-Before submitting a PR, check if your title:
-
-- [ ] Contains a valid type (feat, fix, docs, etc.)
-- [ ] Starts with lowercase
-- [ ] Uses present tense ("add" not "added")
-- [ ] Is concise (preferably under 50 characters)
-- [ ] Accurately describes the change
-
-**Remember:** These are recommendations, not requirements!
+- [ ] 包含有效类型。
+- [ ] 以小写字母开头。
+- [ ] 使用一般现在时。
+- [ ] 表达简洁，最好少于 50 个字符。
+- [ ] 准确描述改动内容。

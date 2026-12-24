@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// Hard limits to prevent token explosion in AI requests
+// 用于防止 AI 请求中 token 数量爆炸的硬性限制
 const (
 	MaxCandidateCoins = 10
 	MaxPositions      = 8
@@ -32,16 +32,16 @@ const (
 	MaxConfidence     = 100
 )
 
-// ClampLimits enforces product-level limits on strategy config to prevent token overflow.
+// ClampLimits 对策略配置施加产品级限制，防止 token 溢出。
 func (c *StrategyConfig) ClampLimits() {
 	c.NormalizeProductSchema()
 
-	// Clamp static coins
+	// 限制静态币种数量
 	if len(c.CoinSource.StaticCoins) > MaxCandidateCoins {
 		c.CoinSource.StaticCoins = c.CoinSource.StaticCoins[:MaxCandidateCoins]
 	}
 
-	// Clamp kline count
+	// 限制 K 线数量
 	if c.Indicators.Klines.PrimaryCount < MinKlineCount {
 		c.Indicators.Klines.PrimaryCount = MinKlineCount
 	}
@@ -52,12 +52,12 @@ func (c *StrategyConfig) ClampLimits() {
 		c.Indicators.Klines.LongerCount = MaxKlineCount
 	}
 
-	// Clamp timeframes
+	// 限制时间周期数量
 	if len(c.Indicators.Klines.SelectedTimeframes) > MaxTimeframes {
 		c.Indicators.Klines.SelectedTimeframes = c.Indicators.Klines.SelectedTimeframes[:MaxTimeframes]
 	}
 
-	// Clamp max positions
+	// 限制最大持仓数
 	if c.RiskControl.MaxPositions < 1 {
 		c.RiskControl.MaxPositions = 1
 	}
@@ -65,7 +65,7 @@ func (c *StrategyConfig) ClampLimits() {
 		c.RiskControl.MaxPositions = MaxPositions
 	}
 
-	// Clamp leverage limits to the same bounds as the manual config UI.
+	// 将杠杆限制收紧到与手动配置界面相同的范围。
 	if c.RiskControl.BTCETHMaxLeverage < MinLeverage {
 		c.RiskControl.BTCETHMaxLeverage = MinLeverage
 	}
@@ -79,7 +79,7 @@ func (c *StrategyConfig) ClampLimits() {
 		c.RiskControl.AltcoinMaxLeverage = MaxAltLeverage
 	}
 
-	// Clamp position value ratio limits.
+	// 限制仓位价值比例。
 	if c.RiskControl.BTCETHMaxPositionValueRatio < MinPositionRatio {
 		c.RiskControl.BTCETHMaxPositionValueRatio = MinPositionRatio
 	}
@@ -93,7 +93,7 @@ func (c *StrategyConfig) ClampLimits() {
 		c.RiskControl.AltcoinMaxPositionValueRatio = MaxPositionRatio
 	}
 
-	// Clamp risk parameters and entry requirements.
+	// 限制风控参数和入场要求。
 	if c.RiskControl.MinRiskRewardRatio < MinRiskReward {
 		c.RiskControl.MinRiskRewardRatio = MinRiskReward
 	}
@@ -120,9 +120,9 @@ func (c *StrategyConfig) ClampLimits() {
 	}
 }
 
-// NormalizeProductSchema keeps saved strategy JSON aligned with the product
-// editor schema. LLMs may emit user-facing labels such as "Hyper Rank";
-// persistence must use the exact frontend/backend enum values.
+// NormalizeProductSchema 使保存的策略 JSON 与产品
+// 编辑器 schema 保持一致。LLM 可能输出诸如 "Hyper Rank" 这样的用户可见标签；
+// 持久化时必须使用前后端约定的精确枚举值。
 func (c *StrategyConfig) NormalizeProductSchema() {
 	c.StrategyType = normalizeStrategyType(c.StrategyType)
 	c.CoinSource.StaticCoins = normalizeSymbols(c.CoinSource.StaticCoins)
@@ -319,8 +319,8 @@ func normalizeTimeframe(value string) string {
 	return value
 }
 
-// MergeStrategyConfig applies a partial JSON-style patch onto a full strategy config.
-// Nested objects are merged recursively so omitted fields keep their previous values.
+// MergeStrategyConfig 将部分 JSON 风格的补丁应用到完整策略配置上。
+// 嵌套对象会递归合并，因此未提供的字段保留原有值。
 func MergeStrategyConfig(base StrategyConfig, patch map[string]any) (StrategyConfig, error) {
 	baseJSON, err := json.Marshal(base)
 	if err != nil {
@@ -477,12 +477,12 @@ func StrategyClampWarnings(before, after StrategyConfig, lang string) []string {
 	return warnings
 }
 
-// StrategyStore strategy storage
+// StrategyStore 策略存储
 type StrategyStore struct {
 	db *gorm.DB
 }
 
-// Strategy strategy configuration
+// Strategy 策略配置
 type Strategy struct {
 	ID            string    `gorm:"primaryKey" json:"id"`
 	UserID        string    `gorm:"column:user_id;not null;default:'';index" json:"user_id"`
@@ -490,8 +490,8 @@ type Strategy struct {
 	Description   string    `gorm:"default:''" json:"description"`
 	IsActive      bool      `gorm:"column:is_active;default:false;index" json:"is_active"`
 	IsDefault     bool      `gorm:"column:is_default;default:false" json:"is_default"`
-	IsPublic      bool      `gorm:"column:is_public;default:false;index" json:"is_public"`    // whether visible in strategy market
-	ConfigVisible bool      `gorm:"column:config_visible;default:true" json:"config_visible"` // whether config details are visible
+	IsPublic      bool      `gorm:"column:is_public;default:false;index" json:"is_public"`    // 是否在策略市场可见
+	ConfigVisible bool      `gorm:"column:config_visible;default:true" json:"config_visible"` // 是否公开配置详情
 	Config        string    `gorm:"not null;default:'{}'" json:"config"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
@@ -499,35 +499,35 @@ type Strategy struct {
 
 func (Strategy) TableName() string { return "strategies" }
 
-// StrategyConfig strategy configuration details (JSON structure)
+// StrategyConfig 策略配置详情（JSON 结构）
 type StrategyConfig struct {
-	// SchemaVersion versions executable/persisted strategy semantics. Unversioned
-	// legacy payloads are migrated to the current version on decode.
+	// SchemaVersion 为可执行/持久化的策略语义提供版本。未带版本的
+	// 旧载荷会在解码时迁移到当前版本。
 	SchemaVersion int `json:"-"`
-	// Strategy type: "ai_trading" (default) or "grid_trading"
+	// 策略类型："ai_trading"（默认）或 "grid_trading"
 	StrategyType string `json:"strategy_type,omitempty"`
 
-	// language setting: "zh" for Chinese, "en" for English
-	// This determines the language used for data formatting and prompt generation
+	// 语言设置："zh" 表示中文，"en" 表示英文
+	// 这决定数据格式化和提示词生成所使用的语言
 	Language string `json:"language,omitempty"`
-	// AI trading configuration fields are kept on the Go struct for engine
-	// compatibility, but JSON persistence nests them under ai_config.
+	// AI 交易配置字段保留在 Go 结构体上，供引擎
+	// 兼容使用，但 JSON 持久化时会将其嵌套在 ai_config 下。
 	CoinSource     CoinSourceConfig     `json:"-"`
 	Indicators     IndicatorConfig      `json:"-"`
 	CustomPrompt   string               `json:"-"`
 	RiskControl    RiskControlConfig    `json:"-"`
 	PromptSections PromptSectionsConfig `json:"-"`
 
-	// Grid trading configuration (only used when StrategyType == "grid_trading")
+	// 网格交易配置（仅在 StrategyType == "grid_trading" 时使用）
 	GridConfig *GridStrategyConfig `json:"grid_config,omitempty"`
 
-	// Publish settings are shared by AI and grid strategies. The database still
-	// stores the authoritative booleans on Strategy, but config JSON may carry
-	// this object for agent/frontend schema consistency.
+	// 发布设置由 AI 策略和网格策略共享。数据库仍
+	// 将权威布尔值存储在 Strategy 上，但配置 JSON 可携带
+	// 此对象，以保持 agent/前端 schema 的一致性。
 	PublishConfig *PublishStrategyConfig `json:"publish_config,omitempty"`
 }
 
-// AIStrategyConfig contains fields only used by AI trading strategies.
+// AIStrategyConfig 包含仅由 AI 交易策略使用的字段。
 type AIStrategyConfig struct {
 	CoinSource     CoinSourceConfig     `json:"coin_source"`
 	Indicators     IndicatorConfig      `json:"indicators"`
@@ -536,14 +536,14 @@ type AIStrategyConfig struct {
 	PromptSections PromptSectionsConfig `json:"prompt_sections"`
 }
 
-// PublishStrategyConfig contains settings shared by all strategy types.
+// PublishStrategyConfig 包含所有策略类型共享的设置。
 type PublishStrategyConfig struct {
 	IsPublic      bool `json:"is_public"`
 	ConfigVisible bool `json:"config_visible"`
 }
 
-// MarshalJSON writes the product-facing strategy schema:
-// strategy_type + grid_config or ai_config + shared publish_config.
+// MarshalJSON 输出面向产品的策略 schema：
+// strategy_type + grid_config 或 ai_config + 共享的 publish_config。
 func (c StrategyConfig) MarshalJSON() ([]byte, error) {
 	strategyType := strings.TrimSpace(c.StrategyType)
 	if strategyType == "" {
@@ -582,8 +582,8 @@ func (c StrategyConfig) MarshalJSON() ([]byte, error) {
 	return json.Marshal(out)
 }
 
-// UnmarshalJSON accepts both the new nested schema and old flat configs. Old
-// top-level AI fields are normalized into the Go compatibility fields.
+// UnmarshalJSON 同时接受新的嵌套 schema 和旧的扁平配置。旧的
+// 顶层 AI 字段会被规范化到 Go 兼容字段中。
 func (c *StrategyConfig) UnmarshalJSON(data []byte) error {
 	type rawStrategyConfig struct {
 		SchemaVersion int                    `json:"schema_version"`
@@ -647,172 +647,172 @@ func (c *StrategyConfig) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// GridStrategyConfig grid trading specific configuration
+// GridStrategyConfig 网格交易专用配置
 type GridStrategyConfig struct {
-	// Trading pair (e.g., "BTCUSDT")
+	// 交易对（例如 "BTCUSDT"）
 	Symbol string `json:"symbol"`
-	// Number of grid levels (5-50)
+	// 网格层数（5-50）
 	GridCount int `json:"grid_count"`
-	// Total investment in USDT
+	// 以 USDT 计的总投入
 	TotalInvestment float64 `json:"total_investment"`
-	// Leverage (1-20)
+	// 杠杆倍数（1-20）
 	Leverage int `json:"leverage"`
-	// Upper price boundary (0 = auto-calculate from ATR)
+	// 价格上限（0 = 根据 ATR 自动计算）
 	UpperPrice float64 `json:"upper_price"`
-	// Lower price boundary (0 = auto-calculate from ATR)
+	// 价格下限（0 = 根据 ATR 自动计算）
 	LowerPrice float64 `json:"lower_price"`
-	// Use ATR to auto-calculate bounds
+	// 使用 ATR 自动计算上下界
 	UseATRBounds bool `json:"use_atr_bounds"`
-	// ATR multiplier for bound calculation (default 2.0)
+	// 计算边界所用的 ATR 倍数（默认 2.0）
 	ATRMultiplier float64 `json:"atr_multiplier"`
-	// Position distribution: "uniform" | "gaussian" | "pyramid"
+	// 仓位分布："uniform" | "gaussian" | "pyramid"
 	Distribution string `json:"distribution"`
-	// Maximum drawdown percentage before emergency exit
+	// 触发紧急退出前的最大回撤百分比
 	MaxDrawdownPct float64 `json:"max_drawdown_pct"`
-	// Stop loss percentage per position
+	// 单个仓位的止损百分比
 	StopLossPct float64 `json:"stop_loss_pct"`
-	// Daily loss limit percentage
+	// 每日亏损限额百分比
 	DailyLossLimitPct float64 `json:"daily_loss_limit_pct"`
-	// Use maker-only orders for lower fees
+	// 仅使用 maker 订单以降低手续费
 	UseMakerOnly bool `json:"use_maker_only"`
-	// Enable automatic grid direction adjustment based on box breakouts
+	// 根据箱体突破自动调整网格方向
 	EnableDirectionAdjust bool `json:"enable_direction_adjust"`
-	// Direction bias ratio for long_bias/short_bias modes (default 0.7 = 70%/30%)
+	// long_bias/short_bias 模式下的方向偏置比例（默认 0.7 = 70%/30%）
 	DirectionBiasRatio float64 `json:"direction_bias_ratio"`
 }
 
-// PromptSectionsConfig editable sections of System Prompt
+// PromptSectionsConfig 系统提示词的可编辑部分
 type PromptSectionsConfig struct {
-	// role definition (title + description)
+	// 角色定义（标题 + 描述）
 	RoleDefinition string `json:"role_definition,omitempty"`
-	// trading frequency awareness
+	// 交易频率意识
 	TradingFrequency string `json:"trading_frequency,omitempty"`
-	// entry standards
+	// 入场标准
 	EntryStandards string `json:"entry_standards,omitempty"`
-	// decision process
+	// 决策流程
 	DecisionProcess string `json:"decision_process,omitempty"`
 }
 
-// CoinSourceConfig coin source configuration
+// CoinSourceConfig 币种来源配置
 type CoinSourceConfig struct {
-	// source type shown in the product editor: "static" | "hyper_all" | "hyper_main" | "hyper_rank"
+	// 产品编辑器中显示的来源类型："static" | "hyper_all" | "hyper_main" | "hyper_rank"
 	SourceType string `json:"source_type"`
-	// static coin list (used when source_type = "static")
+	// 静态币种列表（source_type = "static" 时使用）
 	StaticCoins []string `json:"static_coins,omitempty"`
-	// excluded coins list (filtered out from all sources)
+	// 排除的币种列表（从所有来源中过滤掉）
 	ExcludedCoins []string `json:"excluded_coins,omitempty"`
-	// whether to use Hyperliquid All coins (all available perp pairs)
+	// 是否使用 Hyperliquid 全部币种（所有可用的永续合约交易对）
 	UseHyperAll bool `json:"use_hyper_all"`
-	// whether to use Hyperliquid Main coins (top N by 24h volume)
+	// 是否使用 Hyperliquid 主流币种（按 24 小时成交量排名前 N）
 	UseHyperMain bool `json:"use_hyper_main"`
-	// Hyperliquid Main maximum count (default 20)
+	// Hyperliquid 主流币种最大数量（默认 20）
 	HyperMainLimit int `json:"hyper_main_limit,omitempty"`
-	// Hyperliquid dynamic ranking category: stock, commodity, index, forex, pre_ipo, crypto, all
+	// Hyperliquid 动态排名类别：stock、commodity、index、forex、pre_ipo、crypto、all
 	HyperRankCategory string `json:"hyper_rank_category,omitempty"`
-	// Hyperliquid dynamic ranking direction: gainers, losers, volume
+	// Hyperliquid 动态排名方向：gainers、losers、volume
 	HyperRankDirection string `json:"hyper_rank_direction,omitempty"`
-	// Hyperliquid dynamic ranking maximum count. Defaults to 5 and is hard capped at 10 for AI context safety.
+	// Hyperliquid 动态排名最大数量。默认 5，为保障 AI 上下文安全硬性上限为 10。
 	HyperRankLimit int `json:"hyper_rank_limit,omitempty"`
 }
 
-// IndicatorConfig indicator configuration
+// IndicatorConfig 指标配置
 type IndicatorConfig struct {
-	// K-line configuration
+	// K 线配置
 	Klines KlineConfig `json:"klines"`
-	// raw kline data (OHLCV) - always enabled, required for AI analysis
+	// 原始 K 线数据（OHLCV）—— 始终启用，是 AI 分析的必需数据
 	EnableRawKlines bool `json:"enable_raw_klines"`
-	// technical indicator switches
+	// 技术指标开关
 	EnableEMA         bool `json:"enable_ema"`
 	EnableMACD        bool `json:"enable_macd"`
 	EnableRSI         bool `json:"enable_rsi"`
 	EnableATR         bool `json:"enable_atr"`
-	EnableBOLL        bool `json:"enable_boll"` // Bollinger Bands
+	EnableBOLL        bool `json:"enable_boll"` // 布林带
 	EnableVolume      bool `json:"enable_volume"`
-	EnableOI          bool `json:"enable_oi"`           // open interest
-	EnableFundingRate bool `json:"enable_funding_rate"` // funding rate
-	// EMA period configuration
-	EMAPeriods []int `json:"ema_periods,omitempty"` // default [20, 50]
-	// RSI period configuration
-	RSIPeriods []int `json:"rsi_periods,omitempty"` // default [7, 14]
-	// ATR period configuration
-	ATRPeriods []int `json:"atr_periods,omitempty"` // default [14]
-	// BOLL period configuration (period, standard deviation multiplier is fixed at 2)
-	BOLLPeriods []int `json:"boll_periods,omitempty"` // default [20] - can select multiple timeframes
-	// external data sources
+	EnableOI          bool `json:"enable_oi"`           // 未平仓合约量
+	EnableFundingRate bool `json:"enable_funding_rate"` // 资金费率
+	// EMA 周期配置
+	EMAPeriods []int `json:"ema_periods,omitempty"` // 默认 [20, 50]
+	// RSI 周期配置
+	RSIPeriods []int `json:"rsi_periods,omitempty"` // 默认 [7, 14]
+	// ATR 周期配置
+	ATRPeriods []int `json:"atr_periods,omitempty"` // 默认 [14]
+	// BOLL 周期配置（周期；标准差倍数固定为 2）
+	BOLLPeriods []int `json:"boll_periods,omitempty"` // 默认 [20] —— 可选择多个时间周期
+	// 外部数据源
 	ExternalDataSources []ExternalDataSource `json:"external_data_sources,omitempty"`
 }
 
-// KlineConfig K-line configuration
+// KlineConfig K 线配置
 type KlineConfig struct {
-	// primary timeframe: "1m", "3m", "5m", "15m", "1h", "4h"
+	// 主时间周期："1m"、"3m"、"5m"、"15m"、"1h"、"4h"
 	PrimaryTimeframe string `json:"primary_timeframe"`
-	// primary timeframe K-line count
+	// 主时间周期的 K 线数量
 	PrimaryCount int `json:"primary_count"`
-	// longer timeframe
+	// 更长的时间周期
 	LongerTimeframe string `json:"longer_timeframe,omitempty"`
-	// longer timeframe K-line count
+	// 更长时间周期的 K 线数量
 	LongerCount int `json:"longer_count,omitempty"`
-	// whether to enable multi-timeframe analysis
+	// 是否启用多时间周期分析
 	EnableMultiTimeframe bool `json:"enable_multi_timeframe"`
-	// selected timeframe list (new: supports multi-timeframe selection)
+	// 选中的时间周期列表（新增：支持多时间周期选择）
 	SelectedTimeframes []string `json:"selected_timeframes,omitempty"`
 }
 
-// ExternalDataSource external data source configuration
+// ExternalDataSource 外部数据源配置
 type ExternalDataSource struct {
-	Name        string            `json:"name"`   // data source name
-	Type        string            `json:"type"`   // type: "api" | "webhook"
-	URL         string            `json:"url"`    // API URL
-	Method      string            `json:"method"` // HTTP method
+	Name        string            `json:"name"`   // 数据源名称
+	Type        string            `json:"type"`   // 类型："api" | "webhook"
+	URL         string            `json:"url"`    // API 地址
+	Method      string            `json:"method"` // HTTP 方法
 	Headers     map[string]string `json:"headers,omitempty"`
-	DataPath    string            `json:"data_path,omitempty"`    // JSON data path
-	RefreshSecs int               `json:"refresh_secs,omitempty"` // refresh interval (seconds)
+	DataPath    string            `json:"data_path,omitempty"`    // JSON 数据路径
+	RefreshSecs int               `json:"refresh_secs,omitempty"` // 刷新间隔（秒）
 }
 
-// RiskControlConfig risk control configuration
+// RiskControlConfig 风控配置
 type RiskControlConfig struct {
-	// Max number of coins held simultaneously (CODE ENFORCED)
+	// 同时持有的最大币种数（由代码强制）
 	MaxPositions int `json:"max_positions"`
 
-	// BTC/ETH exchange leverage for opening positions (AI guided)
+	// 开仓时 BTC/ETH 的交易所杠杆（AI 指导）
 	BTCETHMaxLeverage int `json:"btc_eth_max_leverage"`
-	// Altcoin exchange leverage for opening positions (AI guided)
+	// 开仓时山寨币的交易所杠杆（AI 指导）
 	AltcoinMaxLeverage int `json:"altcoin_max_leverage"`
 
-	// BTC/ETH single position max value = equity × this ratio (CODE ENFORCED, default: 5)
+	// BTC/ETH 单仓最大价值 = 净值 × 此比例（由代码强制，默认：5）
 	BTCETHMaxPositionValueRatio float64 `json:"btc_eth_max_position_value_ratio"`
-	// Altcoin single position max value = equity × this ratio (CODE ENFORCED, default: 1)
+	// 山寨币单仓最大价值 = 净值 × 此比例（由代码强制，默认：1）
 	AltcoinMaxPositionValueRatio float64 `json:"altcoin_max_position_value_ratio"`
 
-	// Max margin utilization (e.g. 0.9 = 90%) (CODE ENFORCED)
+	// 最大保证金利用率（例如 0.9 = 90%）（由代码强制）
 	MaxMarginUsage float64 `json:"max_margin_usage"`
-	// Min position size in USDT (CODE ENFORCED)
+	// 最小仓位规模，以 USDT 计（由代码强制）
 	MinPositionSize float64 `json:"min_position_size"`
 
-	// Min take_profit / stop_loss ratio (AI guided)
+	// 最小 take_profit / stop_loss 比率（AI 指导）
 	MinRiskRewardRatio float64 `json:"min_risk_reward_ratio"`
-	// Min AI confidence to open position (AI guided)
+	// 开仓所需的最低 AI 置信度（AI 指导）
 	MinConfidence int `json:"min_confidence"`
 }
 
-// NewStrategyStore creates a new StrategyStore
+// NewStrategyStore 创建新的 StrategyStore
 func NewStrategyStore(db *gorm.DB) *StrategyStore {
 	return &StrategyStore{db: db}
 }
 
 func (s *StrategyStore) initTables() error {
-	// AutoMigrate will add missing columns without dropping existing data
+	// AutoMigrate 会添加缺失的列，不会丢弃现有数据
 	return s.db.AutoMigrate(&Strategy{})
 }
 
 func (s *StrategyStore) initDefaultData() error {
-	// No longer pre-populate strategies - create on demand when user configures
+	// 不再预置策略 —— 在用户配置时按需创建
 	return nil
 }
 
-// GetDefaultStrategyConfig returns the default strategy configuration for the given language
+// GetDefaultStrategyConfig 返回指定语言的默认策略配置
 func GetDefaultStrategyConfig(lang string) StrategyConfig {
-	// Normalize language to "zh" or "en"
+	// 将语言规范化为 "zh" 或 "en"
 	normalizedLang := "en"
 	if lang == "zh" {
 		normalizedLang = "zh"
@@ -839,7 +839,7 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 				EnableMultiTimeframe: false,
 				SelectedTimeframes:   []string{"15m"},
 			},
-			EnableRawKlines:   true, // Required - raw OHLCV data for AI analysis
+			EnableRawKlines:   true, // 必需 —— 用于 AI 分析的原始 OHLCV 数据
 			EnableEMA:         true,
 			EnableMACD:        true,
 			EnableRSI:         true,
@@ -854,15 +854,15 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 			BOLLPeriods:       []int{20},
 		},
 		RiskControl: RiskControlConfig{
-			MaxPositions:                 3,   // Hold up to 3 instruments simultaneously (CODE ENFORCED)
-			BTCETHMaxLeverage:            10,  // BTC/ETH exchange leverage (AI guided)
-			AltcoinMaxLeverage:           10,  // Altcoin exchange leverage (AI guided)
-			BTCETHMaxPositionValueRatio:  5.0, // Per-position notional = equity × 5 for BTC/ETH
-			AltcoinMaxPositionValueRatio: 1.0, // Per-position notional = equity × 1 for altcoins
-			MaxMarginUsage:               0.9, // Use up to 90% margin
-			MinPositionSize:              12,  // Min 12 USDT per position (CODE ENFORCED)
-			MinRiskRewardRatio:           3.0, // Min 3:1 profit/loss ratio (AI guided)
-			MinConfidence:                75,  // Min 75% confidence (AI guided)
+			MaxPositions:                 3,   // 最多同时持有 3 个交易标的（由代码强制）
+			BTCETHMaxLeverage:            10,  // BTC/ETH 的交易所杠杆（AI 指导）
+			AltcoinMaxLeverage:           10,  // 山寨币的交易所杠杆（AI 指导）
+			BTCETHMaxPositionValueRatio:  5.0, // BTC/ETH 单仓名义价值 = 净值 × 5
+			AltcoinMaxPositionValueRatio: 1.0, // 山寨币单仓名义价值 = 净值 × 1
+			MaxMarginUsage:               0.9, // 保证金利用率最高 90%
+			MinPositionSize:              12,  // 单仓最低 12 USDT（由代码强制）
+			MinRiskRewardRatio:           3.0, // 最低盈亏比 3:1（AI 指导）
+			MinConfidence:                75,  // 最低置信度 75%（AI 指导）
 		},
 	}
 
@@ -911,12 +911,12 @@ Open a position only when multiple signals resonate: trend, momentum, volatility
 	return config
 }
 
-// Create create a strategy
+// Create 创建策略
 func (s *StrategyStore) Create(strategy *Strategy) error {
 	return s.db.Create(strategy).Error
 }
 
-// Update update a strategy
+// Update 更新策略
 func (s *StrategyStore) Update(strategy *Strategy) error {
 	return s.db.Model(&Strategy{}).
 		Where("id = ? AND user_id = ?", strategy.ID, strategy.UserID).
@@ -930,9 +930,9 @@ func (s *StrategyStore) Update(strategy *Strategy) error {
 		}).Error
 }
 
-// Delete delete a strategy
+// Delete 删除策略
 func (s *StrategyStore) Delete(userID, id string) error {
-	// do not allow deleting system default strategy
+	// 不允许删除系统默认策略
 	var st Strategy
 	if err := s.db.Where("id = ?", id).First(&st).Error; err == nil {
 		if st.IsDefault {
@@ -943,7 +943,7 @@ func (s *StrategyStore) Delete(userID, id string) error {
 		}
 	}
 
-	// Check if any trader references this strategy
+	// 检查是否有交易员引用此策略
 	var count int64
 	if err := s.db.Model(&Trader{}).
 		Where("user_id = ? AND strategy_id = ?", userID, id).
@@ -954,7 +954,7 @@ func (s *StrategyStore) Delete(userID, id string) error {
 	return s.db.Where("id = ? AND user_id = ?", id, userID).Delete(&Strategy{}).Error
 }
 
-// List get user's strategy list
+// List 获取用户的策略列表
 func (s *StrategyStore) List(userID string) ([]*Strategy, error) {
 	var strategies []*Strategy
 	err := s.db.Where("user_id = ? OR is_default = ?", userID, true).
@@ -966,7 +966,7 @@ func (s *StrategyStore) List(userID string) ([]*Strategy, error) {
 	return strategies, nil
 }
 
-// ListPublic get all public strategies for the strategy market
+// ListPublic 获取策略市场中的所有公开策略
 func (s *StrategyStore) ListPublic() ([]*Strategy, error) {
 	var strategies []*Strategy
 	err := s.db.Where("is_public = ?", true).
@@ -978,7 +978,7 @@ func (s *StrategyStore) ListPublic() ([]*Strategy, error) {
 	return strategies, nil
 }
 
-// Get get a single strategy
+// Get 获取单个策略
 func (s *StrategyStore) Get(userID, id string) (*Strategy, error) {
 	var st Strategy
 	err := s.db.Where("id = ? AND (user_id = ? OR is_default = ?)", id, userID, true).
@@ -989,12 +989,12 @@ func (s *StrategyStore) Get(userID, id string) (*Strategy, error) {
 	return &st, nil
 }
 
-// GetActive get user's currently active strategy
+// GetActive 获取用户当前激活的策略
 func (s *StrategyStore) GetActive(userID string) (*Strategy, error) {
 	var st Strategy
 	err := s.db.Where("user_id = ? AND is_active = ?", userID, true).First(&st).Error
 	if err == gorm.ErrRecordNotFound {
-		// no active strategy, return system default strategy
+		// 没有激活的策略时，返回系统默认策略
 		return s.GetDefault()
 	}
 	if err != nil {
@@ -1003,7 +1003,7 @@ func (s *StrategyStore) GetActive(userID string) (*Strategy, error) {
 	return &st, nil
 }
 
-// GetDefault get system default strategy
+// GetDefault 获取系统默认策略
 func (s *StrategyStore) GetDefault() (*Strategy, error) {
 	var st Strategy
 	err := s.db.Where("is_default = ?", true).First(&st).Error
@@ -1013,31 +1013,31 @@ func (s *StrategyStore) GetDefault() (*Strategy, error) {
 	return &st, nil
 }
 
-// SetActive set active strategy (will first deactivate other strategies)
+// SetActive 设置激活策略（会先停用其他策略）
 func (s *StrategyStore) SetActive(userID, strategyID string) error {
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		// first deactivate all strategies for the user
+		// 先停用该用户的所有策略
 		if err := tx.Model(&Strategy{}).Where("user_id = ?", userID).
 			Update("is_active", false).Error; err != nil {
 			return err
 		}
 
-		// activate specified strategy
+		// 激活指定策略
 		return tx.Model(&Strategy{}).
 			Where("id = ? AND (user_id = ? OR is_default = ?)", strategyID, userID, true).
 			Update("is_active", true).Error
 	})
 }
 
-// Duplicate duplicate a strategy (used to create custom strategy based on default strategy)
+// Duplicate 复制策略（用于基于默认策略创建自定义策略）
 func (s *StrategyStore) Duplicate(userID, sourceID, newID, newName string) error {
-	// get source strategy
+	// 获取源策略
 	source, err := s.Get(userID, sourceID)
 	if err != nil {
 		return fmt.Errorf("failed to get source strategy: %w", err)
 	}
 
-	// create new strategy
+	// 创建新策略
 	newStrategy := &Strategy{
 		ID:          newID,
 		UserID:      userID,
@@ -1051,7 +1051,7 @@ func (s *StrategyStore) Duplicate(userID, sourceID, newID, newName string) error
 	return s.Create(newStrategy)
 }
 
-// ParseConfig parse strategy configuration JSON
+// ParseConfig 解析策略配置 JSON
 func (s *Strategy) ParseConfig() (*StrategyConfig, error) {
 	var config StrategyConfig
 	if err := json.Unmarshal([]byte(s.Config), &config); err != nil {
@@ -1060,7 +1060,7 @@ func (s *Strategy) ParseConfig() (*StrategyConfig, error) {
 	return &config, nil
 }
 
-// SetConfig set strategy configuration
+// SetConfig 设置策略配置
 func (s *Strategy) SetConfig(config *StrategyConfig) error {
 	data, err := json.Marshal(config)
 	if err != nil {
@@ -1071,10 +1071,10 @@ func (s *Strategy) SetConfig(config *StrategyConfig) error {
 }
 
 // ============================================================================
-// Token Estimation
+// Token 估算
 // ============================================================================
 
-// TokenEstimate holds the result of token estimation
+// TokenEstimate 保存 token 估算结果
 type TokenEstimate struct {
 	Total       int            `json:"total"`
 	Breakdown   TokenBreakdown `json:"breakdown"`
@@ -1082,22 +1082,22 @@ type TokenEstimate struct {
 	Suggestions []string       `json:"suggestions"`
 }
 
-// TokenBreakdown shows estimated tokens per component
+// TokenBreakdown 显示各组成部分的估算 token 数
 type TokenBreakdown struct {
 	SystemPrompt  int `json:"system_prompt"`
 	MarketData    int `json:"market_data"`
 	FixedOverhead int `json:"fixed_overhead"`
 }
 
-// ModelLimit shows token usage against a specific model's context limit
+// ModelLimit 显示相对于特定模型上下文上限的 token 使用情况
 type ModelLimit struct {
 	Name         string `json:"name"`
 	ContextLimit int    `json:"context_limit"`
 	UsagePct     int    `json:"usage_pct"`
-	Level        string `json:"level"` // "ok" | "warning" | "danger"
+	Level        string `json:"level"` // 取值："ok" | "warning" | "danger"
 }
 
-// Context window sizes (tokens) for each model family
+// 各模型系列的上下文窗口大小（token）
 const (
 	contextLimitDeepSeek = 131_072   // 128K
 	contextLimitOpenAI   = 128_000   // 128K
@@ -1109,7 +1109,7 @@ const (
 	contextLimitMinimax  = 1_000_000 // 1M
 )
 
-// ModelContextLimits maps provider names to their context window sizes (in tokens)
+// ModelContextLimits 将 provider 名称映射到其上下文窗口大小（单位：token）
 var ModelContextLimits = map[string]int{
 	"deepseek": contextLimitDeepSeek,
 	"openai":   contextLimitOpenAI,
@@ -1121,31 +1121,31 @@ var ModelContextLimits = map[string]int{
 	"minimax":  contextLimitMinimax,
 }
 
-// GetContextLimit returns the context limit for a given provider
+// GetContextLimit 返回指定 provider 的上下文上限
 func GetContextLimit(provider string) int {
 	if limit, ok := ModelContextLimits[provider]; ok {
 		return limit
 	}
-	return contextLimitDeepSeek // safe default
+	return contextLimitDeepSeek // 安全默认值
 }
 
-// GetContextLimitForClient returns context limit for a provider+model pair.
+// GetContextLimitForClient 返回 provider 与 model 组合的上下文上限。
 func GetContextLimitForClient(provider, model string) int {
 	return GetContextLimit(provider)
 }
 
-// EstimateTokens estimates the total token count for a strategy configuration.
-// This is a pure computation based on config fields — no network calls.
+// EstimateTokens 估算策略配置的总 token 数。
+// 这是基于配置字段的纯计算，不发起网络请求。
 func (c *StrategyConfig) EstimateTokens() TokenEstimate {
 	breakdown := TokenBreakdown{}
 
-	// --- System Prompt ---
-	// Base system prompt: schema + role + rules + output format
-	baseChars := 4000 // English default
+	// --- 系统提示词 ---
+	// 基础系统提示词：schema + 角色 + 规则 + 输出格式
+	baseChars := 4000 // 英文默认值
 	if c.Language == "zh" {
 		baseChars = 3000
 	}
-	// Add prompt sections
+	// 加上提示词各部分
 	baseChars += len(c.PromptSections.RoleDefinition)
 	baseChars += len(c.PromptSections.TradingFrequency)
 	baseChars += len(c.PromptSections.EntryStandards)
@@ -1153,16 +1153,16 @@ func (c *StrategyConfig) EstimateTokens() TokenEstimate {
 	baseChars += len(c.CustomPrompt)
 
 	if c.Language == "zh" {
-		breakdown.SystemPrompt = baseChars / 2 // CJK: ~2 chars per token
+		breakdown.SystemPrompt = baseChars / 2 // CJK：约 2 个字符/token
 	} else {
-		breakdown.SystemPrompt = baseChars / 4 // English: ~4 chars per token
+		breakdown.SystemPrompt = baseChars / 4 // 英文：约 4 个字符/token
 	}
 
-	// --- Fixed Overhead ---
-	// Time, BTC price, account info, section headers
-	breakdown.FixedOverhead = 800 / 4 // ~200 tokens
+	// --- 固定开销 ---
+	// 时间、BTC 价格、账户信息、各部分标题
+	breakdown.FixedOverhead = 800 / 4 // 约 200 token
 
-	// --- Market Data ---
+	// --- 市场数据 ---
 	numCoins := c.getEffectiveCoinCount()
 	numTimeframes := c.getEffectiveTimeframeCount()
 	klineCount := c.Indicators.Klines.PrimaryCount
@@ -1170,13 +1170,13 @@ func (c *StrategyConfig) EstimateTokens() TokenEstimate {
 		klineCount = 20
 	}
 
-	// Per coin per timeframe: kline OHLCV rows
-	charsPerCoinTF := klineCount * 80 // each OHLCV line ~80 chars
+	// 每个币种每个时间周期的 K 线 OHLCV 行
+	charsPerCoinTF := klineCount * 80 // 每行 OHLCV 约 80 个字符
 
-	// Add enabled indicator overhead per timeframe
+	// 加上每个时间周期已启用指标的额外开销
 	indicatorCharsPerLine := 0
 	if c.Indicators.EnableEMA {
-		indicatorCharsPerLine += 20 // EMA values appended
+		indicatorCharsPerLine += 20 // 附加的 EMA 数值
 	}
 	if c.Indicators.EnableMACD {
 		indicatorCharsPerLine += 30
@@ -1197,18 +1197,18 @@ func (c *StrategyConfig) EstimateTokens() TokenEstimate {
 
 	totalMarketChars := numCoins * numTimeframes * charsPerCoinTF
 
-	// OI + Funding per coin
+	// 每个币种的 OI + 资金费率
 	if c.Indicators.EnableOI || c.Indicators.EnableFundingRate {
 		totalMarketChars += numCoins * 100
 	}
 
-	breakdown.MarketData = totalMarketChars / 4 // numeric data: ~4 chars per token
+	breakdown.MarketData = totalMarketChars / 4 // 数值数据：约 4 个字符/token
 
-	// --- Total with 15% safety margin ---
+	// --- 含 15% 安全余量的总计 ---
 	subtotal := breakdown.SystemPrompt + breakdown.MarketData + breakdown.FixedOverhead
 	total := subtotal * 115 / 100
 
-	// --- Model limits ---
+	// --- 模型上限 ---
 	modelLimits := make([]ModelLimit, 0, len(ModelContextLimits))
 	for name, limit := range ModelContextLimits {
 		pct := total * 100 / limit
@@ -1226,7 +1226,7 @@ func (c *StrategyConfig) EstimateTokens() TokenEstimate {
 		})
 	}
 
-	// Sort by usage_pct desc, then name asc for deterministic order
+	// 按 usage_pct 降序、名称升序排序，以保证顺序确定
 	sort.Slice(modelLimits, func(i, j int) bool {
 		if modelLimits[i].UsagePct != modelLimits[j].UsagePct {
 			return modelLimits[i].UsagePct > modelLimits[j].UsagePct
@@ -1234,9 +1234,9 @@ func (c *StrategyConfig) EstimateTokens() TokenEstimate {
 		return modelLimits[i].Name < modelLimits[j].Name
 	})
 
-	// --- Suggestions ---
+	// --- 建议 ---
 	var suggestions []string
-	// Find the strictest model (smallest context)
+	// 找出限制最严格的模型（上下文窗口最小）
 	minLimit := 0
 	for _, limit := range ModelContextLimits {
 		if minLimit == 0 || limit < minLimit {
@@ -1265,7 +1265,7 @@ func (c *StrategyConfig) EstimateTokens() TokenEstimate {
 	}
 }
 
-// getEffectiveCoinCount returns the estimated number of coins that will be analyzed
+// getEffectiveCoinCount 返回将要分析的预计币种数
 func (c *StrategyConfig) getEffectiveCoinCount() int {
 	count := 0
 	switch c.CoinSource.SourceType {
@@ -1286,7 +1286,7 @@ func (c *StrategyConfig) getEffectiveCoinCount() int {
 	return count
 }
 
-// getEffectiveTimeframeCount returns the number of timeframes that will be used
+// getEffectiveTimeframeCount 返回将要使用的时间周期数
 func (c *StrategyConfig) getEffectiveTimeframeCount() int {
 	if len(c.Indicators.Klines.SelectedTimeframes) > 0 {
 		return len(c.Indicators.Klines.SelectedTimeframes)

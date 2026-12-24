@@ -2,76 +2,76 @@ package mcp
 
 import "context"
 
-// Message represents a conversation message.
-// Supports plain messages (Role+Content), assistant tool-call messages (ToolCalls),
-// and tool result messages (Role="tool", ToolCallID, Content).
+// Message 表示一条对话消息。
+// 支持普通消息（Role+Content）、assistant 工具调用消息（ToolCalls），
+// 以及工具结果消息（Role="tool"、ToolCallID、Content）。
 type Message struct {
-	Role             string     `json:"role"`                            // "system", "user", "assistant", "tool"
-	Content          string     `json:"content,omitempty"`               // Text content (omitted when ToolCalls present)
-	ReasoningContent string     `json:"reasoning_content,omitempty"`     // Thinking-model reasoning (must be echoed back in multi-turn)
-	ToolCalls        []ToolCall `json:"tool_calls,omitempty"`            // Set by assistant when calling tools
-	ToolCallID       string     `json:"tool_call_id,omitempty"`          // Set on role="tool" result messages
+	Role             string     `json:"role"`                        // 取值："system"、"user"、"assistant"、"tool"
+	Content          string     `json:"content,omitempty"`           // 文本内容（存在 ToolCalls 时省略）
+	ReasoningContent string     `json:"reasoning_content,omitempty"` // 思考模型的推理内容（多轮对话中必须回传）
+	ToolCalls        []ToolCall `json:"tool_calls,omitempty"`        // assistant 调用工具时设置
+	ToolCallID       string     `json:"tool_call_id,omitempty"`      // 在 role="tool" 结果消息上设置
 }
 
-// ToolCall is a single function call requested by the LLM.
+// ToolCall 是 LLM 请求的单个函数调用。
 type ToolCall struct {
-	ID       string           `json:"id"`       // Unique call ID (e.g. "call_abc123")
-	Type     string           `json:"type"`     // Always "function"
-	Function ToolCallFunction `json:"function"` // Function name and JSON-serialised arguments
+	ID       string           `json:"id"`       // 唯一调用 ID（例如 "call_abc123"）
+	Type     string           `json:"type"`     // 始终为 "function"
+	Function ToolCallFunction `json:"function"` // 函数名称与 JSON 序列化参数
 }
 
-// ToolCallFunction holds the function name and raw JSON arguments string.
+// ToolCallFunction 保存函数名称和原始 JSON 参数字符串。
 type ToolCallFunction struct {
-	Name      string `json:"name"`      // Function name
-	Arguments string `json:"arguments"` // JSON-encoded argument object
+	Name      string `json:"name"`      // 函数名称
+	Arguments string `json:"arguments"` // JSON 编码的参数对象
 }
 
-// LLMResponse is returned by CallWithRequestFull and carries both the assistant
-// text reply (Content) and any structured tool calls (ToolCalls).
-// Exactly one of the two fields will be non-empty for a well-formed response.
+// LLMResponse 由 CallWithRequestFull 返回，同时携带 assistant
+// 文本回复（Content）和任意结构化工具调用（ToolCalls）。
+// 格式正确的响应中，两个字段恰好有一个非空。
 type LLMResponse struct {
-	Content          string     // Plain-text reply (final answer)
-	ReasoningContent string     // Thinking-model reasoning content
-	ToolCalls        []ToolCall // Structured tool invocations
+	Content          string     // 纯文本回复（最终答案）
+	ReasoningContent string     // 思考模型的推理内容
+	ToolCalls        []ToolCall // 结构化工具调用
 }
 
-// Tool represents a tool/function that AI can call
+// Tool 表示 AI 可调用的工具/函数
 type Tool struct {
-	Type     string      `json:"type"`     // Usually "function"
-	Function FunctionDef `json:"function"` // Function definition
+	Type     string      `json:"type"`     // 通常为 "function"
+	Function FunctionDef `json:"function"` // 函数定义
 }
 
-// FunctionDef function definition
+// FunctionDef 函数定义
 type FunctionDef struct {
-	Name        string         `json:"name"`                  // Function name
-	Description string         `json:"description,omitempty"` // Function description
-	Parameters  map[string]any `json:"parameters,omitempty"`  // Parameter schema (JSON Schema)
+	Name        string         `json:"name"`                  // 函数名称
+	Description string         `json:"description,omitempty"` // 函数描述
+	Parameters  map[string]any `json:"parameters,omitempty"`  // 参数 schema（JSON Schema）
 }
 
-// Request AI API request (supports advanced features)
+// Request AI API 请求（支持高级功能）
 type Request struct {
-	// Basic fields
-	Model    string    `json:"model"`              // Model name
-	Messages []Message `json:"messages"`           // Conversation message list
-	Stream   bool      `json:"stream,omitempty"`   // Whether to stream response
+	// 基本字段
+	Model    string    `json:"model"`            // 模型名称
+	Messages []Message `json:"messages"`         // 对话消息列表
+	Stream   bool      `json:"stream,omitempty"` // 是否流式返回响应
 
-	// Optional parameters (for fine-grained control)
-	Temperature      *float64 `json:"temperature,omitempty"`       // Temperature (0-2), controls randomness
-	MaxTokens        *int     `json:"max_tokens,omitempty"`        // Maximum token count
-	TopP             *float64 `json:"top_p,omitempty"`             // Nucleus sampling parameter (0-1)
-	FrequencyPenalty *float64 `json:"frequency_penalty,omitempty"` // Frequency penalty (-2 to 2)
-	PresencePenalty  *float64 `json:"presence_penalty,omitempty"`  // Presence penalty (-2 to 2)
-	Stop             []string `json:"stop,omitempty"`              // Stop sequences
+	// 可选参数（用于精细控制）
+	Temperature      *float64 `json:"temperature,omitempty"`       // Temperature（0-2），控制随机性
+	MaxTokens        *int     `json:"max_tokens,omitempty"`        // 最大 token 数
+	TopP             *float64 `json:"top_p,omitempty"`             // 核采样参数（0-1）
+	FrequencyPenalty *float64 `json:"frequency_penalty,omitempty"` // 频率惩罚（-2 到 2）
+	PresencePenalty  *float64 `json:"presence_penalty,omitempty"`  // 存在惩罚（-2 到 2）
+	Stop             []string `json:"stop,omitempty"`              // 停止序列
 
-	// Advanced features
-	Tools      []Tool `json:"tools,omitempty"`       // Available tools list
-	ToolChoice string `json:"tool_choice,omitempty"` // Tool choice strategy ("auto", "none", {"type": "function", "function": {"name": "xxx"}})
+	// 高级功能
+	Tools      []Tool `json:"tools,omitempty"`       // 可用工具列表
+	ToolChoice string `json:"tool_choice,omitempty"` // 工具选择策略（"auto"、"none"、{"type": "function", "function": {"name": "xxx"}}）
 
-	// Context for cancellation; not serialized.
+	// 用于取消的 Context；不参与序列化。
 	Ctx context.Context `json:"-"`
 }
 
-// NewMessage creates a message
+// NewMessage 创建消息
 func NewMessage(role, content string) Message {
 	return Message{
 		Role:    role,
@@ -79,7 +79,7 @@ func NewMessage(role, content string) Message {
 	}
 }
 
-// NewSystemMessage creates a system message
+// NewSystemMessage 创建系统消息
 func NewSystemMessage(content string) Message {
 	return Message{
 		Role:    "system",
@@ -87,7 +87,7 @@ func NewSystemMessage(content string) Message {
 	}
 }
 
-// NewUserMessage creates a user message
+// NewUserMessage 创建用户消息
 func NewUserMessage(content string) Message {
 	return Message{
 		Role:    "user",
@@ -95,7 +95,7 @@ func NewUserMessage(content string) Message {
 	}
 }
 
-// NewAssistantMessage creates an assistant message
+// NewAssistantMessage 创建 assistant 消息
 func NewAssistantMessage(content string) Message {
 	return Message{
 		Role:    "assistant",

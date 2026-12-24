@@ -15,11 +15,11 @@ import (
 )
 
 // ============================================================================
-// Grid Order Placement and Management
+// 网格订单下单与管理
 // ============================================================================
 
-// A bare perpetual ticker can stand for either quote. Never equate two
-// explicitly different quote currencies when choosing a position to close.
+// 裸永续合约代码可能代表任一定价币。关闭仓位时，绝不能将
+// 两个明确不同的计价币种视为等价。
 func sameTradingSymbol(a, b string) bool {
 	split := func(symbol string) (string, string) {
 		symbol = strings.ToUpper(strings.TrimSpace(symbol))
@@ -77,7 +77,7 @@ func exposureSide(side griddomain.Side) int {
 	return 0
 }
 
-// Compare quantities, not notionals: a price change is not evidence of a fill.
+// 比较数量而非名义价值：价格变化不是成交证据。
 func (at *AutoTrader) gridExposure(symbol string) (sizes [2]float64, mark float64, err error) {
 	positions, err := at.gridPositions(symbol)
 	if err != nil {
@@ -102,8 +102,8 @@ func (at *AutoTrader) gridExposure(symbol string) (sizes [2]float64, mark float6
 	return sizes, mark, nil
 }
 
-// Trust a lower exchange quantity only after consecutive fresh reads. This
-// bounds temporary read-lag protection without reserving a closed position forever.
+// 仅在连续多次新鲜读取后才信任较低的交易所数量。这
+// 限制临时读取滞后的保护时长，又不会永久占用已平仓位。
 const exposureFreshConfirmations = 3
 
 func (g *GridState) exposureLocked(sizes [2]float64, mark, price float64) float64 {
@@ -128,7 +128,7 @@ func (g *GridState) exposureLocked(sizes [2]float64, mark, price float64) float6
 	return exposure
 }
 
-// Caller holds g.mu through both the budget check and quantity reservation.
+// 调用方在预算检查和数量预留期间始终持有 g.mu。
 func (g *GridState) pendingValueLocked() float64 {
 	var pending float64
 	for _, l := range g.Levels {
@@ -173,7 +173,7 @@ func (at *AutoTrader) reserveGridBudget(d *kernel.Decision, quantity float64) er
 	return nil
 }
 
-// placeGridLimitOrder places a limit order for grid trading
+// placeGridLimitOrder 为网格交易下限价单
 func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error {
 	g := at.gridState
 	g.mu.Lock()
@@ -191,8 +191,8 @@ func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error
 		g.mu.Unlock()
 		return err
 	}
-	// Reserve before any network calls. A rejection releases the original level;
-	// an ambiguous acknowledgement must remain reserved until reconciliation.
+	// 在任何网络调用前预留。被拒绝时释放原始价位；
+	// 确认结果不明确时必须保持预留，直到对账完成。
 	reserved := true
 	g.Levels[d.LevelIndex].State = reservedState
 	g.Levels[d.LevelIndex].OrderPrice = d.Price
@@ -208,28 +208,28 @@ func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error
 		}
 	}()
 
-	// Check if trader supports GridTrader interface
+	// 检查交易员是否支持 GridTrader 接口
 	gridTrader, ok := at.trader.(GridTrader)
 	if !ok {
-		// Fallback to adapter
+		// 回退到适配器
 		gridTrader = NewGridTraderAdapter(at.trader)
 	}
 
 	gridConfig := at.config.StrategyConfig.GridConfig
 
-	// CRITICAL: Validate and cap quantity to prevent excessive position sizes
-	// This protects against AI miscalculations or leverage misconfigurations
+	// 关键：校验并限制数量，防止仓位过大
+	// 这可防止 AI 计算错误或杠杆配置错误
 	quantity := d.Quantity
 	if d.Price > 0 && gridConfig.TotalInvestment > 0 {
-		// Calculate max allowed position value per grid level
-		// Each level gets proportional share of total investment
+		// 计算每个网格价位的最大允许仓位价值
+		// 每个价位按比例分配总投入
 		maxMarginPerLevel := gridConfig.TotalInvestment / float64(gridConfig.GridCount)
 		maxPositionValuePerLevel := maxMarginPerLevel * float64(gridConfig.Leverage)
 		maxQuantityPerLevel := maxPositionValuePerLevel / d.Price
 
 		levelAllocatedUSD := previous.AllocatedUSD
 
-		// Use level-specific allocation if available
+		// 如可用则使用价位专用分配
 		if levelAllocatedUSD > 0 {
 			levelMaxPositionValue := levelAllocatedUSD * float64(gridConfig.Leverage)
 			levelMaxQuantity := levelMaxPositionValue / d.Price
@@ -238,16 +238,16 @@ func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error
 			}
 		}
 
-		// Cap quantity if it exceeds the maximum allowed
+		// 如果数量超过最大允许值则限制
 		if quantity > maxQuantityPerLevel {
 			logger.Warnf("[Grid] Quantity %.4f exceeds max allowed %.4f (position_value $%.2f > max $%.2f), capping",
 				quantity, maxQuantityPerLevel, quantity*d.Price, maxPositionValuePerLevel)
 			quantity = maxQuantityPerLevel
 		}
 
-		// Safety check: ensure position value is reasonable (within 2x of intended max as absolute limit)
+		// 安全检查：确保仓位价值合理（绝对上限为预期最大值的 2 倍）
 		positionValue := quantity * d.Price
-		absoluteMaxValue := gridConfig.TotalInvestment * float64(gridConfig.Leverage) * 2 // 2x safety margin
+		absoluteMaxValue := gridConfig.TotalInvestment * float64(gridConfig.Leverage) * 2 // 2x 安全余量
 		if positionValue > absoluteMaxValue {
 			logger.Errorf("[Grid] CRITICAL: Position value $%.2f exceeds absolute max $%.2f! Rejecting order.",
 				positionValue, absoluteMaxValue)
@@ -263,7 +263,7 @@ func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error
 		Symbol:     d.Symbol,
 		Side:       side,
 		Price:      d.Price,
-		Quantity:   quantity, // Use validated/capped quantity
+		Quantity:   quantity, // 使用已校验/限制后的数量
 		Leverage:   gridConfig.Leverage,
 		PostOnly:   gridConfig.UseMakerOnly,
 		ReduceOnly: false,
@@ -312,7 +312,7 @@ func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error
 	return nil
 }
 
-// cancelGridOrder cancels a specific grid order
+// cancelGridOrder 撤销指定网格订单
 func (at *AutoTrader) cancelGridOrder(d *kernel.Decision) error {
 	gridTrader, ok := at.trader.(GridTrader)
 	if !ok {
@@ -326,7 +326,7 @@ func (at *AutoTrader) cancelGridOrder(d *kernel.Decision) error {
 	return at.refreshGridOrders(d.OrderID, true)
 }
 
-// cancelAllGridOrders cancels all grid orders
+// cancelAllGridOrders 撤销所有网格订单
 func (at *AutoTrader) cancelAllGridOrders() error {
 	gridConfig := at.config.StrategyConfig.GridConfig
 
@@ -337,7 +337,7 @@ func (at *AutoTrader) cancelAllGridOrders() error {
 	return at.refreshGridOrders("", true)
 }
 
-// pauseGrid pauses grid trading
+// pauseGrid 暂停网格交易
 func (at *AutoTrader) pauseGrid(reason string) error {
 	err := at.cancelAllGridOrders()
 
@@ -349,7 +349,7 @@ func (at *AutoTrader) pauseGrid(reason string) error {
 	return err
 }
 
-// resumeGrid resumes grid trading
+// resumeGrid 恢复网格交易
 func (at *AutoTrader) resumeGrid() error {
 	at.gridState.mu.Lock()
 	at.gridState.IsPaused = false
@@ -359,22 +359,22 @@ func (at *AutoTrader) resumeGrid() error {
 	return nil
 }
 
-// adjustGrid adjusts grid parameters
+// adjustGrid 调整网格参数
 func (at *AutoTrader) adjustGrid(d *kernel.Decision) error {
-	// Cancel existing orders first
+	// 先撤销现有订单
 	if err := at.cancelAllGridOrders(); err != nil {
 		return err
 	}
 
 	gridConfig := at.config.StrategyConfig.GridConfig
 
-	// Get current price
+	// 获取当前价格
 	price, err := at.trader.GetMarketPrice(gridConfig.Symbol)
 	if err != nil {
 		return fmt.Errorf("failed to get market price: %w", err)
 	}
 
-	// Reinitialize grid levels
+	// 重新初始化网格价位
 	at.gridState.mu.Lock()
 	at.rebuildGridLevelsLocked(price, gridConfig)
 	at.gridState.mu.Unlock()
@@ -383,17 +383,17 @@ func (at *AutoTrader) adjustGrid(d *kernel.Decision) error {
 	return nil
 }
 
-// syncGridState syncs grid state with exchange
+// syncGridState 将网格状态与交易所同步
 func (at *AutoTrader) syncGridState() {
 	if err := at.refreshGridOrders("", false); err != nil {
 		logger.Warnf("[Grid] %v", err)
 	}
-	// Check stop loss
+	// 检查止损
 	at.checkAndExecuteStopLoss()
 }
 
-// Attempt every leg even if another close fails. Acknowledgement alone
-// does not prove the account is flat.
+// 即使某个平仓分支失败也要尝试每个分支。仅凭确认
+// 不能证明账户已空仓。
 func (at *AutoTrader) closeAllPositions() error {
 	symbol := at.config.StrategyConfig.GridConfig.Symbol
 	positions, err := at.gridPositions(symbol)
@@ -449,7 +449,7 @@ func (at *AutoTrader) closeAllPositions() error {
 	return errors.Join(failures...)
 }
 
-// checkAndExecuteStopLoss checks if any filled level has exceeded stop loss and closes it
+// checkAndExecuteStopLoss 检查是否有已成交价位触发止损并平仓
 func (at *AutoTrader) checkAndExecuteStopLoss() {
 	cfg := at.config.StrategyConfig.GridConfig
 	var price float64
@@ -463,7 +463,7 @@ func (at *AutoTrader) checkAndExecuteStopLoss() {
 			continue
 		}
 		if l.CloseClientIndex != 0 || l.CloseOrderID != "" {
-			// Reconcile the original order; never place a second stop on a timeout.
+			// 对原订单对账；超时时绝不重复下止损单。
 			order, err := at.gridOrderStatus(cfg.Symbol, kernel.GridLevelInfo{OrderID: l.CloseOrderID, ClientOrderIndex: l.CloseClientIndex})
 			if err != nil || order == nil || (l.CloseOrderID != "" && order.OrderID != l.CloseOrderID) || (l.CloseClientIndex != 0 && order.ClientOrderIndex != l.CloseClientIndex) {
 				continue
@@ -513,8 +513,8 @@ func (at *AutoTrader) checkAndExecuteStopLoss() {
 			continue
 		}
 		if l.State == griddomain.LevelPending {
-			// Stop the outstanding entry before closing the filled part. It may fill
-			// further while cancellation is in flight.
+			// 平掉已成交部分前先停止未成交入场单。撤销过程中它仍可能
+			// 继续成交。
 			if err := at.cancelGridOrder(&kernel.Decision{Symbol: cfg.Symbol, OrderID: l.OrderID}); err != nil {
 				logger.Errorf("[Grid] Cannot confirm cancellation before stop: %v", err)
 				continue
@@ -544,7 +544,7 @@ func (at *AutoTrader) checkAndExecuteStopLoss() {
 		case status == "SUBMITTED" || status == "PENDING_CONFIRMATION":
 			level.CloseClientIndex = index
 		case status == "NEW" || status == "OPEN" || (status == "PARTIALLY_FILLED" && index == 0 && result["orderId"] != nil && closeErr == nil):
-			// A live order reports cumulative fills. Apply them once at terminal status.
+			// 活跃订单报告累计成交。仅在终态应用一次。
 			if result["orderId"] != nil {
 				level.CloseOrderID = fmt.Sprint(result["orderId"])
 			}
@@ -565,7 +565,7 @@ func (at *AutoTrader) checkAndExecuteStopLoss() {
 	}
 }
 
-// SDKs may return a named string (e.g. futures.OrderStatusType) in an any.
+// SDK 可能在 any 中返回命名字符串类型（例如 futures.OrderStatusType）。
 func normalizedOrderStatus(value any) string {
 	if value == nil {
 		return ""
@@ -573,8 +573,8 @@ func normalizedOrderStatus(value any) string {
 	return strings.ToUpper(strings.TrimSpace(fmt.Sprint(value)))
 }
 
-// Allow only the adjacent floating-point representation of an exact boundary.
-// Never accept a material overfill as a rounding difference.
+// 仅允许精确边界的相邻浮点表示。
+// 绝不将明显超量成交当作舍入误差接受。
 func snapGridQuantity(qty, limit float64) float64 {
 	if qty > 0 && !math.IsInf(qty, 0) && qty >= math.Nextafter(limit, 0) && qty <= math.Nextafter(limit, math.Inf(1)) {
 		return limit
@@ -582,7 +582,7 @@ func snapGridQuantity(qty, limit float64) float64 {
 	return qty
 }
 
-// Only book the confirmed part of a stop, including a partial IOC with an error.
+// 只记录止损已确认的部分，包括带错误的部分成交 IOC。
 func (g *GridState) recordGridExit(level *kernel.GridLevelInfo, qty, avg, price float64) {
 	qty = snapGridQuantity(qty, level.PositionSize)
 	if qty <= 0 || math.IsNaN(qty) || math.IsInf(qty, 0) || qty > level.PositionSize {
@@ -608,8 +608,8 @@ func (g *GridState) recordGridExit(level *kernel.GridLevelInfo, qty, avg, price 
 	g.TotalProfit += pnl
 }
 
-// applyGridFill consumes cumulative quantities, so replaying a status cannot
-// double count a trade. Caller holds the grid lock.
+// applyGridFill 消耗累计数量，因此重放状态不会
+// 重复计算成交。调用方持有网格锁。
 func (g *GridState) applyGridFill(level *kernel.GridLevelInfo, result *LimitOrderResult) {
 	total := decimal.NewFromFloat(level.PositionSize).Add(decimal.NewFromFloat(level.OrderQuantity))
 	filled := snapGridQuantity(result.ExecutedQty, total.InexactFloat64())
@@ -702,7 +702,7 @@ func (at *AutoTrader) gridOrderStatus(symbol string, level kernel.GridLevelInfo)
 	return &LimitOrderResult{OrderID: id, Status: status, ExecutedQty: qty, AvgPrice: price}, nil
 }
 
-// Never attribute a change in aggregate position to an individual grid order.
+// 绝不将聚合仓位变化归因于单个网格订单。
 func (at *AutoTrader) refreshGridOrders(onlyID string, expectTerminal bool) error {
 	g := at.gridState
 	g.mu.RLock()

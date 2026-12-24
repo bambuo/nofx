@@ -1,4 +1,4 @@
-/** @type {import('tailwindcss').Config} */
+/* * @type {import('tailwindcss').Config}（Tailwind 配置类型） */
 export default {
   content: [
     "./index.html",
@@ -7,25 +7,25 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Cream-paper + vermilion terminal palette (was Neo-Gold dark)
+        // 奶油纸色 + 朱红终端配色（原 Neo-Gold 深色）
         'nofx-gold': {
-          DEFAULT: '#E0483B', // vermilion brand accent
+          DEFAULT: '#E0483B', // 朱红品牌强调色
           dim: 'rgba(224, 72, 59, 0.10)',
           glow: 'rgba(224, 72, 59, 0.30)',
           highlight: '#C8392B',
         },
         'nofx-bg': {
-          DEFAULT: '#F1ECE2', // warm paper
-          deeper: '#E8E2D5',  // recessed paper
+          DEFAULT: '#F1ECE2', // 暖纸色
+          deeper: '#E8E2D5',  // 凹面纸色
           lighter: '#F7F4EC', // panel
         },
-        'nofx-accent': '#E0483B', // vermilion (was cyan)
+        'nofx-accent': '#E0483B', // 朱红（原青色）
         'nofx-text': {
           DEFAULT: '#1A1813', // ink
           main: '#1A1813',
           muted: '#8A8478',
         },
-        'nofx-success': '#2E8B57', // forest green
+        'nofx-success': '#2E8B57', // 森林绿
         'nofx-danger': '#D6433A',  // crimson
       },
       fontFamily: {

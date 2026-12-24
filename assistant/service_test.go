@@ -89,8 +89,7 @@ func TestChatUsesADKToolsAndPersistsSession(t *testing.T) {
 		t.Fatalf("reply = %q", result.Reply)
 	}
 
-	// A fresh runtime reads the same ADK events from SQL, proving conversation
-	// continuity does not depend on process memory.
+	// 新建运行时从 SQL 读取相同的 ADK 事件，证明会话连续性不依赖进程内存。
 	reloaded, err := NewService(st, manager.NewTraderManager())
 	if err != nil {
 		t.Fatalf("reload service: %v", err)
@@ -143,7 +142,7 @@ func TestStopActionRequiresOwnedUnexpiredSingleConfirmation(t *testing.T) {
 		t.Fatalf("second confirmation err = %v, want ErrActionNotPending", err)
 	}
 
-	// Restore the trader and prove an expired preview cannot execute.
+	// 恢复交易员状态并验证过期预览无法执行。
 	if err := st.Trader().UpdateStatus("user-1", "trader-1", true); err != nil {
 		t.Fatalf("restore trader: %v", err)
 	}

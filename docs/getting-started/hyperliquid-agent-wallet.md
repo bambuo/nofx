@@ -1,91 +1,86 @@
-# Hyperliquid Agent Wallet Setup Guide
+# Hyperliquid Agent Wallet 配置指南
 
-This guide explains how to create and configure an Agent Wallet for secure trading on Hyperliquid.
+本文介绍如何创建并配置用于 Hyperliquid 安全交易的 Agent Wallet。
 
-## Why Use Agent Wallet?
+## 为什么使用 Agent Wallet
 
-- ✅ **More Secure**: Never expose your main wallet private key
-- ✅ **Limited Access**: Agent only has trading permissions
-- ✅ **Revocable**: Can be disabled anytime from Hyperliquid interface
-- ✅ **Separate Funds**: Keep main holdings safe
+- ✅ **更安全**：无需暴露主钱包私钥。
+- ✅ **权限受限**：代理钱包仅具备交易权限。
+- ✅ **可撤销**：可随时在 Hyperliquid 界面停用。
+- ✅ **资金隔离**：主钱包资产保持在独立账户中。
 
-## Prerequisites
+## 前置条件
 
-- A wallet with funds on Hyperliquid
-- Access to [Hyperliquid](https://app.hyperliquid.xyz/join/AITRADING)
+- 持有已在 Hyperliquid 充值资金的 Web3 钱包。
+- 可访问 [Hyperliquid](https://app.hyperliquid.xyz/join/AITRADING)。
 
-## Step 1: Connect Your Main Wallet
+## 第一步：连接主钱包
 
-1. Visit [Hyperliquid](https://app.hyperliquid.xyz/join/AITRADING)
-2. Click **Connect Wallet** (top right)
-3. Choose MetaMask, WalletConnect, or other Web3 wallet
-4. Approve the connection
+1. 打开 [Hyperliquid](https://app.hyperliquid.xyz/join/AITRADING)。
+2. 点击右上角的 **连接钱包**。
+3. 选择 MetaMask、WalletConnect 或其他 Web3 钱包。
+4. 批准连接。
 
-## Step 2: Create Agent Wallet
+## 第二步：创建 Agent Wallet
 
-1. Click on your wallet address (top right)
-2. Go to **Settings** → **API & Agents**
-3. Or visit directly: [https://app.hyperliquid.xyz/agents](https://app.hyperliquid.xyz/agents)
-4. Click **Create Agent** or **Add Agent**
-5. System generates a new agent wallet automatically
+1. 点击右上角钱包地址。
+2. 进入 **设置** → **API 与代理**。
+3. 也可直接访问 [https://app.hyperliquid.xyz/agents](https://app.hyperliquid.xyz/agents)。
+4. 点击 **创建代理** 或 **添加代理**。
+5. 系统会自动生成新的代理钱包。
 
-## Step 3: Save Agent Credentials
+## 第三步：保存代理凭证
 
-After creation, save these immediately:
+创建完成后立即保存：
 
-- **Agent Wallet Address**: `0x...` (starts with 0x)
-- **Agent Private Key**: Shown only once!
+- **代理钱包地址**：以 `0x` 开头的地址。
+- **代理私钥**：只显示一次。
 
-⚠️ **Important**: The private key is only displayed once. Save it securely!
+⚠️ **重要：** 请安全保存代理私钥。
 
-## Step 4: Configure in NOFX
+## 第四步：在 NOFX 中配置
 
-Add your agent wallet through the NOFX web interface:
+1. 打开 NOFX 管理界面（http://localhost:3000）。
+2. 进入 **交易所配置**。
+3. 启用 **Hyperliquid**。
+4. 填写：
+   - **钱包地址**：主钱包地址，保留 `0x` 前缀。
+   - **私钥**：代理钱包私钥，移除开头的 `0x`。
+5. 保存配置。
 
-1. Open NOFX dashboard (http://localhost:3000)
-2. Go to **Exchange Configuration**
-3. Enable **Hyperliquid**
-4. Enter:
-   - **Wallet Address**: Your main wallet address (with `0x`)
-   - **Private Key**: Agent private key (remove `0x` prefix)
-5. Save configuration
+## 钱包字段说明
 
-## Agent Wallet Details
+| 字段 | 说明 | 示例 |
+| --- | --- | --- |
+| 主钱包 | 持有资金的已连接钱包 | `0xABC123...` |
+| 代理钱包 | 用于交易的子钱包 | `0xDEF456...` |
+| 代理私钥 | 仅 NOFX 配置时需要 | `abc123...`（不含 `0x`） |
 
-| Field | Description | Example |
-|-------|-------------|---------|
-| Main Wallet | Your connected wallet (holds funds) | `0xABC123...` |
-| Agent Wallet | Sub-wallet for trading | `0xDEF456...` |
-| Private Key | Only needed for NOFX | `abc123...` (no 0x) |
+## 管理代理钱包
 
-## Managing Your Agent
+### 撤销访问权限
 
-### Revoke Agent Access
+1. 打开 [Hyperliquid Agents](https://app.hyperliquid.xyz/agents)。
+2. 在列表中找到对应代理。
+3. 点击 **撤销** 或 **删除**。
 
-1. Go to [Hyperliquid Agents](https://app.hyperliquid.xyz/agents)
-2. Find your agent in the list
-3. Click **Revoke** or **Delete**
+### 创建多个代理
 
-### Create Multiple Agents
+可以为不同用途创建多个代理，例如一个供 NOFX 使用，一个供其他交易机器人使用，另一个用于手动 API 访问。
 
-You can create multiple agents for different purposes:
-- One for NOFX
-- One for other trading bots
-- One for manual API access
+## 安全建议
 
-## Security Best Practices
+- 使用代理钱包，不要在主钱包中直接填写主私钥。
+- 安全保存代理私钥。
+- 及时撤销不再使用的代理。
+- 定期检查代理活动。
+- 主钱包资金与交易资金保持隔离。
 
-- Use agent wallet instead of main wallet private key
-- Store agent private key securely
-- Revoke unused agents
-- Monitor agent activity regularly
-- Keep main wallet funds separate from trading funds
+## 故障排查
 
-## Troubleshooting
-
-| Issue | Solution |
-|-------|----------|
-| Agent not working | Check if agent is still active in Hyperliquid settings |
-| Invalid signature | Ensure private key doesn't have `0x` prefix |
-| Insufficient funds | Transfer funds to your Hyperliquid account |
-| Connection error | Check network (mainnet vs testnet) setting |
+| 问题 | 解决方法 |
+| --- | --- |
+| 代理无法工作 | 检查代理在 Hyperliquid 中是否仍处于启用状态 |
+| 签名无效 | 确认代理私钥已移除 `0x` 前缀 |
+| 资金不足 | 向 Hyperliquid 账户转入资金 |
+| 连接失败 | 检查主网或测试网设置 |

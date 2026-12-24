@@ -1,177 +1,83 @@
-# PR Templates
+# PR 模板
 
-## 📋 Template Overview
+## 📋 模板概览
 
-We offer 4 specialized templates for different types of PRs to help contributors quickly fill out PR information:
+项目为不同类型的 PR 提供 4 个专用模板，便于贡献者快速补充必要信息。
 
-### 1. 🔧 Backend Template
-**File:** `backend.md`
+### 1. 🔧 后端模板
 
-**Use for:**
-- Go code changes
-- API endpoint development
-- Trading logic implementation
-- Backend performance optimization
-- Database-related changes
+文件：`backend.md`
 
-**Includes:**
-- Go test environment
-- Security considerations
-- Performance impact assessment
-- `go fmt` and `go build` checks
+适用于 Go 代码、API 接口、交易逻辑、后端性能优化和数据库修改。模板包含 Go 测试环境、安全考虑、性能影响、`go fmt` 与 `go build` 检查。
 
-### 2. 🎨 Frontend Template
-**File:** `frontend.md`
+### 2. 🎨 前端模板
 
-**Use for:**
-- UI/UX changes
-- React/Vue component development
-- Frontend styling updates
-- Browser compatibility fixes
-- Frontend performance optimization
+文件：`frontend.md`
 
-**Includes:**
-- Screenshots/demo requirements
-- Browser testing checklist
-- Internationalization checks
-- Responsive design verification
-- `npm run lint` and `npm run build` checks
+适用于 UI/UX、React 组件、样式、浏览器兼容性和前端性能修改。模板包含截图或演示、浏览器测试、国际化、响应式设计和 `npm run lint`、`npm run build` 检查。
 
-### 3. 📝 Documentation Template
-**File:** `docs.md`
+### 3. 📝 文档模板
 
-**Use for:**
-- README updates
-- API documentation
-- Tutorials and guides
-- Code comment improvements
-- Translation work
+文件：`docs.md`
 
-**Includes:**
-- Documentation type classification
-- Content quality checks
-- Bilingual requirements (EN/CN)
-- Link validity verification
+适用于 README、API 文档、教程、代码注释和翻译。模板包含文档类型、内容质量、语言一致性和链接有效性检查。
 
-### 4. 📦 General Template
-**File:** `general.md`
+### 4. 📦 通用模板
 
-**Use for:**
-- Mixed-type changes
-- Cross-domain PRs
-- Build configuration changes
-- Dependency updates
-- When unsure which template to use
+文件：`general.md`
 
-## 🤖 Automatic Template Suggestion
+适用于跨领域改动、混合类型 PR、构建配置、依赖更新，以及无法确定专用模板的场景。
 
-Our GitHub Action automatically analyzes your PR and suggests the most suitable template:
+## 🤖 自动模板建议
 
-### How it works:
+GitHub Action 会分析 PR 改动文件并给出模板建议：
 
-1. **File Analysis**
-   - Detects all changed file types in the PR
+1. 统计 PR 中各类文件的比例。
+2. `.go` 文件超过 50% 时建议后端模板。
+3. `.js/.ts/.tsx/.vue` 文件超过 50% 时建议前端模板。
+4. `.md` 文件超过 70% 时建议文档模板。
+5. 通过评论给出建议，并自动添加 `backend`、`frontend` 或 `documentation` 标签。
 
-2. **Smart Detection**
-   - If >50% are `.go` files → Suggests **Backend template**
-   - If >50% are `.js/.ts/.tsx/.vue` files → Suggests **Frontend template**
-   - If >70% are `.md` files → Suggests **Documentation template**
+## 📖 使用方法
 
-3. **Auto-comment**
-   - If it detects you're using the default template but should use a specialized one
-   - It will automatically add a friendly comment suggestion
+### 方法一：URL 参数（推荐）
 
-4. **Auto-labeling**
-   - Automatically adds corresponding labels: `backend`, `frontend`, `documentation`
+创建 PR 时在 URL 中增加模板参数：
 
-## 📖 How to Use
-
-### Method 1: URL Parameter (Recommended)
-
-When creating a PR, add the template parameter to the URL:
-
-```
+```text
 https://github.com/YOUR_ORG/nofx/compare/dev...YOUR_BRANCH?template=backend.md
 ```
 
-Replace `backend.md` with:
-- `backend.md` - Backend template
-- `frontend.md` - Frontend template
-- `docs.md` - Documentation template
-- `general.md` - General template
+也可替换为 `frontend.md`、`docs.md` 或 `general.md`。
 
-### Method 2: Manual Selection
+### 方法二：手动选择
 
-1. When creating a PR, the default template will be shown
+创建 PR 后，根据页面顶部提示选择对应模板，并将内容复制到 PR 描述中。
 
-2. Follow the guidance links at the top to view the corresponding template
+### 方法三：按照自动建议修改
 
-3. Copy the template content into the PR description
+先使用任意模板创建 PR，再根据 GitHub Action 的评论建议更新描述。
 
-### Method 3: Follow Auto-suggestion
+## 🎯 最佳实践
 
-1. Create a PR with any template
+- 创建 PR 前确定主要改动类型。
+- 完整填写必填项。
+- 描述清晰简洁。
+- UI 改动附上截图。
+- 提供测试通过证据。
 
-2. GitHub Action will automatically analyze and comment with a suggestion
+## 🔧 自定义
 
-3. Update the PR description based on the suggestion
+- 模板文件位于 `.github/PULL_REQUEST_TEMPLATE/*.md`。
+- 自动检测阈值配置在 `.github/workflows/pr-template-suggester.yml`。
+- 新增模板时需要同步更新检测规则。
 
-## 🎯 Best Practices
+## ❓ 常见问题
 
-1. **Choose in Advance**
-   - Determine the change type before creating the PR
+**同时修改前后端时用哪个模板？** 使用通用模板，或选择主要改动对应的模板。
 
-2. **Complete Filling**
-   - Don't skip required items
+**自动建议不合适怎么办？** 可以忽略建议，继续使用当前模板。
 
-3. **Keep it Concise**
-   - Keep descriptions clear but concise
+**可以不使用模板吗？** 不推荐，模板可以确保审查所需信息完整。
 
-4. **Add Screenshots**
-   - For UI changes, always add screenshots
-
-5. **Test Evidence**
-   - Provide evidence that tests pass
-
-## 🔧 Customization
-
-If you need to modify templates or auto-detection logic:
-
-1. **Modify Templates**
-   - Edit `.github/PULL_REQUEST_TEMPLATE/*.md` files
-
-2. **Adjust Detection Threshold**
-   - Edit `.github/workflows/pr-template-suggester.yml`
-   - Modify file type percentage thresholds (current: 50% backend, 50% frontend, 70% docs)
-
-3. **Add New Template**
-   - Create a new `.md` file in the `PULL_REQUEST_TEMPLATE/` directory
-   - Update the workflow to support new file type detection
-
-## ❓ FAQ
-
-**Q: My PR has both frontend and backend code, which template should I use?**
-
-A: Use the **General template** (`general.md`), or choose the template for the primary change type.
-
----
-
-**Q: What if the automatically suggested template is not suitable?**
-
-A: You can ignore the suggestion and continue using the current template. Auto-suggestions are for reference only.
-
----
-
-**Q: Can I not use any template?**
-
-A: Not recommended. Templates help ensure PRs contain necessary information and speed up reviews.
-
----
-
-**Q: How to disable automatic template suggestions?**
-
-A: Delete or disable the `.github/workflows/pr-template-suggester.yml` file.
-
----
-
-🌟 **Thank you for using our PR template system!**
+**如何关闭自动建议？** 删除或停用 `.github/workflows/pr-template-suggester.yml`。

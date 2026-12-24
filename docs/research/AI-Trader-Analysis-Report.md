@@ -1429,7 +1429,7 @@ def safe_eval(expression: str, **kwargs) -> Any:
 ### 6.3 工具服务启动脚本
 
 ```python
-# start_mcp_services.py
+# 文件：start_mcp_services.py
 
 import asyncio
 from fastmcp import FastMCP
@@ -2072,7 +2072,7 @@ class BenchmarkResult:
     generated_at: datetime
 
 # 存储为JSONL格式 (便于追加和流式处理)
-# results/{model}/{market}/sessions/{date}.jsonl
+# 输出路径：results/{model}/{market}/sessions/{date}.jsonl
 ```
 
 ---
@@ -2140,7 +2140,7 @@ DOT (Polkadot)
 #### 9.2.1 基础配置
 
 ```yaml
-# benchmark_config.yaml
+# 文件：benchmark_config.yaml
 
 experiment:
   name: "AI-Trader Benchmark 2024"
@@ -2247,10 +2247,10 @@ python main_parallel.py \
 
 | 模型 | 美股收益 | A股收益 | 加密货币收益 | 最大回撤 | 稳定性评级 |
 |------|---------|---------|-------------|---------|-----------|
-| Model A | +15% | +8% | +22% | -9% | ★★★★★ |
-| Model B | +28% | -3% | -15% | -35% | ★★☆☆☆ |
-| Model C | +8% | +12% | +10% | -7% | ★★★★☆ |
-| Model D | +35% | +5% | -8% | -42% | ★☆☆☆☆ |
+| 模型 A | +15% | +8% | +22% | -9% | ★★★★★ |
+| 模型 B | +28% | -3% | -15% | -35% | ★★☆☆☆ |
+| 模型 C | +8% | +12% | +10% | -7% | ★★★★☆ |
+| 模型 D | +35% | +5% | -8% | -42% | ★☆☆☆☆ |
 
 **关键观察:**
 - 低回撤模型在所有市场表现更稳定

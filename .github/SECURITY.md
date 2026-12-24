@@ -1,229 +1,223 @@
-# Security Policy
+# 安全政策
 
-## 🔒 Security at NOFX
+## 🛡️ 安全概述
 
-We take the security of NOFX seriously. This document outlines our security policy and procedures for reporting vulnerabilities.
+NOFX 是一个处理真实资金和 API 凭证的 AI 交易系统。我们非常重视安全，并感谢安全社区负责任地披露漏洞的努力。
 
-## 📋 Supported Versions
-
-We release patches for security vulnerabilities. Which versions are eligible for receiving such patches depends on the CVSS v3.0 Rating:
-
-| Version | Supported          | Status |
-| ------- | ------------------ | ------ |
-| 3.x.x   | ✅ Yes             | Active development |
-| 2.x.x   | ⚠️ Limited support | Security fixes only |
-| < 2.0   | ❌ No              | No longer supported |
-
-## 🚨 Reporting a Vulnerability
-
-**Please do not report security vulnerabilities through public GitHub issues.**
-
-If you discover a security vulnerability, please follow these steps:
-
-### 1. Private Disclosure
-
-Send an email to the security team at:
-- **Email**: tinklefund@gmail.com (or contact maintainers directly via Twitter DM)
-- **Twitter**: [@nofx_official](https://x.com/nofx_official) or [@Web3Tinkle](https://x.com/Web3Tinkle)
-
-### 2. Information to Include
-
-Please include the following details in your report:
-
-- **Description**: A clear description of the vulnerability
-- **Impact**: The potential impact of the vulnerability
-- **Steps to Reproduce**: Detailed steps to reproduce the issue
-- **Proof of Concept**: If applicable, include PoC code or screenshots
-- **Suggested Fix**: If you have ideas on how to fix it
-- **Your Contact Information**: For follow-up questions
-
-### 3. Response Timeline
-
-- **Initial Response**: Within 48 hours of receiving your report
-- **Status Update**: Weekly updates on the progress
-- **Fix Timeline**: Critical issues within 7 days, others within 30 days
-- **Public Disclosure**: After the fix is deployed (coordinated disclosure)
-
-### 4. What to Expect
-
-After you submit a report:
-
-1. ✅ We will acknowledge receipt of your report
-2. 🔍 We will investigate and validate the issue
-3. 📋 We will develop and test a fix
-4. 🚀 We will deploy the fix to production
-5. 📢 We will coordinate public disclosure with you
-6. 🏆 We will credit you in the security advisory (if desired)
-
-## 🛡️ Security Best Practices
-
-If you're using NOFX, please follow these security best practices:
-
-### API Keys and Secrets
-
-- ❌ **Never commit** API keys, private keys, or secrets to version control
-- ✅ **Use environment variables** for all sensitive configuration
-- ✅ **Rotate keys regularly** (at least every 90 days)
-- ✅ **Use separate keys** for different environments (dev/staging/prod)
-- ✅ **Implement IP whitelisting** for exchange API keys
-- ✅ **Enable 2FA** on all exchange accounts
-
-### Private Keys (Hyperliquid/Aster)
-
-- ❌ **Never share** your private keys with anyone
-- ✅ **Use dedicated wallets** for trading (not your main wallet)
-- ✅ **Use agent wallets** when available (Hyperliquid)
-- ✅ **Limit wallet funds** to amounts you can afford to lose
-- ✅ **Back up keys securely** using encrypted storage
-
-### API Security
-
-- ✅ **Enable API key restrictions** (IP whitelist, permissions)
-- ✅ **Use read-only keys** for monitoring when possible
-- ✅ **Set withdrawal restrictions** on exchange accounts
-- ✅ **Monitor API usage** for unusual activity
-- ✅ **Revoke compromised keys** immediately
-
-### System Security
-
-- ✅ **Keep dependencies updated** (run `npm audit` and `go mod tidy`)
-- ✅ **Use HTTPS** for all external communications
-- ✅ **Implement rate limiting** on API endpoints
-- ✅ **Enable authentication** on production deployments
-- ✅ **Review logs regularly** for suspicious activity
-- ✅ **Use Docker** for isolated environments
-
-### Database Security
-
-- ✅ **Encrypt sensitive data** at rest (API keys, private keys)
-- ✅ **Restrict database access** (not exposed to internet)
-- ✅ **Back up regularly** with encrypted backups
-- ✅ **Use strong passwords** for database credentials
-
-### Configuration Security
-
-- ❌ **Never use default passwords** or weak credentials
-- ✅ **Change default ports** if exposed to internet
-- ✅ **Disable unnecessary features** in production
-- ✅ **Use firewall rules** to restrict access
-- ✅ **Implement RBAC** for multi-user setups
-
-## 🚫 Out of Scope
-
-The following are **not** considered security vulnerabilities:
-
-- ❌ Trading losses due to AI decisions
-- ❌ Exchange API rate limiting
-- ❌ Network latency issues
-- ❌ Market volatility impacts
-- ❌ Social engineering attacks
-- ❌ DDoS attacks on public infrastructure
-- ❌ Issues in third-party dependencies (report to upstream)
-- ❌ Already known and documented limitations
-
-## 🏅 Recognition
-
-We appreciate the security research community's efforts. Contributors who responsibly disclose vulnerabilities will be:
-
-- ✅ Credited in security advisories (with permission)
-- ✅ Listed in our Hall of Fame (coming soon)
-- ✅ Eligible for bug bounties (when program launches)
-
-## 📚 Security Resources
-
-### Documentation
-
-- [Getting Started Guide](../docs/getting-started/README.md)
-- [Architecture Documentation](../docs/architecture/README.md)
-- [Docker Deployment Guide](../docs/getting-started/docker-deploy.en.md)
-- [Troubleshooting Guide](../docs/guides/TROUBLESHOOTING.md)
-
-### Security Tools
-
-- **Code Scanning**: GitHub Advanced Security (enabled)
-- **Dependency Scanning**: Dependabot (enabled)
-- **Secret Scanning**: GitHub Secret Scanning (enabled)
-- **Container Scanning**: Docker Scout (recommended)
-
-### External Resources
-
-- [OWASP Top 10](https://owasp.org/www-project-top-ten/)
-- [CWE Top 25](https://cwe.mitre.org/top25/archive/2023/2023_top25_list.html)
-- [NIST Cybersecurity Framework](https://www.nist.gov/cyberframework)
-
-## 🔐 Encryption & Secure Storage
-
-NOFX uses the following security measures:
-
-- **AES-256 encryption** for sensitive data at rest (planned v3.1)
-- **TLS 1.3** for all network communications
-- **JWT tokens** for API authentication
-- **bcrypt** for password hashing (where applicable)
-- **Environment isolation** via Docker containers
-
-## 📝 Security Audit History
-
-| Date | Version | Auditor | Report |
-|------|---------|---------|--------|
-| TBD  | 3.0.0   | Internal | Initial security review |
-
-## 🤝 Responsible Disclosure Policy
-
-We follow a **coordinated disclosure** approach:
-
-1. 📧 Report received and acknowledged
-2. 🔍 Investigation and validation (1-7 days)
-3. 🛠️ Fix development and testing (7-30 days)
-4. 🚀 Fix deployment to production
-5. 📢 Public advisory published (after fix)
-6. 🏆 Credit to researcher (if desired)
-
-**Please allow us time to fix critical issues before public disclosure.**
-
-## 📞 Contact
-
-For security concerns, reach out via:
-
-- **Email**: Contact maintainers (see [GitHub profile](https://github.com/NoFxAiOS/nofx))
-- **Twitter**: [@nofx_official](https://x.com/nofx_official) (DM open)
-- **Telegram**: [NOFX Developer Community](https://t.me/nofx_dev_community)
-- **GitHub**: Private security advisory (preferred for verified issues)
-
-## ⚖️ Legal
-
-**Safe Harbor**: We consider security research conducted under this policy to be:
-
-- ✅ Authorized in accordance with applicable law
-- ✅ Lawful and in good faith
-- ✅ Exempt from DMCA and CFAA claims
-- ✅ Protected from legal action by the project
-
-**Conditions**:
-- Make a good faith effort to avoid privacy violations
-- Do not access or modify other users' data
-- Do not disrupt our services or infrastructure
-- Do not publicly disclose issues before we've had time to address them
-
-## 🔄 Updates to This Policy
-
-This security policy may be updated from time to time. We will notify users of significant changes via:
-
-- GitHub release notes
-- Security advisories
-- Community channels (Telegram, Twitter)
+**关键领域：**
+- 🔑 API 密钥存储和处理
+- 💰 交易执行和资金管理
+- 🔐 身份验证和授权
+- 🗄️ 数据库安全（SQLite）
+- 🌐 Web 界面和 API 端点
 
 ---
 
-**Last Updated**: January 2025
-**Version**: 1.0.0
+## 📋 支持的版本
 
-Thank you for helping keep NOFX and its users safe! 🙏
+我们为以下版本提供安全更新：
+
+| 版本 | 支持状态 | 说明 |
+| ------- | ------------------ | -------------------- |
+| 3.x     | ✅ 完全支持 | 当前稳定版本 |
+| 2.x     | ⚠️ 有限支持 | 仅安全修复 |
+| < 2.0   | ❌ 不支持 | 请升级 |
+
+**建议：** 始终使用最新的稳定版本（v3.x）以获得最佳安全性。
 
 ---
 
-## 📖 Additional Resources
+## 🔒 报告漏洞
 
-- [Contributing Guidelines](../CONTRIBUTING.md)
-- [Code of Conduct](../CODE_OF_CONDUCT.md)
-- [License](../LICENSE)
-- [Changelog](../CHANGELOG.md)
+### ⚠️ 请勿公开披露
+
+如果您在 NOFX 中发现安全漏洞，请**不要**：
+- ❌ 公开创建 GitHub Issue
+- ❌ 在社交媒体上讨论（Twitter、Reddit 等）
+- ❌ 在 Telegram/Discord 群组中分享
+- ❌ 在我们有时间修复之前发布到安全论坛
+
+在修复可用之前公开披露会使所有用户面临风险。
+
+### ✅ 负责任的披露流程
+
+**步骤 1：私下报告**
+
+直接联系核心团队：
+- **Tinkle:** [@Web3Tinkle on Twitter](https://x.com/Web3Tinkle)（私信）
+
+**替代方案：** 通过 [Keybase](https://keybase.io/) 加密通信（如果可用）
+
+**步骤 2：包含这些详细信息**
+
+```markdown
+主题：[SECURITY] 漏洞简要描述
+
+## 漏洞描述
+清楚解释安全问题
+
+## 受影响的组件
+- 系统的哪些部分受到影响？
+- 哪些版本存在漏洞？
+
+## 复现步骤
+1. 逐步说明
+2. 示例代码或命令（如果适用）
+3. 预期行为 vs 实际行为
+
+## 潜在影响
+- 资金是否可能被盗？
+- API 密钥是否可能泄露？
+- 账户是否可能被入侵？
+- 严重程度评级：严重 / 高 / 中 / 低
+
+## 建议修复（可选）
+如果您有修复的想法，请分享！
+
+## 您的信息
+- 姓名（或化名）
+- 后续联系信息
+- 是否希望公开致谢（是/否）
+```
+
+**步骤 3：等待我们的回复**
+
+我们将：
+- ✅ 在 **24 小时**内确认收到
+- ✅ 在 **72 小时**内提供初步评估
+- ✅ 告知您修复进展
+- ✅ 在公开披露前通知您
+
+---
+
+## ⏱️ 响应时间表
+
+| 阶段 | 时间线 | 行动 |
+|-------|----------|--------|
+| **确认** | 24 小时 | 确认我们收到了您的报告 |
+| **初步评估** | 72 小时 | 验证漏洞，评估严重程度 |
+| **修复开发** | 7-30 天 | 取决于复杂性和严重程度 |
+| **测试** | 3-7 天 | 验证修复不会破坏功能 |
+| **公开披露** | 修复部署后 | 发布安全公告 |
+
+**严重漏洞**（资金盗窃、凭证泄露）会优先处理，可能在 48 小时内修复。
+
+---
+
+## 💰 安全奖励计划（可选）
+
+我们为有效的安全漏洞提供奖励：
+
+| 严重程度 | 标准 | 奖励 |
+|----------|----------|--------|
+| **🔴 严重** | 资金盗窃、API 密钥提取、RCE | **$500-1000 USD** |
+| **🟠 高** | 认证绕过、未授权交易 | **$200-500 USD** |
+| **🟡 中** | 信息泄露、XSS、CSRF | **$100-200 USD** |
+| **🟢 低** | 安全改进、小问题 | **$50-100 USD 或致谢** |
+
+**注意：** 奖励金额由维护者根据以下因素酌情决定：
+- 严重性和影响
+- 报告质量
+- 利用难易度
+- 受影响用户数量
+
+**不在范围内（无奖励）：**
+- 第三方库的问题（直接向他们报告）
+- 社会工程攻击
+- DoS/DDoS 攻击
+- 需要物理访问的问题
+- 已知/已报告的漏洞
+
+---
+
+## 🔐 安全最佳实践（用户指南）
+
+保护您的 NOFX 部署安全：
+
+### 1. API 密钥管理
+```bash
+# ✅ 正确：使用环境变量
+export BINANCE_API_KEY="your_key"
+export BINANCE_SECRET_KEY="your_secret"
+
+# ❌ 错误：在源文件中硬编码
+api_key = "abc123..."  # 永远不要这样做
+```
+
+### 2. 数据库安全
+```bash
+# ✅ 设置适当的权限
+chmod 600 nofx.db
+chmod 600 config.json
+
+# ❌ 不要：让文件全局可读
+chmod 777 nofx.db  # 永远不要这样做
+```
+
+### 3. 网络安全
+```bash
+# ✅ 使用防火墙限制 API 访问
+# 仅允许本地访问 API 服务器
+iptables -A INPUT -p tcp --dport 8080 -s 127.0.0.1 -j ACCEPT
+iptables -A INPUT -p tcp --dport 8080 -j DROP
+
+# ❌ 不要：在没有身份验证的情况下将 API 暴露到公共互联网
+```
+
+### 4. 使用子账户
+- 为交易创建专用的 Binance 子账户
+- 限制最大余额
+- 限制提现权限
+- 使用 IP 白名单
+
+### 5. 先在测试网上测试
+- Hyperliquid：使用测试网模式
+- Binance：使用测试网 API (https://testnet.binancefuture.com)
+- 最初永远不要用真实资金测试
+
+### 6. 定期更新
+```bash
+# 定期检查更新
+git pull origin main
+go build -o nofx
+
+# 订阅安全公告
+# 关注 GitHub 发布：https://github.com/NoFxAiOS/nofx/releases
+```
+
+---
+
+## 🚨 安全公告
+
+过去的安全公告将在此发布：
+
+### 2025-XX-XX: [标题]
+- **严重程度：** [严重/高/中/低]
+- **受影响版本：** [x.x.x - x.x.x]
+- **已修复版本：** [x.x.x]
+- **描述：** [简要描述]
+- **缓解措施：** [如何保护自己]
+
+*尚未发布任何安全公告。*
+
+---
+
+## 🙏 安全研究员名人堂
+
+我们感谢以下安全研究员负责任地披露漏洞：
+
+*尚未收到任何报告。成为第一个！*
+
+---
+
+## 📞 联系方式
+
+**仅限安全问题：**
+- 🐦 **Twitter 私信：** [@Web3Tinkle](https://x.com/Web3Tinkle)
+
+**一般问题：**
+- 加入 [Telegram 社区](https://t.me/nofx_dev_community)
+
+---
+
+**感谢您帮助保持 NOFX 的安全！** 🔒

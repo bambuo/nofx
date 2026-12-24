@@ -1,108 +1,98 @@
-# Aster DEX API Wallet Setup Guide
+# Aster DEX API Wallet 配置指南
 
-This guide explains how to create and configure an API Wallet for secure trading on Aster DEX.
+本文介绍如何创建并配置用于 Aster DEX 安全交易的 API Wallet。
 
-## Why Use API Wallet?
+## 为什么使用 API Wallet
 
-- ✅ **Binance-compatible API**: Easy migration from Binance
-- ✅ **Separate Trading Wallet**: Enhanced security
-- ✅ **Revocable Access**: Can be disabled anytime
-- ✅ **Lower Fees**: Competitive trading fees
+- ✅ **兼容币安 API 习惯**：便于从币安迁移。
+- ✅ **独立交易钱包**：提高资金安全性。
+- ✅ **访问可撤销**：可随时停用。
+- ✅ **较低手续费**：提供有竞争力的交易费率。
 
-## Prerequisites
+## 前置条件
 
-- A Web3 wallet (MetaMask, WalletConnect, etc.)
-- Funds on supported EVM chain (Ethereum, BSC, Polygon, etc.)
+- Web3 钱包（MetaMask、WalletConnect 等）。
+- 受支持 EVM 链上的资金，例如 Ethereum、BSC、Polygon 等。
 
-## Step 1: Register on Aster DEX
+## 第一步：注册 Aster DEX
 
-1. Visit [Aster DEX](https://www.asterdex.com/en/referral/fdfc0e) (use referral link for fee discount)
-2. Connect your Web3 wallet
-3. Complete any required verification
+1. 打开 [Aster DEX](https://www.asterdex.com/en/referral/fdfc0e)。
+2. 连接 Web3 钱包。
+3. 按页面要求完成验证。
 
-## Step 2: Create API Wallet
+## 第二步：创建 API Wallet
 
-1. Go to [Aster API Wallet](https://www.asterdex.com/en/api-wallet)
-2. Connect your main wallet
-3. Click **Create API Wallet**
-4. Approve the transaction in your wallet
+1. 打开 [Aster API Wallet](https://www.asterdex.com/en/api-wallet)。
+2. 连接主钱包。
+3. 点击 **创建 API Wallet**。
+4. 在钱包中批准交易。
 
-## Step 3: Save API Wallet Credentials
+## 第三步：保存 API Wallet 凭证
 
-After creation, save these **immediately**:
+创建完成后立即保存：
 
-| Field | Description |
-|-------|-------------|
-| **User Address** | Your main wallet address |
-| **Signer Address** | API wallet address |
-| **Private Key** | API wallet private key |
+| 字段 | 说明 |
+| --- | --- |
+| **User Address** | 主钱包地址 |
+| **Signer Address** | API Wallet 地址 |
+| **Private Key** | API Wallet 私钥 |
 
-⚠️ **Important**: The private key is only shown once! Save it securely.
+⚠️ **重要：** 私钥只显示一次，请安全保存。
 
-## Step 4: Configure in NOFX
+## 第四步：在 NOFX 中配置
 
-Add your API wallet through the NOFX web interface:
+1. 打开 NOFX 管理界面（http://localhost:3000）。
+2. 进入 **交易所配置**。
+3. 启用 **Aster DEX**。
+4. 填写：
+   - **User**：主钱包地址，保留 `0x`。
+   - **Signer**：API Wallet 地址，保留 `0x`。
+   - **Private Key**：API Wallet 私钥，移除 `0x` 前缀。
+5. 保存配置。
 
-1. Open NOFX dashboard (http://localhost:3000)
-2. Go to **Exchange Configuration**
-3. Enable **Aster DEX**
-4. Enter:
-   - **User**: Your main wallet address (with `0x`)
-   - **Signer**: API wallet address (with `0x`)
-   - **Private Key**: API wallet private key (remove `0x` prefix)
-5. Save configuration
+## 配置示例
 
-## Configuration Example
-
-```
+```text
 User:        0xYOUR_MAIN_WALLET_ADDRESS
 Signer:      0xYOUR_API_WALLET_SIGNER_ADDRESS
 Private Key: your_api_wallet_private_key_without_0x
 ```
 
-## Fund Your Account
+## 充值资金
 
-1. Deposit supported assets to Aster DEX
-2. Transfer to your trading account
-3. API wallet will trade using these funds
+1. 向 Aster DEX 充入受支持资产。
+2. 将资产转入交易账户。
+3. API Wallet 会使用这些资金进行交易。
 
-## Managing Your API Wallet
+## 管理 API Wallet
 
-### Revoke Access
+### 撤销访问权限
 
-1. Go to [Aster API Wallet](https://www.asterdex.com/en/api-wallet)
-2. Find your API wallet
-3. Click **Revoke** or **Delete**
+1. 打开 [Aster API Wallet](https://www.asterdex.com/en/api-wallet)。
+2. 找到对应 API Wallet。
+3. 点击 **撤销** 或 **删除**。
 
-### Create New API Wallet
+### 创建新的 API Wallet
 
-You can create multiple API wallets:
-- Delete old wallet first (recommended)
-- Or create additional wallet for different purposes
+可以为不同用途创建多个 API Wallet。建议先删除不再使用的旧钱包，或为不同应用分别创建独立钱包。
 
-## Security Best Practices
+## 安全建议
 
-- Never share your API wallet private key
-- Store credentials in a secure password manager
-- Revoke access when not in use
-- Use separate wallets for different applications
-- Monitor API wallet activity regularly
+- 不要泄露 API Wallet 私钥。
+- 将凭证保存在安全的密码管理器中。
+- 不使用时撤销权限。
+- 为不同应用使用独立钱包。
+- 定期检查 API Wallet 活动。
 
-## Troubleshooting
+## 故障排查
 
-| Issue | Solution |
-|-------|----------|
-| Authentication failed | Verify User, Signer, and Private Key are correct |
-| Invalid signature | Ensure private key doesn't have `0x` prefix |
-| Insufficient balance | Deposit funds to Aster DEX |
-| API wallet not found | Create new API wallet at asterdex.com |
+| 问题 | 解决方法 |
+| --- | --- |
+| 认证失败 | 检查 User、Signer 和 Private Key 是否填写正确 |
+| 签名无效 | 确认私钥已移除 `0x` 前缀 |
+| 余额不足 | 向 Aster DEX 充值 |
+| 找不到 API Wallet | 在 asterdex.com 创建新的 API Wallet |
 
-## Supported Chains
+## 支持的链
 
-Aster DEX supports multiple EVM chains:
-- Ethereum Mainnet
-- BNB Smart Chain (BSC)
-- Polygon
-- And more...
-
-Select your preferred chain when depositing funds.
+Aster DEX 支持多条 EVM 链，包括 Ethereum Mainnet、BNB Smart Chain（BSC）、Polygon 等。充值时可选择所需链。

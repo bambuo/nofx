@@ -1,5 +1,5 @@
-// Trader color configuration - unified color assignment logic
-// Used by ComparisonChart and Leaderboard to ensure color consistency
+// 交易员颜色配置 —— 统一颜色分配逻辑
+// 供 ComparisonChart 和 Leaderboard 使用，确保颜色一致
 
 export const TRADER_COLORS = [
   '#60a5fa', // blue-400
@@ -15,17 +15,17 @@ export const TRADER_COLORS = [
 ]
 
 /**
- * Get a color based on the trader's index position
- * @param traders - list of traders
- * @param traderId - the current trader's ID
- * @returns the corresponding color value
+ * 根据交易员索引位置获取颜色
+ * @param traders 交易员列表
+ * @param traderId 当前交易员的 ID
+ * @returns 对应颜色值
  */
 export function getTraderColor(
   traders: Array<{ trader_id: string }>,
   traderId: string
 ): string {
   const traderIndex = traders.findIndex((t) => t.trader_id === traderId)
-  if (traderIndex === -1) return TRADER_COLORS[0] // Default to the first color
-  // Wrap around if the index exceeds the color pool size
+  if (traderIndex === -1) return TRADER_COLORS[0] // 默认使用第一个颜色
+  // 如果索引超出颜色池大小则循环
   return TRADER_COLORS[traderIndex % TRADER_COLORS.length]
 }

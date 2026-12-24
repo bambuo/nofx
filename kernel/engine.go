@@ -19,69 +19,69 @@ import (
 )
 
 // ============================================================================
-// Type Definitions
+// 类型定义
 // ============================================================================
 
-// PositionInfo position information
+// PositionInfo 仓位信息
 type PositionInfo struct {
 	Symbol           string  `json:"symbol"`
-	Side             string  `json:"side"` // "long" or "short"
+	Side             string  `json:"side"` // "long" 或 "short"
 	EntryPrice       float64 `json:"entry_price"`
 	MarkPrice        float64 `json:"mark_price"`
 	Quantity         float64 `json:"quantity"`
 	Leverage         int     `json:"leverage"`
 	UnrealizedPnL    float64 `json:"unrealized_pnl"`
 	UnrealizedPnLPct float64 `json:"unrealized_pnl_pct"`
-	PeakPnLPct       float64 `json:"peak_pnl_pct"` // Historical peak profit percentage
+	PeakPnLPct       float64 `json:"peak_pnl_pct"` // 历史峰值收益百分比
 	LiquidationPrice float64 `json:"liquidation_price"`
 	MarginUsed       float64 `json:"margin_used"`
-	UpdateTime       int64   `json:"update_time"` // Position update timestamp (milliseconds)
+	UpdateTime       int64   `json:"update_time"` // 仓位更新时间戳（毫秒）
 }
 
-// AccountInfo account information
+// AccountInfo 账户信息
 type AccountInfo struct {
-	TotalEquity      float64 `json:"total_equity"`      // Account equity
-	AvailableBalance float64 `json:"available_balance"` // Available balance
-	UnrealizedPnL    float64 `json:"unrealized_pnl"`    // Unrealized profit/loss
-	TotalPnL         float64 `json:"total_pnl"`         // Total profit/loss
-	TotalPnLPct      float64 `json:"total_pnl_pct"`     // Total profit/loss percentage
-	MarginUsed       float64 `json:"margin_used"`       // Used margin
-	MarginUsedPct    float64 `json:"margin_used_pct"`   // Margin usage rate
-	PositionCount    int     `json:"position_count"`    // Number of positions
+	TotalEquity      float64 `json:"total_equity"`      // 账户净值
+	AvailableBalance float64 `json:"available_balance"` // 可用余额
+	UnrealizedPnL    float64 `json:"unrealized_pnl"`    // 未实现盈亏
+	TotalPnL         float64 `json:"total_pnl"`         // 总盈亏
+	TotalPnLPct      float64 `json:"total_pnl_pct"`     // 总盈亏百分比
+	MarginUsed       float64 `json:"margin_used"`       // 已用保证金
+	MarginUsedPct    float64 `json:"margin_used_pct"`   // 保证金使用率
+	PositionCount    int     `json:"position_count"`    // 仓位数量
 }
 
-// CandidateCoin candidate coin (from coin pool)
+// CandidateCoin 候选币种（来自币池）
 type CandidateCoin struct {
 	Symbol  string   `json:"symbol"`
-	Sources []string `json:"sources"` // Sources: "static", "hyper_all", "hyper_main", "hyper_rank"
+	Sources []string `json:"sources"` // 来源："static"、"hyper_all"、"hyper_main"、"hyper_rank"
 }
 
-// TradingStats trading statistics (for AI input)
+// TradingStats 交易统计（供 AI 输入）
 type TradingStats struct {
-	TotalTrades    int     `json:"total_trades"`     // Total number of trades (closed)
-	WinRate        float64 `json:"win_rate"`         // Win rate (%)
-	ProfitFactor   float64 `json:"profit_factor"`    // Profit factor
-	SharpeRatio    float64 `json:"sharpe_ratio"`     // Sharpe ratio
-	TotalPnL       float64 `json:"total_pnl"`        // Total profit/loss
-	AvgWin         float64 `json:"avg_win"`          // Average win
-	AvgLoss        float64 `json:"avg_loss"`         // Average loss
-	MaxDrawdownPct float64 `json:"max_drawdown_pct"` // Maximum drawdown (%)
+	TotalTrades    int     `json:"total_trades"`     // 交易总数（已平仓）
+	WinRate        float64 `json:"win_rate"`         // 胜率（%）
+	ProfitFactor   float64 `json:"profit_factor"`    // 盈利因子
+	SharpeRatio    float64 `json:"sharpe_ratio"`     // 夏普比率
+	TotalPnL       float64 `json:"total_pnl"`        // 总盈亏
+	AvgWin         float64 `json:"avg_win"`          // 平均盈利
+	AvgLoss        float64 `json:"avg_loss"`         // 平均亏损
+	MaxDrawdownPct float64 `json:"max_drawdown_pct"` // 最大回撤（%）
 }
 
-// RecentOrder recently completed order (for AI input)
+// RecentOrder 最近完成的订单（供 AI 输入）
 type RecentOrder struct {
-	Symbol       string  `json:"symbol"`        // Trading pair
+	Symbol       string  `json:"symbol"`        // 交易对
 	Side         string  `json:"side"`          // long/short
-	EntryPrice   float64 `json:"entry_price"`   // Entry price
-	ExitPrice    float64 `json:"exit_price"`    // Exit price
-	RealizedPnL  float64 `json:"realized_pnl"`  // Realized profit/loss
-	PnLPct       float64 `json:"pnl_pct"`       // Profit/loss percentage
-	EntryTime    string  `json:"entry_time"`    // Entry time
-	ExitTime     string  `json:"exit_time"`     // Exit time
-	HoldDuration string  `json:"hold_duration"` // Hold duration, e.g. "2h30m"
+	EntryPrice   float64 `json:"entry_price"`   // 入场价
+	ExitPrice    float64 `json:"exit_price"`    // 平仓价
+	RealizedPnL  float64 `json:"realized_pnl"`  // 已实现盈亏
+	PnLPct       float64 `json:"pnl_pct"`       // 盈亏百分比
+	EntryTime    string  `json:"entry_time"`    // 入场时间
+	ExitTime     string  `json:"exit_time"`     // 平仓时间
+	HoldDuration string  `json:"hold_duration"` // 持仓时长，例如 "2h30m"
 }
 
-// Context trading context (complete information passed to AI)
+// Context 交易上下文（传给 AI 的完整信息）
 type Context struct {
 	CurrentTime     string                             `json:"current_time"`
 	RuntimeMinutes  int                                `json:"runtime_minutes"`
@@ -99,38 +99,38 @@ type Context struct {
 	Timeframes      []string                           `json:"-"`
 }
 
-// Decision AI trading decision
+// Decision AI 交易决策
 type Decision struct {
 	Symbol string `json:"symbol"`
-	Action string `json:"action"` // Standard: "open_long", "open_short", "close_long", "close_short", "hold", "wait"
-	// Grid actions: "place_buy_limit", "place_sell_limit", "cancel_order", "cancel_all_orders", "pause_grid", "resume_grid", "adjust_grid"
+	Action string `json:"action"` // 标准动作："open_long"、"open_short"、"close_long"、"close_short"、"hold"、"wait"
+	// 网格动作："place_buy_limit"、"place_sell_limit"、"cancel_order"、"cancel_all_orders"、"pause_grid"、"resume_grid"、"adjust_grid"
 
-	// Opening position parameters
+	// 开仓参数
 	Leverage        int     `json:"leverage,omitempty"`
 	PositionSizeUSD float64 `json:"position_size_usd,omitempty"`
 	StopLoss        float64 `json:"stop_loss,omitempty"`
 	TakeProfit      float64 `json:"take_profit,omitempty"`
 
-	// Grid trading parameters
-	Price      float64 `json:"price,omitempty"`       // Limit order price (for grid)
-	Quantity   float64 `json:"quantity,omitempty"`    // Order quantity (for grid)
-	LevelIndex int     `json:"level_index,omitempty"` // Grid level index
-	OrderID    string  `json:"order_id,omitempty"`    // Order ID (for cancel)
+	// 网格交易参数
+	Price      float64 `json:"price,omitempty"`       // 限价单价格（用于网格）
+	Quantity   float64 `json:"quantity,omitempty"`    // 订单数量（用于网格）
+	LevelIndex int     `json:"level_index,omitempty"` // 网格层级索引
+	OrderID    string  `json:"order_id,omitempty"`    // 订单 ID（用于撤单）
 
-	// Common parameters
-	Confidence int     `json:"confidence,omitempty"` // Confidence level (0-100)
-	RiskUSD    float64 `json:"risk_usd,omitempty"`   // Maximum USD risk
+	// 通用参数
+	Confidence int     `json:"confidence,omitempty"` // 置信度（0-100）
+	RiskUSD    float64 `json:"risk_usd,omitempty"`   // 最大 USD 风险
 	Reasoning  string  `json:"reasoning"`
 }
 
-// FullDecision AI's complete decision (including chain of thought)
+// FullDecision AI 的完整决策（包括思维链）
 type FullDecision struct {
 	SystemPrompt string     `json:"system_prompt"`
 	UserPrompt   string     `json:"user_prompt"`
 	CoTTrace     string     `json:"cot_trace"`
 	Decisions    []Decision `json:"decisions"`
-	// Proposals is the validated executable form derived from Decisions. The
-	// flat DTO remains for prompts, audit payloads and the grid strategy.
+	// Proposals 是由 Decisions 派生并经校验的可执行形式。
+	// 扁平 DTO 仍保留用于提示词、审计载荷和网格策略。
 	Proposals           []tradingdomain.Proposal `json:"-"`
 	RawResponse         string                   `json:"raw_response"`
 	Timestamp           time.Time                `json:"timestamp"`
@@ -138,15 +138,15 @@ type FullDecision struct {
 }
 
 // ============================================================================
-// StrategyEngine - Core Strategy Execution Engine
+// StrategyEngine —— 核心策略执行引擎
 // ============================================================================
 
-// StrategyEngine strategy execution engine
+// StrategyEngine 策略执行引擎
 type StrategyEngine struct {
 	config *store.StrategyConfig
 }
 
-// NewStrategyEngine creates strategy execution engine.
+// NewStrategyEngine 创建策略执行引擎。
 func NewStrategyEngine(config *store.StrategyConfig) *StrategyEngine {
 	return &StrategyEngine{config: config}
 }
@@ -162,12 +162,12 @@ func (e *StrategyEngine) usesHyperliquidNativeUniverse() bool {
 	return slices.ContainsFunc(source.StaticCoins, market.IsXyzDexAsset)
 }
 
-// GetRiskControlConfig gets risk control configuration
+// GetRiskControlConfig 获取风控配置
 func (e *StrategyEngine) GetRiskControlConfig() store.RiskControlConfig {
 	return e.config.RiskControl
 }
 
-// GetLanguage returns the language from config or falls back to auto-detection
+// GetLanguage 返回配置中的语言，否则回退到自动检测
 func (e *StrategyEngine) GetLanguage() Language {
 	switch e.config.Language {
 	case "zh":
@@ -175,21 +175,21 @@ func (e *StrategyEngine) GetLanguage() Language {
 	case "en":
 		return LangEnglish
 	default:
-		// Fall back to auto-detection from prompt content for backward compatibility
+		// 为向后兼容，回退到根据提示词内容自动检测
 		return detectLanguage(e.config.PromptSections.RoleDefinition)
 	}
 }
 
-// GetConfig gets complete strategy configuration
+// GetConfig 获取完整策略配置
 func (e *StrategyEngine) GetConfig() *store.StrategyConfig {
 	return e.config
 }
 
 // ============================================================================
-// Candidate Coins
+// 候选币种
 // ============================================================================
 
-// GetCandidateCoins gets candidate coins based on strategy configuration
+// GetCandidateCoins 根据策略配置获取候选币种
 func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 	var candidates []CandidateCoin
 	symbolSources := make(map[string][]string)
@@ -209,7 +209,7 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 		return e.filterExcludedCoins(candidates), nil
 
 	case "hyper_all":
-		// All Hyperliquid perp coins
+		// 所有 Hyperliquid 永续合约币种
 		if !coinSource.UseHyperAll {
 			logger.Infof("⚠️  source_type is 'hyper_all' but use_hyper_all is false, falling back to static coins")
 			for _, symbol := range coinSource.StaticCoins {
@@ -228,7 +228,7 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 		return e.filterExcludedCoins(coins), nil
 
 	case "hyper_main":
-		// Top N Hyperliquid coins by 24h volume
+		// 按 24 小时成交量排名的前 N 个 Hyperliquid 币种
 		if !coinSource.UseHyperMain {
 			logger.Infof("⚠️  source_type is 'hyper_main' but use_hyper_main is false, falling back to static coins")
 			for _, symbol := range coinSource.StaticCoins {
@@ -298,20 +298,20 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 	}
 }
 
-// filterExcludedCoins removes excluded coins from the candidates list
+// filterExcludedCoins 从候选列表中移除被排除的币种
 func (e *StrategyEngine) filterExcludedCoins(candidates []CandidateCoin) []CandidateCoin {
 	if len(e.config.CoinSource.ExcludedCoins) == 0 {
 		return candidates
 	}
 
-	// Build excluded set for O(1) lookup
+	// 构建排除集合以实现 O(1) 查找
 	excluded := make(map[string]bool)
 	for _, coin := range e.config.CoinSource.ExcludedCoins {
 		normalized := market.Normalize(coin)
 		excluded[normalized] = true
 	}
 
-	// Filter out excluded coins
+	// 过滤掉被排除的币种
 	filtered := make([]CandidateCoin, 0, len(candidates))
 	for _, c := range candidates {
 		if !excluded[c.Symbol] {
@@ -324,7 +324,7 @@ func (e *StrategyEngine) filterExcludedCoins(candidates []CandidateCoin) []Candi
 	return filtered
 }
 
-// getHyperAllCoins returns all available Hyperliquid perpetual coins
+// getHyperAllCoins 返回所有可用的 Hyperliquid 永续合约币种
 func (e *StrategyEngine) getHyperAllCoins() ([]CandidateCoin, error) {
 	ctx := context.Background()
 	symbols, err := hyperliquid.GetAllCoinSymbols(ctx)
@@ -334,7 +334,7 @@ func (e *StrategyEngine) getHyperAllCoins() ([]CandidateCoin, error) {
 
 	var candidates []CandidateCoin
 	for _, symbol := range symbols {
-		// Add USDT suffix for compatibility
+		// 为兼容添加 USDT 后缀
 		normalizedSymbol := market.Normalize(symbol + "USDT")
 		candidates = append(candidates, CandidateCoin{
 			Symbol:  normalizedSymbol,
@@ -345,7 +345,7 @@ func (e *StrategyEngine) getHyperAllCoins() ([]CandidateCoin, error) {
 	return candidates, nil
 }
 
-// getHyperMainCoins returns top N Hyperliquid coins by 24h volume
+// getHyperMainCoins 返回 24 小时成交量前 N 的 Hyperliquid 币种
 func (e *StrategyEngine) getHyperMainCoins(limit int) ([]CandidateCoin, error) {
 	if limit <= 0 {
 		limit = 20
@@ -359,7 +359,7 @@ func (e *StrategyEngine) getHyperMainCoins(limit int) ([]CandidateCoin, error) {
 
 	var candidates []CandidateCoin
 	for _, symbol := range symbols {
-		// Add USDT suffix for compatibility
+		// 为兼容添加 USDT 后缀
 		normalizedSymbol := market.Normalize(symbol + "USDT")
 		candidates = append(candidates, CandidateCoin{
 			Symbol:  normalizedSymbol,
@@ -455,15 +455,15 @@ func (e *StrategyEngine) getHyperRankCoins(category, direction string, limit int
 }
 
 // ============================================================================
-// External Data
+// 外部数据
 // ============================================================================
 
-// FetchMarketData fetches market data based on strategy configuration
+// FetchMarketData 根据策略配置获取市场数据
 func (e *StrategyEngine) FetchMarketData(symbol string) (*market.Data, error) {
 	return market.Get(symbol)
 }
 
-// FetchExternalData fetches external data sources
+// FetchExternalData 获取外部数据源
 func (e *StrategyEngine) FetchExternalData() (map[string]any, error) {
 	externalData := make(map[string]any)
 
@@ -480,7 +480,7 @@ func (e *StrategyEngine) FetchExternalData() (map[string]any, error) {
 }
 
 func (e *StrategyEngine) fetchSingleExternalSource(source store.ExternalDataSource) (any, error) {
-	// SSRF Protection: Validate URL before making request
+	// SSRF 防护：请求前校验 URL
 	if err := security.ValidateURL(source.URL); err != nil {
 		return nil, fmt.Errorf("external source URL validation failed: %w", err)
 	}
@@ -490,7 +490,7 @@ func (e *StrategyEngine) fetchSingleExternalSource(source store.ExternalDataSour
 		timeout = 30 * time.Second
 	}
 
-	// Use SSRF-safe HTTP client
+	// 使用 SSRF 安全 HTTP 客户端
 	client := security.SafeHTTPClient(timeout)
 
 	req, err := http.NewRequest(source.Method, source.URL, nil)
@@ -541,11 +541,11 @@ func extractJSONPath(data any, path string) any {
 }
 
 // ============================================================================
-// Helper Functions
+// 辅助函数
 // ============================================================================
 
-// detectLanguage detects language from text content
-// Returns LangChinese if text contains Chinese characters, otherwise LangEnglish
+// detectLanguage 根据文本内容检测语言
+// 文本包含中文字符时返回 LangChinese，否则返回 LangEnglish
 func detectLanguage(text string) Language {
 	for _, r := range text {
 		if r >= 0x4E00 && r <= 0x9FFF {

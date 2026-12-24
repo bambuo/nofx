@@ -44,7 +44,7 @@ export default function HeaderBar({
     navigate(path)
   }
 
-  // Close dropdown when clicking outside
+  // 点击外部关闭下拉菜单
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (
@@ -70,7 +70,7 @@ export default function HeaderBar({
   return (
     <nav className="fixed top-0 w-full z-50 header-bar">
       <div className="flex items-center justify-between h-16 px-4 sm:px-6 max-w-[1920px] mx-auto">
-        {/* Logo - Always go to home page */}
+        {/* Logo —— 始终返回首页 */}
         <div
           onClick={() => {
             navigateInApp(ROUTES.home)
@@ -83,13 +83,13 @@ export default function HeaderBar({
           <span className="text-lg font-bold text-nofx-gold tracking-wide">NOFX</span>
         </div>
 
-        {/* Desktop Menu */}
+        {/* 桌面菜单 */}
         <div className="hidden md:flex items-center justify-between flex-1 ml-8">
-          {/* Left Side - Navigation Tabs - Always show all tabs */}
+          {/* 左侧 —— 导航标签 —— 始终显示所有标签 */}
           <div className="flex items-center gap-2">
-            {/* Navigation tabs configuration */}
+            {/* 导航标签配置 */}
             {(() => {
-              // Define all navigation tabs
+              // 定义所有导航标签
               const navTabs: {
                 page: Page
                 path: string
@@ -138,12 +138,12 @@ export default function HeaderBar({
               ]
 
               const handleNavClick = (tab: (typeof navTabs)[0]) => {
-                // If requires auth and not logged in, show login prompt
+                // 如需认证且未登录，显示登录提示
                 if (tab.requiresAuth && !isLoggedIn) {
                   onLoginRequired?.(tab.label)
                   return
                 }
-                // Navigate normally
+                // 正常导航
                 if (onPageChange) {
                   onPageChange(tab.page)
                 }
@@ -171,13 +171,13 @@ export default function HeaderBar({
                   </button>
                 ))
             })()}
-            {/* Dashboard context slot — terminal selector + status portals in here */}
+            {/* 仪表盘上下文插槽 —— 终端选择器和状态门户在此渲染 */}
             <div id="dash-header-slot" className="hidden lg:flex items-center" />
           </div>
 
-          {/* Right Side - Social Links and User Actions */}
+          {/* 右侧 —— 社交链接与用户操作 */}
           <div className="flex items-center gap-4">
-            {/* Social Links - Always visible */}
+            {/* 社交链接 —— 始终可见 */}
             <div className="flex items-center gap-1">
               {/* GitHub */}
               <a
@@ -235,10 +235,10 @@ export default function HeaderBar({
             {/* Divider */}
             <div className="h-5 w-px" style={{ background: 'rgba(26,24,19,0.15)' }} />
 
-            {/* User Info and Actions */}
+            {/* 用户信息与操作 */}
             {isLoggedIn && user ? (
               <div className="flex items-center gap-3">
-                {/* User Info with Dropdown */}
+                {/* 带下拉菜单的用户信息 */}
                 <div className="relative" ref={userDropdownRef}>
                   <button
                     onClick={() => setUserDropdownOpen(!userDropdownOpen)}
@@ -289,7 +289,7 @@ export default function HeaderBar({
                 </div>
               </div>
             ) : (
-              /* Show login/register buttons when not logged in and not on login/register pages */
+              /* 未登录且不在登录/注册页时显示登录/注册按钮 */
               resolvedCurrentPage !== 'login' &&
               resolvedCurrentPage !== 'register' && (
                 <div className="flex items-center gap-3">
@@ -304,7 +304,7 @@ export default function HeaderBar({
               )
             )}
 
-            {/* Language Toggle - Always at the rightmost */}
+            {/* 语言切换 —— 始终位于最右侧 */}
             <div className="relative" ref={dropdownRef}>
               <button
                 onClick={() => setLanguageDropdownOpen(!languageDropdownOpen)}
@@ -357,7 +357,7 @@ export default function HeaderBar({
           </div>
         </div>
 
-        {/* Mobile Menu Button */}
+        {/* 移动端菜单按钮 */}
         <motion.button
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           className="md:hidden text-nofx-text-muted hover:text-nofx-text"
@@ -371,7 +371,7 @@ export default function HeaderBar({
         </motion.button>
       </div>
 
-      {/* Mobile Menu Overlay */}
+      {/* 移动端菜单遮罩 */}
       <AnimatePresence>
         {mobileMenuOpen && (
           <motion.div
@@ -380,7 +380,7 @@ export default function HeaderBar({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             className="fixed inset-0 z-40 md:hidden bg-black/90 backdrop-blur-xl"
-            style={{ top: '64px' }} // Below header
+            style={{ top: '64px' }} // 头部下方
           >
             <motion.div
               initial={{ y: -20, opacity: 0 }}
@@ -388,7 +388,7 @@ export default function HeaderBar({
               transition={{ delay: 0.1, duration: 0.3 }}
               className="flex flex-col h-[calc(100vh-64px)] overflow-y-auto px-6 py-8"
             >
-              {/* Navigation Links */}
+              {/* 导航链接 */}
               <div className="flex flex-col gap-6 mb-12">
                 {(() => {
                   const navTabs: {
@@ -484,7 +484,7 @@ export default function HeaderBar({
                     ))
                 })()}
 
-                {/* Original Page Links */}
+                {/* 原页面链接 */}
                 {isHomePage && (
                   <div className="pt-6 border-t border-white/5 space-y-4">
                     {[
@@ -507,9 +507,9 @@ export default function HeaderBar({
                 )}
               </div>
 
-              {/* Bottom Actions */}
+              {/* 底部操作 */}
               <div className="mt-auto space-y-8">
-                {/* Social Links */}
+                {/* 社交链接 */}
                 <div className="flex items-center gap-4">
                   {[
                     {
@@ -550,9 +550,9 @@ export default function HeaderBar({
                   ))}
                 </div>
 
-                {/* Account / Lang */}
+                {/* 账户 / 语言 */}
                 <div className="grid grid-cols-2 gap-4">
-                  {/* Lang Switcher */}
+                  {/* 语言切换器 */}
                   <div className="flex bg-zinc-900 rounded-lg p-1 border border-zinc-800">
                     {['zh', 'en', 'id'].map((lang) => (
                       <button
@@ -572,7 +572,7 @@ export default function HeaderBar({
                     ))}
                   </div>
 
-                  {/* Auth Actions */}
+                  {/* 认证操作 */}
                   {isLoggedIn && user ? (
                     <button
                       onClick={() => {

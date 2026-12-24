@@ -20,7 +20,7 @@ export function WhitelistFullPage({ onBack }: WhitelistFullPageProps) {
 
   return (
     <div className="min-h-screen bg-nofx-bg-deeper text-nofx-text font-mono relative overflow-hidden flex items-center justify-center px-4">
-      {/* Background Grid */}
+      {/* 背景网格 */}
       <div className="fixed inset-0 bg-[linear-gradient(to_right,rgba(26,24,19,0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(26,24,19,0.04)_1px,transparent_1px)] bg-[size:24px_24px] pointer-events-none"></div>
 
       <motion.div
@@ -30,7 +30,7 @@ export function WhitelistFullPage({ onBack }: WhitelistFullPageProps) {
         className="max-w-lg w-full relative z-10"
       >
         <div className="bg-nofx-bg-lighter border border-[#D6433A]/30 rounded-lg overflow-hidden relative group">
-          {/* Top Bar */}
+          {/* 顶部栏 */}
           <div className="flex items-center justify-between px-4 py-2 bg-[#D6433A]/10 border-b border-[#D6433A]/30">
             <div className="flex gap-1.5 opacity-50">
               <div className="w-2.5 h-2.5 rounded-full bg-[#D6433A]"></div>
@@ -68,7 +68,7 @@ export function WhitelistFullPage({ onBack }: WhitelistFullPageProps) {
               operators only.
             </p>
 
-            {/* Info Box */}
+            {/* 信息框 */}
             <div className="bg-[#D6433A]/8 border border-[#D6433A]/25 p-4 rounded mb-8 text-left">
               <div className="flex items-start gap-3">
                 <Lock className="w-4 h-4 text-[#D6433A] mt-0.5" />
@@ -85,7 +85,7 @@ export function WhitelistFullPage({ onBack }: WhitelistFullPageProps) {
               </div>
             </div>
 
-            {/* Action Buttons */}
+            {/* 操作按钮 */}
             <div className="space-y-3">
               <button
                 onClick={handleBackToLogin}

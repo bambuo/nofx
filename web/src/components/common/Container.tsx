@@ -5,18 +5,18 @@ interface ContainerProps {
   className?: string
   as?: 'div' | 'main' | 'header' | 'section'
   style?: CSSProperties
-  /** Whether to fill the full width (removes max-width) */
+  /* * 是否铺满全宽（移除 max-width） */
   fluid?: boolean
-  /** Whether to remove horizontal padding */
+  /* * 是否移除水平内边距 */
   noPadding?: boolean
-  /** Custom max-width class (default max-w-[1920px]) */
+  /* * 自定义 max-width 类（默认 max-w-[1920px]） */
   maxWidthClass?: string
 }
 
 /**
- * Unified container component that ensures all page elements use a consistent max width and padding
- * - max-width: 1920px
- * - padding: 24px (mobile) -> 32px (tablet) -> 48px (desktop)
+ * 统一容器组件，确保所有页面元素使用一致的最大宽度和内边距
+ * - 最大宽度：1920px
+ * - 内边距：24px（移动端）-> 32px（平板）-> 48px（桌面端）
  */
 export function Container({
   children,

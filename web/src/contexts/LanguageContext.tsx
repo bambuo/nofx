@@ -11,7 +11,7 @@ const LanguageContext = createContext<LanguageContextType | undefined>(
 )
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  // Initialize language from localStorage or default to English
+  // 从 localStorage 初始化语言，默认英文
   const [language, setLanguage] = useState<Language>(() => {
     const saved = localStorage.getItem('language')
     return saved === 'en' || saved === 'zh' || saved === 'id' ? saved : 'en'
@@ -22,7 +22,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       language === 'zh' ? 'zh-CN' : language === 'id' ? 'id' : 'en'
   }, [language])
 
-  // Save language to localStorage whenever it changes
+  // 语言变化时保存到 localStorage
   const handleSetLanguage = (lang: Language) => {
     setLanguage(lang)
     localStorage.setItem('language', lang)

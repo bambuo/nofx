@@ -9,50 +9,50 @@ import (
 )
 
 // ============================================================================
-// AI Data Formatter
+// AI 数据格式化器
 // ============================================================================
-// Converts trading context into AI-friendly format, ensuring AI fully
-// understands the data regardless of language.
+// 将交易上下文转换为 AI 友好格式，确保 AI 无论使用
+// 何种语言都能充分理解数据。
 // ============================================================================
 
-// FormatContextForAI formats trading context into AI-readable text (including schema)
+// FormatContextForAI 将交易上下文格式化为 AI 可读文本（包括 schema）
 func FormatContextForAI(ctx *Context, lang Language) string {
 	var sb strings.Builder
 
-	// 1. Add schema description (so AI understands data format)
+	// 1. 添加 schema 描述（使 AI 理解数据格式）
 	sb.WriteString(GetSchemaPrompt(lang))
 	sb.WriteString("\n---\n\n")
 
-	// 2. Current state overview
+	// 2. 当前状态概览
 	sb.WriteString(formatContextData(ctx, lang))
 
 	return sb.String()
 }
 
-// FormatContextDataOnly formats context data only, without schema (for use when schema is already present)
+// FormatContextDataOnly 仅格式化上下文数据，不含 schema（用于 schema 已存在时）
 func FormatContextDataOnly(ctx *Context, lang Language) string {
 	return formatContextData(ctx, lang)
 }
 
-// formatContextData formats the core data section
+// formatContextData 格式化核心数据部分
 func formatContextData(ctx *Context, lang Language) string {
 	var sb strings.Builder
 
-	// 1. Current state overview
+	// 1. 当前状态概览
 	if lang == LangChinese {
 		sb.WriteString(formatHeaderZH(ctx))
 	} else {
 		sb.WriteString(formatHeaderEN(ctx))
 	}
 
-	// 3. Account information
+	// 3. 账户信息
 	if lang == LangChinese {
 		sb.WriteString(formatAccountZH(ctx))
 	} else {
 		sb.WriteString(formatAccountEN(ctx))
 	}
 
-	// 4. Historical trading statistics
+	// 4. 历史交易统计
 	if ctx.TradingStats != nil && ctx.TradingStats.TotalTrades > 0 {
 		if lang == LangChinese {
 			sb.WriteString(formatTradingStatsZH(ctx.TradingStats))
@@ -61,7 +61,7 @@ func formatContextData(ctx *Context, lang Language) string {
 		}
 	}
 
-	// 5. Recent trade records
+	// 5. 近期交易记录
 	if len(ctx.RecentOrders) > 0 {
 		if lang == LangChinese {
 			sb.WriteString(formatRecentTradesZH(ctx.RecentOrders))
@@ -70,7 +70,7 @@ func formatContextData(ctx *Context, lang Language) string {
 		}
 	}
 
-	// 5. Current positions
+	// 5. 当前仓位
 	if len(ctx.Positions) > 0 {
 		if lang == LangChinese {
 			sb.WriteString(formatCurrentPositionsZH(ctx))
@@ -79,7 +79,7 @@ func formatContextData(ctx *Context, lang Language) string {
 		}
 	}
 
-	// 6. Candidate coins (with market data)
+	// 6. 候选币种（含市场数据）
 	if len(ctx.CandidateCoins) > 0 {
 		if lang == LangChinese {
 			sb.WriteString(formatCandidateCoinsZH(ctx))
@@ -91,15 +91,15 @@ func formatContextData(ctx *Context, lang Language) string {
 	return sb.String()
 }
 
-// ========== Chinese Formatting Functions ==========
+// ========== 中文格式化函数 ==========
 
-// formatHeaderZH formats header information (Chinese)
+// formatHeaderZH 格式化头部信息（中文）
 func formatHeaderZH(ctx *Context) string {
 	return fmt.Sprintf("# 📊 Trading Decision Request\n\nTime: %s | Cycle: #%d | Runtime: %d minutes\n\n",
 		ctx.CurrentTime, ctx.CallCount, ctx.RuntimeMinutes)
 }
 
-// formatAccountZH formats account information (Chinese)
+// formatAccountZH 格式化账户信息（中文）
 func formatAccountZH(ctx *Context) string {
 	acc := ctx.Account
 	var sb strings.Builder
@@ -111,7 +111,7 @@ func formatAccountZH(ctx *Context) string {
 	sb.WriteString(fmt.Sprintf("Margin Usage: %.1f%% | ", acc.MarginUsedPct))
 	sb.WriteString(fmt.Sprintf("Position Count: %d\n\n", acc.PositionCount))
 
-	// Add risk warnings
+	// 添加风险警告
 	if acc.MarginUsedPct > 70 {
 		sb.WriteString("⚠️ **Risk Warning**: Margin usage > 70%, in a high-risk state!\n\n")
 	} else if acc.MarginUsedPct > 50 {
@@ -121,25 +121,25 @@ func formatAccountZH(ctx *Context) string {
 	return sb.String()
 }
 
-// formatTradingStatsZH formats historical trading statistics (Chinese)
+// formatTradingStatsZH 格式化历史交易统计（中文）
 func formatTradingStatsZH(stats *TradingStats) string {
 	var sb strings.Builder
 	sb.WriteString("## Historical Trading Statistics\n\n")
 
-	// Win/loss ratio calculation
+	// 盈亏比计算
 	var winLossRatio float64
 	if stats.AvgLoss > 0 {
 		winLossRatio = stats.AvgWin / stats.AvgLoss
 	}
 
-	// Metric definitions (focusing on core metrics, excluding win rate)
+	// 指标定义（聚焦核心指标，不含胜率）
 	sb.WriteString("**Metric Definitions**:\n")
 	sb.WriteString("- Profit Factor: Total Profit ÷ Total Loss (>1 means profitable, >1.5 good, >2 excellent)\n")
 	sb.WriteString("- Sharpe Ratio: (Avg Return - Risk-free Return) ÷ Std Dev of Returns (>1 good, >2 excellent)\n")
 	sb.WriteString("- Win/Loss Ratio: Avg Win ÷ Avg Loss (>1.5 good, >2 excellent)\n")
 	sb.WriteString("- Max Drawdown: Largest decline of the equity curve from peak to trough (<20% is low risk)\n\n")
 
-	// Data values
+	// 数据值
 	sb.WriteString("**Current Data**:\n")
 	sb.WriteString(fmt.Sprintf("- Total Trades: %d\n", stats.TotalTrades))
 	sb.WriteString(fmt.Sprintf("- Profit Factor: %.2f\n", stats.ProfitFactor))
@@ -150,10 +150,10 @@ func formatTradingStatsZH(stats *TradingStats) string {
 	sb.WriteString(fmt.Sprintf("- Avg Loss: -%.2f USDT\n", stats.AvgLoss))
 	sb.WriteString(fmt.Sprintf("- Max Drawdown: %.1f%%\n\n", stats.MaxDrawdownPct))
 
-	// Comprehensive analysis and decision guidance
+	// 综合分析与决策指导
 	sb.WriteString("**Decision Reference**:\n")
 
-	// Provide specific recommendations based on statistics
+	// 根据统计数据提供具体建议
 	if stats.TotalTrades < 10 {
 		sb.WriteString("- Small sample size (<10 trades), statistics have limited reference value\n")
 	}
@@ -182,13 +182,13 @@ func formatTradingStatsZH(stats *TradingStats) string {
 	return sb.String()
 }
 
-// formatRecentTradesZH formats recent trades (Chinese)
+// formatRecentTradesZH 格式化近期成交（中文）
 func formatRecentTradesZH(orders []RecentOrder) string {
 	var sb strings.Builder
 	sb.WriteString("## Recently Closed Trades\n\n")
 
 	for i, order := range orders {
-		// Determine profit or loss
+		// 判断盈利或亏损
 		profitOrLoss := "Profit"
 		if order.RealizedPnL < 0 {
 			profitOrLoss = "Loss"
@@ -213,13 +213,13 @@ func formatRecentTradesZH(orders []RecentOrder) string {
 	return sb.String()
 }
 
-// formatCurrentPositionsZH formats current positions (Chinese)
+// formatCurrentPositionsZH 格式化当前仓位（中文）
 func formatCurrentPositionsZH(ctx *Context) string {
 	var sb strings.Builder
 	sb.WriteString("## Current Positions\n\n")
 
 	for i, pos := range ctx.Positions {
-		// Calculate drawdown
+		// 计算回撤
 		drawdown := pos.UnrealizedPnLPct - pos.PeakPnLPct
 
 		sb.WriteString(fmt.Sprintf("%d. %s %s | ", i+1, pos.Symbol, strings.ToUpper(pos.Side)))
@@ -233,7 +233,7 @@ func formatCurrentPositionsZH(ctx *Context) string {
 		sb.WriteString(fmt.Sprintf("Margin %.0f USDT | ", pos.MarginUsed))
 		sb.WriteString(fmt.Sprintf("Liq Price %.4f\n", pos.LiquidationPrice))
 
-		// Add analysis hints
+		// 添加分析提示
 		if drawdown < -0.30*pos.PeakPnLPct && pos.PeakPnLPct > 0.02 {
 			sb.WriteString(fmt.Sprintf("   ⚠️ **Take-Profit Hint**: Current PnL retraced from peak %.2f%% to %.2f%%, drawdown %.2f%%, consider taking profit\n",
 				pos.PeakPnLPct, pos.UnrealizedPnLPct, (drawdown/pos.PeakPnLPct)*100))
@@ -243,7 +243,7 @@ func formatCurrentPositionsZH(ctx *Context) string {
 			sb.WriteString("   ⚠️ **Stop-Loss Hint**: Loss approaching the -5% stop-loss line, consider stopping out\n")
 		}
 
-		// Show current price (if market data available)
+		// 显示当前价格（如有市场数据）
 		if ctx.MarketDataMap != nil {
 			if mdata, ok := ctx.MarketDataMap[pos.Symbol]; ok {
 				sb.WriteString(fmt.Sprintf("   📈 Current Price: %.4f\n", mdata.CurrentPrice))
@@ -256,7 +256,7 @@ func formatCurrentPositionsZH(ctx *Context) string {
 	return sb.String()
 }
 
-// formatCandidateCoinsZH formats candidate coins (Chinese)
+// formatCandidateCoinsZH 格式化候选币种（中文）
 func formatCandidateCoinsZH(ctx *Context) string {
 	var sb strings.Builder
 	sb.WriteString("## Candidate Coins\n\n")
@@ -264,12 +264,12 @@ func formatCandidateCoinsZH(ctx *Context) string {
 	for i, coin := range ctx.CandidateCoins {
 		sb.WriteString(fmt.Sprintf("### %d. %s\n\n", i+1, coin.Symbol))
 
-		// Current price
+		// 当前价格
 		if ctx.MarketDataMap != nil {
 			if mdata, ok := ctx.MarketDataMap[coin.Symbol]; ok {
 				sb.WriteString(fmt.Sprintf("Current Price: %.4f\n\n", mdata.CurrentPrice))
 
-				// Kline data (multi-timeframe)
+				// K 线数据（多时间周期）
 				if mdata.TimeframeData != nil {
 					sb.WriteString(formatKlineDataZH(coin.Symbol, mdata.TimeframeData, ctx.Timeframes))
 				}
@@ -280,7 +280,7 @@ func formatCandidateCoinsZH(ctx *Context) string {
 	return sb.String()
 }
 
-// formatKlineDataZH formats kline data (Chinese)
+// formatKlineDataZH 格式化 K 线数据（中文）
 func formatKlineDataZH(symbol string, tfData map[string]*market.TimeframeSeriesData, timeframes []string) string {
 	var sb strings.Builder
 
@@ -290,7 +290,7 @@ func formatKlineDataZH(symbol string, tfData map[string]*market.TimeframeSeriesD
 			sb.WriteString("```\n")
 			sb.WriteString("Time(UTC)      Open      High      Low       Close     Volume\n")
 
-			// Only show the latest 30 klines
+			// 仅显示最新 30 根 K 线
 			startIdx := 0
 			if len(data.Klines) > 30 {
 				startIdx = len(data.Klines) - 30
@@ -309,7 +309,7 @@ func formatKlineDataZH(symbol string, tfData map[string]*market.TimeframeSeriesD
 				))
 			}
 
-			// Mark the last kline
+			// 标记最后一根 K 线
 			if len(data.Klines) > 0 {
 				sb.WriteString("    <- current\n")
 			}
@@ -321,15 +321,15 @@ func formatKlineDataZH(symbol string, tfData map[string]*market.TimeframeSeriesD
 	return sb.String()
 }
 
-// ========== English Formatting Functions ==========
+// ========== 英文格式化函数 ==========
 
-// formatHeaderEN formats header information (English)
+// formatHeaderEN 格式化头部信息（英文）
 func formatHeaderEN(ctx *Context) string {
 	return fmt.Sprintf("# 📊 Trading Decision Request\n\nTime: %s | Period: #%d | Runtime: %d minutes\n\n",
 		ctx.CurrentTime, ctx.CallCount, ctx.RuntimeMinutes)
 }
 
-// formatAccountEN formats account information (English)
+// formatAccountEN 格式化账户信息（英文）
 func formatAccountEN(ctx *Context) string {
 	acc := ctx.Account
 	var sb strings.Builder
@@ -341,7 +341,7 @@ func formatAccountEN(ctx *Context) string {
 	sb.WriteString(fmt.Sprintf("Margin Usage: %.1f%% | ", acc.MarginUsedPct))
 	sb.WriteString(fmt.Sprintf("Positions: %d\n\n", acc.PositionCount))
 
-	// Risk warning
+	// 风险警告
 	if acc.MarginUsedPct > 70 {
 		sb.WriteString("⚠️ **Risk Alert**: Margin usage > 70%, high risk!\n\n")
 	} else if acc.MarginUsedPct > 50 {
@@ -351,25 +351,25 @@ func formatAccountEN(ctx *Context) string {
 	return sb.String()
 }
 
-// formatTradingStatsEN formats historical trading statistics (English)
+// formatTradingStatsEN 格式化历史交易统计（英文）
 func formatTradingStatsEN(stats *TradingStats) string {
 	var sb strings.Builder
 	sb.WriteString("## Historical Trading Statistics\n\n")
 
-	// Win/Loss ratio calculation
+	// 盈亏比计算
 	var winLossRatio float64
 	if stats.AvgLoss > 0 {
 		winLossRatio = stats.AvgWin / stats.AvgLoss
 	}
 
-	// Metric definitions (focus on core metrics, remove win rate)
+	// 指标定义（聚焦核心指标，移除胜率）
 	sb.WriteString("**Metric Definitions**:\n")
 	sb.WriteString("- Profit Factor: Total profits ÷ Total losses (>1 = profitable, >1.5 = good, >2 = excellent)\n")
 	sb.WriteString("- Sharpe Ratio: (Avg return - Risk-free rate) ÷ Std dev of returns (>1 = good, >2 = excellent)\n")
 	sb.WriteString("- Win/Loss Ratio: Avg win ÷ Avg loss (>1.5 = good, >2 = excellent)\n")
 	sb.WriteString("- Max Drawdown: Largest peak-to-trough decline in equity curve (<20% = low risk)\n\n")
 
-	// Data values
+	// 数据值
 	sb.WriteString("**Current Data**:\n")
 	sb.WriteString(fmt.Sprintf("- Total Trades: %d\n", stats.TotalTrades))
 	sb.WriteString(fmt.Sprintf("- Profit Factor: %.2f\n", stats.ProfitFactor))
@@ -380,10 +380,10 @@ func formatTradingStatsEN(stats *TradingStats) string {
 	sb.WriteString(fmt.Sprintf("- Avg Loss: -%.2f USDT\n", stats.AvgLoss))
 	sb.WriteString(fmt.Sprintf("- Max Drawdown: %.1f%%\n\n", stats.MaxDrawdownPct))
 
-	// Analysis and decision guidance
+	// 分析与决策指导
 	sb.WriteString("**Decision Guidance**:\n")
 
-	// Specific recommendations based on stats
+	// 基于统计数据的具体建议
 	if stats.TotalTrades < 10 {
 		sb.WriteString("- Small sample size (<10 trades), statistics have limited significance\n")
 	}
@@ -412,7 +412,7 @@ func formatTradingStatsEN(stats *TradingStats) string {
 	return sb.String()
 }
 
-// formatRecentTradesEN formats recent trades (English)
+// formatRecentTradesEN 格式化近期成交（英文）
 func formatRecentTradesEN(orders []RecentOrder) string {
 	var sb strings.Builder
 	sb.WriteString("## Recent Completed Trades\n\n")
@@ -442,7 +442,7 @@ func formatRecentTradesEN(orders []RecentOrder) string {
 	return sb.String()
 }
 
-// formatCurrentPositionsEN formats current positions (English)
+// formatCurrentPositionsEN 格式化当前仓位（英文）
 func formatCurrentPositionsEN(ctx *Context) string {
 	var sb strings.Builder
 	sb.WriteString("## Current Positions\n\n")
@@ -461,7 +461,7 @@ func formatCurrentPositionsEN(ctx *Context) string {
 		sb.WriteString(fmt.Sprintf("Margin %.0f USDT | ", pos.MarginUsed))
 		sb.WriteString(fmt.Sprintf("Liq Price %.4f\n", pos.LiquidationPrice))
 
-		// Analysis hints
+		// 分析提示
 		if drawdown < -0.30*pos.PeakPnLPct && pos.PeakPnLPct > 0.02 {
 			sb.WriteString(fmt.Sprintf("   ⚠️ **Take Profit Alert**: PnL dropped from peak %.2f%% to %.2f%%, drawdown %.2f%%, consider taking profit\n",
 				pos.PeakPnLPct, pos.UnrealizedPnLPct, (drawdown/pos.PeakPnLPct)*100))
@@ -483,7 +483,7 @@ func formatCurrentPositionsEN(ctx *Context) string {
 	return sb.String()
 }
 
-// formatCandidateCoinsEN formats candidate coins (English)
+// formatCandidateCoinsEN 格式化候选币种（英文）
 func formatCandidateCoinsEN(ctx *Context) string {
 	var sb strings.Builder
 	sb.WriteString("## Candidate Coins\n\n")
@@ -505,11 +505,11 @@ func formatCandidateCoinsEN(ctx *Context) string {
 	return sb.String()
 }
 
-// formatKlineDataEN formats kline data (English)
+// formatKlineDataEN 格式化 K 线数据（英文）
 func formatKlineDataEN(symbol string, tfData map[string]*market.TimeframeSeriesData, timeframes []string) string {
 	var sb strings.Builder
 
-	// Sort timeframes for consistent output
+	// 对时间周期排序以保持输出一致
 	sortedTF := make([]string, len(timeframes))
 	copy(sortedTF, timeframes)
 	sort.Strings(sortedTF)

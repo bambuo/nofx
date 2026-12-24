@@ -14,12 +14,12 @@ const (
 	autopilotMinHoldDuration        = 45 * time.Minute
 	autopilotNoiseCloseHoldDuration = 90 * time.Minute
 	autopilotReentryCooldown        = 30 * time.Minute
-	// Allow one long + one short per cycle. The real exposure/churn limits are
-	// MaxPositions (concurrent) + the 45m min-hold + the 90m per-symbol reentry
-	// cooldown, so the per-hour cap only needs to be high enough not to block the
-	// directional pair from re-establishing after positions close. A tight value
-	// here (e.g. 2) starves the strategy: once a couple opens fire, every later
-	// cycle is blocked and the book drains to flat. Keep it generous.
+	// 每个周期允许一个多头 + 一个空头。真正的风险敞口/换手限制来自
+	// MaxPositions（并发）+ 45 分钟最短持有 + 90 分钟单 symbol 再次入场
+	// 冷却时间，因此每小时上限只需足够高，不至于在仓位关闭后阻止
+	// 方向组合重新建立。过于紧张的值
+	// （例如 2）会让策略“饿死”：一旦开出几单，之后每个
+	// 周期都被阻塞，账面仓位逐渐清空。请保持宽松。
 	autopilotMaxOpensPerHour      = 30
 	autopilotMaxOpensPerCycle     = 6
 	earlyCloseStopLossBypassPct   = -2.5
@@ -175,7 +175,7 @@ func (at *AutoTrader) closeThrottleReasonFor(rawSymbol string, action tradingdom
 		)
 	}
 
-	// Do not block true risk exits or unusually strong take-profit exits.
+	// 不要阻止真正的风控退出或特别强的止盈退出。
 	if pnlPct <= earlyCloseStopLossBypassPct || pnlPct >= earlyCloseTakeProfitBypassPct {
 		return ""
 	}

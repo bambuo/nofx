@@ -8,24 +8,24 @@ import (
 	"time"
 )
 
-// CreatePositionSnapshot gets current real positions from exchange and creates snapshot positions
-// This function will:
-// 1. Delete all OPEN old positions from database
-// 2. Get current real positions from exchange
-// 3. Create a "snapshot" record for each real position
+// CreatePositionSnapshot 从交易所获取当前真实仓位并创建快照仓位
+// 此函数将：
+// 1. 从数据库删除所有旧的 OPEN 仓位
+// 2. 从交易所获取当前真实仓位
+// 3. 为每个真实仓位创建 "snapshot" 记录
 func CreatePositionSnapshot(traderID, exchangeID, exchangeType string, trader Trader, st *store.Store) error {
 	logger.Infof("📸 Creating position snapshot for trader %s (%s)...", traderID, exchangeType)
 
 	positionStore := st.Position()
 
-	// Step 1: Delete all OPEN positions
+	// 步骤 1：删除所有 OPEN 仓位
 	logger.Infof("🗑️  Deleting all OPEN positions from database...")
 	if err := positionStore.DeleteAllOpenPositions(traderID); err != nil {
 		return fmt.Errorf("failed to delete open positions: %w", err)
 	}
 	logger.Infof("✅ Deleted all OPEN positions")
 
-	// Step 2: Get current positions from exchange
+	// 步骤 2：从交易所获取当前仓位
 	logger.Infof("📡 Fetching current positions from exchange...")
 	positions, err := trader.GetPositions()
 	if err != nil {
@@ -39,12 +39,12 @@ func CreatePositionSnapshot(traderID, exchangeID, exchangeType string, trader Tr
 
 	logger.Infof("📥 Found %d positions on exchange", len(positions))
 
-	// Step 3: Create snapshot record for each position
+	// 步骤 3：为每个仓位创建快照记录
 	nowMs := time.Now().UnixMilli()
 	createdCount := 0
 
 	for _, posMap := range positions {
-		// Parse position data
+		// 解析仓位数据
 		rawSymbol, _ := posMap["symbol"].(string)
 		symbol := market.Normalize(rawSymbol)
 		sideStr, _ := posMap["side"].(string)
@@ -53,19 +53,19 @@ func CreatePositionSnapshot(traderID, exchangeID, exchangeType string, trader Tr
 		markPrice, _ := posMap["markPrice"].(float64)
 		leverage, _ := posMap["leverage"].(float64)
 
-		// Skip positions with 0 quantity
+		// 跳过数量为 0 的仓位
 		if positionAmt == 0 {
 			continue
 		}
 
-		// Determine position side
+		// 确定仓位方向
 		side := "LONG"
 		if sideStr == "short" {
 			side = "SHORT"
 		}
 
-		// Use current mark price as entry price (approximation)
-		// If entryPrice is 0, use markPrice
+		// 使用当前标记价格作为入场价（近似）
+		// 如果 entryPrice 为 0，使用 markPrice
 		if entryPrice == 0 {
 			entryPrice = markPrice
 		}
@@ -79,11 +79,11 @@ func CreatePositionSnapshot(traderID, exchangeID, exchangeType string, trader Tr
 			Side:               side,
 			Quantity:           positionAmt,
 			EntryPrice:         entryPrice,
-			EntryOrderID:       "snapshot", // Mark as snapshot
+			EntryOrderID:       "snapshot", // 标记为快照
 			EntryTime:          nowMs,
 			Leverage:           int(leverage),
 			Status:             "OPEN",
-			Source:             "snapshot", // Mark source as snapshot
+			Source:             "snapshot", // 将 source 标记为 snapshot
 			CreatedAt:          nowMs,
 			UpdatedAt:          nowMs,
 		}

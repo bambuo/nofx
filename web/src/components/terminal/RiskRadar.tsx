@@ -2,18 +2,18 @@ import { useMemo } from 'react'
 import type { Position } from '../../types'
 
 /**
- * RiskRadar renders derived risk telemetry for the live trading book — long /
- * short exposure split, leverage usage vs config cap, margin utilization,
- * single-name concentration, max drawdown and position count — as a dense stack
- * of self-explanatory gauge rows. Each row reads as: bilingual label · value +
- * unit · a thin gauge bar · and a one-glance verdict tag. Cream-themed
- * Bloomberg/terminal cockpit.
+ * RiskRadar 渲染实时交易账簿的派生风险遥测 —— 多头 /
+ * 空头敞口占比、杠杆使用对比配置上限、保证金利用率、
+ * 单标的集中度、最大回撤和仓位数量 —— 以紧凑堆叠的
+ * 自解释仪表行展示。每行结构为：双语标签 · 数值 +
+ * 单位 · 细仪表条 · 一目了然的结论标签。奶油主题的
+ * Bloomberg/终端驾驶舱。
  *
- * Every value is DERIVED from real props. No synthetic or random data; missing
- * inputs collapse to 0 and divides are guarded.
+ * 所有值均由真实 props 推导。没有合成或随机数据；缺失
+ * 输入归零且除法均有保护。
  */
 
-const C_AMBER = '#c8860b' // escalation tint between green and red
+const C_AMBER = '#c8860b' // 绿色与红色之间的升级色调
 
 function fmtUsd(n: number): string {
   const a = Math.abs(n)
@@ -31,7 +31,7 @@ function isLong(side: string): boolean {
   return (side || '').toLowerCase() === 'long'
 }
 
-// margin utilization escalates green → amber → red as the book fills up
+// 保证金利用率随账簿占用从绿色 → 琥珀色 → 红色升级
 function utilColor(p: number): string {
   if (p > 80) return 'var(--tm-dn)'
   if (p >= 50) return C_AMBER
@@ -137,8 +137,8 @@ export function RiskRadar({ positions, account, config, fullStats, language }: R
     )
   }
 
-  // ── one-glance verdicts ──────────────────────────────────────────────
-  // Net exposure bias: Long-lean / Short-lean / Balanced by the long-share spread around 50%.
+  // ── 一目了然的结论 ──────────────────────────────────────────────
+  // 净敞口偏向：按多头占比围绕 50% 的偏离分为偏多 / 偏空 / 均衡。
   const biasSkew = m.longShare - m.shortShare
   const exposureTag: Verdict =
     m.totalNotional === 0
@@ -149,7 +149,7 @@ export function RiskRadar({ positions, account, config, fullStats, language }: R
           ? { text: td(language, '偏空', 'Cenderung short', 'Short-lean'), tone: 'dn' }
           : { text: td(language, '均衡', 'Seimbang', 'Balanced'), tone: 'ink' }
 
-  // Leverage: Safe / High / Risky by avg vs cap.
+  // 杠杆：按平均杠杆对比上限分为安全 / 偏高 / 危险。
   const levTag: Verdict =
     m.configMax === 0 || m.avgLev === 0
       ? { text: '—', tone: 'muted' }
@@ -159,7 +159,7 @@ export function RiskRadar({ positions, account, config, fullStats, language }: R
           ? { text: td(language, '偏高', 'Tinggi', 'High'), tone: 'amber' }
           : { text: td(language, '安全', 'Aman', 'Safe'), tone: 'up' }
 
-  // Margin used: Ample / Tight / Risky.
+  // 已用保证金：充足 / 紧张 / 危险。
   const marginTag: Verdict =
     m.marginPct > 80
       ? { text: td(language, '危险', 'Berisiko', 'Risky'), tone: 'dn' }
@@ -167,7 +167,7 @@ export function RiskRadar({ positions, account, config, fullStats, language }: R
         ? { text: td(language, '紧张', 'Ketat', 'Tight'), tone: 'amber' }
         : { text: td(language, '充足', 'Memadai', 'Ample'), tone: 'up' }
 
-  // Concentration: Spread / Concentrated.
+  // 集中度：分散 / 集中。
   const concTag: Verdict =
     m.totalNotional === 0
       ? { text: '—', tone: 'muted' }
@@ -175,7 +175,7 @@ export function RiskRadar({ positions, account, config, fullStats, language }: R
         ? { text: td(language, '集中', 'Terkonsentrasi', 'Concentrated'), tone: 'amber' }
         : { text: td(language, '分散', 'Tersebar', 'Spread'), tone: 'up' }
 
-  // Drawdown: Calm / Caution / Deep by depth.
+  // 回撤：按深度分为平稳 / 警戒 / 深度。
   const ddTag: Verdict =
     m.drawdown <= 0
       ? { text: td(language, '正常', 'Tenang', 'Calm'), tone: 'up' }
@@ -183,7 +183,7 @@ export function RiskRadar({ positions, account, config, fullStats, language }: R
         ? { text: td(language, '深度', 'Dalam', 'Deep'), tone: 'dn' }
         : { text: td(language, '警惕', 'Waspada', 'Caution'), tone: 'amber' }
 
-  // Positions: Room / Full.
+  // 仓位：有余量 / 已满。
   const countTag: Verdict =
     m.maxPositions === 0
       ? { text: `${m.count}`, tone: 'muted' }
@@ -209,7 +209,7 @@ export function RiskRadar({ positions, account, config, fullStats, language }: R
         {td(language, '风险雷达 · 实时持仓风险检查', 'Radar Risiko · pemeriksaan risiko posisi langsung', 'Risk radar · live position-risk check')}
       </div>
 
-      {/* Net exposure — diverging long/short split, the visual centerpiece */}
+      {/* 净敞口 —— 多空分化条，视觉核心 */}
       <div style={{ marginBottom: 9, paddingBottom: 9, borderBottom: '1px solid var(--tm-hair)' }}>
         <div style={{ display: 'flex', alignItems: 'baseline', marginBottom: 4 }}>
           <Label
@@ -241,7 +241,7 @@ export function RiskRadar({ positions, account, config, fullStats, language }: R
         </div>
       </div>
 
-      {/* gauge rows */}
+      {/* 仪表行 */}
       <GaugeRow
         top={td(language, '杠杆', 'Leverage', 'Leverage')}
         bottom={td(language, '杠杆', 'LEVERAGE', 'LEVERAGE')}
@@ -289,7 +289,7 @@ export function RiskRadar({ positions, account, config, fullStats, language }: R
         verdict={countTag}
       />
 
-      {/* unrealized PnL footer */}
+      {/* 未实现盈亏页脚 */}
       <div
         style={{
           display: 'flex',
@@ -314,7 +314,7 @@ export function RiskRadar({ positions, account, config, fullStats, language }: R
   )
 }
 
-// ── verdict tag ────────────────────────────────────────────────────────
+// ── 结论标签 ────────────────────────────────────────────────────────
 type Tone = 'up' | 'dn' | 'amber' | 'ink' | 'muted'
 
 interface Verdict {
@@ -357,7 +357,7 @@ function Tag({ verdict }: { verdict: Verdict }) {
   )
 }
 
-// ── i18n label block ───────────────────────────────────────────────────
+// ── i18n 标签块 ───────────────────────────────────────────────────
 function Label({ top, bottom }: { top: string; bottom: string }) {
   return (
     <span style={{ display: 'inline-flex', flexDirection: 'column', lineHeight: 1.2 }}>

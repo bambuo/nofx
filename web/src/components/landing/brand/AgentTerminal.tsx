@@ -8,12 +8,12 @@ export default function AgentTerminal() {
             transition={{ duration: 0.8, delay: 0.3 }}
             className="w-[380px] lg:w-[440px] relative group"
         >
-            {/* Terminal frame */}
+            {/* 终端框架 */}
             <div className="relative bg-nofx-bg-lighter rounded-2xl overflow-hidden shadow-lg border border-[rgba(26,24,19,0.14)]">
 
-                {/* Header bar - macOS style */}
+                {/* 头部栏 —— macOS 风格 */}
                 <div className="flex items-center justify-between px-4 py-2.5 bg-nofx-bg-deeper border-b border-[rgba(26,24,19,0.14)]">
-                    {/* Window controls */}
+                    {/* 窗口控制按钮 */}
                     <div className="flex items-center gap-2">
                         <div className="flex items-center gap-1.5">
                             <div className="w-3 h-3 rounded-full bg-[#D6433A] hover:brightness-110 transition-all" />
@@ -25,14 +25,14 @@ export default function AgentTerminal() {
                     <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2">
                         <span className="text-nofx-text-muted text-xs font-mono">NOFX Trader Terminal</span>
                     </div>
-                    {/* Live indicator */}
+                    {/* 实时指示器 */}
                     <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-nofx-success/10 border border-nofx-success/20">
                         <div className="w-1.5 h-1.5 bg-nofx-success rounded-full animate-pulse" />
                         <span className="text-nofx-success text-[10px] font-mono uppercase tracking-wider">Live</span>
                     </div>
                 </div>
 
-                {/* Portfolio PnL Section */}
+                {/* 投资组合盈亏区域 */}
                 <div className="p-4 border-b border-[rgba(26,24,19,0.14)]">
                     <div className="flex items-center justify-between mb-3">
                         <span className="text-nofx-text-muted text-xs font-mono uppercase tracking-wider">Portfolio PnL</span>
@@ -47,7 +47,7 @@ export default function AgentTerminal() {
                         <span className="text-nofx-success/80 text-sm font-mono">+8.42%</span>
                     </div>
 
-                    {/* Chart Area */}
+                    {/* 图表区域 */}
                     <div className="mt-4 h-16 rounded-lg overflow-hidden relative">
                         <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 400 64">
                             <defs>
@@ -70,7 +70,7 @@ export default function AgentTerminal() {
                     </div>
                 </div>
 
-                {/* Metrics Row */}
+                {/* 指标行 */}
                 <div className="grid grid-cols-3 divide-x divide-[rgba(26,24,19,0.14)] border-b border-[rgba(26,24,19,0.14)]">
                     <div className="p-3 text-center">
                         <div className="text-nofx-text-muted text-[10px] font-mono uppercase tracking-wider mb-1">OI</div>
@@ -92,7 +92,7 @@ export default function AgentTerminal() {
                     </div>
                 </div>
 
-                {/* Order Book */}
+                {/* 订单簿 */}
                 <div className="p-4 border-b border-[rgba(26,24,19,0.14)]">
                     <div className="flex items-center justify-between mb-3">
                         <span className="text-nofx-text text-xs font-mono uppercase tracking-wider">Order Book</span>
@@ -130,7 +130,7 @@ export default function AgentTerminal() {
                     </div>
                 </div>
 
-                {/* Active Positions */}
+                {/* 活跃仓位 */}
                 <div className="p-4">
                     <div className="flex items-center justify-between mb-3">
                         <span className="text-nofx-text text-xs font-mono uppercase tracking-wider">Positions</span>
@@ -171,7 +171,7 @@ export default function AgentTerminal() {
                     </div>
                 </div>
 
-                {/* Footer status bar */}
+                {/* 页脚状态栏 */}
                 <div className="px-4 py-2 bg-nofx-bg-deeper border-t border-[rgba(26,24,19,0.14)] flex items-center justify-between">
                     <div className="flex items-center gap-3 text-[10px] font-mono text-nofx-text-muted">
                         <span className="flex items-center gap-1">

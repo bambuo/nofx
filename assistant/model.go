@@ -81,10 +81,9 @@ func modelUsable(m *store.AIModel) bool {
 	return strings.TrimSpace(m.CustomAPIURL) != "" && modelNameFor(m) != ""
 }
 
-// newConfiguredModel builds a native ADK model connector from the user's
-// existing AI model configuration. OpenAI-compatible providers use Chat
-// Completions because that is the common surface exposed by the configured
-// base URLs; Anthropic uses its native Messages connector.
+// newConfiguredModel 基于用户现有的 AI 模型配置创建原生 ADK 模型连接器。
+// OpenAI 兼容供应商使用 Chat Completions，因为现有 Base URL 普遍提供该接口；
+// Anthropic 使用原生 Messages 连接器。
 func newConfiguredModel(ctx context.Context, m *store.AIModel) (model.LLM, error) {
 	if !modelUsable(m) {
 		return nil, ErrModelNotUsable

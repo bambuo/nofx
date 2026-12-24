@@ -12,13 +12,13 @@ import (
 	"github.com/gateio/gateapi-go/v6"
 )
 
-// SetLeverage sets the leverage for a symbol
+// SetLeverage 设置 symbol 的杠杆
 func (t *GateTrader) SetLeverage(symbol string, leverage int) error {
 	symbol = t.convertSymbol(symbol)
 
 	_, _, err := t.client.FuturesApi.UpdatePositionLeverage(t.ctx, "usdt", symbol, fmt.Sprintf("%d", leverage), nil)
 	if err != nil {
-		// Gate.io may return error if leverage is already set
+		// 如果杠杆已设置，Gate.io 可能返回错误
 		if strings.Contains(err.Error(), "RISK_LIMIT_EXCEEDED") {
 			logger.Warnf("  [Gate] Leverage %d exceeds limit for %s", leverage, symbol)
 			return nil
@@ -30,37 +30,37 @@ func (t *GateTrader) SetLeverage(symbol string, leverage int) error {
 	return nil
 }
 
-// SetMarginMode sets margin mode (cross or isolated)
+// SetMarginMode 设置保证金模式（全仓或逐仓）
 func (t *GateTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
-	// Gate.io uses leverage=0 for cross margin, positive number for isolated
-	// This is handled through UpdatePositionLeverage with cross_leverage_limit
-	// For now, we'll skip explicit margin mode setting as it's tied to leverage
+	// Gate.io 使用 leverage=0 表示全仓，正数表示逐仓
+	// 这通过带 cross_leverage_limit 的 UpdatePositionLeverage 处理
+	// 目前跳过显式保证金模式设置，因为它与杠杆绑定
 	logger.Infof("  [Gate] Margin mode is set through leverage (0=cross)")
 	return nil
 }
 
-// OpenLong opens a long position
+// OpenLong 开多仓
 func (t *GateTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
-	// Cancel old orders first
+	// 先撤销旧订单
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
 	}
 
-	// Set leverage
+	// 设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
 		logger.Warnf("  [Gate] Failed to set leverage: %v", err)
 	}
 
-	// Get contract info for size calculation
+	// 获取合约信息以计算数量
 	contract, err := t.getContract(symbol)
 	if err != nil {
 		return nil, err
 	}
 
-	// Gate uses contract size units (each contract = quanto_multiplier base currency)
-	// size = quantity / quanto_multiplier
+	// Gate 使用合约张数单位（每张合约 = quanto_multiplier 个基础币种）
+	// 计算公式：size = quantity / quanto_multiplier
 	quantoMultiplier, _ := strconv.ParseFloat(contract.QuantoMultiplier, 64)
 	if !(quantoMultiplier > 0) {
 		return nil, fmt.Errorf("invalid contract multiplier %v", quantoMultiplier)
@@ -72,8 +72,8 @@ func (t *GateTrader) OpenLong(symbol string, quantity float64, leverage int) (ma
 
 	order := gateapi.FuturesOrder{
 		Contract: symbol,
-		Size:     size, // Positive for long
-		Price:    "0",  // Market order
+		Size:     size, // 多头为正数
+		Price:    "0",  // 市价单
 		Tif:      "ioc",
 		Text:     "t-nofx",
 	}
@@ -85,7 +85,7 @@ func (t *GateTrader) OpenLong(symbol string, quantity float64, leverage int) (ma
 		return nil, fmt.Errorf("failed to open long position: %w", err)
 	}
 
-	// Clear cache
+	// 清除缓存
 	t.clearCache()
 
 	resultMap, err := gateOpenResult(result, t.revertSymbol(symbol), quantoMultiplier)
@@ -96,27 +96,27 @@ func (t *GateTrader) OpenLong(symbol string, quantity float64, leverage int) (ma
 	return resultMap, nil
 }
 
-// OpenShort opens a short position
+// OpenShort 开空仓
 func (t *GateTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
-	// Cancel old orders first
+	// 先撤销旧订单
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
 	}
 
-	// Set leverage
+	// 设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
 		logger.Warnf("  [Gate] Failed to set leverage: %v", err)
 	}
 
-	// Get contract info for size calculation
+	// 获取合约信息以计算数量
 	contract, err := t.getContract(symbol)
 	if err != nil {
 		return nil, err
 	}
 
-	// Gate uses contract size units
+	// Gate 使用合约张数单位
 	quantoMultiplier, _ := strconv.ParseFloat(contract.QuantoMultiplier, 64)
 	if !(quantoMultiplier > 0) {
 		return nil, fmt.Errorf("invalid contract multiplier %v", quantoMultiplier)
@@ -128,8 +128,8 @@ func (t *GateTrader) OpenShort(symbol string, quantity float64, leverage int) (m
 
 	order := gateapi.FuturesOrder{
 		Contract: symbol,
-		Size:     -size, // Negative for short
-		Price:    "0",   // Market order
+		Size:     -size, // 空头为负数
+		Price:    "0",   // 市价单
 		Tif:      "ioc",
 		Text:     "t-nofx",
 	}
@@ -141,7 +141,7 @@ func (t *GateTrader) OpenShort(symbol string, quantity float64, leverage int) (m
 		return nil, fmt.Errorf("failed to open short position: %w", err)
 	}
 
-	// Clear cache
+	// 清除缓存
 	t.clearCache()
 
 	resultMap, err := gateOpenResult(result, t.revertSymbol(symbol), quantoMultiplier)
@@ -152,11 +152,11 @@ func (t *GateTrader) OpenShort(symbol string, quantity float64, leverage int) (m
 	return resultMap, nil
 }
 
-// CloseLong closes a long position
+// CloseLong 平多仓
 func (t *GateTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
-	// If quantity is 0, get current position
+	// 如果数量为 0，则获取当前仓位
 	if quantity == 0 {
 		positions, err := t.GetPositions()
 		if err != nil {
@@ -174,7 +174,7 @@ func (t *GateTrader) CloseLong(symbol string, quantity float64) (map[string]any,
 		}
 	}
 
-	// Get contract info for size calculation
+	// 获取合约信息以计算数量
 	contract, err := t.getContract(symbol)
 	if err != nil {
 		return nil, err
@@ -186,10 +186,10 @@ func (t *GateTrader) CloseLong(symbol string, quantity float64) (map[string]any,
 		size = 1
 	}
 
-	// Close long = sell (use ReduceOnly, not Close which requires Size=0)
+	// 平多 = 卖出（使用 ReduceOnly，而非要求 Size=0 的 Close）
 	order := gateapi.FuturesOrder{
 		Contract:   symbol,
-		Size:       -size, // Negative to close long
+		Size:       -size, // 用负数平多
 		Price:      "0",
 		Tif:        "ioc",
 		ReduceOnly: true,
@@ -203,10 +203,10 @@ func (t *GateTrader) CloseLong(symbol string, quantity float64) (map[string]any,
 		return nil, fmt.Errorf("failed to close long position: %w", err)
 	}
 
-	// Clear cache
+	// 清除缓存
 	t.clearCache()
 
-	// Parse fill price from result
+	// 从结果解析成交价
 	fillPrice, _ := strconv.ParseFloat(result.FillPrice, 64)
 
 	logger.Infof("  [Gate] Closed long position: orderId=%d, fillPrice=%.4f", result.Id, fillPrice)
@@ -220,11 +220,11 @@ func (t *GateTrader) CloseLong(symbol string, quantity float64) (map[string]any,
 	}, nil
 }
 
-// CloseShort closes a short position
+// CloseShort 平空仓
 func (t *GateTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
-	// If quantity is 0, get current position
+	// 如果数量为 0，则获取当前仓位
 	if quantity == 0 {
 		positions, err := t.GetPositions()
 		if err != nil {
@@ -242,12 +242,12 @@ func (t *GateTrader) CloseShort(symbol string, quantity float64) (map[string]any
 		}
 	}
 
-	// Ensure quantity is positive
+	// 确保数量为正数
 	if quantity < 0 {
 		quantity = -quantity
 	}
 
-	// Get contract info for size calculation
+	// 获取合约信息以计算数量
 	contract, err := t.getContract(symbol)
 	if err != nil {
 		return nil, err
@@ -259,10 +259,10 @@ func (t *GateTrader) CloseShort(symbol string, quantity float64) (map[string]any
 		size = 1
 	}
 
-	// Close short = buy (use ReduceOnly, not Close which requires Size=0)
+	// 平空 = 买入（使用 ReduceOnly，而非要求 Size=0 的 Close）
 	order := gateapi.FuturesOrder{
 		Contract:   symbol,
-		Size:       size, // Positive to close short
+		Size:       size, // 用正数平空
 		Price:      "0",
 		Tif:        "ioc",
 		ReduceOnly: true,
@@ -276,10 +276,10 @@ func (t *GateTrader) CloseShort(symbol string, quantity float64) (map[string]any
 		return nil, fmt.Errorf("failed to close short position: %w", err)
 	}
 
-	// Clear cache
+	// 清除缓存
 	t.clearCache()
 
-	// Parse fill price from result
+	// 从结果解析成交价
 	fillPrice, _ := strconv.ParseFloat(result.FillPrice, 64)
 
 	logger.Infof("  [Gate] Closed short position: orderId=%d, fillPrice=%.4f", result.Id, fillPrice)
@@ -293,7 +293,7 @@ func (t *GateTrader) CloseShort(symbol string, quantity float64) (map[string]any
 	}, nil
 }
 
-// GetMarketPrice gets the current market price
+// GetMarketPrice 获取当前市场价格
 func (t *GateTrader) GetMarketPrice(symbol string) (float64, error) {
 	symbol = t.convertSymbol(symbol)
 
@@ -314,7 +314,7 @@ func (t *GateTrader) GetMarketPrice(symbol string) (float64, error) {
 	return price, nil
 }
 
-// SetStopLoss sets a stop loss order
+// SetStopLoss 设置止损单
 func (t *GateTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
 	symbol = t.convertSymbol(symbol)
 
@@ -329,32 +329,32 @@ func (t *GateTrader) SetStopLoss(symbol string, positionSide string, quantity, s
 		size = 1
 	}
 
-	// For long position, stop loss means sell when price drops
-	// For short position, stop loss means buy when price rises
+	// 对于多头仓位，止损表示价格下跌时卖出
+	// 对于空头仓位，止损表示价格上涨时买入
 	if strings.ToUpper(positionSide) == "LONG" {
 		size = -size
 	}
 
-	// Use price trigger order
+	// 使用价格触发单
 	trigger := gateapi.FuturesPriceTriggeredOrder{
 		Initial: gateapi.FuturesInitialOrder{
 			Contract:   symbol,
 			Size:       size,
-			Price:      "0", // Market order
+			Price:      "0", // 市价单
 			Tif:        "ioc",
 			ReduceOnly: true,
 			Close:      true,
 		},
 		Trigger: gateapi.FuturesPriceTrigger{
-			StrategyType: 0, // Close position
-			PriceType:    0, // Latest price
+			StrategyType: 0, // 平仓
+			PriceType:    0, // 最新价格
 			Price:        fmt.Sprintf("%.8f", stopPrice),
-			Rule:         1, // Price <= trigger price
+			Rule:         1, // 价格 <= 触发价
 		},
 	}
 
 	if strings.ToUpper(positionSide) == "SHORT" {
-		trigger.Trigger.Rule = 2 // Price >= trigger price for short stop loss
+		trigger.Trigger.Rule = 2 // 空头止损时价格 >= 触发价
 	}
 
 	_, _, err = t.client.FuturesApi.CreatePriceTriggeredOrder(t.ctx, "usdt", trigger)
@@ -366,7 +366,7 @@ func (t *GateTrader) SetStopLoss(symbol string, positionSide string, quantity, s
 	return nil
 }
 
-// SetTakeProfit sets a take profit order
+// SetTakeProfit 设置止盈单
 func (t *GateTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
 	symbol = t.convertSymbol(symbol)
 
@@ -381,8 +381,8 @@ func (t *GateTrader) SetTakeProfit(symbol string, positionSide string, quantity,
 		size = 1
 	}
 
-	// For long position, take profit means sell when price rises
-	// For short position, take profit means buy when price drops
+	// 对于多头仓位，止盈表示价格上涨时卖出
+	// 对于空头仓位，止盈表示价格下跌时买入
 	if strings.ToUpper(positionSide) == "LONG" {
 		size = -size
 	}
@@ -391,21 +391,21 @@ func (t *GateTrader) SetTakeProfit(symbol string, positionSide string, quantity,
 		Initial: gateapi.FuturesInitialOrder{
 			Contract:   symbol,
 			Size:       size,
-			Price:      "0", // Market order
+			Price:      "0", // 市价单
 			Tif:        "ioc",
 			ReduceOnly: true,
 			Close:      true,
 		},
 		Trigger: gateapi.FuturesPriceTrigger{
-			StrategyType: 0, // Close position
-			PriceType:    0, // Latest price
+			StrategyType: 0, // 平仓
+			PriceType:    0, // 最新价格
 			Price:        fmt.Sprintf("%.8f", takeProfitPrice),
-			Rule:         2, // Price >= trigger price for long take profit
+			Rule:         2, // 多头止盈时价格 >= 触发价
 		},
 	}
 
 	if strings.ToUpper(positionSide) == "SHORT" {
-		trigger.Trigger.Rule = 1 // Price <= trigger price for short take profit
+		trigger.Trigger.Rule = 1 // 空头止盈时价格 <= 触发价
 	}
 
 	_, _, err = t.client.FuturesApi.CreatePriceTriggeredOrder(t.ctx, "usdt", trigger)
@@ -417,17 +417,17 @@ func (t *GateTrader) SetTakeProfit(symbol string, positionSide string, quantity,
 	return nil
 }
 
-// CancelStopLossOrders cancels stop loss orders
+// CancelStopLossOrders 撤销止损单
 func (t *GateTrader) CancelStopLossOrders(symbol string) error {
 	return t.cancelTriggerOrders(symbol, "stop_loss")
 }
 
-// CancelTakeProfitOrders cancels take profit orders
+// CancelTakeProfitOrders 撤销止盈单
 func (t *GateTrader) CancelTakeProfitOrders(symbol string) error {
 	return t.cancelTriggerOrders(symbol, "take_profit")
 }
 
-// cancelTriggerOrders cancels trigger orders of a specific type
+// cancelTriggerOrders 撤销指定类型的触发单
 func (t *GateTrader) cancelTriggerOrders(symbol string, orderType string) error {
 	symbol = t.convertSymbol(symbol)
 
@@ -441,8 +441,8 @@ func (t *GateTrader) cancelTriggerOrders(symbol string, orderType string) error 
 	}
 
 	for _, order := range orders {
-		// Determine if it's stop loss or take profit based on trigger rule and position
-		// For simplicity, cancel all matching symbol orders
+		// 根据触发规则和仓位判断是止损还是止盈
+		// 为简化处理，撤销所有匹配 symbol 的订单
 		_, _, err := t.client.FuturesApi.CancelPriceTriggeredOrder(t.ctx, "usdt", fmt.Sprintf("%d", order.Id))
 		if err != nil {
 			logger.Warnf("  [Gate] Failed to cancel trigger order %d: %v", order.Id, err)
@@ -452,43 +452,43 @@ func (t *GateTrader) cancelTriggerOrders(symbol string, orderType string) error 
 	return nil
 }
 
-// CancelAllOrders cancels all pending orders for a symbol
+// CancelAllOrders 撤销 symbol 的所有挂单
 func (t *GateTrader) CancelAllOrders(symbol string) error {
 	symbol = t.convertSymbol(symbol)
 
-	// Cancel regular orders
+	// 撤销普通订单
 	_, _, err := t.client.FuturesApi.CancelFuturesOrders(t.ctx, "usdt", symbol, nil)
 	if err != nil {
-		// Ignore if no orders to cancel
+		// 如果没有可撤销订单则忽略
 		if !strings.Contains(err.Error(), "ORDER_NOT_FOUND") {
 			logger.Warnf("  [Gate] Error canceling orders: %v", err)
 		}
 	}
 
-	// Cancel trigger orders
+	// 撤销触发单
 	t.cancelTriggerOrders(symbol, "")
 
 	return nil
 }
 
-// CancelStopOrders cancels all stop orders (stop loss and take profit)
+// CancelStopOrders 撤销所有条件单（止损与止盈）
 func (t *GateTrader) CancelStopOrders(symbol string) error {
 	t.CancelStopLossOrders(symbol)
 	t.CancelTakeProfitOrders(symbol)
 	return nil
 }
 
-// FormatQuantity formats quantity to correct precision
+// FormatQuantity 按正确精度格式化数量
 func (t *GateTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
 	contract, err := t.getContract(symbol)
 	if err != nil {
 		return fmt.Sprintf("%.4f", quantity), nil
 	}
 
-	// Gate uses quanto_multiplier for contract size
+	// Gate 使用 quanto_multiplier 计算合约规模
 	quantoMultiplier, _ := strconv.ParseFloat(contract.QuantoMultiplier, 64)
 	if quantoMultiplier > 0 {
-		// Calculate number of contracts
+		// 计算合约张数
 		numContracts := quantity / quantoMultiplier
 		return fmt.Sprintf("%.0f", math.Floor(numContracts)), nil
 	}
@@ -496,7 +496,7 @@ func (t *GateTrader) FormatQuantity(symbol string, quantity float64) (string, er
 	return fmt.Sprintf("%.4f", quantity), nil
 }
 
-// GetOrderStatus gets the status of an order
+// GetOrderStatus 获取订单状态
 func (t *GateTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
@@ -510,7 +510,7 @@ func (t *GateTrader) GetOrderStatus(symbol string, orderID string) (map[string]a
 	mkFee, _ := strconv.ParseFloat(order.Mkfr, 64)
 	totalFee := tkFee + mkFee
 
-	// Get quanto_multiplier to convert contracts to actual quantity
+	// 获取 quanto_multiplier 以将合约张数转换为实际数量
 	quantoMultiplier := 1.0
 	contract, contractErr := t.getContract(symbol)
 	if contractErr == nil && contract != nil {
@@ -520,13 +520,13 @@ func (t *GateTrader) GetOrderStatus(symbol string, orderID string) (map[string]a
 		}
 	}
 
-	// Convert contract count to actual token quantity before mapping terminal state.
+	// 映射终态前将合约张数转换为实际代币数量。
 	executedQty := math.Max(0, math.Abs(float64(order.Size))-math.Abs(float64(order.Left))) * quantoMultiplier
 	status := "NEW"
 	switch order.Status {
 	case "finished":
 		if executedQty > 0 {
-			status = "FILLED" // IOC may finish with a partial fill; qty is authoritative.
+			status = "FILLED" // IOC 可能以部分成交结束；qty 为权威数量。
 		} else {
 			status = "CANCELED"
 		}
@@ -553,7 +553,7 @@ func (t *GateTrader) GetOrderStatus(symbol string, orderID string) (map[string]a
 	}, nil
 }
 
-// GetOpenOrders gets open/pending orders
+// GetOpenOrders 获取未成交挂单
 func (t *GateTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	symbol = t.convertSymbol(symbol)
 
@@ -566,7 +566,7 @@ func (t *GateTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 		return nil, fmt.Errorf("failed to get open orders: %w", err)
 	}
 
-	// Get quanto_multiplier to convert contracts to actual quantity
+	// 获取 quanto_multiplier 以将合约张数转换为实际数量
 	quantoMultiplier := 1.0
 	contract, err := t.getContract(symbol)
 	if err == nil && contract != nil {
@@ -585,7 +585,7 @@ func (t *GateTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 			side = "SELL"
 		}
 
-		// Convert contract count to actual token quantity
+		// 将合约张数转换为实际代币数量
 		quantity := math.Abs(float64(order.Size)) * quantoMultiplier
 
 		result = append(result, types.OpenOrder{
@@ -599,7 +599,7 @@ func (t *GateTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 		})
 	}
 
-	// Also get trigger orders
+	// 同时获取触发单
 	triggerOpts := &gateapi.ListPriceTriggeredOrdersOpts{
 		Contract: optional.NewString(symbol),
 	}
@@ -619,7 +619,7 @@ func (t *GateTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 				orderType = "TAKE_PROFIT_MARKET"
 			}
 
-			// Convert contract count to actual token quantity
+			// 将合约张数转换为实际代币数量
 			quantity := math.Abs(float64(order.Initial.Size)) * quantoMultiplier
 
 			result = append(result, types.OpenOrder{
@@ -637,7 +637,7 @@ func (t *GateTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	return result, nil
 }
 
-// Gate IOC reports can be terminal with only part of the requested size filled.
+// Gate IOC 报告可能已终态但只成交请求数量的一部分。
 func gateOpenResult(result gateapi.FuturesOrder, symbol string, multiplier float64) (map[string]any, error) {
 	if result.Id <= 0 || !(multiplier > 0) || math.IsNaN(multiplier) || math.IsInf(multiplier, 0) {
 		return nil, fmt.Errorf("invalid order acknowledgement")

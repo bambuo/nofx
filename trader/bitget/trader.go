@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// Bitget API endpoints (V2)
+// Bitget API 端点（V2）
 const (
 	bitgetBaseURL          = "https://api.bitget.com"
 	bitgetAccountPath      = "/api/v2/mix/account/accounts"
@@ -33,47 +33,47 @@ const (
 	bitgetPositionModePath = "/api/v2/mix/account/set-position-mode"
 )
 
-// BitgetTrader Bitget futures trader
+// BitgetTrader Bitget 期货交易员
 type BitgetTrader struct {
 	apiKey     string
 	secretKey  string
 	passphrase string
 
-	// HTTP client
+	// HTTP 客户端
 	httpClient *http.Client
 
-	// Balance cache
+	// 余额缓存
 	cachedBalance     map[string]any
 	balanceCacheTime  time.Time
 	balanceCacheMutex sync.RWMutex
 
-	// Positions cache
+	// 仓位缓存
 	cachedPositions     []map[string]any
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 
-	// Contract info cache
+	// 合约信息缓存
 	contractsCache      map[string]*BitgetContract
 	contractsCacheTime  time.Time
 	contractsCacheMutex sync.RWMutex
 
-	// Cache duration
+	// 缓存时长
 	cacheDuration time.Duration
 }
 
-// BitgetContract Bitget contract info
+// BitgetContract Bitget 合约信息
 type BitgetContract struct {
-	Symbol         string  // Symbol name
-	BaseCoin       string  // Base coin
-	QuoteCoin      string  // Quote coin
-	MinTradeNum    float64 // Minimum trade amount
-	MaxTradeNum    float64 // Maximum trade amount
-	SizeMultiplier float64 // Contract size multiplier
-	PricePlace     int     // Price decimal places
-	VolumePlace    int     // Volume decimal places
+	Symbol         string  // symbol 名称
+	BaseCoin       string  // 基础币种
+	QuoteCoin      string  // 计价币种
+	MinTradeNum    float64 // 最小交易数量
+	MaxTradeNum    float64 // 最大交易数量
+	SizeMultiplier float64 // 合约规模乘数
+	PricePlace     int     // 价格小数位
+	VolumePlace    int     // 数量小数位
 }
 
-// BitgetResponse Bitget API response
+// BitgetResponse Bitget API 响应
 type BitgetResponse struct {
 	Code        string          `json:"code"`
 	Msg         string          `json:"msg"`
@@ -81,7 +81,7 @@ type BitgetResponse struct {
 	RequestTime int64           `json:"requestTime"`
 }
 
-// NewBitgetTrader creates a Bitget trader
+// NewBitgetTrader 创建 Bitget 交易员
 func NewBitgetTrader(apiKey, secretKey, passphrase string) *BitgetTrader {
 	httpClient := &http.Client{
 		Timeout:   30 * time.Second,
@@ -97,7 +97,7 @@ func NewBitgetTrader(apiKey, secretKey, passphrase string) *BitgetTrader {
 		contractsCache: make(map[string]*BitgetContract),
 	}
 
-	// Set one-way position mode (net mode)
+	// 设置单向持仓模式（net 模式）
 	if err := trader.setPositionMode(); err != nil {
 		logger.Infof("⚠️ Failed to set Bitget position mode: %v (ignore if already set)", err)
 	}
@@ -107,7 +107,7 @@ func NewBitgetTrader(apiKey, secretKey, passphrase string) *BitgetTrader {
 	return trader
 }
 
-// setPositionMode sets one-way position mode
+// setPositionMode 设置单向持仓模式
 func (t *BitgetTrader) setPositionMode() error {
 	body := map[string]any{
 		"productType": "USDT-FUTURES",
@@ -126,16 +126,16 @@ func (t *BitgetTrader) setPositionMode() error {
 	return nil
 }
 
-// sign generates Bitget API signature
+// sign 生成 Bitget API 签名
 func (t *BitgetTrader) sign(timestamp, method, requestPath, body string) string {
-	// Signature = BASE64(HMAC_SHA256(timestamp + method + requestPath + body, secretKey))
+	// 签名算法：BASE64(HMAC_SHA256(timestamp + method + requestPath + body, secretKey))
 	preHash := timestamp + method + requestPath + body
 	h := hmac.New(sha256.New, []byte(t.secretKey))
 	h.Write([]byte(preHash))
 	return base64.StdEncoding.EncodeToString(h.Sum(nil))
 }
 
-// doRequest executes HTTP request
+// doRequest 执行 HTTP 请求
 func (t *BitgetTrader) doRequest(method, path string, body any) ([]byte, error) {
 	var bodyBytes []byte
 	var err error
@@ -143,7 +143,7 @@ func (t *BitgetTrader) doRequest(method, path string, body any) ([]byte, error) 
 
 	if body != nil {
 		if method == "GET" {
-			// For GET requests, body is query parameters
+			// GET 请求的 body 为查询参数
 			if params, ok := body.(map[string]any); ok {
 				var parts []string
 				for k, v := range params {
@@ -164,7 +164,7 @@ func (t *BitgetTrader) doRequest(method, path string, body any) ([]byte, error) 
 
 	timestamp := fmt.Sprintf("%d", time.Now().UnixMilli())
 
-	// Signature includes body for POST, nothing for GET (query is in path)
+	// POST 签名包含 body，GET 不包含（查询字符串在 path 中）
 	signBody := ""
 	if method != "GET" && bodyBytes != nil {
 		signBody = string(bodyBytes)
@@ -183,7 +183,7 @@ func (t *BitgetTrader) doRequest(method, path string, body any) ([]byte, error) 
 	req.Header.Set("ACCESS-PASSPHRASE", t.passphrase)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("locale", "en-US")
-	// Channel code only for order endpoints
+	// 仅订单端点携带 channel code
 	if strings.Contains(path, "/order/") {
 		req.Header.Set("X-CHANNEL-API-CODE", "7fygt")
 	}
@@ -211,18 +211,18 @@ func (t *BitgetTrader) doRequest(method, path string, body any) ([]byte, error) 
 	return bitgetResp.Data, nil
 }
 
-// convertSymbol converts generic symbol to Bitget format
-// e.g., BTCUSDT -> BTCUSDT
+// convertSymbol 将通用 symbol 转换为 Bitget 格式
+// 例如 BTCUSDT -> BTCUSDT
 func (t *BitgetTrader) convertSymbol(symbol string) string {
-	// Bitget uses same format as input, just ensure uppercase
+	// Bitget 使用与输入相同的格式，只需确保大写
 	return strings.ToUpper(symbol)
 }
 
-// getContract gets contract info
+// getContract 获取合约信息
 func (t *BitgetTrader) getContract(symbol string) (*BitgetContract, error) {
 	symbol = t.convertSymbol(symbol)
 
-	// Check cache
+	// 检查缓存
 	t.contractsCacheMutex.RLock()
 	if contract, ok := t.contractsCache[symbol]; ok && time.Since(t.contractsCacheTime) < 5*time.Minute {
 		t.contractsCacheMutex.RUnlock()
@@ -255,7 +255,7 @@ func (t *BitgetTrader) getContract(symbol string) (*BitgetContract, error) {
 		return nil, err
 	}
 
-	// Find matching contract
+	// 查找匹配合约
 	for _, c := range contracts {
 		if c.Symbol == symbol {
 			minTrade, _ := strconv.ParseFloat(c.MinTradeNum, 64)
@@ -275,7 +275,7 @@ func (t *BitgetTrader) getContract(symbol string) (*BitgetContract, error) {
 				VolumePlace:    volumePlace,
 			}
 
-			// Update cache
+			// 更新缓存
 			t.contractsCacheMutex.Lock()
 			t.contractsCache[symbol] = contract
 			t.contractsCacheTime = time.Now()
@@ -288,19 +288,19 @@ func (t *BitgetTrader) getContract(symbol string) (*BitgetContract, error) {
 	return nil, fmt.Errorf("contract info not found: %s", symbol)
 }
 
-// FormatQuantity formats quantity
+// FormatQuantity 格式化数量
 func (t *BitgetTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
 	contract, err := t.getContract(symbol)
 	if err != nil {
 		return fmt.Sprintf("%.4f", quantity), nil
 	}
 
-	// Format according to volume precision
+	// 按数量精度格式化
 	format := fmt.Sprintf("%%.%df", contract.VolumePlace)
 	return fmt.Sprintf(format, quantity), nil
 }
 
-// clearCache clears all caches
+// clearCache 清除所有缓存
 func (t *BitgetTrader) clearCache() {
 	t.balanceCacheMutex.Lock()
 	t.cachedBalance = nil
@@ -311,14 +311,14 @@ func (t *BitgetTrader) clearCache() {
 	t.positionsCacheMutex.Unlock()
 }
 
-// genBitgetClientOid generates unique client order ID
+// genBitgetClientOid 生成唯一客户端订单 ID
 func genBitgetClientOid() string {
 	timestamp := time.Now().UnixNano() % 10000000000000
 	rand := time.Now().Nanosecond() % 100000
 	return fmt.Sprintf("nofx%d%05d", timestamp, rand)
 }
 
-// The placement response only confirms acceptance; reconciliation obtains fills.
+// 下单响应仅确认受理；成交由对账获取。
 func acceptedOpenResult(orderID, symbol, rawQuantity string) (map[string]any, error) {
 	quantity, err := strconv.ParseFloat(rawQuantity, 64)
 	if err != nil || !(quantity > 0) || math.IsNaN(quantity) || math.IsInf(quantity, 0) {

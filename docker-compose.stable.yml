@@ -1,5 +1,5 @@
-# NOFX Stable Release Deployment
-# Production-ready stable version
+# NOFX 稳定版部署
+# 可直接用于生产的稳定版本
 
 services:
   nofx:

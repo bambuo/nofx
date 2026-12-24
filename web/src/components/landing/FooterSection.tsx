@@ -45,7 +45,7 @@ export default function FooterSection({ language }: FooterSectionProps) {
   return (
     <footer style={{ background: '#F1ECE2', borderTop: '1px solid rgba(26, 24, 19, 0.14)' }}>
       <div className="max-w-6xl mx-auto px-4 py-8 md:py-12">
-        {/* Top Section */}
+        {/* 顶部区域 */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 md:gap-10 mb-8 md:mb-12">
           {/* Brand */}
           <div className="md:col-span-1">
@@ -58,7 +58,7 @@ export default function FooterSection({ language }: FooterSectionProps) {
             <p className="text-sm mb-6" style={{ color: '#8A8478' }}>
               {t('futureStandardAI', language)}
             </p>
-            {/* Social Icons */}
+            {/* 社交图标 */}
             <div className="flex items-center gap-3">
               {links.social.map((link) => (
                 <a
@@ -146,7 +146,7 @@ export default function FooterSection({ language }: FooterSectionProps) {
           </div>
         </div>
 
-        {/* Bottom Section */}
+        {/* 底部区域 */}
         <div
           className="pt-6 text-center text-xs"
           style={{ color: '#8A8478', borderTop: '1px solid rgba(26, 24, 19, 0.14)' }}

@@ -19,7 +19,7 @@ import { toast } from 'sonner'
 import { Tooltip } from './Tooltip'
 import { getShortName } from './utils'
 
-// Supported exchange templates
+// 支持的交易所模板
 const SUPPORTED_EXCHANGE_TEMPLATES = [
   { exchange_type: 'binance', name: 'Binance Futures', type: 'cex' as const },
   { exchange_type: 'bybit', name: 'Bybit Futures', type: 'cex' as const },
@@ -59,7 +59,7 @@ interface ExchangeConfigModalProps {
   language: Language
 }
 
-// Step indicator component
+// 步骤指示器组件
 function StepIndicator({ currentStep, labels }: { currentStep: number; labels: string[] }) {
   return (
     <div className="flex items-center justify-center gap-2 mb-6">
@@ -94,7 +94,7 @@ function StepIndicator({ currentStep, labels }: { currentStep: number; labels: s
   )
 }
 
-// Exchange card component
+// 交易所卡片组件
 function ExchangeCard({
   template,
   selected,
@@ -153,7 +153,7 @@ export function ExchangeConfigModal({
   onClose,
   language,
 }: ExchangeConfigModalProps) {
-  // Step: 0 = select exchange, 1 = configure
+  // 步骤：0 = 选择交易所，1 = 配置
   const [currentStep, setCurrentStep] = useState(
     editingExchangeId || initialExchangeType ? 1 : 0
   )
@@ -171,20 +171,20 @@ export function ExchangeConfigModal({
   const [webCryptoStatus, setWebCryptoStatus] = useState<WebCryptoCheckStatus>('idle')
   const [showBinanceGuide, setShowBinanceGuide] = useState(false)
 
-  // Aster fields
+  // Aster 字段
   const [asterUser, setAsterUser] = useState('')
   const [asterSigner, setAsterSigner] = useState('')
   const [asterPrivateKey, setAsterPrivateKey] = useState('')
 
-  // Lighter fields
+  // Lighter 字段
   const [lighterWalletAddr, setLighterWalletAddr] = useState('')
   const [lighterApiKeyPrivateKey, setLighterApiKeyPrivateKey] = useState('')
   const [lighterApiKeyIndex, setLighterApiKeyIndex] = useState(0)
 
-  // Hyperliquid fields
+  // Hyperliquid 字段
   const [hyperliquidWalletAddr, setHyperliquidWalletAddr] = useState('')
 
-  // Other state
+  // 其他状态
   const [secureInputTarget, setSecureInputTarget] = useState<null | 'hyperliquid' | 'aster' | 'lighter'>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [accountName, setAccountName] = useState('')
@@ -214,7 +214,7 @@ export function ExchangeConfigModal({
     indodax: { url: 'https://indodax.com/ref/Saep23/1', hasReferral: true },
   }
 
-  // Initialize form when editing
+  // 编辑时初始化表单
   useEffect(() => {
     if (editingExchangeId && selectedExchange) {
       setAccountName(selectedExchange.account_name || '')
@@ -232,7 +232,7 @@ export function ExchangeConfigModal({
     }
   }, [editingExchangeId, selectedExchange])
 
-  // Load server IP for Binance
+  // 为 Binance 加载服务器 IP
   useEffect(() => {
     if (currentExchangeType === 'binance' && !serverIP) {
       setLoadingIP(true)
@@ -388,7 +388,7 @@ export function ExchangeConfigModal({
           </div>
         </div>
 
-        {/* Step Indicator */}
+        {/* 步骤指示器 */}
         {!editingExchangeId && (
           <div className="px-6">
             <StepIndicator currentStep={currentStep} labels={stepLabels} />
@@ -397,10 +397,10 @@ export function ExchangeConfigModal({
 
         {/* Content */}
         <div className="px-6 pb-6 overflow-y-auto" style={{ maxHeight: 'calc(100vh - 16rem)' }}>
-          {/* Step 0: Select Exchange */}
+          {/* 步骤 0：选择交易所 */}
           {currentStep === 0 && !editingExchangeId && (
             <div className="space-y-6">
-              {/* WebCrypto Check */}
+              {/* WebCrypto 检查 */}
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide" style={{ color: '#8A8478' }}>
                   <Shield className="w-4 h-4" />
@@ -409,7 +409,7 @@ export function ExchangeConfigModal({
                 <WebCryptoEnvironmentCheck language={language} variant="card" onStatusChange={setWebCryptoStatus} />
               </div>
 
-              {/* Exchange Grid */}
+              {/* 交易所网格 */}
               <div className="space-y-4">
                 <div className="text-sm font-semibold" style={{ color: '#1A1813' }}>
                   {t('exchangeConfig.chooseExchange', language)}
@@ -454,10 +454,10 @@ export function ExchangeConfigModal({
             </div>
           )}
 
-          {/* Step 1: Configure */}
+          {/* 步骤 1：配置 */}
           {(currentStep === 1 || editingExchangeId) && selectedTemplate && (
             <form onSubmit={handleSubmit} className="space-y-5">
-              {/* Selected Exchange Header */}
+              {/* 已选交易所头部 */}
               <div className="p-4 rounded-xl flex items-center gap-4" style={{ background: '#F1ECE2', border: '1px solid rgba(26,24,19,0.14)' }}>
                 {getExchangeIcon(selectedTemplate.exchange_type, { width: 48, height: 48 })}
                 <div className="flex-1">
@@ -487,7 +487,7 @@ export function ExchangeConfigModal({
                 </a>
               </div>
 
-              {/* Account Name */}
+              {/* 账户名称 */}
               <div className="space-y-2">
                 <label className="flex items-center gap-2 text-sm font-semibold" style={{ color: '#1A1813' }}>
                   <Key className="w-4 h-4" style={{ color: '#E0483B' }} />
@@ -504,7 +504,7 @@ export function ExchangeConfigModal({
                 />
               </div>
 
-              {/* CEX Fields */}
+              {/* CEX 字段 */}
               {(currentExchangeType === 'binance' || currentExchangeType === 'bybit' || currentExchangeType === 'okx' || currentExchangeType === 'bitget' || currentExchangeType === 'gate' || currentExchangeType === 'kucoin' || currentExchangeType === 'indodax') && (
                 <>
                   {currentExchangeType === 'binance' && (
@@ -646,7 +646,7 @@ export function ExchangeConfigModal({
                 </>
               )}
 
-              {/* Aster Fields */}
+              {/* Aster 字段 */}
               {currentExchangeType === 'aster' && (
                 <>
                   <div className="p-4 rounded-xl" style={{ background: 'rgba(224, 72, 59, 0.1)', border: '1px solid rgba(224, 72, 59, 0.3)' }}>
@@ -688,7 +688,7 @@ export function ExchangeConfigModal({
                 </>
               )}
 
-              {/* Hyperliquid Fields */}
+              {/* Hyperliquid 字段 */}
               {currentExchangeType === 'hyperliquid' && (
                 <>
                   <div className="p-4 rounded-xl" style={{ background: 'rgba(224, 72, 59, 0.1)', border: '1px solid rgba(224, 72, 59, 0.3)' }}>
@@ -763,7 +763,7 @@ export function ExchangeConfigModal({
                 </>
               )}
 
-              {/* Lighter Fields */}
+              {/* Lighter 字段 */}
               {currentExchangeType === 'lighter' && (
                 <>
                   <div className="p-4 rounded-xl" style={{ background: 'rgba(224, 72, 59, 0.1)', border: '1px solid rgba(224, 72, 59, 0.3)' }}>
@@ -823,7 +823,7 @@ export function ExchangeConfigModal({
         </div>
       </div>
 
-      {/* Binance Guide Modal */}
+      {/* Binance 指南弹窗 */}
       {showGuide && (
         <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-50 p-4" onClick={() => setShowGuide(false)}>
           <div className="rounded-2xl p-6 w-full max-w-4xl" style={{ background: '#F7F4EC' }} onClick={(e) => e.stopPropagation()}>
@@ -843,7 +843,7 @@ export function ExchangeConfigModal({
         </div>
       )}
 
-      {/* Secure Input Modal */}
+      {/* 安全输入弹窗 */}
       <TwoStageKeyModal
         isOpen={secureInputTarget !== null}
         language={language}

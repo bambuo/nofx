@@ -8,8 +8,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// TraderOrder order record
-// All time fields use int64 millisecond timestamps (UTC) to avoid timezone issues
+// TraderOrder 订单记录
+// 所有时间字段使用 UTC 的 int64 毫秒时间戳，避免时区问题
 type TraderOrder struct {
 	ID                int64   `gorm:"primaryKey;autoIncrement" json:"id"`
 	TraderID          string  `gorm:"column:trader_id;not null;index:idx_orders_trader_id" json:"trader_id"`
@@ -37,18 +37,18 @@ type TraderOrder struct {
 	PriceProtect      bool    `gorm:"column:price_protect;default:false" json:"price_protect"`
 	OrderAction       string  `gorm:"column:order_action;default:''" json:"order_action"`
 	RelatedPositionID int64   `gorm:"column:related_position_id;default:0" json:"related_position_id"`
-	CreatedAt         int64   `gorm:"column:created_at" json:"created_at"` // Unix milliseconds UTC
-	UpdatedAt         int64   `gorm:"column:updated_at" json:"updated_at"` // Unix milliseconds UTC
-	FilledAt          int64   `gorm:"column:filled_at" json:"filled_at"`   // Unix milliseconds UTC
+	CreatedAt         int64   `gorm:"column:created_at" json:"created_at"` // UTC Unix 毫秒时间戳
+	UpdatedAt         int64   `gorm:"column:updated_at" json:"updated_at"` // UTC Unix 毫秒时间戳
+	FilledAt          int64   `gorm:"column:filled_at" json:"filled_at"`   // UTC Unix 毫秒时间戳
 }
 
-// TableName returns the table name for TraderOrder
+// TableName 返回 TraderOrder 的表名
 func (TraderOrder) TableName() string {
 	return "trader_orders"
 }
 
-// TraderFill trade record
-// All time fields use int64 millisecond timestamps (UTC) to avoid timezone issues
+// TraderFill 成交记录
+// 所有时间字段使用 UTC 的 int64 毫秒时间戳，避免时区问题
 type TraderFill struct {
 	ID              int64   `gorm:"primaryKey;autoIncrement" json:"id"`
 	TraderID        string  `gorm:"column:trader_id;not null;index:idx_fills_trader_id" json:"trader_id"`
@@ -66,35 +66,35 @@ type TraderFill struct {
 	CommissionAsset string  `gorm:"column:commission_asset;not null" json:"commission_asset"`
 	RealizedPnL     float64 `gorm:"column:realized_pnl;default:0" json:"realized_pnl"`
 	IsMaker         bool    `gorm:"column:is_maker;default:false" json:"is_maker"`
-	CreatedAt       int64   `gorm:"column:created_at" json:"created_at"` // Unix milliseconds UTC
+	CreatedAt       int64   `gorm:"column:created_at" json:"created_at"` // UTC Unix 毫秒时间戳
 }
 
-// TableName returns the table name for TraderFill
+// TableName 返回 TraderFill 的表名
 func (TraderFill) TableName() string {
 	return "trader_fills"
 }
 
-// OrderStore order storage
+// OrderStore 订单存储
 type OrderStore struct {
 	db *gorm.DB
 }
 
-// NewOrderStore creates order storage instance
+// NewOrderStore 创建订单存储实例
 func NewOrderStore(db *gorm.DB) *OrderStore {
 	return &OrderStore{db: db}
 }
 
-// InitTables initializes order tables
+// InitTables 初始化订单表
 func (s *OrderStore) InitTables() error {
-	// For PostgreSQL, check if tables exist to avoid AutoMigrate index conflicts
+	// PostgreSQL 中先检查表是否存在，以避免 AutoMigrate 索引冲突
 	if s.db.Dialector.Name() == "postgres" {
 		var ordersExist, fillsExist int64
 		s.db.Raw(`SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'trader_orders'`).Scan(&ordersExist)
 		s.db.Raw(`SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'trader_fills'`).Scan(&fillsExist)
 
 		if ordersExist > 0 && fillsExist > 0 {
-			// Tables exist - fix INTEGER columns to BOOLEAN (from earlier migrations)
-			// Need to: drop default -> change type -> set new default
+			// 表已存在 —— 将 INTEGER 列修正为 BOOLEAN（源于早期迁移）
+			// 需要：删除默认值 -> 更改类型 -> 设置新默认值
 			boolColumns := []struct{ table, col string }{
 				{"trader_orders", "reduce_only"},
 				{"trader_orders", "close_position"},
@@ -107,8 +107,8 @@ func (s *OrderStore) InitTables() error {
 				s.db.Exec(fmt.Sprintf("ALTER TABLE %s ALTER COLUMN %s SET DEFAULT false", c.table, c.col))
 			}
 
-			// Migrate timestamp columns to bigint (Unix milliseconds UTC)
-			// Check if column is still timestamp type before migrating
+			// 将时间戳列迁移为 bigint（UTC Unix 毫秒时间戳）
+			// 迁移前检查列是否仍为 timestamp 类型
 			timestampColumns := []struct{ table, col string }{
 				{"trader_orders", "created_at"},
 				{"trader_orders", "updated_at"},
@@ -119,12 +119,12 @@ func (s *OrderStore) InitTables() error {
 				var dataType string
 				s.db.Raw(`SELECT data_type FROM information_schema.columns WHERE table_name = ? AND column_name = ?`, c.table, c.col).Scan(&dataType)
 				if dataType == "timestamp with time zone" || dataType == "timestamp without time zone" {
-					// Convert timestamp to Unix milliseconds (bigint)
+					// 将 timestamp 转换为 Unix 毫秒时间戳（bigint）
 					s.db.Exec(fmt.Sprintf(`ALTER TABLE %s ALTER COLUMN %s TYPE BIGINT USING EXTRACT(EPOCH FROM %s) * 1000`, c.table, c.col, c.col))
 				}
 			}
 
-			// Ensure indexes exist
+			// 确保索引存在
 			s.db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_exchange_unique ON trader_orders(exchange_id, exchange_order_id)`)
 			s.db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_fills_exchange_unique ON trader_fills(exchange_id, exchange_trade_id)`)
 			s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_orders_trader_id ON trader_orders(trader_id)`)
@@ -140,17 +140,17 @@ func (s *OrderStore) InitTables() error {
 		return fmt.Errorf("failed to migrate order tables: %w", err)
 	}
 
-	// Create unique composite index for exchange_id + exchange_order_id
+	// 为 exchange_id + exchange_order_id 创建唯一复合索引
 	s.db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_exchange_unique ON trader_orders(exchange_id, exchange_order_id)`)
-	// Create unique composite index for exchange_id + exchange_trade_id
+	// 为 exchange_id + exchange_trade_id 创建唯一复合索引
 	s.db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_fills_exchange_unique ON trader_fills(exchange_id, exchange_trade_id)`)
 
 	return nil
 }
 
-// CreateOrder creates order record
+// CreateOrder 创建订单记录
 func (s *OrderStore) CreateOrder(order *TraderOrder) error {
-	// Check if order already exists
+	// 检查订单是否已存在
 	existing, err := s.GetOrderByExchangeID(order.ExchangeID, order.ExchangeOrderID)
 	if err != nil {
 		return fmt.Errorf("failed to check existing order: %w", err)
@@ -165,7 +165,7 @@ func (s *OrderStore) CreateOrder(order *TraderOrder) error {
 	return s.db.Create(order).Error
 }
 
-// UpdateOrderStatus updates order status
+// UpdateOrderStatus 更新订单状态
 func (s *OrderStore) UpdateOrderStatus(id int64, status string, filledQty, avgPrice, commission float64) error {
 	updates := map[string]any{
 		"status":          status,
@@ -182,9 +182,9 @@ func (s *OrderStore) UpdateOrderStatus(id int64, status string, filledQty, avgPr
 	return s.db.Model(&TraderOrder{}).Where("id = ?", id).Updates(updates).Error
 }
 
-// CreateFill creates fill record
+// CreateFill 创建成交记录
 func (s *OrderStore) CreateFill(fill *TraderFill) error {
-	// Check if fill already exists
+	// 检查成交记录是否已存在
 	existing, err := s.GetFillByExchangeTradeID(fill.ExchangeID, fill.ExchangeTradeID)
 	if err != nil {
 		return fmt.Errorf("failed to check existing fill: %w", err)
@@ -198,7 +198,7 @@ func (s *OrderStore) CreateFill(fill *TraderFill) error {
 	return s.db.Create(fill).Error
 }
 
-// GetFillByExchangeTradeID gets fill by exchange trade ID
+// GetFillByExchangeTradeID 按交易所成交 ID 获取成交记录
 func (s *OrderStore) GetFillByExchangeTradeID(exchangeID, exchangeTradeID string) (*TraderFill, error) {
 	var fill TraderFill
 	err := s.db.Where("exchange_id = ? AND exchange_trade_id = ?", exchangeID, exchangeTradeID).First(&fill).Error
@@ -211,7 +211,7 @@ func (s *OrderStore) GetFillByExchangeTradeID(exchangeID, exchangeTradeID string
 	return &fill, nil
 }
 
-// GetOrderByExchangeID gets order by exchange order ID
+// GetOrderByExchangeID 按交易所订单 ID 获取订单
 func (s *OrderStore) GetOrderByExchangeID(exchangeID, exchangeOrderID string) (*TraderOrder, error) {
 	var order TraderOrder
 	err := s.db.Where("exchange_id = ? AND exchange_order_id = ?", exchangeID, exchangeOrderID).First(&order).Error
@@ -224,7 +224,7 @@ func (s *OrderStore) GetOrderByExchangeID(exchangeID, exchangeOrderID string) (*
 	return &order, nil
 }
 
-// GetTraderOrders gets trader's order list
+// GetTraderOrders 获取交易员的订单列表
 func (s *OrderStore) GetTraderOrders(traderID string, limit int) ([]*TraderOrder, error) {
 	var orders []*TraderOrder
 	err := s.db.Where("trader_id = ?", traderID).
@@ -237,7 +237,7 @@ func (s *OrderStore) GetTraderOrders(traderID string, limit int) ([]*TraderOrder
 	return orders, nil
 }
 
-// GetTraderOrdersFiltered gets trader's order list with optional symbol and status filters
+// GetTraderOrdersFiltered 获取交易员订单列表，可按 symbol 和 status 筛选
 func (s *OrderStore) GetTraderOrdersFiltered(traderID string, symbol string, status string, limit int) ([]*TraderOrder, error) {
 	var orders []*TraderOrder
 	query := s.db.Where("trader_id = ?", traderID)
@@ -258,10 +258,10 @@ func (s *OrderStore) GetTraderOrdersFiltered(traderID string, symbol string, sta
 	return orders, nil
 }
 
-// GetOrderFills gets fill records for a specific order. The traderID arg
-// scopes the join so a caller cannot read fills for an order that does not
-// belong to their trader (IDOR boundary). Pass an empty traderID only from
-// trusted internal callers that have already verified ownership.
+// GetOrderFills 获取指定订单的成交记录。traderID 参数
+// 限定连接范围，使调用方无法读取不属于其交易员的
+// 订单成交记录（IDOR 边界）。仅已核验所有权的可信内部调用方
+// 才可传入空 traderID。
 func (s *OrderStore) GetOrderFills(traderID string, orderID int64) ([]*TraderFill, error) {
 	q := s.db.Where("order_id = ?", orderID)
 	if traderID != "" {
@@ -275,7 +275,7 @@ func (s *OrderStore) GetOrderFills(traderID string, orderID int64) ([]*TraderFil
 	return fills, nil
 }
 
-// GetTraderOrderStats gets trader's order statistics
+// GetTraderOrderStats 获取交易员的订单统计
 func (s *OrderStore) GetTraderOrderStats(traderID string) (map[string]any, error) {
 	type result struct {
 		TotalOrders     int
@@ -307,7 +307,7 @@ func (s *OrderStore) GetTraderOrderStats(traderID string) (map[string]any, error
 	}, nil
 }
 
-// CleanupDuplicateOrders cleans up duplicate order records
+// CleanupDuplicateOrders 清理重复的订单记录
 func (s *OrderStore) CleanupDuplicateOrders() (int, error) {
 	result := s.db.Exec(`
 		DELETE FROM trader_orders
@@ -323,7 +323,7 @@ func (s *OrderStore) CleanupDuplicateOrders() (int, error) {
 	return int(result.RowsAffected), nil
 }
 
-// CleanupDuplicateFills cleans up duplicate fill records
+// CleanupDuplicateFills 清理重复的成交记录
 func (s *OrderStore) CleanupDuplicateFills() (int, error) {
 	result := s.db.Exec(`
 		DELETE FROM trader_fills
@@ -339,12 +339,12 @@ func (s *OrderStore) CleanupDuplicateFills() (int, error) {
 	return int(result.RowsAffected), nil
 }
 
-// GetDuplicateOrdersCount gets duplicate orders count
+// GetDuplicateOrdersCount 获取重复订单数量
 func (s *OrderStore) GetDuplicateOrdersCount() (int, error) {
 	var total, distinct int64
 	s.db.Model(&TraderOrder{}).Count(&total)
 
-	// Count distinct combinations
+	// 统计不同组合的数量
 	var distinctResult struct{ Count int64 }
 	s.db.Model(&TraderOrder{}).
 		Select("COUNT(DISTINCT exchange_id || ',' || exchange_order_id) as count").
@@ -354,7 +354,7 @@ func (s *OrderStore) GetDuplicateOrdersCount() (int, error) {
 	return int(total - distinct), nil
 }
 
-// GetDuplicateFillsCount gets duplicate fills count
+// GetDuplicateFillsCount 获取重复成交记录数量
 func (s *OrderStore) GetDuplicateFillsCount() (int, error) {
 	var total, distinct int64
 	s.db.Model(&TraderFill{}).Count(&total)
@@ -368,7 +368,7 @@ func (s *OrderStore) GetDuplicateFillsCount() (int, error) {
 	return int(total - distinct), nil
 }
 
-// GetMaxTradeIDsByExchange returns max trade ID for each symbol for a given exchange
+// GetMaxTradeIDsByExchange 返回指定交易所每个 symbol 的最大成交 ID
 func (s *OrderStore) GetMaxTradeIDsByExchange(exchangeID string) (map[string]int64, error) {
 	type symbolTradeID struct {
 		Symbol          string
@@ -376,8 +376,8 @@ func (s *OrderStore) GetMaxTradeIDsByExchange(exchangeID string) (map[string]int
 	}
 	var results []symbolTradeID
 
-	// Query all trade IDs grouped by symbol, find max in Go to avoid database-specific CAST issues
-	// (PostgreSQL INTEGER is 32-bit, can't handle Binance trade IDs > 2.1B)
+	// 按 symbol 分组查询所有成交 ID，在 Go 中求最大值，避免数据库特有的 CAST 问题
+	// （PostgreSQL INTEGER 为 32 位，无法容纳大于 21 亿的 Binance 成交 ID）
 	err := s.db.Model(&TraderFill{}).
 		Select("symbol, exchange_trade_id").
 		Where("exchange_id = ? AND exchange_trade_id != ''", exchangeID).
@@ -386,12 +386,12 @@ func (s *OrderStore) GetMaxTradeIDsByExchange(exchangeID string) (map[string]int
 		return nil, fmt.Errorf("failed to query trade IDs: %w", err)
 	}
 
-	// Find max trade ID per symbol in Go (handles 64-bit integers properly)
+	// 在 Go 中查找每个 symbol 的最大成交 ID（正确处理 64 位整数）
 	result := make(map[string]int64)
 	for _, r := range results {
 		tradeID, err := strconv.ParseInt(r.ExchangeTradeID, 10, 64)
 		if err != nil {
-			continue // Skip non-numeric trade IDs
+			continue // 跳过非数字成交 ID
 		}
 		if tradeID > result[r.Symbol] {
 			result[r.Symbol] = tradeID
@@ -401,8 +401,8 @@ func (s *OrderStore) GetMaxTradeIDsByExchange(exchangeID string) (map[string]int
 	return result, nil
 }
 
-// GetLastFillTimeByExchange returns the most recent fill time (Unix ms) for a given exchange
-// Used to recover sync state after service restart
+// GetLastFillTimeByExchange 返回指定交易所最近一次成交时间（Unix 毫秒）
+// 用于服务重启后恢复同步状态
 func (s *OrderStore) GetLastFillTimeByExchange(exchangeID string) (int64, error) {
 	var fill TraderFill
 	err := s.db.Where("exchange_id = ?", exchangeID).
@@ -414,7 +414,7 @@ func (s *OrderStore) GetLastFillTimeByExchange(exchangeID string) (int64, error)
 	return fill.CreatedAt, nil
 }
 
-// GetRecentFillSymbolsByExchange returns distinct symbols with fills since given time (Unix ms)
+// GetRecentFillSymbolsByExchange 返回自给定时间（Unix 毫秒）以来有成交的不同 symbol
 func (s *OrderStore) GetRecentFillSymbolsByExchange(exchangeID string, sinceMs int64) ([]string, error) {
 	var symbols []string
 	err := s.db.Model(&TraderFill{}).

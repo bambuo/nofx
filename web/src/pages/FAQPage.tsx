@@ -2,17 +2,17 @@ import { FAQLayout } from '../components/faq/FAQLayout'
 import { useLanguage } from '../contexts/LanguageContext'
 
 /**
- * FAQ page
+ * FAQ 页面
  *
- * HeaderBar and Footer are now provided by MainLayout
+ * HeaderBar 和 Footer 现由 MainLayout 提供
  *
- * All FAQ-related logic lives in child components:
- * - FAQLayout: overall layout and search logic
- * - FAQSearchBar: search box
- * - FAQSidebar: left-side table of contents
- * - FAQContent: right-side content area
+ * 所有 FAQ 相关逻辑位于子组件中：
+ * - FAQLayout：整体布局和搜索逻辑
+ * - FAQSearchBar：搜索框
+ * - FAQSidebar：左侧目录
+ * - FAQContent：右侧内容区域
  *
- * FAQ data is configured in data/faqData.ts
+ * FAQ 数据配置在 data/faqData.ts
  */
 export function FAQPage() {
   const { language } = useLanguage()

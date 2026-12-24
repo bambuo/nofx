@@ -8,67 +8,67 @@ import (
 	"github.com/google/uuid"
 )
 
-// TestTraderIDUniqueness Test traderID uniqueness (fixes Issue #893)
-// Verify that unique traderIDs can be generated even with the same exchange and AI model
+// TestTraderIDUniqueness 测试 traderID 唯一性（修复 Issue #893）
+// 验证即使使用相同交易所和 AI 模型也能生成唯一的 traderID
 func TestTraderIDUniqueness(t *testing.T) {
 	exchangeID := "binance"
 	aiModelID := "gpt-4"
 
-	// Simulate creating 100 traders simultaneously (with same parameters)
+	// 模拟同时创建 100 个交易员（参数相同）
 	traderIDs := make(map[string]bool)
 	const numTraders = 100
 
 	for range numTraders {
-		// Simulate traderID generation logic from api/server.go:497
+		// 模拟 api/server.go:497 的 traderID 生成逻辑
 		traderID := generateTraderID(exchangeID, aiModelID)
 
-		// Check for duplicates
+		// 检查重复
 		if traderIDs[traderID] {
 			t.Errorf("Duplicate traderID detected: %s", traderID)
 		}
 		traderIDs[traderID] = true
 
-		// Verify format: should be "exchange_model_uuid"
+		// 验证格式：应为 "exchange_model_uuid"
 		if !isValidTraderIDFormat(traderID, exchangeID, aiModelID) {
 			t.Errorf("Invalid traderID format: %s", traderID)
 		}
 	}
 
-	// Verify expected number of unique IDs were generated
+	// 验证生成的唯一 ID 数量符合预期
 	if len(traderIDs) != numTraders {
 		t.Errorf("Expected %d unique traderIDs, got %d", numTraders, len(traderIDs))
 	}
 }
 
-// generateTraderID Helper function that simulates traderID generation logic from api/server.go
+// generateTraderID 辅助函数：模拟 api/server.go 的 traderID 生成逻辑
 func generateTraderID(exchangeID, aiModelID string) string {
 	return fmt.Sprintf("%s_%s_%s", exchangeID, aiModelID, uuid.New().String())
 }
 
-// isValidTraderIDFormat Verify traderID format matches expected format
+// isValidTraderIDFormat 验证 traderID 格式符合预期
 func isValidTraderIDFormat(traderID, expectedExchange, expectedModel string) bool {
-	// Format: exchange_model_uuid
-	// Example: binance_gpt-4_a1b2c3d4-e5f6-7890-abcd-ef1234567890
+	// 格式：exchange_model_uuid
+	// 示例：binance_gpt-4_a1b2c3d4-e5f6-7890-abcd-ef1234567890
 	parts := strings.Split(traderID, "_")
 	if len(parts) < 3 {
 		return false
 	}
 
-	// Verify prefix
+	// 验证前缀
 	if parts[0] != expectedExchange {
 		return false
 	}
 
-	// AI model may contain hyphens (e.g. gpt-4), so need to reconstruct
-	// Last part should be UUID
+	// AI 模型名可能包含连字符（例如 gpt-4），因此需要重新拼接
+	// 最后一部分应为 UUID
 	uuidPart := parts[len(parts)-1]
 
-	// Verify UUID format (36 characters, containing 4 hyphens)
+	// 验证 UUID 格式（36 个字符，包含 4 个连字符）
 	_, err := uuid.Parse(uuidPart)
 	return err == nil
 }
 
-// TestTraderIDFormat Test traderID format correctness
+// TestTraderIDFormat 测试 traderID 格式正确性
 func TestTraderIDFormat(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -84,18 +84,18 @@ func TestTraderIDFormat(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			traderID := generateTraderID(tt.exchangeID, tt.aiModelID)
 
-			// Verify correct prefix
+			// 验证前缀正确
 			if !strings.HasPrefix(traderID, tt.exchangeID+"_"+tt.aiModelID+"_") {
 				t.Errorf("traderID does not have correct prefix. Got: %s", traderID)
 			}
 
-			// Verify format is valid
+			// 验证格式有效
 			if !isValidTraderIDFormat(traderID, tt.exchangeID, tt.aiModelID) {
 				t.Errorf("Invalid traderID format: %s", traderID)
 			}
 
-			// Verify reasonable length (should be at least exchange + model + "_" + UUID(36))
-			minLength := len(tt.exchangeID) + len(tt.aiModelID) + 2 + 36 // 2 underscores + 36 character UUID
+			// 验证长度合理（至少为 exchange + model + "_" + UUID(36)）
+			minLength := len(tt.exchangeID) + len(tt.aiModelID) + 2 + 36 // 2 个下划线 + 36 字符 UUID
 			if len(traderID) < minLength {
 				t.Errorf("traderID too short: expected at least %d chars, got %d", minLength, len(traderID))
 			}
@@ -103,12 +103,12 @@ func TestTraderIDFormat(t *testing.T) {
 	}
 }
 
-// TestTraderIDNoCollision Test that no collisions occur in high concurrency scenarios
+// TestTraderIDNoCollision 测试高并发场景下不发生碰撞
 func TestTraderIDNoCollision(t *testing.T) {
 	const iterations = 1000
 	uniqueIDs := make(map[string]bool, iterations)
 
-	// Simulate high concurrency scenario
+	// 模拟高并发场景
 	for i := range iterations {
 		id := generateTraderID("binance", "gpt-4")
 		if uniqueIDs[id] {

@@ -10,7 +10,7 @@ const stats = [
 export default function BrandStats() {
     return (
         <section className="bg-nofx-accent py-20 relative overflow-hidden">
-            {/* Halftone Pattern */}
+            {/* 半色调图案 */}
             <div
                 className="absolute inset-0 opacity-10 pointer-events-none"
                 style={{
@@ -29,11 +29,11 @@ export default function BrandStats() {
                             transition={{ delay: i * 0.1 }}
                             className="relative overflow-hidden group bg-white/10 backdrop-blur-md border border-white/20 p-6 rounded-lg md:bg-transparent md:border-0 md:p-0 md:backdrop-blur-none"
                         >
-                            {/* Mobile Corners */}
+                            {/* 移动端角落 */}
                             <div className="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white md:hidden opacity-80"></div>
                             <div className="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white md:hidden opacity-80"></div>
 
-                            {/* Mobile Inner Glow */}
+                            {/* 移动端内发光 */}
                             <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none md:hidden"></div>
 
                             <div className="text-3xl md:text-6xl font-black text-white tracking-tighter mb-2 group-hover:scale-110 transition-transform duration-300 origin-left relative z-10">

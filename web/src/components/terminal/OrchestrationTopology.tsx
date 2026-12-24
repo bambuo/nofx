@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
 
 /**
- * OrchestrationTopology renders the decision funnel as a chain of tightly-packed
- * dot matrices — one wide grid per layer (flow → signal → decision → execute →
- * hold), columns sitting close together. Every grid is always full: real symbols
- * are SOLID (green long / red short) and SCATTERED across the grid; empty cells
- * are HOLLOW placeholders. Matching symbols connect forward; the engine fans
- * beams to the candidates that progress.
+ * OrchestrationTopology 将决策漏斗渲染为紧密排列的
+ * 点阵链 —— 每层一个宽网格（flow → signal → decision → execute →
+ * hold），各列紧密相邻。每个网格始终铺满：真实 symbol
+ * 为实心（绿色多头/红色空头）并分散在网格中；空格子
+ * 为空心占位符。匹配的 symbol 向前连接；引擎向继续推进的
+ * 候选节点扇出光束。
  */
 
 export interface FunnelItem {
@@ -45,7 +45,7 @@ function baseSymbol(raw: string): string {
   return raw.toUpperCase().replace(/^XYZ:/, '').replace(/[-_]/g, '').replace(/(USDT|USDC|USD)$/, '')
 }
 
-// evenly spread `count` solid items across `capacity` grid cells
+// 将 `count` 个实心项均匀分布到 `capacity` 个网格单元
 function scatter(count: number, capacity: number): Map<number, number> {
   const m = new Map<number, number>()
   if (count <= 0) return m
@@ -137,8 +137,8 @@ export function OrchestrationTopology({ layers, className }: OrchestrationTopolo
     return out
   }, [realByLayer])
 
-  // engine fans to real nodes in the first non-empty layer — balanced across
-  // long (top) and short (bottom) so both halves get dispatch lines/beams
+  // 引擎向第一个非空层中的真实节点扇出 —— 在
+  // 多头（顶部）和空头（底部）之间均衡，使上下两半都有调度线/光束
   const engineTargets = useMemo(() => {
     const idx = realByLayer.findIndex((m) => m.size > 0)
     if (idx < 0) return [] as { x: number; y: number; dir: 'long' | 'short' }[]

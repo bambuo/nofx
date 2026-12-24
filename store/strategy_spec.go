@@ -4,9 +4,8 @@ import strategyDomain "nofx/domain/strategy"
 
 const CurrentStrategySchemaVersion = strategyDomain.CurrentSchemaVersion
 
-// Compile turns the persisted product schema into a validated executable
-// strategy specification. Prompt sections, publication flags and other UI
-// metadata are intentionally excluded.
+// Compile 将持久化的产品配置转换为已校验的可执行策略规范。
+// 提示词段落、发布标记和其他界面元数据被有意排除。
 func (c StrategyConfig) Compile() (*strategyDomain.Spec, error) {
 	in := strategyDomain.Input{
 		SchemaVersion: c.SchemaVersion,

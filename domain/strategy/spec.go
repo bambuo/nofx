@@ -1,5 +1,5 @@
-// Package strategy validates product configuration into an executable strategy
-// specification. Prompt prose and publication metadata stay outside this model.
+// strategy 包将产品配置校验为可执行策略规范。
+// 提示词文案和发布元数据不属于该领域模型。
 package strategy
 
 import (

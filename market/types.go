@@ -2,12 +2,12 @@ package market
 
 import "time"
 
-// Data market data structure
+// Data 市场数据结构
 type Data struct {
 	Symbol            string
 	CurrentPrice      float64
-	PriceChange1h     float64 // 1-hour price change percentage
-	PriceChange4h     float64 // 4-hour price change percentage
+	PriceChange1h     float64 // 1 小时价格变化百分比
+	PriceChange4h     float64 // 4 小时价格变化百分比
 	CurrentEMA20      float64
 	CurrentMACD       float64
 	CurrentRSI7       float64
@@ -15,45 +15,45 @@ type Data struct {
 	FundingRate       float64
 	IntradaySeries    *IntradayData
 	LongerTermContext *LongerTermData
-	// Multi-timeframe data (new)
+	// 多时间周期数据（新增）
 	TimeframeData map[string]*TimeframeSeriesData `json:"timeframe_data,omitempty"`
 }
 
-// KlineBar single kline bar with OHLCV data
+// KlineBar 单根带 OHLCV 数据的 K 线
 type KlineBar struct {
-	Time   int64   `json:"time"`   // Unix timestamp in milliseconds
-	Open   float64 `json:"open"`   // Open price
-	High   float64 `json:"high"`   // High price
-	Low    float64 `json:"low"`    // Low price
-	Close  float64 `json:"close"`  // Close price
+	Time   int64   `json:"time"`   // Unix 毫秒时间戳
+	Open   float64 `json:"open"`   // 开盘价
+	High   float64 `json:"high"`   // 最高价
+	Low    float64 `json:"low"`    // 最低价
+	Close  float64 `json:"close"`  // 收盘价
 	Volume float64 `json:"volume"` // Volume
 }
 
-// TimeframeSeriesData series data for a single timeframe
+// TimeframeSeriesData 单个时间周期的序列数据
 type TimeframeSeriesData struct {
-	Timeframe   string     `json:"timeframe"`    // Timeframe identifier, e.g. "5m", "15m", "1h"
-	Klines      []KlineBar `json:"klines"`       // Full OHLCV kline data
-	MidPrices   []float64  `json:"mid_prices"`   // Price series (deprecated, kept for compatibility)
-	EMA20Values []float64  `json:"ema20_values"` // EMA20 series
-	EMA50Values []float64  `json:"ema50_values"` // EMA50 series
-	MACDValues  []float64  `json:"macd_values"`  // MACD series
-	RSI7Values  []float64  `json:"rsi7_values"`  // RSI7 series
-	RSI14Values []float64  `json:"rsi14_values"` // RSI14 series
-	Volume      []float64  `json:"volume"`       // Volume series (deprecated, use Klines)
+	Timeframe   string     `json:"timeframe"`    // 时间周期标识，例如 "5m"、"15m"、"1h"
+	Klines      []KlineBar `json:"klines"`       // 完整 OHLCV K 线数据
+	MidPrices   []float64  `json:"mid_prices"`   // 价格序列（已弃用，保留以兼容）
+	EMA20Values []float64  `json:"ema20_values"` // EMA20 序列
+	EMA50Values []float64  `json:"ema50_values"` // EMA50 序列
+	MACDValues  []float64  `json:"macd_values"`  // MACD 序列
+	RSI7Values  []float64  `json:"rsi7_values"`  // RSI7 序列
+	RSI14Values []float64  `json:"rsi14_values"` // RSI14 序列
+	Volume      []float64  `json:"volume"`       // 成交量序列（已弃用，请使用 Klines）
 	ATR14       float64    `json:"atr14"`        // ATR14
-	// Bollinger Bands (period 20, std dev multiplier 2)
-	BOLLUpper  []float64 `json:"boll_upper"`  // Upper band
-	BOLLMiddle []float64 `json:"boll_middle"` // Middle band (SMA)
-	BOLLLower  []float64 `json:"boll_lower"`  // Lower band
+	// 布林带（周期 20，标准差倍数 2）
+	BOLLUpper  []float64 `json:"boll_upper"`  // 上轨
+	BOLLMiddle []float64 `json:"boll_middle"` // 中轨（SMA）
+	BOLLLower  []float64 `json:"boll_lower"`  // 下轨
 }
 
-// OIData Open Interest data
+// OIData 未平仓合约量数据
 type OIData struct {
 	Latest  float64
 	Average float64
 }
 
-// IntradayData intraday data (3-minute interval)
+// IntradayData 日内数据（3 分钟间隔）
 type IntradayData struct {
 	MidPrices   []float64
 	EMA20Values []float64
@@ -64,7 +64,7 @@ type IntradayData struct {
 	ATR14       float64
 }
 
-// LongerTermData longer-term data (4-hour timeframe)
+// LongerTermData 较长期数据（4 小时时间周期）
 type LongerTermData struct {
 	EMA20         float64
 	EMA50         float64
@@ -76,7 +76,7 @@ type LongerTermData struct {
 	RSI14Values   []float64
 }
 
-// Binance API response structure
+// Binance API 响应结构
 type ExchangeInfo struct {
 	Symbols []SymbolInfo `json:"symbols"`
 }
@@ -120,7 +120,7 @@ type Ticker24hr struct {
 	QuoteVolume        string `json:"quoteVolume"`
 }
 
-// SymbolFeatures feature data structure
+// SymbolFeatures 特征数据结构
 type SymbolFeatures struct {
 	Symbol           string    `json:"symbol"`
 	Timestamp        time.Time `json:"timestamp"`
@@ -141,7 +141,7 @@ type SymbolFeatures struct {
 	PositionInRange  float64   `json:"position_in_range"`
 }
 
-// Alert alert data structure
+// Alert 提醒数据结构
 type Alert struct {
 	Type      string    `json:"type"`
 	Symbol    string    `json:"symbol"`
@@ -165,10 +165,10 @@ type AlertThresholds struct {
 	RSIOversold      float64 `json:"rsi_oversold"`
 }
 type CleanupConfig struct {
-	InactiveTimeout   time.Duration `json:"inactive_timeout"`    // Inactive timeout duration
-	MinScoreThreshold float64       `json:"min_score_threshold"` // Minimum score threshold
-	NoAlertTimeout    time.Duration `json:"no_alert_timeout"`    // No alert timeout duration
-	CheckInterval     time.Duration `json:"check_interval"`      // Check interval
+	InactiveTimeout   time.Duration `json:"inactive_timeout"`    // 不活跃超时时长
+	MinScoreThreshold float64       `json:"min_score_threshold"` // 最低分数阈值
+	NoAlertTimeout    time.Duration `json:"no_alert_timeout"`    // 无提醒超时时长
+	CheckInterval     time.Duration `json:"check_interval"`      // 检查间隔
 }
 
 var config = Config{
@@ -185,39 +185,39 @@ var config = Config{
 		NoAlertTimeout:    20 * time.Minute,
 		CheckInterval:     5 * time.Minute,
 	},
-	UpdateInterval: 60, // 1 minute
+	UpdateInterval: 60, // 1 分钟
 }
 
-// BoxData represents multi-period Donchian channel (box) data
+// BoxData 表示多周期唐奇安通道（箱体）数据
 type BoxData struct {
-	// Short-term box (72 1h candles = 3 days)
+	// 短期箱体（72 根 1 小时 K 线 = 3 天）
 	ShortUpper float64 `json:"short_upper"`
 	ShortLower float64 `json:"short_lower"`
 
-	// Mid-term box (240 1h candles = 10 days)
+	// 中期箱体（240 根 1 小时 K 线 = 10 天）
 	MidUpper float64 `json:"mid_upper"`
 	MidLower float64 `json:"mid_lower"`
 
-	// Long-term box (500 1h candles = ~21 days)
+	// 长期箱体（500 根 1 小时 K 线 = 约 21 天）
 	LongUpper float64 `json:"long_upper"`
 	LongLower float64 `json:"long_lower"`
 
-	// Current price position relative to boxes
+	// 当前价格相对于各箱体的位置
 	CurrentPrice float64 `json:"current_price"`
 }
 
-// RegimeLevel represents the ranging classification level
+// RegimeLevel 表示震荡分类等级
 type RegimeLevel string
 
 const (
-	RegimeLevelNarrow   RegimeLevel = "narrow"   // narrow range oscillation
-	RegimeLevelStandard RegimeLevel = "standard" // standard oscillation
-	RegimeLevelWide     RegimeLevel = "wide"     // wide range oscillation
-	RegimeLevelVolatile RegimeLevel = "volatile" // extreme volatility
+	RegimeLevelNarrow   RegimeLevel = "narrow"   // 窄幅震荡
+	RegimeLevelStandard RegimeLevel = "standard" // 标准震荡
+	RegimeLevelWide     RegimeLevel = "wide"     // 宽幅震荡
+	RegimeLevelVolatile RegimeLevel = "volatile" // 极端波动
 	RegimeLevelTrending RegimeLevel = "trending" // trending
 )
 
-// BreakoutLevel represents which box level has been broken
+// BreakoutLevel 表示已突破哪个箱体级别
 type BreakoutLevel string
 
 const (
@@ -227,22 +227,22 @@ const (
 	BreakoutLong  BreakoutLevel = "long"
 )
 
-// GridDirection represents the current grid trading direction bias
+// GridDirection 表示当前网格交易的方向偏置
 type GridDirection string
 
 const (
-	GridDirectionNeutral   GridDirection = "neutral"    // 50% buy + 50% sell
-	GridDirectionLong      GridDirection = "long"       // 100% buy
-	GridDirectionShort     GridDirection = "short"      // 100% sell
-	GridDirectionLongBias  GridDirection = "long_bias"  // 70% buy + 30% sell (default)
-	GridDirectionShortBias GridDirection = "short_bias" // 30% buy + 70% sell (default)
+	GridDirectionNeutral   GridDirection = "neutral"    // 50% 买入 + 50% 卖出
+	GridDirectionLong      GridDirection = "long"       // 100% 买入
+	GridDirectionShort     GridDirection = "short"      // 100% 卖出
+	GridDirectionLongBias  GridDirection = "long_bias"  // 70% 买入 + 30% 卖出（默认）
+	GridDirectionShortBias GridDirection = "short_bias" // 30% 买入 + 70% 卖出（默认）
 )
 
-// GetBuySellRatio returns the buy and sell ratio for this direction
-// biasRatio is the ratio for biased directions (default 0.7 means 70%/30%)
+// GetBuySellRatio 返回该方向对应的买卖比例
+// biasRatio 是偏置方向的比例（默认 0.7 表示 70%/30%）
 func (d GridDirection) GetBuySellRatio(biasRatio float64) (buyRatio, sellRatio float64) {
 	if biasRatio <= 0 || biasRatio > 1 {
-		biasRatio = 0.7 // Default 70%/30%
+		biasRatio = 0.7 // 默认 70%/30%
 	}
 
 	switch d {

@@ -20,9 +20,9 @@ export default function HeroSection({ language }: HeroSectionProps) {
 
   return (
     <section className="relative min-h-screen flex items-center justify-center overflow-hidden pt-16">
-      {/* Animated Background */}
+      {/* 动态背景 */}
       <div className="absolute inset-0 overflow-hidden">
-        {/* Grid Pattern */}
+        {/* 网格图案 */}
         <div
           className="absolute inset-0 opacity-[0.03]"
           style={{
@@ -30,7 +30,7 @@ export default function HeroSection({ language }: HeroSectionProps) {
             backgroundSize: '60px 60px',
           }}
         />
-        {/* Radial Gradient */}
+        {/* 径向渐变 */}
         <div
           className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] rounded-full"
           style={{
@@ -38,7 +38,7 @@ export default function HeroSection({ language }: HeroSectionProps) {
               'radial-gradient(circle, rgba(224, 72, 59, 0.08) 0%, transparent 70%)',
           }}
         />
-        {/* Floating Orbs */}
+        {/* 浮动光球 */}
         <motion.div
           className="absolute top-20 right-20 w-32 h-32 rounded-full blur-3xl"
           style={{ background: 'rgba(224, 72, 59, 0.12)' }}
@@ -93,7 +93,7 @@ export default function HeroSection({ language }: HeroSectionProps) {
           </span>
         </motion.div>
 
-        {/* Main Title */}
+        {/* 主标题 */}
         <motion.h1
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
@@ -130,7 +130,7 @@ export default function HeroSection({ language }: HeroSectionProps) {
           {t('heroDescription', language)}
         </motion.p>
 
-        {/* CTA Buttons */}
+        {/* CTA 按钮 */}
         <motion.div
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
@@ -179,7 +179,7 @@ export default function HeroSection({ language }: HeroSectionProps) {
           </motion.a>
         </motion.div>
 
-        {/* Stats Row */}
+        {/* 统计行 */}
         <motion.div
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
@@ -223,7 +223,7 @@ export default function HeroSection({ language }: HeroSectionProps) {
           ))}
         </motion.div>
 
-        {/* Powered By */}
+        {/* 技术支持 */}
         <motion.p
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -235,7 +235,7 @@ export default function HeroSection({ language }: HeroSectionProps) {
         </motion.p>
       </div>
 
-      {/* Scroll Indicator */}
+      {/* 滚动指示器 */}
       <motion.div
         className="absolute bottom-8 left-1/2 -translate-x-1/2"
         initial={{ opacity: 0 }}

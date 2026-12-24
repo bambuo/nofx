@@ -1,4 +1,4 @@
-// Package store provides database driver abstraction
+// store 包提供数据库驱动抽象
 package store
 
 import (
@@ -7,11 +7,11 @@ import (
 	"os"
 	"strings"
 
-	_ "github.com/lib/pq"      // PostgreSQL driver
-	_ "modernc.org/sqlite"     // SQLite driver
+	_ "github.com/lib/pq"  // PostgreSQL 驱动
+	_ "modernc.org/sqlite" // SQLite 驱动
 )
 
-// DBType represents database type
+// DBType 表示数据库类型
 type DBType string
 
 const (
@@ -19,25 +19,25 @@ const (
 	DBTypePostgres DBType = "postgres"
 )
 
-// DBConfig database configuration
+// DBConfig 数据库配置
 type DBConfig struct {
-	Type     DBType // sqlite or postgres
-	Path     string // SQLite file path (for sqlite)
-	Host     string // PostgreSQL host (for postgres)
-	Port     int    // PostgreSQL port (for postgres)
-	User     string // PostgreSQL user (for postgres)
-	Password string // PostgreSQL password (for postgres)
-	DBName   string // PostgreSQL database name (for postgres)
-	SSLMode  string // PostgreSQL SSL mode (for postgres)
+	Type     DBType // sqlite 或 postgres
+	Path     string // SQLite 文件路径（用于 sqlite）
+	Host     string // PostgreSQL 主机（用于 postgres）
+	Port     int    // PostgreSQL 端口（用于 postgres）
+	User     string // PostgreSQL 用户（用于 postgres）
+	Password string // PostgreSQL 密码（用于 postgres）
+	DBName   string // PostgreSQL 数据库名（用于 postgres）
+	SSLMode  string // PostgreSQL SSL 模式（用于 postgres）
 }
 
-// DBDriver database driver abstraction
+// DBDriver 数据库驱动抽象
 type DBDriver struct {
 	Type DBType
 	db   *sql.DB
 }
 
-// NewDBDriver creates database driver from config
+// NewDBDriver 根据配置创建数据库驱动
 func NewDBDriver(cfg DBConfig) (*DBDriver, error) {
 	var db *sql.DB
 	var err error
@@ -58,10 +58,10 @@ func NewDBDriver(cfg DBConfig) (*DBDriver, error) {
 	return &DBDriver{Type: cfg.Type, db: db}, nil
 }
 
-// NewDBDriverFromEnv creates database driver from environment variables
-// DB_TYPE: sqlite (default) or postgres
-// For SQLite: DB_PATH (default: data/data.db)
-// For PostgreSQL: DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, DB_SSLMODE
+// NewDBDriverFromEnv 根据环境变量创建数据库驱动
+// DB_TYPE：sqlite（默认）或 postgres
+// SQLite：DB_PATH（默认：data/data.db）
+// 用于 PostgreSQL：DB_HOST、DB_PORT、DB_USER、DB_PASSWORD、DB_NAME、DB_SSLMODE
 func NewDBDriverFromEnv() (*DBDriver, error) {
 	dbType := DBType(strings.ToLower(getEnv("DB_TYPE", "sqlite")))
 
@@ -90,17 +90,17 @@ func NewDBDriverFromEnv() (*DBDriver, error) {
 	}
 }
 
-// DB returns underlying database connection
+// DB 返回底层数据库连接
 func (d *DBDriver) DB() *sql.DB {
 	return d.db
 }
 
-// Close closes database connection
+// Close 关闭数据库连接
 func (d *DBDriver) Close() error {
 	return d.db.Close()
 }
 
-// AutoIncrement returns auto-increment syntax for current database
+// AutoIncrement 返回当前数据库的自增语法
 func (d *DBDriver) AutoIncrement() string {
 	switch d.Type {
 	case DBTypePostgres:
@@ -110,8 +110,8 @@ func (d *DBDriver) AutoIncrement() string {
 	}
 }
 
-// Placeholder returns placeholder for parameterized queries
-// SQLite uses ?, PostgreSQL uses $1, $2, etc.
+// Placeholder 返回参数化查询的占位符
+// SQLite 使用 ?，PostgreSQL 使用 $1、$2 等。
 func (d *DBDriver) Placeholder(index int) string {
 	switch d.Type {
 	case DBTypePostgres:
@@ -121,13 +121,13 @@ func (d *DBDriver) Placeholder(index int) string {
 	}
 }
 
-// ConvertPlaceholders converts ? placeholders to database-specific format
+// ConvertPlaceholders 将 ? 占位符转换为数据库专用格式
 func (d *DBDriver) ConvertPlaceholders(query string) string {
 	if d.Type != DBTypePostgres {
 		return query
 	}
 
-	// Convert ? to $1, $2, etc. for PostgreSQL
+	// 为 PostgreSQL 将 ? 转换为 $1、$2 等
 	result := query
 	index := 1
 	for strings.Contains(result, "?") {
@@ -137,7 +137,7 @@ func (d *DBDriver) ConvertPlaceholders(query string) string {
 	return result
 }
 
-// TableExists checks if a table exists
+// TableExists 检查表是否存在
 func (d *DBDriver) TableExists(tableName string) (bool, error) {
 	var exists bool
 	var query string
@@ -160,44 +160,44 @@ func (d *DBDriver) TableExists(tableName string) (bool, error) {
 	return exists, err
 }
 
-// UpsertSyntax returns the upsert syntax for current database
-// SQLite: INSERT ... ON CONFLICT(...) DO UPDATE SET ...
-// PostgreSQL: INSERT ... ON CONFLICT(...) DO UPDATE SET ...
-// Both use the same syntax in modern versions
+// UpsertSyntax 返回当前数据库的 upsert 语法
+// SQLite 语法：INSERT ... ON CONFLICT(...) DO UPDATE SET ...
+// PostgreSQL 语法：INSERT ... ON CONFLICT(...) DO UPDATE SET ...
+// 现代版本中二者语法相同
 func (d *DBDriver) UpsertSyntax() string {
 	return "ON CONFLICT"
 }
 
-// openSQLite opens SQLite database
+// openSQLite 打开 SQLite 数据库
 func openSQLite(path string) (*sql.DB, error) {
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open SQLite database: %w", err)
 	}
 
-	// SQLite configuration
+	// SQLite 配置
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 
-	// Enable foreign key constraints
+	// 启用外键约束
 	if _, err := db.Exec(`PRAGMA foreign_keys = ON`); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("failed to enable foreign keys: %w", err)
 	}
 
-	// Use DELETE mode for Docker compatibility
+	// 使用 DELETE 模式以兼容 Docker
 	if _, err := db.Exec("PRAGMA journal_mode=DELETE"); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("failed to set journal_mode: %w", err)
 	}
 
-	// Set synchronous=FULL
+	// 设置 synchronous=FULL
 	if _, err := db.Exec("PRAGMA synchronous=FULL"); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("failed to set synchronous: %w", err)
 	}
 
-	// Set busy_timeout
+	// 设置 busy_timeout
 	if _, err := db.Exec("PRAGMA busy_timeout = 5000"); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("failed to set busy_timeout: %w", err)
@@ -206,7 +206,7 @@ func openSQLite(path string) (*sql.DB, error) {
 	return db, nil
 }
 
-// openPostgres opens PostgreSQL database
+// openPostgres 打开 PostgreSQL 数据库
 func openPostgres(cfg DBConfig) (*sql.DB, error) {
 	connStr := fmt.Sprintf(
 		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
@@ -218,11 +218,11 @@ func openPostgres(cfg DBConfig) (*sql.DB, error) {
 		return nil, fmt.Errorf("failed to open PostgreSQL database: %w", err)
 	}
 
-	// PostgreSQL configuration
+	// PostgreSQL 配置
 	db.SetMaxOpenConns(25)
 	db.SetMaxIdleConns(5)
 
-	// Test connection
+	// 测试连接
 	if err := db.Ping(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("failed to connect to PostgreSQL: %w", err)
@@ -231,7 +231,7 @@ func openPostgres(cfg DBConfig) (*sql.DB, error) {
 	return db, nil
 }
 
-// getEnv gets environment variable with default value
+// getEnv 获取环境变量，支持默认值
 func getEnv(key, defaultValue string) string {
 	if value := os.Getenv(key); value != "" {
 		return value
@@ -239,34 +239,34 @@ func getEnv(key, defaultValue string) string {
 	return defaultValue
 }
 
-// convertQuery converts ? placeholders to $1, $2 for PostgreSQL
-// and handles other database-specific syntax differences
+// convertQuery 为 PostgreSQL 将 ? 占位符转换为 $1、$2
+// 并处理其他数据库特有的语法差异
 func convertQuery(query string, dbType DBType) string {
 	if dbType != DBTypePostgres {
 		return query
 	}
 	result := query
 
-	// Convert ? to $1, $2, etc. for PostgreSQL
+	// 为 PostgreSQL 将 ? 转换为 $1、$2 等
 	index := 1
 	for strings.Contains(result, "?") {
 		result = strings.Replace(result, "?", fmt.Sprintf("$%d", index), 1)
 		index++
 	}
 
-	// Convert datetime('now') to CURRENT_TIMESTAMP
+	// 将 datetime('now') 转换为 CURRENT_TIMESTAMP
 	result = strings.ReplaceAll(result, "datetime('now')", "CURRENT_TIMESTAMP")
 
-	// Remove datetime() wrapper for ORDER BY (PostgreSQL timestamps sort correctly)
-	// This handles patterns like "ORDER BY datetime(column) DESC"
+	// 移除 ORDER BY 中的 datetime() 包装（PostgreSQL 时间戳可直接正确排序）
+	// 用于处理 "ORDER BY datetime(column) DESC" 这类写法
 	result = strings.ReplaceAll(result, "datetime(updated_at)", "updated_at")
 	result = strings.ReplaceAll(result, "datetime(created_at)", "created_at")
 
 	return result
 }
 
-// boolDefault returns database-appropriate boolean default for COALESCE
-// Use in queries like: COALESCE(column, %s)
+// boolDefault 返回适用于 COALESCE 的数据库对应布尔默认值
+// 用于 COALESCE(column, %s) 这类查询
 func boolDefault(dbType DBType, value bool) string {
 	if dbType == DBTypePostgres {
 		if value {

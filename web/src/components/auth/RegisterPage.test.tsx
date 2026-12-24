@@ -1,25 +1,25 @@
 import { describe, it, expect } from 'vitest'
 
 /**
- * PR #XXX test: fix inconsistent password validation
+ * PR #XXX 测试：修复不一致的密码校验
  *
- * Problem: RegisterPage had two password validation paths:
- * 1. Visual validation provided by the PasswordChecklist component
- * 2. A custom isStrongPassword function
- * This could cause the validation rules to diverge.
+ * 问题：RegisterPage 曾有两条密码校验路径：
+ * 1. PasswordChecklist 组件提供的可视化校验
+ * 2. 自定义 isStrongPassword 函数
+ * 这可能导致校验规则分歧。
  *
- * Fix: remove the duplicate isStrongPassword function and rely solely on the PasswordChecklist result.
+ * 修复：移除重复的 isStrongPassword 函数，仅依赖 PasswordChecklist 结果。
  *
- * This test focuses on verifying the consistency of the password validation logic, ensuring:
- * 1. The duplicate isStrongPassword function is removed
- * 2. A single PasswordChecklist validation is used
- * 3. The special character rule stays consistent between normal display and error messages
+ * 此测试重点验证密码校验逻辑的一致性，确保：
+ * 1. 移除重复的 isStrongPassword 函数
+ * 2. 仅使用一套 PasswordChecklist 校验
+ * 3. 特殊字符规则在正常显示与错误消息间保持一致
  */
 
 describe('RegisterPage - Password Validation Consistency (Logic Tests)', () => {
   /**
-   * Test the password validation rule logic
-   * These tests verify the core validation logic, consistent with the PasswordChecklist component rules
+   * 测试密码校验规则逻辑
+   * 这些测试验证核心校验逻辑，与 PasswordChecklist 组件规则一致
    */
   describe('password validation rules', () => {
     it('should validate minimum 8 characters', () => {
@@ -57,7 +57,7 @@ describe('RegisterPage - Password Validation Consistency (Logic Tests)', () => {
     })
 
     it('should require special character from allowed set', () => {
-      // Per the RegisterPage.tsx config, the special character regex is /[@#$%!&*?]/
+      // 根据 RegisterPage.tsx 配置，特殊字符正则为 /[@#$%!&*?]/
       const hasSpecialChar = (pwd: string) => /[@#$%!&*?]/.test(pwd)
 
       expect(hasSpecialChar('NoSpecial123')).toBe(false)
@@ -70,7 +70,7 @@ describe('RegisterPage - Password Validation Consistency (Logic Tests)', () => {
       expect(hasSpecialChar('HasStar123*')).toBe(true)
       expect(hasSpecialChar('HasQuestion123?')).toBe(true)
 
-      // Special characters not in the allowed list should fail
+      // 不在允许列表中的特殊字符应校验失败
       expect(hasSpecialChar('HasCaret123^')).toBe(false)
       expect(hasSpecialChar('HasTilde123~')).toBe(false)
     })
@@ -86,8 +86,8 @@ describe('RegisterPage - Password Validation Consistency (Logic Tests)', () => {
   })
 
   /**
-   * Test the complete password strength validation
-   * Simulates the full PasswordChecklist validation logic
+   * 测试完整密码强度校验
+   * 模拟完整的 PasswordChecklist 校验逻辑
    */
   describe('complete password strength validation', () => {
     const validatePassword = (
@@ -193,22 +193,22 @@ describe('RegisterPage - Password Validation Consistency (Logic Tests)', () => {
   })
 
   /**
-   * Test special character consistency
-   * Ensures the normal display (lines 229-251) and error messages (lines 300-323) in RegisterPage
-   * use the same special character regex /[@#$%!&*?]/
+   * 测试特殊字符一致性
+   * 确保 RegisterPage 中的正常显示（第 229-251 行）和错误消息（第 300-323 行）
+   * 使用相同的特殊字符正则 /[@#$%!&*?]/
    */
   describe('special character consistency', () => {
     it('should use consistent special character regex across all validations', () => {
-      // Both PasswordChecklist instances in RegisterPage should use the same specialCharsRegex
+      // RegisterPage 中两个 PasswordChecklist 实例应使用相同的 specialCharsRegex
       const specialCharsRegex = /[@#$%!&*?]/
 
-      // Test the allowed special characters
+      // 测试允许的特殊字符
       const validSpecialChars = ['@', '#', '$', '%', '!', '&', '*', '?']
       validSpecialChars.forEach((char) => {
         expect(specialCharsRegex.test(char)).toBe(true)
       })
 
-      // Test the disallowed special characters
+      // 测试不允许的特殊字符
       const invalidSpecialChars = ['^', '~', '`', '(', ')', '-', '_', '=', '+']
       invalidSpecialChars.forEach((char) => {
         expect(specialCharsRegex.test(char)).toBe(false)
@@ -254,7 +254,7 @@ describe('RegisterPage - Password Validation Consistency (Logic Tests)', () => {
   })
 
   /**
-   * Test edge cases
+   * 测试边界情况
    */
   describe('edge cases', () => {
     const validatePassword = (pwd: string, confirmPwd: string): boolean => {
@@ -311,16 +311,16 @@ describe('RegisterPage - Password Validation Consistency (Logic Tests)', () => {
   })
 
   /**
-   * Test consistency after refactoring
-   * Ensures that after removing the isStrongPassword function, all validation goes through PasswordChecklist
+   * 测试重构后的一致性
+   * 确保移除 isStrongPassword 函数后，所有校验都经过 PasswordChecklist
    */
   describe('refactoring consistency verification', () => {
     it('should have removed duplicate isStrongPassword function', () => {
-      // This test verifies the intent of the refactor:
-      // Before the refactor there was an isStrongPassword function
-      // After the refactor it should be removed, using only PasswordChecklist validation
+      // 此测试验证重构意图：
+      // 重构前存在 isStrongPassword 函数
+      // 重构后应移除它，仅使用 PasswordChecklist 校验
 
-      // We verify consistency by simulating the PasswordChecklist logic
+      // 通过模拟 PasswordChecklist 逻辑验证一致性
       const passwordChecklistValidation = (pwd: string, confirm: string) => {
         return {
           minLength: pwd.length >= 8,
@@ -332,7 +332,7 @@ describe('RegisterPage - Password Validation Consistency (Logic Tests)', () => {
         }
       }
 
-      // Test a few passwords
+      // 测试若干密码
       const testCases = [
         { pwd: 'Weak', confirm: 'Weak', shouldPass: false },
         { pwd: 'StrongPass123!', confirm: 'StrongPass123!', shouldPass: true },
@@ -351,7 +351,7 @@ describe('RegisterPage - Password Validation Consistency (Logic Tests)', () => {
     })
 
     it('should use consistent validation logic across the component', () => {
-      // Verify the consistency of the validation logic
+      // 验证校验逻辑一致性
       const validation1 = {
         minLength: 8,
         requireCapital: true,
@@ -361,7 +361,7 @@ describe('RegisterPage - Password Validation Consistency (Logic Tests)', () => {
         specialCharsRegex: /[@#$%!&*?]/,
       }
 
-      // The normal display and error messages in RegisterPage should use the same config
+      // RegisterPage 中正常显示和错误消息应使用相同配置
       const validation2 = {
         minLength: 8,
         requireCapital: true,

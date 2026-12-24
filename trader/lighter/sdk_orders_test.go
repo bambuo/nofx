@@ -37,7 +37,7 @@ func newOfflineTrader(t *testing.T, server *httptest.Server) *LighterTraderV2 {
 }
 
 func TestSDKOrderSerialization(t *testing.T) {
-	// Exercise the SDK signer and inspect the multipart payload before it reaches an exchange.
+	// 在校验 SDK 签名器并检查到达交易所前的 multipart 载荷。
 	const marketID = 300
 	for _, tc := range []struct {
 		name             string

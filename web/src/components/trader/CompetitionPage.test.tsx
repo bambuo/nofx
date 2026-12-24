@@ -1,16 +1,16 @@
 import { describe, it, expect } from 'vitest'
 
 /**
- * PR #678 test: fix display of NaN and missing data in CompetitionPage
+ * PR #678 测试：修复 CompetitionPage 中 NaN 和缺失数据的显示
  *
- * Problem: when total_pnl_pct is null/undefined/NaN, it would show "NaN%" or "0.00%"
- * Fix: check data validity and show "—" to indicate missing data
+ * 问题：当 total_pnl_pct 为 null/undefined/NaN 时会显示 "NaN%" 或 "0.00%"
+ * 修复：检查数据有效性并显示 "—" 表示缺失数据
  */
 
 describe('CompetitionPage - Data Validation Logic (PR #678)', () => {
   /**
-   * Test the data validity check logic
-   * This is the core logic introduced in PR #678
+   * 测试数据有效性检查逻辑
+   * 这是 PR #678 引入的核心逻辑
    */
   describe('hasValidData check', () => {
     it('should return true for valid numbers', () => {
@@ -106,8 +106,8 @@ describe('CompetitionPage - Data Validation Logic (PR #678)', () => {
   })
 
   /**
-   * Test the gap calculation logic
-   * The gap should only be calculated when data is valid
+   * 测试差距计算逻辑
+   * 仅当数据有效时才计算差距
    */
   describe('gap calculation', () => {
     it('should calculate gap correctly for valid data', () => {
@@ -124,7 +124,7 @@ describe('CompetitionPage - Data Validation Logic (PR #678)', () => {
         ? trader1.total_pnl_pct - trader2.total_pnl_pct
         : NaN
 
-      expect(gap).toBeCloseTo(5.3, 1) // Allow floating point precision
+      expect(gap).toBeCloseTo(5.3, 1) // 允许浮点精度误差
       expect(isNaN(gap)).toBe(false)
     })
 
@@ -164,8 +164,8 @@ describe('CompetitionPage - Data Validation Logic (PR #678)', () => {
   })
 
   /**
-   * Test the display logic
-   * After the fix it should show "—" instead of "NaN%" or "0.00%"
+   * 测试展示逻辑
+   * 修复后应显示 "—"，而不是 "NaN%" 或 "0.00%"
    */
   describe('display formatting', () => {
     it('should format valid positive percentage correctly', () => {
@@ -236,8 +236,8 @@ describe('CompetitionPage - Data Validation Logic (PR #678)', () => {
   })
 
   /**
-   * Test the leading/trailing message display logic
-   * The "leading" or "trailing" message should only show when data is valid
+   * 测试领先/落后消息显示逻辑
+   * "leading" 或 "trailing" 消息仅在数据有效时显示
    */
   describe('leading/trailing message display', () => {
     it('should show leading message when winning with positive gap', () => {
@@ -290,7 +290,7 @@ describe('CompetitionPage - Data Validation Logic (PR #678)', () => {
   })
 
   /**
-   * Test edge cases
+   * 测试边界情况
    */
   describe('edge cases', () => {
     it('should handle very small positive numbers', () => {
@@ -312,7 +312,7 @@ describe('CompetitionPage - Data Validation Logic (PR #678)', () => {
     it('should handle Infinity as invalid (produces NaN in calculations)', () => {
       const total_pnl_pct = Infinity
 
-      // Infinity itself is not NaN, but it can cause issues in subtraction
+      // Infinity 本身不是 NaN，但在减法中可能引发问题
       const hasValidData = total_pnl_pct != null && isFinite(total_pnl_pct)
 
       expect(hasValidData).toBe(false)

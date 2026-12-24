@@ -1,91 +1,52 @@
-# Pull Request - Documentation
+# Pull Request：文档
 
-> **💡 Tip:** Recommended PR title format `docs(scope): description`
-> Example: `docs(api): update trading endpoints` | `docs(readme): add setup guide`
+> **💡 提示：** 推荐标题格式为 `docs(scope): description`，例如 `docs(api): update trading endpoints` 或 `docs(readme): add setup guide`。
 
----
+## 📝 描述
 
-## 📝 Description
+## 📚 文档类型
 
+- [ ] 📖 README 更新
+- [ ] 📋 API 文档
+- [ ] 🎓 教程或指南
+- [ ] 📝 代码注释
+- [ ] 🔧 配置说明
+- [ ] 🐛 修正拼写或错误
+- [ ] 🌍 翻译
 
----
+## 🔗 关联 Issue
 
-## 📚 Type of Documentation
+- 关闭 #
+- 相关 #
 
-- [ ] 📖 README update
-- [ ] 📋 API documentation
-- [ ] 🎓 Tutorial/Guide
-- [ ] 📝 Code comments
-- [ ] 🔧 Configuration docs
-- [ ] 🐛 Fix typo/error
-- [ ] 🌍 Translation
+## 📋 修改内容
 
----
+## 📸 截图（如适用）
 
-## 🔗 Related Issues
+<!-- 文档包含图片、流程图或 UI 示例时请在此补充 -->
 
-- Closes #
-- Related to #
+## 🌐 语言一致性
 
----
+- [ ] 中文内容完整
+- [ ] 文档内所有说明均为中文
+- [ ] 不同语言入口内容一致
+- [ ] 不适用
 
-## 📋 Changes Made
+## ✅ 检查清单
 
--
--
+- [ ] 信息准确且为最新内容
+- [ ] 语言清晰简洁，没有拼写或语法错误
+- [ ] 链接有效
+- [ ] 代码示例经过测试
+- [ ] 格式统一
+- [ ] 技术术语解释充分
+- [ ] 已完成自查
+- [ ] 提交信息符合约定格式，并基于最新 `dev` 分支变基
 
----
+## 📚 补充说明
 
-## 📸 Screenshots (if applicable)
+提交本 PR 即确认：
 
-<!-- For documentation with images, diagrams, or UI examples -->
-
-
----
-
-## 🌐 Internationalization
-
-- [ ] English version complete
-- [ ] Chinese version complete
-- [ ] Both versions are consistent
-- [ ] N/A (only one language needed)
-
----
-
-## ✅ Checklist
-
-### Content Quality
-- [ ] Information is accurate and up-to-date
-- [ ] Language is clear and concise
-- [ ] No spelling or grammar errors
-- [ ] Links are valid and working
-- [ ] Code examples are tested and working
-- [ ] Formatting is consistent
-
-### Documentation Standards
-- [ ] Follows project documentation style
-- [ ] Includes necessary examples
-- [ ] Technical terms are explained
-- [ ] Self-review completed
-
-### Git
-- [ ] Commits follow conventional format
-- [ ] Rebased on latest `dev` branch
-- [ ] No merge conflicts
-
----
-
-## 📚 Additional Notes
-
-
----
-
-**By submitting this PR, I confirm:**
-
-- [ ] I have read the [Contributing Guidelines](../../CONTRIBUTING.md)
-- [ ] I agree to the [Code of Conduct](../../CODE_OF_CONDUCT.md)
-- [ ] My contribution is licensed under AGPL-3.0
-
----
-
-🌟 **Thank you for your contribution!**
+- [ ] 已阅读[贡献指南](../../CONTRIBUTING.md)
+- [ ] 同意遵守[行为准则](../../CODE_OF_CONDUCT.md)
+- [ ] 贡献将按 AGPL-3.0 许可发布

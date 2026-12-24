@@ -1,16 +1,16 @@
 # AI自适应网格交易系统修复计划
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
+> **致 Claude：** 必需子技能：使用 superpowers:executing-plans 逐项实施本计划。
 
-**Goal:** 修复AI网格交易系统的所有致命和严重问题，添加代码级风控保护机制。
+**目标：** 修复AI网格交易系统的所有致命和严重问题，添加代码级风控保护机制。
 
-**Architecture:**
+**架构：**
 1. 在AI决策和订单执行之间添加风控验证层
 2. 实现代码级止损、仓位限制、突破检测
 3. 修复杠杆设置和订单取消的BUG
 4. 添加自动网格调整机制
 
-**Tech Stack:** Go, GORM, 交易所API接口
+**技术栈：** Go, GORM, 交易所API接口
 
 ---
 
@@ -34,9 +34,9 @@
 
 **问题:** `PlaceLimitOrder` 完全忽略 `Leverage` 字段，从未调用 `SetLeverage()`
 
-**Files:**
-- Modify: `trader/interface.go:171-194`
-- Modify: `trader/auto_trader_grid.go:324-409`
+**涉及文件：**
+- 修改：`trader/interface.go:171-194`
+- 修改：`trader/auto_trader_grid.go:324-409`
 - Create: `trader/grid_test.go` (新增测试)
 
 ### Step 1.1: 在 GridTraderAdapter.PlaceLimitOrder 中添加杠杆设置
@@ -44,20 +44,20 @@
 修改 `trader/interface.go`:
 
 ```go
-// PlaceLimitOrder implements limit order using available methods
-// For exchanges without native limit order support, this uses conditional orders
+// PlaceLimitOrder 使用可用方法实现限价单
+// 对于不原生支持限价单的交易所，使用条件单
 func (a *GridTraderAdapter) PlaceLimitOrder(req *LimitOrderRequest) (*LimitOrderResult, error) {
-	// CRITICAL FIX: Set leverage before placing order
+	// 关键修复：下单前设置杠杆
 	if req.Leverage > 0 {
 		if err := a.Trader.SetLeverage(req.Symbol, req.Leverage); err != nil {
 			logger.Warnf("[Grid] Failed to set leverage %dx: %v", req.Leverage, err)
-			// Continue anyway - some exchanges don't require explicit leverage setting
+			// 仍然继续 —— 部分交易所不要求显式设置杠杆
 		}
 	}
 
-	// Use SetStopLoss/SetTakeProfit as conditional limit orders
-	// For buy orders below current price, use stop-loss mechanism
-	// For sell orders above current price, use take-profit mechanism
+	// 使用 SetStopLoss/SetTakeProfit 作为条件限价单
+	// 对于低于当前价的买单，使用止损机制
+	// 对于高于当前价的卖单，使用止盈机制
 	var err error
 	if req.Side == "BUY" {
 		err = a.Trader.SetStopLoss(req.Symbol, "SHORT", req.Quantity, req.Price)
@@ -85,16 +85,16 @@ func (a *GridTraderAdapter) PlaceLimitOrder(req *LimitOrderRequest) (*LimitOrder
 修改 `trader/auto_trader_grid.go`, 在 `InitializeGrid()` 函数末尾添加:
 
 ```go
-// InitializeGrid initializes the grid state and calculates levels
+// InitializeGrid 初始化网格状态并计算价位
 func (at *AutoTrader) InitializeGrid() error {
 	// ... 现有代码 ...
 
 	at.gridState.IsInitialized = true
 
-	// CRITICAL: Set leverage on exchange before trading
+	// 关键：交易前在交易所设置杠杆
 	if err := at.trader.SetLeverage(gridConfig.Symbol, gridConfig.Leverage); err != nil {
 		logger.Warnf("[Grid] Failed to set leverage %dx on exchange: %v", gridConfig.Leverage, err)
-		// Not fatal - continue with default leverage
+		// 非致命 —— 使用默认杠杆继续
 	} else {
 		logger.Infof("[Grid] Leverage set to %dx for %s", gridConfig.Leverage, gridConfig.Symbol)
 	}
@@ -131,29 +131,29 @@ CRITICAL BUG FIX:
 
 **问题:** `GridTraderAdapter.CancelOrder()` 错误地调用 `CancelAllOrders()`
 
-**Files:**
-- Modify: `trader/interface.go:196-200`
+**涉及文件：**
+- 修改：`trader/interface.go:196-200`
 
 ### Step 2.1: 修复 CancelOrder 实现
 
 修改 `trader/interface.go`:
 
 ```go
-// CancelOrder cancels a specific order
+// CancelOrder 撤销指定订单
 func (a *GridTraderAdapter) CancelOrder(symbol, orderID string) error {
-	// Try to use CancelOrder if trader supports it directly
+	// 如果交易员直接支持 CancelOrder，则尝试使用
 	if canceler, ok := a.Trader.(interface {
 		CancelOrder(symbol, orderID string) error
 	}); ok {
 		return canceler.CancelOrder(symbol, orderID)
 	}
 
-	// For traders that only support CancelAllOrders, log a warning
-	// This is a limitation - we cannot cancel individual orders
+	// 对于只支持 CancelAllOrders 的交易员，记录警告
+	// 这是一项限制 —— 我们无法撤销单个订单
 	logger.Warnf("[Grid] Trader does not support individual order cancellation, " +
 		"cannot cancel order %s. Consider using exchange-specific GridTrader implementation.", orderID)
 
-	// Return error instead of canceling all orders
+	// 返回错误，而不是撤销所有订单
 	return fmt.Errorf("individual order cancellation not supported for this exchange")
 }
 ```
@@ -192,8 +192,8 @@ CRITICAL BUG FIX:
 
 **问题:** 只检查单层仓位，不检查总仓位，导致可能开出巨额仓位
 
-**Files:**
-- Modify: `trader/auto_trader_grid.go:324-409`
+**涉及文件：**
+- 修改：`trader/auto_trader_grid.go:324-409`
 - Modify: `trader/auto_trader_grid.go` (新增 `checkTotalPositionLimit` 函数)
 
 ### Step 3.1: 添加总仓位检查函数
@@ -201,16 +201,16 @@ CRITICAL BUG FIX:
 在 `trader/auto_trader_grid.go` 中 `placeGridLimitOrder` 函数之前添加:
 
 ```go
-// checkTotalPositionLimit checks if adding a new position would exceed total limits
-// Returns: (allowed bool, currentPositionValue float64, maxAllowed float64)
+// checkTotalPositionLimit 检查新增仓位是否会超过总限额
+// 返回：(allowed bool, currentPositionValue float64, maxAllowed float64)
 func (at *AutoTrader) checkTotalPositionLimit(symbol string, additionalValue float64) (bool, float64, float64) {
 	gridConfig := at.config.StrategyConfig.GridConfig
 
-	// Calculate max allowed total position value
-	// Total position should not exceed: TotalInvestment × Leverage
+	// 计算允许的最大总仓位价值
+	// 总仓位不应超过：TotalInvestment × Leverage
 	maxTotalPositionValue := gridConfig.TotalInvestment * float64(gridConfig.Leverage)
 
-	// Get current position value from exchange
+	// 从交易所获取当前仓位价值
 	currentPositionValue := 0.0
 	positions, err := at.trader.GetPositions()
 	if err == nil {
@@ -227,7 +227,7 @@ func (at *AutoTrader) checkTotalPositionLimit(symbol string, additionalValue flo
 		}
 	}
 
-	// Also count pending orders as potential position
+	// 同时将挂单计为潜在仓位
 	at.gridState.mu.RLock()
 	pendingValue := 0.0
 	for _, level := range at.gridState.Levels {
@@ -252,7 +252,7 @@ func (at *AutoTrader) checkTotalPositionLimit(symbol string, additionalValue flo
 func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error {
 	// ... 现有代码到 line 377 ...
 
-	// CRITICAL: Check total position limit before placing order
+	// 关键：下单前检查总仓位限额
 	orderValue := quantity * d.Price
 	allowed, currentValue, maxValue := at.checkTotalPositionLimit(d.Symbol, orderValue)
 	if !allowed {
@@ -293,7 +293,7 @@ CRITICAL: Prevent excessive position accumulation
 
 **问题:** `StopLossPct` 存在于配置但从未使用
 
-**Files:**
+**涉及文件：**
 - Modify: `trader/auto_trader_grid.go` (添加 `checkAndExecuteStopLoss` 函数)
 - Modify: `trader/auto_trader_grid.go:504-565` (在 `syncGridState` 中调用)
 
@@ -302,7 +302,7 @@ CRITICAL: Prevent excessive position accumulation
 在 `trader/auto_trader_grid.go` 中添加:
 
 ```go
-// checkAndExecuteStopLoss checks if any filled level has exceeded stop loss and closes it
+// checkAndExecuteStopLoss 检查是否有已成交价位触发止损并平仓
 func (at *AutoTrader) checkAndExecuteStopLoss() {
 	gridConfig := at.config.StrategyConfig.GridConfig
 	if gridConfig.StopLossPct <= 0 {
@@ -324,22 +324,22 @@ func (at *AutoTrader) checkAndExecuteStopLoss() {
 			continue
 		}
 
-		// Calculate loss percentage
+		// 计算亏损百分比
 		var lossPct float64
 		if level.Side == "buy" {
-			// Long position: loss when price drops
+			// 多头仓位：价格下跌时亏损
 			lossPct = (level.PositionEntry - currentPrice) / level.PositionEntry * 100
 		} else {
-			// Short position: loss when price rises
+			// 空头仓位：价格上涨时亏损
 			lossPct = (currentPrice - level.PositionEntry) / level.PositionEntry * 100
 		}
 
-		// Check if stop loss triggered
+		// 检查是否触发止损
 		if lossPct >= gridConfig.StopLossPct {
 			logger.Warnf("[Grid] STOP LOSS TRIGGERED: Level %d, entry=$%.2f, current=$%.2f, loss=%.2f%%",
 				i, level.PositionEntry, currentPrice, lossPct)
 
-			// Close the position
+			// 平仓
 			var closeErr error
 			if level.Side == "buy" {
 				_, closeErr = at.trader.CloseLong(gridConfig.Symbol, level.PositionSize)
@@ -371,7 +371,7 @@ func (at *AutoTrader) syncGridState() {
 
 	logger.Debugf("[Grid] Synced state: position=%.4f, orders=%d", totalPosition, len(openOrders))
 
-	// CRITICAL: Check stop loss for filled levels
+	// 关键：检查已成交价位的止损
 	at.checkAndExecuteStopLoss()
 }
 ```
@@ -401,7 +401,7 @@ CRITICAL: Add code-level stop loss protection
 
 **问题:** 价格突破网格边界时无响应，继续执行导致单边亏损
 
-**Files:**
+**涉及文件：**
 - Modify: `trader/auto_trader_grid.go` (添加 `checkBreakout` 函数)
 - Modify: `trader/auto_trader_grid.go:184-224` (在 `RunGridCycle` 中调用)
 
@@ -410,7 +410,7 @@ CRITICAL: Add code-level stop loss protection
 在 `trader/auto_trader_grid.go` 中添加:
 
 ```go
-// BreakoutType represents the type of price breakout
+// BreakoutType 表示价格突破类型
 type BreakoutType string
 
 const (
@@ -419,8 +419,8 @@ const (
 	BreakoutLower BreakoutType = "lower"
 )
 
-// checkBreakout detects if price has broken out of grid range
-// Returns breakout type and percentage beyond boundary
+// checkBreakout 检测价格是否突破网格范围
+// 返回突破类型及超出边界的百分比
 func (at *AutoTrader) checkBreakout() (BreakoutType, float64) {
 	gridConfig := at.config.StrategyConfig.GridConfig
 
@@ -438,13 +438,13 @@ func (at *AutoTrader) checkBreakout() (BreakoutType, float64) {
 		return BreakoutNone, 0
 	}
 
-	// Check upper breakout
+	// 检查向上突破
 	if currentPrice > upper {
 		breakoutPct := (currentPrice - upper) / upper * 100
 		return BreakoutUpper, breakoutPct
 	}
 
-	// Check lower breakout
+	// 检查向下突破
 	if currentPrice < lower {
 		breakoutPct := (lower - currentPrice) / lower * 100
 		return BreakoutLower, breakoutPct
@@ -453,22 +453,22 @@ func (at *AutoTrader) checkBreakout() (BreakoutType, float64) {
 	return BreakoutNone, 0
 }
 
-// handleBreakout handles price breakout from grid range
+// handleBreakout 处理价格突破网格范围
 func (at *AutoTrader) handleBreakout(breakoutType BreakoutType, breakoutPct float64) error {
 	gridConfig := at.config.StrategyConfig.GridConfig
 
 	logger.Warnf("[Grid] BREAKOUT DETECTED: %s, %.2f%% beyond boundary", breakoutType, breakoutPct)
 
-	// If breakout exceeds 2%, pause grid and cancel orders
+	// 如果突破超过 2%，暂停网格并撤销订单
 	if breakoutPct >= 2.0 {
 		logger.Warnf("[Grid] Significant breakout (%.2f%%), pausing grid and canceling orders", breakoutPct)
 
-		// Cancel all pending orders to prevent further losses
+		// 撤销所有挂单以防进一步亏损
 		if err := at.cancelAllGridOrders(); err != nil {
 			logger.Errorf("[Grid] Failed to cancel orders on breakout: %v", err)
 		}
 
-		// Pause grid trading
+		// 暂停网格交易
 		at.gridState.mu.Lock()
 		at.gridState.IsPaused = true
 		at.gridState.mu.Unlock()
@@ -476,10 +476,10 @@ func (at *AutoTrader) handleBreakout(breakoutType BreakoutType, breakoutPct floa
 		return fmt.Errorf("grid paused due to %s breakout (%.2f%%)", breakoutType, breakoutPct)
 	}
 
-	// If breakout is minor (< 2%), consider adjusting grid
+	// 如果突破较小（< 2%），考虑调整网格
 	if breakoutPct >= 1.0 {
 		logger.Infof("[Grid] Minor breakout (%.2f%%), considering grid adjustment", breakoutPct)
-		// Let AI decide whether to adjust
+		// 由 AI 决定是否调整
 	}
 
 	return nil
@@ -498,7 +498,7 @@ func (at *AutoTrader) RunGridCycle() error {
 		}
 	}
 
-	// CRITICAL: Check for breakout before executing any trades
+	// 关键：执行任何交易前检查突破
 	breakoutType, breakoutPct := at.checkBreakout()
 	if breakoutType != BreakoutNone {
 		if err := at.handleBreakout(breakoutType, breakoutPct); err != nil {
@@ -506,7 +506,7 @@ func (at *AutoTrader) RunGridCycle() error {
 		}
 	}
 
-	// Check if grid is paused
+	// 检查网格是否暂停
 	at.gridState.mu.RLock()
 	isPaused := at.gridState.IsPaused
 	at.gridState.mu.RUnlock()
@@ -545,7 +545,7 @@ CRITICAL: Detect price breakout from grid range
 
 **问题:** `MaxDrawdownPct` 存在于配置但从未检查
 
-**Files:**
+**涉及文件：**
 - Modify: `trader/auto_trader_grid.go` (添加 `checkMaxDrawdown` 函数)
 - Modify: `trader/auto_trader_grid.go:184-224` (在 `RunGridCycle` 中调用)
 
@@ -554,15 +554,15 @@ CRITICAL: Detect price breakout from grid range
 在 `trader/auto_trader_grid.go` 中添加:
 
 ```go
-// checkMaxDrawdown checks if current drawdown exceeds maximum allowed
-// Returns: (exceeded bool, currentDrawdown float64)
+// checkMaxDrawdown 检查当前回撤是否超过允许上限
+// 返回：(exceeded bool, currentDrawdown float64)
 func (at *AutoTrader) checkMaxDrawdown() (bool, float64) {
 	gridConfig := at.config.StrategyConfig.GridConfig
 	if gridConfig.MaxDrawdownPct <= 0 {
 		return false, 0
 	}
 
-	// Get current equity
+	// 获取当前净值
 	balance, err := at.trader.GetBalance()
 	if err != nil {
 		return false, 0
@@ -581,7 +581,7 @@ func (at *AutoTrader) checkMaxDrawdown() (bool, float64) {
 		return false, 0
 	}
 
-	// Update peak equity
+	// 更新峰值净值
 	at.gridState.mu.Lock()
 	if currentEquity > at.gridState.PeakEquity {
 		at.gridState.PeakEquity = currentEquity
@@ -593,10 +593,10 @@ func (at *AutoTrader) checkMaxDrawdown() (bool, float64) {
 		return false, 0
 	}
 
-	// Calculate current drawdown
+	// 计算当前回撤
 	drawdown := (peakEquity - currentEquity) / peakEquity * 100
 
-	// Update max drawdown tracking
+	// 更新最大回撤跟踪
 	at.gridState.mu.Lock()
 	if drawdown > at.gridState.MaxDrawdown {
 		at.gridState.MaxDrawdown = drawdown
@@ -606,18 +606,18 @@ func (at *AutoTrader) checkMaxDrawdown() (bool, float64) {
 	return drawdown >= gridConfig.MaxDrawdownPct, drawdown
 }
 
-// emergencyExit closes all positions and cancels all orders
+// emergencyExit 平掉所有仓位并撤销所有订单
 func (at *AutoTrader) emergencyExit(reason string) error {
 	gridConfig := at.config.StrategyConfig.GridConfig
 
 	logger.Errorf("[Grid] EMERGENCY EXIT: %s", reason)
 
-	// Cancel all orders
+	// 撤销所有订单
 	if err := at.cancelAllGridOrders(); err != nil {
 		logger.Errorf("[Grid] Failed to cancel orders in emergency: %v", err)
 	}
 
-	// Close all positions
+	// 平掉所有仓位
 	positions, err := at.trader.GetPositions()
 	if err == nil {
 		for _, pos := range positions {
@@ -633,7 +633,7 @@ func (at *AutoTrader) emergencyExit(reason string) error {
 		}
 	}
 
-	// Pause grid
+	// 暂停网格
 	at.gridState.mu.Lock()
 	at.gridState.IsPaused = true
 	at.gridState.mu.Unlock()
@@ -650,10 +650,10 @@ func (at *AutoTrader) emergencyExit(reason string) error {
 func (at *AutoTrader) RunGridCycle() error {
 	// ... 初始化检查 ...
 
-	// CRITICAL: Check for breakout
+	// 关键：检查突破
 	// ... 突破检测代码 ...
 
-	// CRITICAL: Check max drawdown
+	// 关键：检查最大回撤
 	exceeded, drawdown := at.checkMaxDrawdown()
 	if exceeded {
 		return at.emergencyExit(fmt.Sprintf("max drawdown exceeded: %.2f%%", drawdown))
@@ -688,7 +688,7 @@ CRITICAL: Add drawdown protection
 
 **问题:** `DailyLossLimitPct` 存在于配置但从未检查
 
-**Files:**
+**涉及文件：**
 - Modify: `trader/auto_trader_grid.go` (添加 `checkDailyLossLimit` 函数)
 - Modify: `trader/auto_trader_grid.go:184-224` (在 `RunGridCycle` 中调用)
 
@@ -697,8 +697,8 @@ CRITICAL: Add drawdown protection
 在 `trader/auto_trader_grid.go` 中添加:
 
 ```go
-// checkDailyLossLimit checks if daily loss exceeds limit
-// Returns: (exceeded bool, dailyLossPct float64)
+// checkDailyLossLimit 检查当日亏损是否超过限额
+// 返回：(exceeded bool, dailyLossPct float64)
 func (at *AutoTrader) checkDailyLossLimit() (bool, float64) {
 	gridConfig := at.config.StrategyConfig.GridConfig
 	if gridConfig.DailyLossLimitPct <= 0 {
@@ -706,7 +706,7 @@ func (at *AutoTrader) checkDailyLossLimit() (bool, float64) {
 	}
 
 	at.gridState.mu.Lock()
-	// Reset daily PnL if new day
+	// 如果是新的一天则重置当日 PnL
 	now := time.Now()
 	if now.YearDay() != at.gridState.LastDailyReset.YearDay() ||
 	   now.Year() != at.gridState.LastDailyReset.Year() {
@@ -716,7 +716,7 @@ func (at *AutoTrader) checkDailyLossLimit() (bool, float64) {
 	dailyPnL := at.gridState.DailyPnL
 	at.gridState.mu.Unlock()
 
-	// Calculate daily loss as percentage of total investment
+	// 计算当日亏损占总投入的百分比
 	dailyLossPct := 0.0
 	if gridConfig.TotalInvestment > 0 && dailyPnL < 0 {
 		dailyLossPct = (-dailyPnL) / gridConfig.TotalInvestment * 100
@@ -725,7 +725,7 @@ func (at *AutoTrader) checkDailyLossLimit() (bool, float64) {
 	return dailyLossPct >= gridConfig.DailyLossLimitPct, dailyLossPct
 }
 
-// updateDailyPnL updates the daily PnL tracking
+// updateDailyPnL 更新当日 PnL 跟踪
 func (at *AutoTrader) updateDailyPnL(realizedPnL float64) {
 	at.gridState.mu.Lock()
 	at.gridState.DailyPnL += realizedPnL
@@ -742,10 +742,10 @@ func (at *AutoTrader) updateDailyPnL(realizedPnL float64) {
 func (at *AutoTrader) RunGridCycle() error {
 	// ... 初始化和突破检测 ...
 
-	// CRITICAL: Check max drawdown
+	// 关键：检查最大回撤
 	// ...
 
-	// CRITICAL: Check daily loss limit
+	// 关键：检查当日亏损限额
 	exceeded, dailyLossPct := at.checkDailyLossLimit()
 	if exceeded {
 		logger.Errorf("[Grid] Daily loss limit exceeded: %.2f%%", dailyLossPct)
@@ -783,7 +783,7 @@ git commit -m "feat(grid): enforce daily loss limit
 
 **问题:** 网格无法自动适应价格偏移
 
-**Files:**
+**涉及文件：**
 - Modify: `trader/auto_trader_grid.go` (添加 `checkGridSkew` 函数)
 - Modify: `trader/auto_trader_grid.go:504-565` (在 `syncGridState` 中调用)
 
@@ -792,8 +792,8 @@ git commit -m "feat(grid): enforce daily loss limit
 在 `trader/auto_trader_grid.go` 中添加:
 
 ```go
-// checkGridSkew checks if grid is heavily skewed (too many fills on one side)
-// Returns: (skewed bool, buyFilledCount int, sellFilledCount int)
+// checkGridSkew 检查网格是否严重偏斜（一侧成交过多）
+// 返回：(skewed bool, buyFilledCount int, sellFilledCount int)
 func (at *AutoTrader) checkGridSkew() (bool, int, int) {
 	at.gridState.mu.RLock()
 	defer at.gridState.mu.RUnlock()
@@ -819,8 +819,8 @@ func (at *AutoTrader) checkGridSkew() (bool, int, int) {
 		}
 	}
 
-	// Grid is skewed if one side has 3x more fills than the other
-	// or if one side is completely empty
+	// 如果一侧成交数是另一侧的 3 倍，或一侧完全为空，则网格偏斜
+	// （一侧为空的情况）
 	skewed := false
 	if buyFilled > 0 && sellFilled == 0 && sellEmpty > 5 {
 		skewed = true // All buys filled, no sells
@@ -835,7 +835,7 @@ func (at *AutoTrader) checkGridSkew() (bool, int, int) {
 	return skewed, buyFilled, sellFilled
 }
 
-// autoAdjustGrid automatically adjusts grid when heavily skewed
+// autoAdjustGrid 在严重偏斜时自动调整网格
 func (at *AutoTrader) autoAdjustGrid() {
 	skewed, buyFilled, sellFilled := at.checkGridSkew()
 	if !skewed {
@@ -847,20 +847,20 @@ func (at *AutoTrader) autoAdjustGrid() {
 
 	gridConfig := at.config.StrategyConfig.GridConfig
 
-	// Get current price
+	// 获取当前价格
 	currentPrice, err := at.trader.GetMarketPrice(gridConfig.Symbol)
 	if err != nil {
 		logger.Errorf("[Grid] Failed to get price for auto-adjust: %v", err)
 		return
 	}
 
-	// Check if price is near grid boundary
+	// 检查价格是否接近网格边界
 	at.gridState.mu.RLock()
 	upper := at.gridState.UpperPrice
 	lower := at.gridState.LowerPrice
 	at.gridState.mu.RUnlock()
 
-	// Only adjust if price has moved significantly (>50% of grid range)
+	// 仅当价格显著移动（> 网格范围的 50%）时调整
 	gridRange := upper - lower
 	midPrice := (upper + lower) / 2
 	priceDeviation := math.Abs(currentPrice - midPrice)
@@ -869,7 +869,7 @@ func (at *AutoTrader) autoAdjustGrid() {
 		return // Price still near center, don't adjust
 	}
 
-	// Cancel existing orders and reinitialize
+	// 撤销现有订单并重新初始化
 	logger.Infof("[Grid] Adjusting grid around new price $%.2f", currentPrice)
 	at.cancelAllGridOrders()
 	at.initializeGridLevels(currentPrice, gridConfig)
@@ -884,10 +884,10 @@ func (at *AutoTrader) autoAdjustGrid() {
 func (at *AutoTrader) syncGridState() {
 	// ... 现有代码 ...
 
-	// Check stop loss
+	// 检查止损
 	at.checkAndExecuteStopLoss()
 
-	// Check grid skew and auto-adjust if needed
+	// 检查网格偏斜并在需要时自动调整
 	at.autoAdjustGrid()
 }
 ```
@@ -916,32 +916,32 @@ git commit -m "feat(grid): add automatic grid adjustment
 
 **问题:** 假设订单不存在就是成交，但可能是被取消
 
-**Files:**
-- Modify: `trader/auto_trader_grid.go:504-565`
+**涉及文件：**
+- 修改：`trader/auto_trader_grid.go:504-565`
 
 ### Step 9.1: 改进订单状态同步逻辑
 
 修改 `trader/auto_trader_grid.go` 的 `syncGridState` 函数:
 
 ```go
-// syncGridState syncs grid state with exchange
+// syncGridState 将网格状态与交易所同步
 func (at *AutoTrader) syncGridState() {
 	gridConfig := at.config.StrategyConfig.GridConfig
 
-	// Get open orders from exchange
+	// 从交易所获取挂单
 	openOrders, err := at.trader.GetOpenOrders(gridConfig.Symbol)
 	if err != nil {
 		logger.Warnf("[Grid] Failed to get open orders: %v", err)
 		return
 	}
 
-	// Build set of active order IDs
+	// 构建活跃订单 ID 集合
 	activeOrderIDs := make(map[string]bool)
 	for _, order := range openOrders {
 		activeOrderIDs[order.OrderID] = true
 	}
 
-	// Get current positions to verify fills
+	// 获取当前仓位以验证成交
 	positions, err := at.trader.GetPositions()
 	currentPositionSize := 0.0
 	if err == nil {
@@ -954,7 +954,7 @@ func (at *AutoTrader) syncGridState() {
 		}
 	}
 
-	// Update levels based on order status
+	// 根据订单状态更新价位
 	at.gridState.mu.Lock()
 	previousFilledCount := 0
 	for _, level := range at.gridState.Levels {
@@ -967,17 +967,17 @@ func (at *AutoTrader) syncGridState() {
 		level := &at.gridState.Levels[i]
 		if level.State == "pending" && level.OrderID != "" {
 			if !activeOrderIDs[level.OrderID] {
-				// Order no longer exists - check if position changed to determine fill vs cancel
-				// This is a heuristic - ideally we'd query order history
+				// 订单已不存在 —— 检查仓位变化以判断成交还是撤单
+				// 这是启发式判断 —— 理想情况下应查询订单历史
 				if math.Abs(currentPositionSize) > math.Abs(float64(previousFilledCount)*level.OrderQuantity) {
-					// Position increased, likely filled
+					// 仓位增加，很可能已成交
 					level.State = "filled"
 					level.PositionEntry = level.Price
 					level.PositionSize = level.OrderQuantity
 					at.gridState.TotalTrades++
 					logger.Infof("[Grid] Level %d order filled at $%.2f", i, level.Price)
 				} else {
-					// Position didn't increase as expected, likely cancelled
+					// 仓位未如预期增加，很可能已撤销
 					level.State = "empty"
 					level.OrderID = ""
 					level.OrderQuantity = 0
@@ -991,10 +991,10 @@ func (at *AutoTrader) syncGridState() {
 
 	logger.Debugf("[Grid] Synced state: position=%.4f, orders=%d", currentPositionSize, len(openOrders))
 
-	// Check stop loss
+	// 检查止损
 	at.checkAndExecuteStopLoss()
 
-	// Check grid skew
+	// 检查网格偏斜
 	at.autoAdjustGrid()
 }
 ```

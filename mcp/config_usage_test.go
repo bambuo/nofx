@@ -11,43 +11,43 @@ import (
 )
 
 // ============================================================
-// Test Config Fields Are Actually Used (Verify Issue 2 Fix)
+// 测试配置字段确实生效（验证 Issue 2 修复）
 // ============================================================
 
 func TestConfig_MaxRetries_IsUsed(t *testing.T) {
 	mockHTTP := NewMockHTTPClient()
 	mockLogger := NewMockLogger()
 
-	// Set HTTP client to return error
+	// 设置 HTTP 客户端返回错误
 	callCount := 0
 	mockHTTP.ResponseFunc = func(req *http.Request) (*http.Response, error) {
 		callCount++
 		return nil, errors.New("connection reset")
 	}
 
-	// Create client and set custom retry count to 5
+	// 创建客户端并设置自定义重试次数为 5
 	client := NewClient(
 		WithHTTPClient(mockHTTP.ToHTTPClient()),
 		WithLogger(mockLogger),
 		WithAPIKey("sk-test-key"),
-		WithMaxRetries(5), // Set to retry 5 times
+		WithMaxRetries(5), // 设置为重试 5 次
 	)
 
-	// Call API (should fail)
+	// 调用 API（应失败）
 	_, err := client.CallWithMessages("system", "user")
 
 	if err == nil {
 		t.Error("should error")
 	}
 
-	// Verify indeed retried 5 times (not the default 3 times)
+	// 验证确实重试了 5 次（而不是默认的 3 次）
 	if callCount != 5 {
 		t.Errorf("expected 5 retry attempts (from WithMaxRetries(5)), got %d", callCount)
 	}
 
-	// Verify logs show correct retry count
+	// 验证日志显示正确重试次数
 	logs := mockLogger.GetLogsByLevel("WARN")
-	expectedWarningCount := 4 // Warnings will be printed on 2nd, 3rd, 4th, 5th retry
+	expectedWarningCount := 4 // 第 2、3、4、5 次重试时会输出警告
 	actualWarningCount := 0
 	for _, log := range logs {
 		if log.Message == "⚠️  AI API call failed, retrying (2/5)..." ||
@@ -73,20 +73,20 @@ func TestConfig_Temperature_IsUsed(t *testing.T) {
 
 	customTemperature := 0.8
 
-	// Create client and set custom temperature
+	// 创建客户端并设置自定义 temperature
 	client := NewClient(
 		WithHTTPClient(mockHTTP.ToHTTPClient()),
 		WithLogger(mockLogger),
 		WithAPIKey("sk-test-key"),
-		WithTemperature(customTemperature), // Set custom temperature
+		WithTemperature(customTemperature), // 设置自定义 temperature
 	)
 
 	c := client.(*Client)
 
-	// Build request body
+	// 构建请求体
 	requestBody := c.BuildMCPRequestBody("system", "user")
 
-	// Verify temperature field
+	// 验证 temperature 字段
 	temp, ok := requestBody["temperature"].(float64)
 	if !ok {
 		t.Fatal("temperature should be float64")
@@ -96,26 +96,26 @@ func TestConfig_Temperature_IsUsed(t *testing.T) {
 		t.Errorf("expected temperature %f (from WithTemperature), got %f", customTemperature, temp)
 	}
 
-	// Can also verify through actual HTTP request
+	// 也可通过实际 HTTP 请求验证
 	_, err := client.CallWithMessages("system", "user")
 	if err != nil {
 		t.Fatalf("should not error: %v", err)
 	}
 
-	// Check sent request body
+	// 检查发送的请求体
 	requests := mockHTTP.GetRequests()
 	if len(requests) != 1 {
 		t.Fatalf("expected 1 request, got %d", len(requests))
 	}
 
-	// Parse request body
+	// 解析请求体
 	var body map[string]any
 	decoder := json.NewDecoder(requests[0].Body)
 	if err := decoder.Decode(&body); err != nil {
 		t.Fatalf("failed to decode request body: %v", err)
 	}
 
-	// Verify temperature
+	// 验证 temperature
 	if body["temperature"] != customTemperature {
 		t.Errorf("expected temperature %f in HTTP request, got %v", customTemperature, body["temperature"])
 	}
@@ -125,18 +125,18 @@ func TestConfig_RetryWaitBase_IsUsed(t *testing.T) {
 	mockHTTP := NewMockHTTPClient()
 	mockLogger := NewMockLogger()
 
-	// Set success response (before ResponseFunc)
+	// 设置成功响应（在 ResponseFunc 之前）
 	mockHTTP.SetSuccessResponse("AI response")
 
-	// Set HTTP client to return error first 2 times, success on 3rd time
+	// 设置 HTTP 客户端前 2 次返回错误，第 3 次成功
 	callCount := 0
-	successResponse := mockHTTP.Response // Save success response string
+	successResponse := mockHTTP.Response // 保存成功响应字符串
 	mockHTTP.ResponseFunc = func(req *http.Request) (*http.Response, error) {
 		callCount++
 		if callCount <= 2 {
 			return nil, errors.New("timeout exceeded")
 		}
-		// 3rd time return success response
+		// 第 3 次返回成功响应
 		return &http.Response{
 			StatusCode: 200,
 			Body:       io.NopCloser(bytes.NewBufferString(successResponse)),
@@ -144,27 +144,27 @@ func TestConfig_RetryWaitBase_IsUsed(t *testing.T) {
 		}, nil
 	}
 
-	// Set custom retry wait base to 1 second (instead of default 2 seconds)
+	// 设置自定义重试等待基数为 1 秒（而非默认的 2 秒）
 	customWaitBase := 1 * time.Second
 
 	client := NewClient(
 		WithHTTPClient(mockHTTP.ToHTTPClient()),
 		WithLogger(mockLogger),
 		WithAPIKey("sk-test-key"),
-		WithRetryWaitBase(customWaitBase), // Set custom wait time
+		WithRetryWaitBase(customWaitBase), // 设置自定义等待时间
 		WithMaxRetries(3),
 	)
 
-	// Record start time
+	// 记录开始时间
 	start := time.Now()
 
-	// Call API
+	// 调用 API
 	_, err := client.CallWithMessages("system", "user")
 
-	// Record end time
+	// 记录结束时间
 	elapsed := time.Since(start)
 
-	// 3rd time succeeds, but failed 2 times before
+	// 第 3 次成功，但此前已失败 2 次
 	if err != nil {
 		t.Fatalf("should succeed on 3rd attempt, got error: %v", err)
 	}
@@ -173,10 +173,10 @@ func TestConfig_RetryWaitBase_IsUsed(t *testing.T) {
 		t.Errorf("expected 3 attempts, got %d", callCount)
 	}
 
-	// Verify wait time
-	// After 1st failure wait 1s (customWaitBase * 1)
-	// After 2nd failure wait 2s (customWaitBase * 2)
-	// Total wait time should be about 3s (allow some error)
+	// 验证等待时间
+	// 第 1 次失败后等待 1 秒（customWaitBase * 1）
+	// 第 2 次失败后等待 2 秒（customWaitBase * 2）
+	// 总等待时间应约为 3 秒（允许一定误差）
 	expectedWait := 3 * time.Second
 	tolerance := 200 * time.Millisecond
 
@@ -189,7 +189,7 @@ func TestConfig_RetryableErrors_IsUsed(t *testing.T) {
 	mockHTTP := NewMockHTTPClient()
 	mockLogger := NewMockLogger()
 
-	// Custom retryable error list (only contains "custom error")
+	// 自定义可重试错误列表（仅包含 "custom error"）
 	customRetryableErrors := []string{"custom error"}
 
 	client := NewClient(
@@ -200,7 +200,7 @@ func TestConfig_RetryableErrors_IsUsed(t *testing.T) {
 
 	c := client.(*Client)
 
-	// Modify config's RetryableErrors (no WithRetryableErrors option yet)
+	// 修改配置的 RetryableErrors（尚无 WithRetryableErrors 选项）
 	c.Cfg.RetryableErrors = customRetryableErrors
 
 	tests := []struct {
@@ -236,14 +236,14 @@ func TestConfig_RetryableErrors_IsUsed(t *testing.T) {
 }
 
 // ============================================================
-// Test Default Values
+// 测试默认值
 // ============================================================
 
 func TestConfig_DefaultValues(t *testing.T) {
 	client := NewClient()
 	c := client.(*Client)
 
-	// Verify default values
+	// 验证默认值
 	if c.Cfg.MaxRetries != 3 {
 		t.Errorf("default MaxRetries should be 3, got %d", c.Cfg.MaxRetries)
 	}

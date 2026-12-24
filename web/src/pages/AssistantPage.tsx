@@ -297,7 +297,7 @@ export default function AssistantPage() {
         if (activeSessionId)
           setActions(await assistantApi.getActions(activeSessionId))
       } catch {
-        // The original error is more useful than a refresh failure.
+        // 原始错误比刷新失败更有用。
       }
     } finally {
       setBusyActionId('')

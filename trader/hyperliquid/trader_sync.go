@@ -11,33 +11,33 @@ import (
 	"time"
 )
 
-// refreshMetaIfNeeded refreshes meta information when invalid (triggered when Asset ID is 0).
+// refreshMetaIfNeeded 在无效时刷新 meta 信息（Asset ID 为 0 时触发）。
 //
-// NOTE: go-hyperliquid v0.27 renamed `NameToAsset(coin) int` to
-// `CoinToAsset(coin) (int, bool)` — the second return is `ok` for whether
-// the coin exists in the meta cache. We treat `!ok` (or zero asset for a
-// perp) as "need refresh" the same way the old code did.
+// 注意：go-hyperliquid v0.27 将 `NameToAsset(coin) int` 重命名为
+// `CoinToAsset(coin) (int, bool)` —— 第二个返回值 `ok` 表示
+// 币种是否存在于 meta 缓存。我们将 `!ok`（或永续合约资产 ID 为零）
+// 视为“需要刷新”，与旧代码行为一致。
 func (t *HyperliquidTrader) refreshMetaIfNeeded(coin string) error {
 	if assetID, ok := t.exchange.Info().CoinToAsset(coin); ok && assetID != 0 {
-		return nil // Meta is normal, no refresh needed
+		return nil // Meta 正常，无需刷新
 	}
 
 	logger.Infof("⚠️  Asset ID for %s is 0, attempting to refresh Meta information...", coin)
 
-	// Refresh Meta information
+	// 刷新 Meta 信息
 	meta, err := t.exchange.Info().Meta(t.ctx)
 	if err != nil {
 		return fmt.Errorf("failed to refresh Meta information: %w", err)
 	}
 
-	// Concurrency safe: Use write lock to protect meta field update
+	// 并发安全：使用写锁保护 meta 字段更新
 	t.metaMutex.Lock()
 	t.meta = meta
 	t.metaMutex.Unlock()
 
 	logger.Infof("✅ Meta information refreshed, contains %d assets", len(meta.Universe))
 
-	// Verify Asset ID after refresh
+	// 刷新后验证 Asset ID
 	assetID, ok := t.exchange.Info().CoinToAsset(coin)
 	if !ok || assetID == 0 {
 		return fmt.Errorf("❌ Even after refreshing Meta, Asset ID for %s is still 0. Possible reasons:\n"+
@@ -50,9 +50,9 @@ func (t *HyperliquidTrader) refreshMetaIfNeeded(coin string) error {
 	return nil
 }
 
-// fetchXyzMeta fetches metadata for xyz dex assets (stocks, forex, commodities)
+// fetchXyzMeta 获取 xyz dex 资产（股票、外汇、商品）的元数据
 func (t *HyperliquidTrader) fetchXyzMeta() error {
-	// Build request for xyz dex meta
+	// 构建 xyz dex meta 请求
 	reqBody := map[string]string{
 		"type": "meta",
 		"dex":  "xyz",
@@ -100,23 +100,23 @@ func (t *HyperliquidTrader) fetchXyzMeta() error {
 	return nil
 }
 
-// getXyzSzDecimals gets quantity precision for xyz dex asset
+// getXyzSzDecimals 获取 xyz dex 资产的数量精度
 func (t *HyperliquidTrader) getXyzSzDecimals(coin string) int {
 	t.xyzMetaMutex.RLock()
 	defer t.xyzMetaMutex.RUnlock()
 
 	if t.xyzMeta == nil {
 		logger.Infof("⚠️  xyz meta information is empty, using default precision 2")
-		return 2 // Default precision for stocks/forex
+		return 2 // 股票/外汇的默认精度
 	}
 
-	// The meta API returns names with xyz: prefix, so ensure we match correctly
+	// meta API 返回的名称带 xyz: 前缀，因此确保正确匹配
 	lookupName := coin
 	if !strings.HasPrefix(lookupName, "xyz:") {
 		lookupName = "xyz:" + lookupName
 	}
 
-	// Find corresponding asset in xyzMeta.Universe
+	// 在 xyzMeta.Universe 中查找对应资产
 	for _, asset := range t.xyzMeta.Universe {
 		if asset.Name == lookupName {
 			return asset.SzDecimals
@@ -124,10 +124,10 @@ func (t *HyperliquidTrader) getXyzSzDecimals(coin string) int {
 	}
 
 	logger.Infof("⚠️  Precision information not found for %s, using default precision 2", lookupName)
-	return 2 // Default precision for stocks/forex
+	return 2 // 股票/外汇的默认精度
 }
 
-// getXyzAssetIndex gets the asset index for an xyz dex asset
+// getXyzAssetIndex 获取 xyz dex 资产的资产索引
 func (t *HyperliquidTrader) getXyzAssetIndex(baseCoin string) int {
 	t.xyzMetaMutex.RLock()
 	defer t.xyzMetaMutex.RUnlock()
@@ -136,7 +136,7 @@ func (t *HyperliquidTrader) getXyzAssetIndex(baseCoin string) int {
 		return -1
 	}
 
-	// The meta API returns names with xyz: prefix, so ensure we match correctly
+	// meta API 返回的名称带 xyz: 前缀，因此确保正确匹配
 	lookupName := baseCoin
 	if !strings.HasPrefix(lookupName, "xyz:") {
 		lookupName = "xyz:" + lookupName

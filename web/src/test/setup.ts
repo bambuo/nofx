@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom'
 import { beforeAll, afterEach } from 'vitest'
 
-// Mock localStorage
+// 模拟 localStorage
 const localStorageMock = {
   getItem: (key: string) => {
     return localStorageMock._store[key] || null
@@ -18,7 +18,7 @@ const localStorageMock = {
   _store: {} as Record<string, string>,
 }
 
-// Setup before all tests
+// 所有测试前设置
 beforeAll(() => {
   Object.defineProperty(window, 'localStorage', {
     value: localStorageMock,
@@ -26,7 +26,7 @@ beforeAll(() => {
   })
 })
 
-// Clean up after each test
+// 每个测试后清理
 afterEach(() => {
   localStorageMock.clear()
 })

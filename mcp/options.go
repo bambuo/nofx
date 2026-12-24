@@ -5,32 +5,34 @@ import (
 	"time"
 )
 
-// ClientOption client option function (Functional Options pattern)
+// ClientOption 客户端选项函数（函数式选项模式）
 type ClientOption func(*Config)
 
 // ============================================================
-// Dependency Injection Options
+// 依赖注入选项
 // ============================================================
 
-// WithLogger sets custom logger
+// WithLogger 设置自定义日志器
 //
-// Usage example:
-//   client := mcp.NewClient(mcp.WithLogger(customLogger))
+// 用法示例：
+//
+//	示例代码：client := mcp.NewClient(mcp.WithLogger(customLogger))
 func WithLogger(logger Logger) ClientOption {
 	return func(c *Config) {
 		c.Logger = logger
 	}
 }
 
-// WithHTTPClient sets custom HTTP client.
+// WithHTTPClient 设置自定义 HTTP 客户端。
 //
-// WARNING: The default client uses security.SafeHTTPClient() with SSRF protection
-// (blocks private IPs, cloud metadata, validates redirects). Overriding it bypasses
-// these protections. Only use in tests or with a client providing equivalent safeguards.
+// 警告：默认客户端使用带 SSRF 防护的 security.SafeHTTPClient()
+// （屏蔽私有 IP、云元数据、校验重定向）。覆盖它会绕过
+// 这些保护。仅在测试或使用具备同等防护的客户端时覆盖。
 //
-// Usage example:
-//   httpClient := &http.Client{Timeout: 60 * time.Second}
-//   client := mcp.NewClient(mcp.WithHTTPClient(httpClient))
+// 用法示例：
+//
+//	示例代码：httpClient := &http.Client{Timeout: 60 * time.Second}
+//	示例代码：client := mcp.NewClient(mcp.WithHTTPClient(httpClient))
 func WithHTTPClient(client *http.Client) ClientOption {
 	return func(c *Config) {
 		c.HTTPClient = client
@@ -38,13 +40,14 @@ func WithHTTPClient(client *http.Client) ClientOption {
 }
 
 // ============================================================
-// Timeout and Retry Options
+// 超时与重试选项
 // ============================================================
 
-// WithTimeout sets request timeout duration
+// WithTimeout 设置请求超时时长
 //
-// Usage example:
-//   client := mcp.NewClient(mcp.WithTimeout(60 * time.Second))
+// 用法示例：
+//
+//	示例代码：client := mcp.NewClient(mcp.WithTimeout(60 * time.Second))
 func WithTimeout(timeout time.Duration) ClientOption {
 	return func(c *Config) {
 		c.Timeout = timeout
@@ -52,20 +55,22 @@ func WithTimeout(timeout time.Duration) ClientOption {
 	}
 }
 
-// WithMaxRetries sets maximum retry count
+// WithMaxRetries 设置最大重试次数
 //
-// Usage example:
-//   client := mcp.NewClient(mcp.WithMaxRetries(5))
+// 用法示例：
+//
+//	示例代码：client := mcp.NewClient(mcp.WithMaxRetries(5))
 func WithMaxRetries(maxRetries int) ClientOption {
 	return func(c *Config) {
 		c.MaxRetries = maxRetries
 	}
 }
 
-// WithRetryWaitBase sets base retry wait duration
+// WithRetryWaitBase 设置重试等待基准时长
 //
-// Usage example:
-//   client := mcp.NewClient(mcp.WithRetryWaitBase(3 * time.Second))
+// 用法示例：
+//
+//	示例代码：client := mcp.NewClient(mcp.WithRetryWaitBase(3 * time.Second))
 func WithRetryWaitBase(waitTime time.Duration) ClientOption {
 	return func(c *Config) {
 		c.RetryWaitBase = waitTime
@@ -73,36 +78,38 @@ func WithRetryWaitBase(waitTime time.Duration) ClientOption {
 }
 
 // ============================================================
-// AI Parameter Options
+// AI 参数选项
 // ============================================================
 
-// WithMaxTokens sets maximum token count
+// WithMaxTokens 设置最大 token 数
 //
-// Usage example:
-//   client := mcp.NewClient(mcp.WithMaxTokens(4000))
+// 用法示例：
+//
+//	示例代码：client := mcp.NewClient(mcp.WithMaxTokens(4000))
 func WithMaxTokens(maxTokens int) ClientOption {
 	return func(c *Config) {
 		c.MaxTokens = maxTokens
 	}
 }
 
-// WithMaxContext sets the model's max context window in tokens.
-// When set (> 0), the client will automatically truncate oldest non-system
-// messages if the estimated token count exceeds this limit.
+// WithMaxContext 以 token 为单位设置模型最大上下文窗口。
+// 设置后（> 0），如果估算 token 数超过该上限，客户端会自动截断
+// 最早的非系统消息。
 //
-// Usage example:
+// 用法示例：
 //
-//	client := mcp.NewClient(mcp.WithMaxContext(131072)) // DeepSeek 128K
+//	示例代码：client := mcp.NewClient(mcp.WithMaxContext(131072)) // DeepSeek 128K
 func WithMaxContext(maxContext int) ClientOption {
 	return func(c *Config) {
 		c.MaxContext = maxContext
 	}
 }
 
-// WithTemperature sets temperature parameter
+// WithTemperature 设置 temperature 参数
 //
-// Usage example:
-//   client := mcp.NewClient(mcp.WithTemperature(0.7))
+// 用法示例：
+//
+//	示例代码：client := mcp.NewClient(mcp.WithTemperature(0.7))
 func WithTemperature(temperature float64) ClientOption {
 	return func(c *Config) {
 		c.Temperature = temperature
@@ -110,38 +117,38 @@ func WithTemperature(temperature float64) ClientOption {
 }
 
 // ============================================================
-// Provider Configuration Options
+// Provider 配置选项
 // ============================================================
 
-// WithAPIKey sets API Key
+// WithAPIKey 设置 API Key
 func WithAPIKey(apiKey string) ClientOption {
 	return func(c *Config) {
 		c.APIKey = apiKey
 	}
 }
 
-// WithBaseURL sets base URL
+// WithBaseURL 设置基础 URL
 func WithBaseURL(baseURL string) ClientOption {
 	return func(c *Config) {
 		c.BaseURL = baseURL
 	}
 }
 
-// WithModel sets model name
+// WithModel 设置模型名称
 func WithModel(model string) ClientOption {
 	return func(c *Config) {
 		c.Model = model
 	}
 }
 
-// WithProvider sets provider
+// WithProvider 设置 provider
 func WithProvider(provider string) ClientOption {
 	return func(c *Config) {
 		c.Provider = provider
 	}
 }
 
-// WithUseFullURL sets whether to use full URL
+// WithUseFullURL 设置是否使用完整 URL
 func WithUseFullURL(useFullURL bool) ClientOption {
 	return func(c *Config) {
 		c.UseFullURL = useFullURL
@@ -149,13 +156,14 @@ func WithUseFullURL(useFullURL bool) ClientOption {
 }
 
 // ============================================================
-// Combined Options (Convenience Methods)
+// 组合选项（便捷方法）
 // ============================================================
 
-// WithDeepSeekConfig sets DeepSeek configuration
+// WithDeepSeekConfig 设置 DeepSeek 配置
 //
-// Usage example:
-//   client := mcp.NewClient(mcp.WithDeepSeekConfig("sk-xxx"))
+// 用法示例：
+//
+//	示例代码：client := mcp.NewClient(mcp.WithDeepSeekConfig("sk-xxx"))
 func WithDeepSeekConfig(apiKey string) ClientOption {
 	return func(c *Config) {
 		c.Provider = ProviderDeepSeek
@@ -165,10 +173,11 @@ func WithDeepSeekConfig(apiKey string) ClientOption {
 	}
 }
 
-// WithQwenConfig sets Qwen configuration
+// WithQwenConfig 设置 Qwen 配置
 //
-// Usage example:
-//   client := mcp.NewClient(mcp.WithQwenConfig("sk-xxx"))
+// 用法示例：
+//
+//	示例代码：client := mcp.NewClient(mcp.WithQwenConfig("sk-xxx"))
 func WithQwenConfig(apiKey string) ClientOption {
 	return func(c *Config) {
 		c.Provider = ProviderQwen
@@ -178,11 +187,11 @@ func WithQwenConfig(apiKey string) ClientOption {
 	}
 }
 
-// WithMiniMaxConfig sets MiniMax configuration
+// WithMiniMaxConfig 设置 MiniMax 配置
 //
-// Usage example:
+// 用法示例：
 //
-//	client := mcp.NewClient(mcp.WithMiniMaxConfig("sk-xxx"))
+//	示例代码：client := mcp.NewClient(mcp.WithMiniMaxConfig("sk-xxx"))
 func WithMiniMaxConfig(apiKey string) ClientOption {
 	return func(c *Config) {
 		c.Provider = ProviderMiniMax

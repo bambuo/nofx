@@ -297,8 +297,8 @@ planner 必须返回 JSON，且步骤类型只能是：
 这条命令会清掉：
 
 - 短期 chat history
-- task state
-- execution state
+- 任务状态
+- 执行状态
 
 ## 压缩设计
 

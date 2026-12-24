@@ -9,7 +9,7 @@ export type WebCryptoCheckStatus =
   | 'secure'
   | 'insecure'
   | 'unsupported'
-  | 'disabled' // Transport encryption disabled
+  | 'disabled' // 传输加密已禁用
 
 interface WebCryptoEnvironmentCheckProps {
   language: Language
@@ -34,7 +34,7 @@ export function WebCryptoEnvironmentCheck({
     setSummary(null)
 
     try {
-      // First check if transport encryption is enabled on the server
+      // 先检查服务器是否启用传输加密
       const config = await CryptoService.fetchCryptoConfig()
 
       if (!config.transport_encryption) {
@@ -62,7 +62,7 @@ export function WebCryptoEnvironmentCheck({
 
       setStatus('secure')
     } catch {
-      // If we can't fetch config, assume encryption is disabled
+      // 如果无法获取配置，假定加密已禁用
       setStatus('disabled')
     }
   }, [language])

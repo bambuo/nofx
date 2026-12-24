@@ -10,17 +10,17 @@ export interface AIModel {
 }
 
 export interface TelegramConfig {
-  token_masked: string // Masked token like "123456:ABC***XYZ"
-  is_bound: boolean // Whether a user has sent /start
-  bound_chat_id?: number // The bound chat ID (if any)
-  model_id?: string // AI model selected for Telegram replies
+  token_masked: string // 脱敏令牌，例如 "123456:ABC***XYZ"
+  is_bound: boolean // 用户是否发送过 /start
+  bound_chat_id?: number // 已绑定的 chat ID（如有）
+  model_id?: string // 为 Telegram 回复选择的 AI 模型
 }
 
 export interface Exchange {
-  id: string // UUID (empty for supported exchange templates)
-  exchange_type: string // "binance", "bybit", "okx", "hyperliquid", "aster", "lighter"
-  account_name: string // User-defined account name
-  name: string // Display name
+  id: string // UUID（受支持交易所模板为空）
+  exchange_type: string // 支持的交易所："binance"、"bybit"、"okx"、"hyperliquid"、"aster"、"lighter"
+  account_name: string // 用户定义的账户名称
+  name: string // 显示名称
   type: 'cex' | 'dex'
   enabled: boolean
   has_api_key?: boolean
@@ -28,18 +28,18 @@ export interface Exchange {
   has_passphrase?: boolean
   apiKey?: string
   secretKey?: string
-  passphrase?: string // OKX specific
+  passphrase?: string // OKX 专用
   testnet?: boolean
-  // Hyperliquid specific
+  // Hyperliquid 专用
   hyperliquidWalletAddr?: string
   hyperliquidUnifiedAccount?: boolean
   has_hyperliquid_secret?: boolean
-  // Aster specific
+  // Aster 专用
   asterUser?: string
   asterSigner?: string
   has_aster_private_key?: boolean
   asterPrivateKey?: string
-  // LIGHTER specific
+  // LIGHTER 专用
   lighterWalletAddr?: string
   has_lighter_private_key?: boolean
   has_lighter_api_key_private_key?: boolean
@@ -73,8 +73,8 @@ export interface ExchangeAccountStateResponse {
 }
 
 export interface CreateExchangeRequest {
-  exchange_type: string // "binance", "bybit", "okx", "hyperliquid", "aster", "lighter"
-  account_name: string // User-defined account name
+  exchange_type: string // 支持的交易所："binance"、"bybit"、"okx"、"hyperliquid"、"aster"、"lighter"
+  account_name: string // 用户定义的账户名称
   enabled: boolean
   api_key?: string
   secret_key?: string
@@ -95,11 +95,11 @@ export interface CreateTraderRequest {
   name: string
   ai_model_id: string
   exchange_id: string
-  strategy_id?: string // Strategy ID (new version, uses saved strategy config)
+  strategy_id?: string // 策略 ID（新版本，使用已保存的策略配置）
   scan_interval_minutes?: number
   is_cross_margin?: boolean
-  show_in_competition?: boolean // Whether to show in the competition arena
-  // Fields below are kept for backward compatibility; new version uses strategy config
+  show_in_competition?: boolean // 是否在竞赛场展示
+  // 以下字段为向后兼容而保留；新版本使用策略配置
   btc_eth_leverage?: number
   altcoin_leverage?: number
   trading_symbols?: string
@@ -129,14 +129,14 @@ export interface UpdateExchangeConfigRequest {
       secret_key: string
       passphrase?: string
       testnet?: boolean
-      // Hyperliquid specific fields
+      // Hyperliquid 专用字段
       hyperliquid_wallet_addr?: string
       hyperliquid_unified_account?: boolean
-      // Aster specific fields
+      // Aster 专用字段
       aster_user?: string
       aster_signer?: string
       aster_private_key?: string
-      // LIGHTER specific fields
+      // LIGHTER 专用字段
       lighter_wallet_addr?: string
       lighter_private_key?: string
       lighter_api_key_private_key?: string

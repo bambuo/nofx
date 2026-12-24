@@ -8,7 +8,7 @@ interface DecisionCardProps {
   onSymbolClick?: (symbol: string) => void
 }
 
-// Action type configuration
+// 动作类型配置
 const ACTION_CONFIG: Record<string, { color: string; bg: string; icon: string; label: string }> = {
   open_long: { color: '#2E8B57', bg: 'rgba(46, 139, 87, 0.15)', icon: '📈', label: 'LONG' },
   open_short: { color: '#D6433A', bg: 'rgba(214, 67, 58, 0.15)', icon: '📉', label: 'SHORT' },
@@ -18,7 +18,7 @@ const ACTION_CONFIG: Record<string, { color: string; bg: string; icon: string; l
   wait: { color: '#8A8478', bg: 'rgba(138, 132, 120, 0.15)', icon: '⏳', label: 'WAIT' },
 }
 
-// Format price with proper decimals
+// 按适当小数位格式化价格
 function formatPrice(price: number | undefined): string {
   if (!price || price === 0) return '-'
   if (price >= 1000) return price.toFixed(2)
@@ -26,7 +26,7 @@ function formatPrice(price: number | undefined): string {
   return price.toFixed(6)
 }
 
-// Calculate percentage change
+// 计算百分比变化
 function calcPctChange(entry: number | undefined, target: number | undefined, isLong: boolean): string {
   if (!entry || !target || entry === 0) return '-'
   const pct = ((target - entry) / entry) * 100
@@ -34,7 +34,7 @@ function calcPctChange(entry: number | undefined, target: number | undefined, is
   return `${adjustedPct >= 0 ? '+' : ''}${adjustedPct.toFixed(2)}%`
 }
 
-// Get confidence color
+// 获取置信度颜色
 function getConfidenceColor(confidence: number | undefined): string {
   if (!confidence) return '#8A8478'
   if (confidence >= 80) return '#2E8B57'
@@ -42,7 +42,7 @@ function getConfidenceColor(confidence: number | undefined): string {
   return '#D6433A'
 }
 
-// Single Action Card Component
+// 单个动作卡片组件
 function ActionCard({ action, language, onSymbolClick }: { action: DecisionAction; language: Language; onSymbolClick?: (symbol: string) => void }) {
   const config = ACTION_CONFIG[action.action] || ACTION_CONFIG.wait
   const isLong = action.action.includes('long')
@@ -56,7 +56,7 @@ function ActionCard({ action, language, onSymbolClick }: { action: DecisionActio
         border: `1px solid ${config.color}33`,
       }}
     >
-      {/* Header Row */}
+      {/* 头部行 */}
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-3">
           <span className="text-xl">{config.icon}</span>
@@ -76,7 +76,7 @@ function ActionCard({ action, language, onSymbolClick }: { action: DecisionActio
           </span>
         </div>
 
-        {/* Status Badge */}
+        {/* 状态徽标 */}
         <div className="flex items-center gap-2">
           {action.confidence !== undefined && action.confidence > 0 && (
             <div
@@ -96,10 +96,10 @@ function ActionCard({ action, language, onSymbolClick }: { action: DecisionActio
         </div>
       </div>
 
-      {/* Trading Details Grid */}
+      {/* 交易详情网格 */}
       {isOpen && (
         <div className="grid grid-cols-4 gap-3 mt-3 pt-3" style={{ borderTop: '1px solid rgba(26,24,19,0.14)' }}>
-          {/* Entry Price */}
+          {/* 入场价 */}
           <div className="text-center">
             <div className="text-xs mb-1" style={{ color: '#8A8478' }}>
               {t('entryPrice', language)}
@@ -109,7 +109,7 @@ function ActionCard({ action, language, onSymbolClick }: { action: DecisionActio
             </div>
           </div>
 
-          {/* Stop Loss */}
+          {/* 止损 */}
           <div className="text-center">
             <div className="text-xs mb-1" style={{ color: '#D6433A' }}>
               {t('stopLoss', language)}
@@ -124,7 +124,7 @@ function ActionCard({ action, language, onSymbolClick }: { action: DecisionActio
             )}
           </div>
 
-          {/* Take Profit */}
+          {/* 止盈 */}
           <div className="text-center">
             <div className="text-xs mb-1" style={{ color: '#2E8B57' }}>
               {t('takeProfit', language)}
@@ -151,7 +151,7 @@ function ActionCard({ action, language, onSymbolClick }: { action: DecisionActio
         </div>
       )}
 
-      {/* Risk/Reward Ratio for open positions */}
+      {/* 开仓风险/收益比 */}
       {isOpen && action.stop_loss && action.take_profit && action.price && (
         <div className="mt-3 pt-3 flex items-center justify-between" style={{ borderTop: '1px solid rgba(26,24,19,0.14)' }}>
           <span className="text-xs" style={{ color: '#8A8478' }}>{t('riskReward', language)}</span>
@@ -199,7 +199,7 @@ function ActionCard({ action, language, onSymbolClick }: { action: DecisionActio
         </div>
       )}
 
-      {/* Error Message */}
+      {/* 错误消息 */}
       {action.error && (
         <div
           className="mt-3 rounded p-2 text-xs"
@@ -221,7 +221,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
   const [showInputPrompt, setShowInputPrompt] = useState(false)
   const [showCoT, setShowCoT] = useState(false)
 
-  // Copy text to clipboard
+  // 复制文本到剪贴板
   const copyToClipboard = async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text)
@@ -231,7 +231,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
     }
   }
 
-  // Download text as file
+  // 下载文本为文件
   const downloadAsFile = (text: string, filename: string) => {
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
     const url = URL.createObjectURL(blob)
@@ -282,7 +282,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
         </div>
       </div>
 
-      {/* Decision Actions - Beautiful Grid */}
+      {/* 决策动作 —— 美观网格 */}
       {decision.decisions && decision.decisions.length > 0 && (
         <div className="space-y-3 mb-4">
           {decision.decisions.map((action, index) => (
@@ -291,9 +291,9 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
         </div>
       )}
 
-      {/* Collapsible Sections */}
+      {/* 可折叠区域 */}
       <div className="space-y-2">
-        {/* System Prompt */}
+        {/* 系统提示词 */}
         {decision.system_prompt && (
           <div>
             <button
@@ -352,7 +352,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
           </div>
         )}
 
-        {/* User/Input Prompt */}
+        {/* 用户/输入提示词 */}
         {decision.input_prompt && (
           <div>
             <button
@@ -411,7 +411,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
           </div>
         )}
 
-        {/* AI Thinking */}
+        {/* AI 思考 */}
         {decision.cot_trace && (
           <div>
             <button
@@ -447,7 +447,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
         )}
       </div>
 
-      {/* Execution Log */}
+      {/* 执行日志 */}
       {decision.execution_log && decision.execution_log.length > 0 && (
         <div
           className="rounded-lg p-3 mt-4 text-xs font-mono space-y-1"
@@ -461,7 +461,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
         </div>
       )}
 
-      {/* Error Message */}
+      {/* 错误消息 */}
       {decision.error_message && (
         <div
           className="rounded-lg p-3 mt-4 text-sm"

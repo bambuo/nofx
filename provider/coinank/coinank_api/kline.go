@@ -15,7 +15,7 @@ import (
 
 const MainApiUrl = "https://api.coinank.com"
 
-// Kline open free kline from coinank
+// Kline 获取 coinank 的免费 K 线
 func Kline(ctx context.Context, symbol string, exchange coinank_enum.Exchange, ts int64, side coinank_enum.Side, size int,
 	interval coinank_enum.Interval) ([]coinank.KlineResult, error) {
 	paramsMap := make(map[string]string, 6)

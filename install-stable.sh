@@ -1,9 +1,9 @@
 #!/bin/bash
 #
-# NOFX Stable Release Installation Script
+# NOFX 稳定版安装脚本
 #
-# Usage:
-#   curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/release/stable/install-stable.sh | bash
+# 用法：
+#   示例命令：curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/release/stable/install-stable.sh | bash
 #
 
 set -e

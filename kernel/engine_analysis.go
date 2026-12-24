@@ -14,35 +14,35 @@ import (
 )
 
 // ============================================================================
-// Pre-compiled regular expressions (performance optimization)
+// 预编译正则表达式（性能优化）
 // ============================================================================
 
 var (
-	// Safe regex: precisely match ```json code blocks
+	// 安全正则：精确匹配 ```json 代码块
 	reJSONFence      = regexp.MustCompile(`(?is)` + "```json\\s*(\\[\\s*\\{.*?\\}\\s*\\])\\s*```")
 	reJSONArray      = regexp.MustCompile(`(?is)\[\s*\{.*?\}\s*\]`)
 	reArrayHead      = regexp.MustCompile(`^\[\s*\{`)
 	reArrayOpenSpace = regexp.MustCompile(`^\[\s+\{`)
 	reInvisibleRunes = regexp.MustCompile("[\u200B\u200C\u200D\uFEFF]")
 
-	// XML tag extraction (supports any characters in reasoning chain)
+	// XML 标签提取（支持推理链中的任意字符）
 	reReasoningTag = regexp.MustCompile(`(?s)<reasoning>(.*?)</reasoning>`)
 	reDecisionTag  = regexp.MustCompile(`(?s)<decision>(.*?)</decision>`)
 )
 
 // ============================================================================
-// Entry Functions - Main API
+// 入口函数 —— 主 API
 // ============================================================================
 
-// GetFullDecision gets AI's complete trading decision (batch analysis of all coins and positions)
-// Uses default strategy configuration - for production use GetFullDecisionWithStrategy with explicit config
+// GetFullDecision 获取 AI 完整交易决策（批量分析所有币种和仓位）
+// 使用默认策略配置 —— 生产环境请使用带显式配置的 GetFullDecisionWithStrategy
 func GetFullDecision(ctx *Context, mcpClient mcp.AIClient) (*FullDecision, error) {
 	defaultConfig := store.GetDefaultStrategyConfig("en")
 	engine := NewStrategyEngine(&defaultConfig)
 	return GetFullDecisionWithStrategy(ctx, mcpClient, engine, "")
 }
 
-// GetFullDecisionWithStrategy uses StrategyEngine to get AI decision (unified prompt generation)
+// GetFullDecisionWithStrategy 使用 StrategyEngine 获取 AI 决策（统一提示词生成）
 func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *StrategyEngine, variant string) (*FullDecision, error) {
 	if ctx == nil {
 		return nil, fmt.Errorf("context is nil")
@@ -52,15 +52,15 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 		engine = NewStrategyEngine(&defaultConfig)
 	}
 
-	// Clamp strategy limits to prevent token overflow
+	// 限制策略上限以防止 token 溢出
 	engineConfig := engine.GetConfig()
 	engineConfig.ClampLimits()
 
-	// Token estimation check — block if exceeding the specific model's context limit
+	// Token 估算检查 —— 超过具体模型上下文上限时阻止
 	estimate := engineConfig.EstimateTokens()
 
-	// Determine context limit for the specific model being used
-	contextLimit := 131072 // safe default (strictest common limit)
+	// 确定所用具体模型的上下文上限
+	contextLimit := 131072 // 安全默认值（最严格的常见上限）
 	var providerName string
 	if embedder, ok := mcpClient.(mcp.ClientEmbedder); ok {
 		base := embedder.BaseClient()
@@ -79,7 +79,7 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 			estimate.Total, providerName, contextLimit)
 	}
 
-	// 1. Fetch market data using strategy config
+	// 1. 使用策略配置获取市场数据
 	if len(ctx.MarketDataMap) == 0 {
 		if err := fetchMarketDataWithStrategy(ctx, engine); err != nil {
 			return nil, fmt.Errorf("failed to fetch market data: %w", err)
@@ -87,14 +87,14 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 	}
 	pruneCandidateCoinsWithoutMarketData(ctx)
 
-	// 2. Build System Prompt using strategy engine
+	// 2. 使用策略引擎构建系统提示词
 	riskConfig := engine.GetRiskControlConfig()
 	systemPrompt := engine.BuildSystemPrompt(ctx.Account.TotalEquity, variant)
 
-	// 3. Build User Prompt using strategy engine
+	// 3. 使用策略引擎构建用户提示词
 	userPrompt := engine.BuildUserPrompt(ctx)
 
-	// 4. Call AI API
+	// 4. 调用 AI API
 	aiCallStart := time.Now()
 	aiResponse, err := mcpClient.CallWithMessages(systemPrompt, userPrompt)
 	aiCallDuration := time.Since(aiCallStart)
@@ -102,7 +102,7 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 		return nil, fmt.Errorf("AI API call failed: %w", err)
 	}
 
-	// 5. Parse AI response
+	// 5. 解析 AI 响应
 	decision, err := parseFullDecisionResponse(
 		aiResponse,
 		ctx.Account.TotalEquity,
@@ -125,10 +125,10 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 }
 
 // ============================================================================
-// Market Data Fetching
+// 市场数据获取
 // ============================================================================
 
-// fetchMarketDataWithStrategy fetches market data using strategy config (multiple timeframes)
+// fetchMarketDataWithStrategy 使用策略配置获取市场数据（多个时间周期）
 func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 	config := engine.GetConfig()
 	ctx.MarketDataMap = make(map[string]*market.Data)
@@ -137,7 +137,7 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 	primaryTimeframe := config.Indicators.Klines.PrimaryTimeframe
 	klineCount := config.Indicators.Klines.PrimaryCount
 
-	// Compatible with old configuration
+	// 兼容旧配置
 	if len(timeframes) == 0 {
 		if primaryTimeframe != "" {
 			timeframes = append(timeframes, primaryTimeframe)
@@ -157,7 +157,7 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 
 	logger.Infof("📊 Strategy timeframes: %v, Primary: %s, Kline count: %d", timeframes, primaryTimeframe, klineCount)
 
-	// 1. First fetch data for position coins (must fetch)
+	// 1. 先获取持仓币种数据（必须获取）
 	for _, pos := range ctx.Positions {
 		data, err := market.GetWithTimeframes(pos.Symbol, timeframes, primaryTimeframe, klineCount)
 		if err != nil {
@@ -167,13 +167,13 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 		ctx.MarketDataMap[pos.Symbol] = data
 	}
 
-	// 2. Fetch data for all candidate coins
+	// 2. 获取所有候选币种数据
 	positionSymbols := make(map[string]bool)
 	for _, pos := range ctx.Positions {
 		positionSymbols[pos.Symbol] = true
 	}
 
-	const minOIThresholdMillions = 15.0 // 15M USD minimum open interest value
+	const minOIThresholdMillions = 15.0 // 最低未平仓合约价值 1500 万美元
 
 	for _, coin := range ctx.CandidateCoins {
 		if _, exists := ctx.MarketDataMap[coin.Symbol]; exists {
@@ -186,7 +186,7 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 			continue
 		}
 
-		// Liquidity filter (skip for xyz dex assets - they don't have OI data from Binance)
+		// 流动性过滤（xyz dex 资产跳过 —— 它们没有来自 Binance 的 OI 数据）
 		isExistingPosition := positionSymbols[coin.Symbol]
 		isXyzAsset := market.IsXyzDexAsset(coin.Symbol)
 		if !isExistingPosition && !isXyzAsset && data.OpenInterest != nil && data.CurrentPrice > 0 {
@@ -222,7 +222,7 @@ func pruneCandidateCoinsWithoutMarketData(ctx *Context) {
 }
 
 // ============================================================================
-// AI Response Parsing
+// AI 响应解析
 // ============================================================================
 
 func parseFullDecisionResponse(aiResponse string, accountEquity float64, policy tradingdomain.RiskPolicy) (*FullDecision, error) {

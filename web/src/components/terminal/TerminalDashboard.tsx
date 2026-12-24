@@ -16,7 +16,7 @@ import { KlineChart } from './KlineChart'
 import { ExecutionLog } from './ExecutionLog'
 import { RiskRadar } from './RiskRadar'
 
-// fixed height for the row-1 panels so the row stays balanced at any width
+// 第 1 行面板固定高度，使该行在任意宽度下保持平衡
 const ROW1_H = 500
 import './terminal.css'
 
@@ -111,9 +111,9 @@ export function TerminalDashboard({
   const latest = decisions && decisions.length > 0 ? decisions[0] : undefined
   const candidateCoins = latest?.candidate_coins ?? []
 
-  // Both order book and K-line follow this symbol. Default to the instrument
-  // the bot is ACTUALLY holding (first open position, else this cycle's first
-  // candidate); fall back to BTC when flat.
+  // 订单簿和 K 线都跟随此 symbol。默认使用机器人实际持有的
+  // 标的（第一个未平仓仓位，否则使用本周期第一个候选）；
+  // 空仓时回退到 BTC。
   const defaultSym = useMemo(() => {
     const heldBases = [...(positions ?? []).map((p) => p.symbol), ...candidateCoins].map(baseLabel).filter(Boolean)
     return heldBases[0] || 'BTC'
@@ -125,7 +125,7 @@ export function TerminalDashboard({
   const up = pnl >= 0
   const running = status?.is_running
 
-  // direction per symbol — taken from the AI's actual decisions.
+  // 每个 symbol 的方向 —— 取自 AI 的实际决策。
   const dirFor = useMemo(() => {
     const dec = new Map<string, 'long' | 'short'>()
     ;(latest?.decisions ?? []).forEach((d) => {
@@ -161,8 +161,8 @@ export function TerminalDashboard({
   const sc: CSSProperties = { padding: '10px 14px' }
   const cellBorder = '1px solid var(--tm-hair)'
 
-  // Portal the trader selector + run status into the global nav so the app has
-  // a single top bar (no separate dashboard titlebar).
+  // 将交易员选择器和运行状态传送至全局导航，让应用拥有
+  // 单一顶部栏（不另设仪表盘标题栏）。
   const [navSlot, setNavSlot] = useState<HTMLElement | null>(null)
   useEffect(() => {
     setNavSlot(document.getElementById('dash-header-slot'))
@@ -170,8 +170,8 @@ export function TerminalDashboard({
 
   return (
     <div className="nofx-terminal" style={{ minHeight: '100vh', padding: 0 }}>
-      {/* centered, capped content column — no border (keeps it from feeling
-          embedded) but bounded so the aspect-ratio SVGs don't balloon on wide screens */}
+      {/* 居中、限制宽度的内容列 —— 无边框（避免显得
+          受限嵌入）但有界，防止宽屏下按比例缩放的 SVG 过度膨胀 */}
       {navSlot &&
         createPortal(
           <span className="nofx-terminal" style={{ background: 'transparent', display: 'flex', alignItems: 'center', gap: 12, marginLeft: 16, paddingLeft: 16, borderLeft: '1px solid rgba(26,24,19,0.15)', fontSize: 11 }}>
@@ -189,7 +189,7 @@ export function TerminalDashboard({
           navSlot,
         )}
       <div className="tm-box" style={{ maxWidth: 1280, margin: '0 auto', border: 'none' }}>
-        {/* config / identity strip — first row, flows directly under the global nav */}
+        {/* 配置/身份条 —— 第一行，直接位于全局导航下方 */}
         <div className="tm-mono" style={{ display: 'flex', gap: 16, padding: '6px 14px', fontSize: 11, color: 'var(--tm-ink-2)', flexWrap: 'wrap' }}>
           <span style={{ fontWeight: 500 }}>{selectedTrader?.trader_name ?? 'NOFX'}</span>
           <span><span className="tm-sc">{td(language, '模型', 'model', 'model')} </span>{(() => {
@@ -206,7 +206,7 @@ export function TerminalDashboard({
         </div>
         <div className="tm-rule" />
 
-        {/* metric row */}
+        {/* 指标行 */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)' }}>
           {[
             { l: td(language, '净值', 'Ekuitas', 'Equity'), v: fmtUsd(account?.total_equity), c: 'var(--tm-ink)' },
@@ -223,7 +223,7 @@ export function TerminalDashboard({
         </div>
         <div className="tm-rule" />
 
-        {/* trades summary */}
+        {/* 交易摘要 */}
         {fullStats != null && (
           <>
             <div className="tm-mono" style={{ display: 'flex', gap: 18, padding: '6px 14px', fontSize: 11, color: 'var(--tm-ink-2)', flexWrap: 'wrap' }}>
@@ -238,9 +238,9 @@ export function TerminalDashboard({
           </>
         )}
 
-        {/* ── row 1: live L2 order book · K-line (instrument selector)
-              both columns are locked to one fixed height so the row is always
-              balanced ── */}
+        {/* ── 第 1 行：实时 L2 订单簿 · K 线（标的）选择器
+              两列都锁定为同一固定高度，使该行始终
+              保持平衡 ── */}
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,0.95fr) minmax(0,1.65fr)' }}>
           <div style={{ ...sc, borderRight: cellBorder, height: ROW1_H, overflow: 'hidden' }}>
             <OrderBook symbol={activeSym} markPrice={positions?.find((p) => baseLabel(p.symbol) === activeSym)?.entry_price} language={language} />
@@ -251,7 +251,7 @@ export function TerminalDashboard({
         </div>
         <div className="tm-rule" />
 
-        {/* orchestration topology — second row, full width (the agent workflow) */}
+        {/* 编排拓扑 —— 第二行，占满宽度（代理工作流） */}
         <div style={sc}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 4 }}>
             <span className="tm-px" style={{ fontSize: 12 }}>{td(language, '编排拓扑', 'Topologi orkestrasi', 'Orchestration topology')}</span>
@@ -260,16 +260,16 @@ export function TerminalDashboard({
           <OrchestrationTopology
             layers={[
               {
-                // every candidate the AI actually judged this cycle (its full decision set)
+                // AI 本周期实际判断的每个候选（完整决策集）
                 key: 'decision',
                 title: 'DECISION',
                 zh: 'decision',
                 items: candidateCoins.map((c) => ({ symbol: c, dir: dirFor(c) })),
               },
               {
-                // executed & live: every open position is an executed order, so
-                // EXECUTE mirrors the live book (this cycle's fills plus anything
-                // still open from prior cycles) and flows straight into HOLD
+                // 已执行且实时：每个未平仓仓位都是已执行订单，因此
+                // EXECUTE 反映实时账簿（本周期成交加上之前周期
+                // 仍然未平仓的部分），并直接流入 HOLD
                 key: 'exec',
                 title: 'EXECUTE',
                 zh: 'execute',
@@ -292,7 +292,7 @@ export function TerminalDashboard({
         </div>
         <div className="tm-rule" />
 
-        {/* ── row 3: execution log · risk radar · recent trades ── */}
+        {/* ── 第 3 行：执行日志 · 风险雷达 · 近期成交 ── */}
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr)' }}>
           <div style={{ ...sc, borderRight: cellBorder }}>
             <ExecutionLog decisions={decisions} height={432} language={language} />
@@ -301,7 +301,7 @@ export function TerminalDashboard({
             <RiskRadar positions={positions} account={account} config={config} fullStats={fullStats} language={language} />
           </div>
           <div style={sc}>
-            {/* live open positions (the book right now) */}
+            {/* 实时未平仓仓位（当前账簿） */}
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
               <span className="tm-px" style={{ fontSize: 11 }}>{td(language, '持仓', 'Posisi', 'Positions')}</span>
               <span className="tm-sc">{td(language, '当前持仓 · 实时', 'Posisi saat ini · langsung', 'Current positions · live')}</span>
@@ -363,7 +363,7 @@ export function TerminalDashboard({
         </div>
         <div className="tm-rule" />
 
-        {/* by-symbol history */}
+        {/* 按 symbol 历史 */}
         <div style={sc}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
             <span className="tm-px" style={{ fontSize: 11 }}>{td(language, '按品种', 'Berdasarkan simbol', 'By symbol')}</span>

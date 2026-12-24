@@ -12,25 +12,25 @@ import (
 	"strings"
 )
 
-// OpenLong opens a long position
+// OpenLong 开多仓
 func (t *BybitTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	logger.Infof("[Bybit] ===== OpenLong called: symbol=%s, qty=%.6f, leverage=%d =====", symbol, quantity, leverage)
 
-	// First cancel all pending orders for this symbol (clean up old orders)
+	// 先撤销此 symbol 的所有挂单（清理旧订单）
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("⚠️ [Bybit] Failed to cancel old pending orders: %v", err)
 	}
-	// Also cancel conditional orders (stop-loss/take-profit) - Bybit keeps them separate
+	// 同时撤销条件单（止损/止盈）—— Bybit 单独维护它们
 	if err := t.CancelStopOrders(symbol); err != nil {
 		logger.Infof("⚠️ [Bybit] Failed to cancel old stop orders: %v", err)
 	}
 
-	// Set leverage first
+	// 先设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
 		logger.Infof("⚠️ [Bybit] Failed to set leverage: %v", err)
 	}
 
-	// Use FormatQuantity to format quantity
+	// 使用 FormatQuantity 格式化数量
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
 	params := map[string]any{
@@ -39,7 +39,7 @@ func (t *BybitTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 		"side":        "Buy",
 		"orderType":   "Market",
 		"qty":         qtyStr,
-		"positionIdx": 0, // One-way position mode
+		"positionIdx": 0, // 单向持仓模式
 	}
 
 	logger.Infof("[Bybit] OpenLong placing order: %+v", params)
@@ -49,31 +49,31 @@ func (t *BybitTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 		return nil, fmt.Errorf("Bybit open long failed: %w", err)
 	}
 
-	// Clear cache
+	// 清除缓存
 	t.clearCache()
 
 	return t.parseOpenOrderResult(result, qtyStr)
 }
 
-// OpenShort opens a short position
+// OpenShort 开空仓
 func (t *BybitTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	logger.Infof("[Bybit] ===== OpenShort called: symbol=%s, qty=%.6f, leverage=%d =====", symbol, quantity, leverage)
 
-	// First cancel all pending orders for this symbol (clean up old orders)
+	// 先撤销此 symbol 的所有挂单（清理旧订单）
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("⚠️ [Bybit] Failed to cancel old pending orders: %v", err)
 	}
-	// Also cancel conditional orders (stop-loss/take-profit) - Bybit keeps them separate
+	// 同时撤销条件单（止损/止盈）—— Bybit 单独维护它们
 	if err := t.CancelStopOrders(symbol); err != nil {
 		logger.Infof("⚠️ [Bybit] Failed to cancel old stop orders: %v", err)
 	}
 
-	// Set leverage first
+	// 先设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
 		logger.Infof("⚠️ [Bybit] Failed to set leverage: %v", err)
 	}
 
-	// Use FormatQuantity to format quantity
+	// 使用 FormatQuantity 格式化数量
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
 	params := map[string]any{
@@ -82,7 +82,7 @@ func (t *BybitTrader) OpenShort(symbol string, quantity float64, leverage int) (
 		"side":        "Sell",
 		"orderType":   "Market",
 		"qty":         qtyStr,
-		"positionIdx": 0, // One-way position mode
+		"positionIdx": 0, // 单向持仓模式
 	}
 
 	logger.Infof("[Bybit] OpenShort placing order: %+v", params)
@@ -92,15 +92,15 @@ func (t *BybitTrader) OpenShort(symbol string, quantity float64, leverage int) (
 		return nil, fmt.Errorf("Bybit open short failed: %w", err)
 	}
 
-	// Clear cache
+	// 清除缓存
 	t.clearCache()
 
 	return t.parseOpenOrderResult(result, qtyStr)
 }
 
-// CloseLong closes a long position
+// CloseLong 平多仓
 func (t *BybitTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
-	// If quantity = 0, get current position quantity
+	// 如果 quantity = 0，获取当前仓位数量
 	if quantity == 0 {
 		positions, err := t.GetPositions()
 		if err != nil {
@@ -119,13 +119,13 @@ func (t *BybitTrader) CloseLong(symbol string, quantity float64) (map[string]any
 		return nil, fmt.Errorf("no long position to close")
 	}
 
-	// Use FormatQuantity to format quantity
+	// 使用 FormatQuantity 格式化数量
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
 	params := map[string]any{
 		"category":    "linear",
 		"symbol":      symbol,
-		"side":        "Sell", // Close long with Sell
+		"side":        "Sell", // 用 Sell 平多
 		"orderType":   "Market",
 		"qty":         qtyStr,
 		"positionIdx": 0,
@@ -137,15 +137,15 @@ func (t *BybitTrader) CloseLong(symbol string, quantity float64) (map[string]any
 		return nil, fmt.Errorf("Bybit close long failed: %w", err)
 	}
 
-	// Clear cache
+	// 清除缓存
 	t.clearCache()
 
 	return t.parseOrderResult(result)
 }
 
-// CloseShort closes a short position
+// CloseShort 平空仓
 func (t *BybitTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
-	// If quantity = 0, get current position quantity
+	// 如果 quantity = 0，获取当前仓位数量
 	if quantity == 0 {
 		positions, err := t.GetPositions()
 		if err != nil {
@@ -154,7 +154,7 @@ func (t *BybitTrader) CloseShort(symbol string, quantity float64) (map[string]an
 		for _, pos := range positions {
 			side, _ := pos["side"].(string)
 			if pos["symbol"] == symbol && strings.ToLower(side) == "short" {
-				quantity = -pos["positionAmt"].(float64) // Short position is negative
+				quantity = -pos["positionAmt"].(float64) // 空头仓位为负数
 				break
 			}
 		}
@@ -164,13 +164,13 @@ func (t *BybitTrader) CloseShort(symbol string, quantity float64) (map[string]an
 		return nil, fmt.Errorf("no short position to close")
 	}
 
-	// Use FormatQuantity to format quantity
+	// 使用 FormatQuantity 格式化数量
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
 	params := map[string]any{
 		"category":    "linear",
 		"symbol":      symbol,
-		"side":        "Buy", // Close short with Buy
+		"side":        "Buy", // 用 Buy 平空
 		"orderType":   "Market",
 		"qty":         qtyStr,
 		"positionIdx": 0,
@@ -182,13 +182,13 @@ func (t *BybitTrader) CloseShort(symbol string, quantity float64) (map[string]an
 		return nil, fmt.Errorf("Bybit close short failed: %w", err)
 	}
 
-	// Clear cache
+	// 清除缓存
 	t.clearCache()
 
 	return t.parseOrderResult(result)
 }
 
-// SetLeverage sets leverage
+// SetLeverage 设置杠杆
 func (t *BybitTrader) SetLeverage(symbol string, leverage int) error {
 	params := map[string]any{
 		"category":     "linear",
@@ -199,25 +199,25 @@ func (t *BybitTrader) SetLeverage(symbol string, leverage int) error {
 
 	result, err := t.client.NewUtaBybitServiceWithParams(params).SetPositionLeverage(context.Background())
 	if err != nil {
-		// If leverage is already at target value, Bybit will return an error, ignore this case
+		// 如果杠杆已是目标值，Bybit 会返回错误，忽略这种情况
 		if strings.Contains(err.Error(), "leverage not modified") {
 			return nil
 		}
 		return fmt.Errorf("failed to set leverage: %w", err)
 	}
 
-	if result.RetCode != 0 && result.RetCode != 110043 { // 110043 = leverage not modified
+	if result.RetCode != 0 && result.RetCode != 110043 { // 110043 = 杠杆未修改
 		return fmt.Errorf("failed to set leverage: %s", result.RetMsg)
 	}
 
 	return nil
 }
 
-// SetMarginMode sets position margin mode
+// SetMarginMode 设置仓位保证金模式
 func (t *BybitTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
-	tradeMode := 1 // Isolated margin
+	tradeMode := 1 // 逐仓保证金
 	if isCrossMargin {
-		tradeMode = 0 // Cross margin
+		tradeMode = 0 // 全仓保证金
 	}
 
 	params := map[string]any{
@@ -234,14 +234,14 @@ func (t *BybitTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 		return fmt.Errorf("failed to set margin mode: %w", err)
 	}
 
-	if result.RetCode != 0 && result.RetCode != 110026 { // already in target mode
+	if result.RetCode != 0 && result.RetCode != 110026 { // 已处于目标模式
 		return fmt.Errorf("failed to set margin mode: %s", result.RetMsg)
 	}
 
 	return nil
 }
 
-// GetMarketPrice retrieves market price
+// GetMarketPrice 获取市场价格
 func (t *BybitTrader) GetMarketPrice(symbol string) (float64, error) {
 	params := map[string]any{
 		"category": "linear",
@@ -278,25 +278,25 @@ func (t *BybitTrader) GetMarketPrice(symbol string) (float64, error) {
 	return lastPrice, nil
 }
 
-// SetStopLoss sets stop loss order
+// SetStopLoss 设置止损单
 func (t *BybitTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
-	side := "Sell" // LONG stop loss uses Sell
+	side := "Sell" // LONG 止损使用 Sell
 	if positionSide == "SHORT" {
-		side = "Buy" // SHORT stop loss uses Buy
+		side = "Buy" // SHORT 止损使用 Buy
 	}
 
-	// Get current price to determine triggerDirection
+	// 获取当前价格以确定 triggerDirection
 	currentPrice, err := t.GetMarketPrice(symbol)
 	if err != nil {
 		return err
 	}
 
-	triggerDirection := 2 // Price fall trigger (default long stop loss)
+	triggerDirection := 2 // 价格下跌触发（默认多头止损）
 	if stopPrice > currentPrice {
-		triggerDirection = 1 // Price rise trigger (short stop loss)
+		triggerDirection = 1 // 价格上涨触发（空头止损）
 	}
 
-	// Use FormatQuantity to format quantity
+	// 使用 FormatQuantity 格式化数量
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
 	params := map[string]any{
@@ -324,25 +324,25 @@ func (t *BybitTrader) SetStopLoss(symbol string, positionSide string, quantity, 
 	return nil
 }
 
-// SetTakeProfit sets take profit order
+// SetTakeProfit 设置止盈单
 func (t *BybitTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
-	side := "Sell" // LONG take profit uses Sell
+	side := "Sell" // LONG 止盈使用 Sell
 	if positionSide == "SHORT" {
-		side = "Buy" // SHORT take profit uses Buy
+		side = "Buy" // SHORT 止盈使用 Buy
 	}
 
-	// Get current price to determine triggerDirection
+	// 获取当前价格以确定 triggerDirection
 	currentPrice, err := t.GetMarketPrice(symbol)
 	if err != nil {
 		return err
 	}
 
-	triggerDirection := 1 // Price rise trigger (default long take profit)
+	triggerDirection := 1 // 价格上涨触发（默认多头止盈）
 	if takeProfitPrice < currentPrice {
-		triggerDirection = 2 // Price fall trigger (short take profit)
+		triggerDirection = 2 // 价格下跌触发（空头止盈）
 	}
 
-	// Use FormatQuantity to format quantity
+	// 使用 FormatQuantity 格式化数量
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
 	params := map[string]any{
@@ -370,17 +370,17 @@ func (t *BybitTrader) SetTakeProfit(symbol string, positionSide string, quantity
 	return nil
 }
 
-// CancelStopLossOrders cancels stop loss orders
+// CancelStopLossOrders 撤销止损单
 func (t *BybitTrader) CancelStopLossOrders(symbol string) error {
 	return t.cancelConditionalOrders(symbol, "StopLoss")
 }
 
-// CancelTakeProfitOrders cancels take profit orders
+// CancelTakeProfitOrders 撤销止盈单
 func (t *BybitTrader) CancelTakeProfitOrders(symbol string) error {
 	return t.cancelConditionalOrders(symbol, "TakeProfit")
 }
 
-// CancelAllOrders cancels all pending orders
+// CancelAllOrders 撤销全部挂单
 func (t *BybitTrader) CancelAllOrders(symbol string) error {
 	params := map[string]any{
 		"category": "linear",
@@ -395,7 +395,7 @@ func (t *BybitTrader) CancelAllOrders(symbol string) error {
 	return nil
 }
 
-// CancelStopOrders cancels all stop loss and take profit orders
+// CancelStopOrders 撤销所有止损和止盈订单
 func (t *BybitTrader) CancelStopOrders(symbol string) error {
 	if err := t.CancelStopLossOrders(symbol); err != nil {
 		logger.Infof("⚠️ [Bybit] Failed to cancel stop loss orders: %v", err)
@@ -407,11 +407,11 @@ func (t *BybitTrader) CancelStopOrders(symbol string) error {
 }
 
 func (t *BybitTrader) cancelConditionalOrders(symbol string, orderType string) error {
-	// First get all conditional orders
+	// 先获取所有条件单
 	params := map[string]any{
 		"category":    "linear",
 		"symbol":      symbol,
-		"orderFilter": "StopOrder", // Conditional orders
+		"orderFilter": "StopOrder", // 条件单
 	}
 
 	result, err := t.client.NewUtaBybitServiceWithParams(params).GetOpenOrders(context.Background())
@@ -420,7 +420,7 @@ func (t *BybitTrader) cancelConditionalOrders(symbol string, orderType string) e
 	}
 
 	if result.RetCode != 0 {
-		return nil // No orders
+		return nil // 无订单
 	}
 
 	resultData, ok := result.Result.(map[string]any)
@@ -430,7 +430,7 @@ func (t *BybitTrader) cancelConditionalOrders(symbol string, orderType string) e
 
 	list, _ := resultData["list"].([]any)
 
-	// Cancel matching orders
+	// 撤销匹配的订单
 	for _, item := range list {
 		order, ok := item.(map[string]any)
 		if !ok {
@@ -440,7 +440,7 @@ func (t *BybitTrader) cancelConditionalOrders(symbol string, orderType string) e
 		orderId, _ := order["orderId"].(string)
 		stopOrderType, _ := order["stopOrderType"].(string)
 
-		// Filter by type
+		// 按类型筛选
 		shouldCancel := false
 		if orderType == "StopLoss" && (stopOrderType == "StopLoss" || stopOrderType == "Stop") {
 			shouldCancel = true
@@ -462,7 +462,7 @@ func (t *BybitTrader) cancelConditionalOrders(symbol string, orderType string) e
 	return nil
 }
 
-// GetOrderStatus retrieves order status
+// GetOrderStatus 获取订单状态
 func (t *BybitTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
 	params := map[string]any{
 		"category": "linear",
@@ -491,7 +491,7 @@ func (t *BybitTrader) GetOrderStatus(symbol string, orderID string) (map[string]
 
 	order, _ := list[0].(map[string]any)
 
-	// Parse order data
+	// 解析订单数据
 	status, _ := order["orderStatus"].(string)
 	avgPriceStr, _ := order["avgPrice"].(string)
 	cumExecQtyStr, _ := order["cumExecQty"].(string)
@@ -501,7 +501,7 @@ func (t *BybitTrader) GetOrderStatus(symbol string, orderID string) (map[string]
 	executedQty, _ := strconv.ParseFloat(cumExecQtyStr, 64)
 	commission, _ := strconv.ParseFloat(cumExecFeeStr, 64)
 
-	// Convert status to unified format
+	// 将状态转换为统一格式
 	unifiedStatus := status
 	switch status {
 	case "Filled":
@@ -523,11 +523,11 @@ func (t *BybitTrader) GetOrderStatus(symbol string, orderID string) (map[string]
 	}, nil
 }
 
-// GetOpenOrders gets all open/pending orders for a symbol
+// GetOpenOrders 获取指定交易对象的全部挂单
 func (t *BybitTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	var result []types.OpenOrder
 
-	// Get conditional orders (stop-loss, take-profit)
+	// 获取条件单（止损、止盈）
 	params := map[string]any{
 		"category":    "linear",
 		"symbol":      symbol,
@@ -560,7 +560,7 @@ func (t *BybitTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 				price, _ := strconv.ParseFloat(triggerPrice, 64)
 				quantity, _ := strconv.ParseFloat(qty, 64)
 
-				// Determine type based on stopOrderType
+				// 根据 stopOrderType 确定类型
 				displayType := orderType
 				if stopOrderType != "" {
 					displayType = stopOrderType
@@ -570,7 +570,7 @@ func (t *BybitTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 					OrderID:      orderId,
 					Symbol:       sym,
 					Side:         side,
-					PositionSide: "", // Bybit doesn't use positionSide for UTA
+					PositionSide: "", // Bybit UTA 不使用 positionSide
 					Type:         displayType,
 					Price:        0,
 					StopPrice:    price,
@@ -584,26 +584,26 @@ func (t *BybitTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	return result, nil
 }
 
-// PlaceLimitOrder places a limit order for grid trading
-// Implements GridTrader interface
+// PlaceLimitOrder 为网格交易提交限价单
+// 实现 GridTrader 接口
 func (t *BybitTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitOrderResult, error) {
-	// Format quantity
+	// 格式化数量
 	qtyStr, err := t.FormatQuantity(req.Symbol, req.Quantity)
 	if err != nil {
 		return nil, fmt.Errorf("failed to format quantity: %w", err)
 	}
 
-	// Format price
+	// 格式化价格
 	priceStr := fmt.Sprintf("%.8f", req.Price)
 
-	// Set leverage if specified
+	// 如果指定了杠杆则进行设置
 	if req.Leverage > 0 {
 		if err := t.SetLeverage(req.Symbol, req.Leverage); err != nil {
 			logger.Warnf("[Bybit] Failed to set leverage: %v", err)
 		}
 	}
 
-	// Determine side
+	// 判断方向
 	side := "Buy"
 	if req.Side == "SELL" {
 		side = "Sell"
@@ -616,11 +616,11 @@ func (t *BybitTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 		"orderType":   "Limit",
 		"qty":         qtyStr,
 		"price":       priceStr,
-		"timeInForce": "GTC", // Good Till Cancel
-		"positionIdx": 0,     // One-way position mode
+		"timeInForce": "GTC", // 撤销前有效（Good Till Cancel）
+		"positionIdx": 0,     // 单向持仓模式
 	}
 
-	// Add reduce only if specified
+	// 如果指定了只减仓则添加对应标记
 	if req.ReduceOnly {
 		params["reduceOnly"] = true
 	}
@@ -632,7 +632,7 @@ func (t *BybitTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 		return nil, fmt.Errorf("failed to place limit order: %w", err)
 	}
 
-	// Parse result
+	// 解析结果
 	orderID := ""
 	if result.RetCode == 0 {
 		if resultData, ok := result.Result.(map[string]any); ok {
@@ -659,8 +659,8 @@ func (t *BybitTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 	}, nil
 }
 
-// CancelOrder cancels a specific order by ID
-// Implements GridTrader interface
+// CancelOrder 按订单 ID 撤销指定订单
+// 实现 GridTrader 接口
 func (t *BybitTrader) CancelOrder(symbol, orderID string) error {
 	params := map[string]any{
 		"category": "linear",
@@ -681,14 +681,14 @@ func (t *BybitTrader) CancelOrder(symbol, orderID string) error {
 	return nil
 }
 
-// GetOrderBook gets the order book for a symbol
-// Implements GridTrader interface
+// GetOrderBook 获取指定交易对象的订单簿
+// 实现 GridTrader 接口
 func (t *BybitTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]float64, err error) {
 	if depth <= 0 {
 		depth = 25
 	}
 
-	// Use HTTP request directly since the SDK doesn't expose GetOrderbook
+	// 由于 SDK 不暴露 GetOrderbook，直接使用 HTTP 请求
 	url := fmt.Sprintf("https://api.bybit.com/v5/market/orderbook?category=linear&symbol=%s&limit=%d", symbol, depth)
 	resp, err := http.Get(url)
 	if err != nil {
@@ -706,8 +706,8 @@ func (t *BybitTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]flo
 		RetMsg  string `json:"retMsg"`
 		Result  struct {
 			S string     `json:"s"` // symbol
-			B [][]string `json:"b"` // bids [[price, size], ...]
-			A [][]string `json:"a"` // asks [[price, size], ...]
+			B [][]string `json:"b"` // 买盘：[[price, size], ...]
+			A [][]string `json:"a"` // 卖盘：[[price, size], ...]
 		} `json:"result"`
 	}
 
@@ -719,7 +719,7 @@ func (t *BybitTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]flo
 		return nil, nil, fmt.Errorf("Bybit get orderbook failed: %s", result.RetMsg)
 	}
 
-	// Parse bids
+	// 解析买盘
 	for _, b := range result.Result.B {
 		if len(b) >= 2 {
 			price, _ := strconv.ParseFloat(b[0], 64)
@@ -728,7 +728,7 @@ func (t *BybitTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]flo
 		}
 	}
 
-	// Parse asks
+	// 解析卖盘
 	for _, a := range result.Result.A {
 		if len(a) >= 2 {
 			price, _ := strconv.ParseFloat(a[0], 64)

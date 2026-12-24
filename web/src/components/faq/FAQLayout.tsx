@@ -16,7 +16,7 @@ export function FAQLayout({ language }: FAQLayoutProps) {
   const [searchTerm, setSearchTerm] = useState('')
   const [activeItemId, setActiveItemId] = useState<string | null>(null)
 
-  // Filter categories based on search term
+  // 根据搜索词筛选分类
   const filteredCategories = useMemo(() => {
     if (!searchTerm.trim()) {
       return faqCategories
@@ -60,7 +60,7 @@ export function FAQLayout({ language }: FAQLayoutProps) {
   return (
     <DeepVoidBackground className="py-6 pt-24" disableAnimation>
       <div className="w-full px-4 md:px-8">
-        {/* Page Header */}
+        {/* 页面头部 */}
         <div className="text-center mb-12">
           <div className="flex items-center justify-center gap-3 mb-4">
             <div className="w-16 h-16 rounded-full flex items-center justify-center bg-nofx-gold shadow-lg">
@@ -74,7 +74,7 @@ export function FAQLayout({ language }: FAQLayoutProps) {
             {t('faqSubtitle', language)}
           </p>
 
-          {/* Search Bar */}
+          {/* 搜索栏 */}
           <div className="max-w-2xl mx-auto">
             <FAQSearchBar
               searchTerm={searchTerm}
@@ -86,9 +86,9 @@ export function FAQLayout({ language }: FAQLayoutProps) {
           </div>
         </div>
 
-        {/* Main Content */}
+        {/* 主要内容 */}
         <div className="flex gap-8">
-          {/* Sidebar - Hidden on mobile, visible on desktop */}
+          {/* 侧边栏 —— 移动端隐藏，桌面端可见 */}
           <aside className="hidden lg:block w-64 flex-shrink-0">
             <FAQSidebar
               categories={filteredCategories}
@@ -98,7 +98,7 @@ export function FAQLayout({ language }: FAQLayoutProps) {
             />
           </aside>
 
-          {/* Content Area */}
+          {/* 内容区域 */}
           <main className="flex-1 min-w-0">
             {filteredCategories.length > 0 ? (
               <FAQContent
@@ -128,7 +128,7 @@ export function FAQLayout({ language }: FAQLayoutProps) {
           </main>
         </div>
 
-        {/* Contact Section */}
+        {/* 联系区域 */}
         <div
           className="mt-16 p-8 rounded-lg text-center"
           style={{

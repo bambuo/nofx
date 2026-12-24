@@ -19,8 +19,8 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// executeProposalWithRecord executes a validated domain proposal. Wire action
-// strings no longer participate in execution branching.
+// executeProposalWithRecord 执行经校验的领域提议。线协议 action
+// 字符串不再参与执行分支判断。
 func (at *AutoTrader) executeProposalWithRecord(proposal tradingdomain.Proposal, actionRecord *store.DecisionAction) error {
 	switch p := proposal.(type) {
 	case tradingdomain.OpenPosition:
@@ -89,8 +89,8 @@ func (at *AutoTrader) executeOpenWithRecord(open tradingdomain.OpenPosition, act
 	return at.submitOpenPosition(adjusted, actionRecord)
 }
 
-// Keep a snapshot: the originating decision record may already be saved
-// by the time the exchange confirms the market IOC.
+// 保留快照：原始决策记录可能在交易所确认市价 IOC 前
+// 就已经保存。
 type pendingOpen struct {
 	index         int64
 	orderID       string
@@ -116,8 +116,8 @@ func openPlanFromPosition(open tradingdomain.OpenPosition) openOrderPlan {
 	}
 }
 
-// Require consecutive fresh snapshots before concluding that a confirmed
-// position was closed, so read lag cannot discard outstanding protection.
+// 需要连续多次新鲜快照才能认定已确认的仓位已关闭，
+// 使读取滞后不会丢弃仍未撤销的保护单。
 const protectionAbsentChecks = 3
 
 func pendingOpenStatus(status string) bool {
@@ -139,7 +139,7 @@ func pendingOrderID(value any) string {
 	return id
 }
 
-// submitOpenPosition is the typed production path.
+// submitOpenPosition 是类型化生产路径。
 func (at *AutoTrader) submitOpenPosition(open tradingdomain.OpenPosition, action *store.DecisionAction) error {
 	quantity, err := tradingdomain.NewQuantity(decimal.NewFromFloat(action.Quantity))
 	if err != nil || quantity.IsZero() {
@@ -161,7 +161,7 @@ func (at *AutoTrader) submitOpenPosition(open tradingdomain.OpenPosition, action
 	return at.handleOpenReportLocked(report, plan, action, submitErr)
 }
 
-// handleOpenReportLocked requires at.openMu to be held by the caller.
+// handleOpenReportLocked 要求调用方持有 at.openMu。
 func (at *AutoTrader) handleOpenReportLocked(report tradingdomain.OrderReport, plan openOrderPlan, action *store.DecisionAction, submitErr error) error {
 	pending := report.State == tradingdomain.OrderPendingConfirmation || report.State == tradingdomain.OrderSubmitted || report.State == tradingdomain.OrderOpen
 	if pending && report.HasVenueReference() {
@@ -197,8 +197,8 @@ func (at *AutoTrader) handleOpenReportLocked(report tradingdomain.OrderReport, p
 	return fmt.Errorf("open %s position for %s has unconfirmed status %q", plan.side, plan.symbol, report.State)
 }
 
-// submitOpen is the legacy compatibility shim used by older unit tests and
-// pre-domain call sites. New code must submit a validated OpenPosition.
+// submitOpen 是供旧单元测试和领域模型前调用点使用的
+// 兼容垫片。新代码必须提交经校验的 OpenPosition。
 func (at *AutoTrader) submitOpen(d *kernel.Decision, action *store.DecisionAction, side string) error {
 	return at.submitOpenPlan(openOrderPlan{
 		symbol: d.Symbol, side: side, leverage: d.Leverage,
@@ -257,8 +257,8 @@ func orderHasFill(order map[string]any) bool {
 	return err == nil && qty > 0 && !math.IsNaN(qty) && !math.IsInf(qty, 0)
 }
 
-// Run before any model call. Only terminal IOC reports establish the final
-// exposure, including canceled orders with a nonzero cumulative fill.
+// 在任何模型调用前运行。只有终态 IOC 报告才能确定最终风险敞口，
+// 包括带有非零累计成交量的已撤销订单。
 func (at *AutoTrader) reconcilePendingOpens() {
 	at.openMu.Lock()
 	defer at.openMu.Unlock()
@@ -358,13 +358,13 @@ func legacyOrderMapFromReport(report tradingdomain.OrderReport) map[string]any {
 	return result
 }
 
-// finishOpenReport is the typed production finalization path. The legacy map
-// conversion is confined to the existing recording/protection boundary.
+// finishOpenReport 是类型化生产最终处理路径。旧 map 转换
+// 限制在现有记录/保护边界内。
 func (at *AutoTrader) finishOpenReport(report tradingdomain.OrderReport, plan openOrderPlan, actionRecord *store.DecisionAction) error {
 	return at.finishOpenPlan(legacyOrderMapFromReport(report), plan, actionRecord)
 }
 
-// finishOpen is the legacy compatibility shim.
+// finishOpen 是旧版兼容垫片。
 func (at *AutoTrader) finishOpen(order map[string]any, decision *kernel.Decision, actionRecord *store.DecisionAction, side string) error {
 	return at.finishOpenPlan(order, openOrderPlan{
 		symbol: decision.Symbol, side: side, leverage: decision.Leverage,
@@ -372,7 +372,7 @@ func (at *AutoTrader) finishOpen(order map[string]any, decision *kernel.Decision
 	}, actionRecord)
 }
 
-// A partially filled IOC has no working remainder. Protect just the actual exposure.
+// 部分成交的 IOC 没有仍在挂单的剩余部分。只保护实际敞口。
 func (at *AutoTrader) finishOpenPlan(order map[string]any, plan openOrderPlan, actionRecord *store.DecisionAction) error {
 	if qty, err := SafeFloat64(order, "executedQty"); err == nil && qty > 0 {
 		actionRecord.Quantity = qty

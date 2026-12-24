@@ -32,7 +32,7 @@ ADK 会话和事件保存在现有数据库中，由 `session/database` 自动�
 
 操作预览默认 5 分钟过期，同一会话内同一 trader 的新预览会取代旧预览。重复确认不会再次执行。
 
-## API
+## API 接口
 
 - `GET /api/assistant/config`：可用模型与默认模型。
 - `POST /api/assistant/chat`：发送消息，返回回复、工具轨迹和会话 ID。

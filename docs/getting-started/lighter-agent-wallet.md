@@ -1,83 +1,81 @@
-# Lighter Agent Wallet Setup Guide
+# Lighter Agent Wallet 配置指南
 
-This guide explains how to create and configure an Agent Wallet for secure trading on Lighter.
+本文介绍如何创建并配置用于 Lighter 安全交易的 Agent Wallet。
 
-## Why Use Agent Wallet?
+## 为什么使用 Agent Wallet
 
-- ✅ **More Secure**: Never expose your main wallet private key
-- ✅ **Limited Access**: Agent only has trading permissions
-- ✅ **Revocable**: Can be disabled anytime
-- ✅ **Separate Funds**: Keep main holdings safe
+- ✅ **更安全**：无需暴露主钱包私钥。
+- ✅ **权限受限**：代理钱包仅拥有交易权限。
+- ✅ **可撤销**：可随时停用。
+- ✅ **资金隔离**：主钱包资产保持独立。
 
-## Prerequisites
+## 前置条件
 
-- A Web3 wallet (MetaMask, WalletConnect, etc.)
-- Access to [Lighter](https://lighter.xyz)
+- Web3 钱包（MetaMask、WalletConnect 等）。
+- 可访问 [Lighter](https://lighter.xyz)。
 
-## Step 1: Connect Your Main Wallet
+## 第一步：连接主钱包
 
-1. Visit [Lighter](https://lighter.xyz)
-2. Click **Connect Wallet**
-3. Choose MetaMask, WalletConnect, or other Web3 wallet
-4. Approve the connection
+1. 打开 [Lighter](https://lighter.xyz)。
+2. 点击 **连接钱包**。
+3. 选择 MetaMask、WalletConnect 或其他 Web3 钱包。
+4. 批准连接。
 
-## Step 2: Create Agent Wallet
+## 第二步：创建 Agent Wallet
 
-1. Navigate to **Settings** or **API** section
-2. Look for **Agent Wallet** or **Trading Wallet** option
-3. Click **Create Agent** or **Generate New Wallet**
-4. Approve the transaction if required
+1. 进入 **设置** 或 **API** 页面。
+2. 找到 **Agent Wallet** 或 **Trading Wallet** 选项。
+3. 点击 **创建代理** 或 **生成新钱包**。
+4. 如页面要求，请在钱包中批准交易。
 
-## Step 3: Save Agent Credentials
+## 第三步：保存代理凭证
 
-After creation, save these immediately:
+创建完成后立即保存：
 
-| Field | Description |
-|-------|-------------|
-| **Main Wallet Address** | Your connected wallet address |
-| **Agent Wallet Address** | Generated agent wallet address |
-| **Agent Private Key** | Private key for the agent wallet |
+| 字段 | 说明 |
+| --- | --- |
+| **主钱包地址** | 当前连接的钱包地址 |
+| **代理钱包地址** | 新生成的代理钱包地址 |
+| **代理私钥** | 代理钱包对应的私钥 |
 
-⚠️ **Important**: The private key is only shown once! Save it securely.
+⚠️ **重要：** 私钥只显示一次，请安全保存。
 
-## Step 4: Configure in NOFX
+## 第四步：在 NOFX 中配置
 
-Add your agent wallet through the NOFX web interface:
+1. 打开 NOFX 管理界面（http://localhost:3000）。
+2. 进入 **交易所配置**。
+3. 启用 **Lighter**。
+4. 填写：
+   - **钱包地址**：主钱包地址，保留 `0x`。
+   - **私钥**：代理私钥，移除 `0x` 前缀。
+5. 保存配置。
 
-1. Open NOFX dashboard (http://localhost:3000)
-2. Go to **Exchange Configuration**
-3. Enable **Lighter**
-4. Enter:
-   - **Wallet Address**: Your main wallet address (with `0x`)
-   - **Private Key**: Agent private key (remove `0x` prefix)
-5. Save configuration
+## 管理代理钱包
 
-## Managing Your Agent
+### 撤销访问权限
 
-### Revoke Agent Access
+1. 打开 Lighter 设置。
+2. 在列表中找到对应代理。
+3. 点击 **撤销** 或 **删除**。
 
-1. Go to Lighter Settings
-2. Find your agent in the list
-3. Click **Revoke** or **Delete**
+### 为账户充值
 
-### Fund Your Account
+1. 向 Lighter 充入受支持资产。
+2. 代理钱包会使用充值后的资金进行交易。
 
-1. Deposit supported assets to Lighter
-2. Agent wallet will trade using deposited funds
+## 安全建议
 
-## Security Best Practices
+- 使用代理钱包，不要填写主钱包私钥。
+- 安全保存代理私钥。
+- 撤销不再使用的代理。
+- 定期检查代理活动。
+- 主钱包资金与交易资金保持隔离。
 
-- Use agent wallet instead of main wallet private key
-- Store agent private key securely
-- Revoke unused agents
-- Monitor agent activity regularly
-- Keep main wallet funds separate from trading funds
+## 故障排查
 
-## Troubleshooting
-
-| Issue | Solution |
-|-------|----------|
-| Agent not working | Check if agent is still active |
-| Invalid signature | Ensure private key doesn't have `0x` prefix |
-| Insufficient funds | Deposit funds to your Lighter account |
-| Connection error | Check network settings |
+| 问题 | 解决方法 |
+| --- | --- |
+| 代理无法工作 | 检查代理是否仍处于启用状态 |
+| 签名无效 | 确认私钥已移除 `0x` 前缀 |
+| 资金不足 | 向 Lighter 账户充值 |
+| 连接失败 | 检查网络设置 |

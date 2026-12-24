@@ -63,10 +63,10 @@ export function TwoStageKeyModal({
   const stage1Ref = useRef<HTMLInputElement>(null)
   const stage2Ref = useRef<HTMLInputElement>(null)
 
-  // UX improvement: Use 58 + 6 split (most of the key + last 6 chars)
-  // Advantage: Second stage only requires entering 6 characters, much easier to count
+  // 体验改进：使用 58 + 6 拆分（密钥主体 + 最后 6 个字符）
+  // 优势：第二阶段只需输入 6 个字符，更容易计数
   const expectedPart1Length = expectedLength - 6  // 64 - 6 = 58
-  const expectedPart2Length = 6  // Last 6 characters
+  const expectedPart2Length = 6  // 最后 6 个字符
 
   useEffect(() => {
     if (isOpen && stage === 1 && stage1Ref.current) {
@@ -77,7 +77,7 @@ export function TwoStageKeyModal({
   }, [isOpen, stage])
 
   const handleStage1Next = async () => {
-    // ✅ Normalize input (remove possible 0x prefix) before validating length
+    // ✅ 校验长度前先规范化输入（移除可能的 0x 前缀）
     const normalized1 = part1.startsWith('0x') ? part1.slice(2) : part1
     if (normalized1.length < expectedPart1Length) {
       setError(
@@ -92,11 +92,11 @@ export function TwoStageKeyModal({
     setProcessing(true)
 
     try {
-      // Generate obfuscation string
+      // 生成混淆字符串
       const obfuscation = generateObfuscation()
       setManualObfuscationValue(obfuscation)
 
-      // Try to copy to clipboard
+      // 尝试复制到剪贴板
       if (navigator.clipboard) {
         try {
           await navigator.clipboard.writeText(obfuscation)
@@ -134,7 +134,7 @@ export function TwoStageKeyModal({
   }
 
   const handleStage2Complete = () => {
-    // ✅ Normalize input (remove possible 0x prefix) before validating length
+    // ✅ 校验长度前先规范化输入（移除可能的 0x 前缀）
     const normalized2 = part2.startsWith('0x') ? part2.slice(2) : part2
     if (normalized2.length < expectedPart2Length) {
       setError(
@@ -145,7 +145,7 @@ export function TwoStageKeyModal({
       return
     }
 
-    // ✅ Concatenate after removing 0x prefix from both parts
+    // ✅ 去除两部分的 0x 前缀后再拼接
     const normalized1 = part1.startsWith('0x') ? part1.slice(2) : part1
     const fullKey = normalized1 + normalized2
     if (!validatePrivateKeyFormat(fullKey, expectedLength)) {
@@ -204,7 +204,7 @@ export function TwoStageKeyModal({
             <WebCryptoEnvironmentCheck language={language} variant="compact" />
           </div>
 
-          {/* Stage 1 */}
+          {/* 阶段 1 */}
           {stage === 1 && (
             <div className="space-y-4">
               <div>
@@ -219,7 +219,7 @@ export function TwoStageKeyModal({
                   onChange={(e) => setPart1(e.target.value)}
                   placeholder="0x1234..."
                   className="w-full bg-nofx-bg-deeper border border-[rgba(26,24,19,0.14)] rounded-lg px-4 py-3 text-nofx-text font-mono text-sm focus:border-nofx-gold focus:outline-none"
-                  maxLength={expectedPart1Length + 2} // +2 for optional 0x prefix
+                  maxLength={expectedPart1Length + 2} // 可选 0x 前缀额外 +2
                   disabled={processing}
                 />
               </div>
@@ -250,7 +250,7 @@ export function TwoStageKeyModal({
             </div>
           )}
 
-          {/* Transition Message */}
+          {/* 过渡消息 */}
           {stage === 2 && clipboardStatus !== 'idle' && (
             <div className="mb-4 p-4 rounded-lg bg-nofx-gold/10 border border-nofx-gold/40">
               {clipboardStatus === 'copied' && (
@@ -279,7 +279,7 @@ export function TwoStageKeyModal({
             </div>
           )}
 
-          {/* Stage 2 */}
+          {/* 阶段 2 */}
           {stage === 2 && (
             <div className="space-y-4">
               <div>

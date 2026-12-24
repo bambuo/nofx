@@ -7,24 +7,24 @@ on:
       - dev
       - main
 
-# Default permissions for all jobs
-# Note: Fork PRs won't have write access for security
-# Advisory checks use separate workflow (pr-checks-run.yml + pr-checks-comment.yml)
+# 所有任务的默认权限
+# 注意：出于安全考虑，Fork PR 没有写权限
+# 咨询性检查使用独立工作流（pr-checks-run.yml + pr-checks-comment.yml）
 permissions:
-  contents: read           # Read repository contents
-  pull-requests: write     # Manage PRs (labels, comments) - only works for non-fork PRs
-  issues: write           # Manage issues (PRs are issues) - only works for non-fork PRs
+  contents: read  # 读取仓库内容
+  pull-requests: write  # 管理 PR（标签、评论）—— 仅对非 Fork PR 有效
+  issues: write  # 管理 Issue（PR 也是 Issue）—— 仅对非 Fork PR 有效
 
 jobs:
-  # Validate PR title and description
+  # 校验 PR 标题和描述
   validate-pr:
     name: Validate PR Format
     runs-on: ubuntu-latest
-    # Inherits workflow-level permissions (contents: read, pull-requests: write, issues: write)
+    # 继承工作流级权限（contents: read、pull-requests: write、issues: write）
     steps:
       - name: Check PR title format
         id: semantic-pr
-        continue-on-error: true  # Don't block PR if title format is invalid
+        continue-on-error: true  # 标题格式无效时不阻止 PR
         uses: amannn/action-semantic-pull-request@v5
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -63,7 +63,7 @@ jobs:
       - name: Comment on invalid PR title
         if: steps.semantic-pr.outcome == 'failure'
         uses: actions/github-script@v7
-        continue-on-error: true  # Don't fail for fork PRs
+        continue-on-error: true  # Fork PR 不失败
         with:
           script: |
             const prTitle = context.payload.pull_request.title;
@@ -114,7 +114,7 @@ jobs:
 
       - name: Check PR size
         uses: actions/github-script@v7
-        continue-on-error: true  # Don't fail for fork PRs
+        continue-on-error: true  # Fork PR 不失败
         with:
           script: |
             const pr = context.payload.pull_request;
@@ -122,7 +122,7 @@ jobs:
             const deletions = pr.deletions;
             const total = additions + deletions;
 
-            // Check if this is a fork PR
+            // 检查是否为 Fork PR
             const isFork = pr.head.repo.full_name !== pr.base.repo.full_name;
 
             let label = '';
@@ -139,10 +139,10 @@ jobs:
               comment = '🚨 This PR is **large** (>' + total + ' lines changed). Please consider breaking it into smaller, focused PRs for easier review.';
             }
 
-            // Only add labels/comments for non-fork PRs (fork PRs don't have write permission)
+            // 仅为非 Fork PR 添加标签/评论（Fork PR 没有写权限）
             if (!isFork) {
               try {
-                // Add size label
+                // 添加大小标签
                 await github.rest.issues.addLabels({
                   owner: context.repo.owner,
                   repo: context.repo.repo,
@@ -150,7 +150,7 @@ jobs:
                   labels: [label]
                 });
 
-                // Add comment for large PRs
+                // 为大型 PR 添加评论
                 if (total >= 1000) {
                   await github.rest.issues.createComment({
                     owner: context.repo.owner,
@@ -166,12 +166,12 @@ jobs:
               console.log('Fork PR detected - skipping label/comment (will be handled by pr-checks-comment.yml)');
             }
 
-  # Backend checks (simplified - no TA-Lib required)
+  # 后端检查（简化版 —— 无需 TA-Lib）
   backend-checks:
     name: Backend Code Quality (Go)
     runs-on: ubuntu-latest
     permissions:
-      contents: read      # Only need read access for testing
+      contents: read  # 测试仅需读权限
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -193,7 +193,7 @@ jobs:
         run: go mod download
 
       - name: Run go fmt
-        continue-on-error: true  # Don't block PR if formatting issues found
+        continue-on-error: true  # 发现格式问题时不阻止 PR
         run: |
           if [ "$(gofmt -s -l . | wc -l)" -gt 0 ]; then
             echo "⚠️ Code formatting issues found. Please run 'go fmt ./...' locally."
@@ -213,12 +213,12 @@ jobs:
       - name: Build
         run: go build -v -o nofx
 
-  # Frontend tests
+  # 前端测试
   frontend-tests:
     name: Frontend Tests (React/TypeScript)
     runs-on: ubuntu-latest
     permissions:
-      contents: read      # Only need read access for testing
+      contents: read  # 测试仅需读权限
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -243,40 +243,40 @@ jobs:
       - name: Build and Type Check
         working-directory: ./web
         run: npm run build
-        # Note: build script runs "tsc && vite build" which includes type checking
+        # 注意：构建脚本运行 "tsc && vite build"，其中包含类型检查
 
-  # Auto-label based on files changed
+  # 根据变更文件自动添加标签
   auto-label:
     name: Auto Label PR
     runs-on: ubuntu-latest
-    # Only run for non-fork PRs (fork PRs don't have write permission)
+    # 仅对非 Fork PR 运行（Fork PR 没有写权限）
     if: github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
       pull-requests: write
-      issues: write          # Required: PRs are issues, labeler needs to modify issue labels
+      issues: write  # 必需：PR 属于 Issue，标签器需要修改 Issue 标签
     steps:
       - uses: actions/labeler@v5
         with:
           configuration-path: .github/labeler.yml
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
-  # Check for security issues
+  # 检查安全问题
   security-check:
     name: Security Scan
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      security-events: write # Required: Upload SARIF results to GitHub Security
+      security-events: write  # 必需：将 SARIF 结果上传到 GitHub Security
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Run Trivy vulnerability scanner
-        # SECURITY: pinned to a full 40-char commit SHA (v0.36.0) — a mutable
-        # version tag could be re-pointed by an upstream compromise (GHSA-69fq-xp46-6x23:
-        # trivy-action's published artifacts were briefly poisoned). The trailing
-        # comment records the human-readable version; Dependabot updates the SHA.
+        # 安全：固定到完整 40 位 commit SHA（v0.36.0）—— 可变
+        # 版本标签可能因上游被入侵而重新指向（GHSA-69fq-xp46-6x23：
+        # trivy-action 已发布产物曾被短暂投毒）。行尾
+        # 注释记录可读版本；Dependabot 会更新 SHA。
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: 'fs'
@@ -290,12 +290,12 @@ jobs:
         with:
           sarif_file: 'trivy-results.sarif'
 
-  # Check for secrets in code
+  # 检查代码中的密钥
   secrets-check:
     name: Check for Secrets
     runs-on: ubuntu-latest
     permissions:
-      contents: read      # Only need read access for scanning
+      contents: read  # 扫描仅需读权限
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -303,10 +303,10 @@ jobs:
           fetch-depth: 0
 
       - name: Run TruffleHog OSS
-        # SECURITY: never use @main — upstream compromise = secret exfil.
-        # TODO: pin to a full 40-char SHA from
-        # https://github.com/trufflesecurity/trufflehog/releases and configure
-        # Dependabot. Version tag is still mutable but is a major upgrade over @main.
+        # 安全：绝不使用 @main —— 上游被入侵会导致密钥外泄。
+        # TODO：固定到以下地址中的完整 40 位 SHA
+        # https://github.com/trufflesecurity/trufflehog/releases，并配置
+        # Dependabot。版本标签仍可变，但已较 @main 大幅改进。
         uses: trufflesecurity/trufflehog@v3.82.13
         with:
           path: ./
@@ -314,26 +314,26 @@ jobs:
           head: ${{ github.event.pull_request.head.sha }}
           extra_args: --debug --only-verified
 
-  # All checks passed
+  # 所有检查已通过
   all-checks:
     name: All Checks Passed
     runs-on: ubuntu-latest
     needs: [validate-pr, backend-checks, frontend-tests, security-check, secrets-check]
     if: always()
     permissions:
-      contents: read      # Only need read access for status checking
+      contents: read  # 状态检查仅需读权限
     steps:
       - name: Check all jobs
         run: |
-          # Note: validate-pr uses continue-on-error, so it won't block even if title format is invalid
-          # We only care about actual test failures
+          # 注意：validate-pr 使用 continue-on-error，因此标题格式无效时也不会阻止
+          # 我们只关注实际测试失败
           echo "validate-pr: ${{ needs.validate-pr.result }}"
           echo "backend-checks: ${{ needs.backend-checks.result }}"
           echo "frontend-tests: ${{ needs.frontend-tests.result }}"
           echo "security-check: ${{ needs.security-check.result }}"
           echo "secrets-check: ${{ needs.secrets-check.result }}"
 
-          # Check if any critical checks failed (excluding validate-pr which is advisory)
+          # 检查是否有任何关键检查失败（排除咨询性的 validate-pr）
           if [[ "${{ needs.backend-checks.result }}" == "failure" ]] || \
              [[ "${{ needs.frontend-tests.result }}" == "failure" ]] || \
              [[ "${{ needs.security-check.result }}" == "failure" ]] || \

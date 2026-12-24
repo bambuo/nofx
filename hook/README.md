@@ -96,7 +96,7 @@ type NewAsterTraderResult struct {
 ### 示例1：代理模块注册Hook
 
 ```go
-// proxy/init.go
+// 文件：proxy/init.go
 package proxy
 
 import "nofx/hook"
@@ -181,7 +181,7 @@ userId := args[0].(string)  // ❌ 可能panic
 ### 步骤1：定义Result类型
 
 ```go
-// hook/my_hook.go
+// 文件：hook/my_hook.go
 package hook
 
 type MyHookResult struct {
@@ -205,7 +205,7 @@ func (r *MyHookResult) GetResult() string {
 ### 步骤2：定义Hook常量
 
 ```go
-// hook/hooks.go
+// 文件：hook/hooks.go
 const (
     GETIP              = "GETIP"
     NEW_BINANCE_TRADER = "NEW_BINANCE_TRADER"

@@ -13,7 +13,7 @@ export function Marquee({
 }) {
     const scrollerRef = useRef<HTMLDivElement>(null)
 
-    // Clone children to create seamless loop
+    // 克隆子元素以创建无缝循环
     return (
         <div className={`overflow-hidden whitespace-nowrap ${className}`}>
             <div

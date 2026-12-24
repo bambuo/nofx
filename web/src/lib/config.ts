@@ -22,7 +22,7 @@ export function getSystemConfig(): Promise<SystemConfig> {
   return configPromise
 }
 
-/** Call after first-time setup completes so next check reflects initialized=true */
+/* * 首次设置完成后调用，使下次检查反映 initialized=true */
 export function invalidateSystemConfig() {
   cachedConfig = null
   configPromise = null

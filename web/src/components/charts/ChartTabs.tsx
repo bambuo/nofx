@@ -9,9 +9,9 @@ import { motion, AnimatePresence } from 'framer-motion'
 
 interface ChartTabsProps {
   traderId: string
-  selectedSymbol?: string // Externally selected symbol
-  updateKey?: number // Force update key
-  exchangeId?: string // Exchange ID
+  selectedSymbol?: string // 外部选中的 symbol
+  updateKey?: number // 强制更新键
+  exchangeId?: string // 交易所 ID
 }
 
 type ChartTab = 'equity' | 'kline'
@@ -25,7 +25,7 @@ interface SymbolInfo {
   category: string
 }
 
-// Market type configuration
+// 市场类型配置
 const MARKET_CONFIG = {
   hyperliquid: { exchange: 'hyperliquid-xyz', defaultSymbol: 'BTC', icon: '🔷', labelKey: 'hyperliquid' as const, color: 'cyan', hasDropdown: true },
   crypto: { exchange: 'binance', defaultSymbol: 'BTCUSDT', icon: '₿', labelKey: 'crypto' as const, color: 'yellow', hasDropdown: false },
@@ -44,12 +44,12 @@ const INTERVALS: { value: Interval; label: string }[] = [
   { value: '1d', label: '1d' },
 ]
 
-// Infer market type from exchange ID
+// 根据交易所 ID 推断市场类型
 function getMarketTypeFromExchange(exchangeId: string | undefined): MarketType {
   if (!exchangeId) return 'hyperliquid'
   const lower = exchangeId.toLowerCase()
   if (lower.includes('hyperliquid')) return 'hyperliquid'
-  // Other exchanges default to crypto type
+  // 其他交易所默认使用 crypto 类型
   return 'crypto'
 }
 
@@ -66,25 +66,25 @@ export function ChartTabs({ traderId, selectedSymbol, updateKey, exchangeId }: C
   const dropdownRef = useRef<HTMLDivElement>(null)
   const chartSymbolDisplay = availableSymbols.find(s => s.symbol === chartSymbol)?.display || chartSymbol
 
-  // Auto-switch market type when exchange ID changes
+  // 交易所 ID 变化时自动切换市场类型
   useEffect(() => {
     const newMarketType = getMarketTypeFromExchange(exchangeId)
     setMarketType(newMarketType)
   }, [exchangeId])
 
-  // Determine exchange from market type
+  // 根据市场类型确定交易所
   const marketConfig = MARKET_CONFIG[marketType]
-  // Prefer passed-in exchangeId (when not hyperliquid)
+  // 优先使用传入的 exchangeId（非 hyperliquid 时）
   const currentExchange = marketType === 'hyperliquid' ? 'hyperliquid' : (exchangeId || marketConfig.exchange)
 
-  // Fetch available symbol list
+  // 获取可用 symbol 列表
   useEffect(() => {
     if (marketConfig.hasDropdown) {
       fetch(`/api/symbols?exchange=${marketConfig.exchange}`)
         .then(res => res.json())
         .then(data => {
           if (data.symbols) {
-            // Product order for Hyperliquid XYZ board: stocks → commodities → indices → FX → pre-IPO → crypto
+            // Hyperliquid XYZ 列表产品顺序：股票 → 商品 → 指数 → 外汇 → Pre-IPO → 加密货币
             const categoryOrder: Record<string, number> = { stock: 0, commodity: 1, index: 2, forex: 3, pre_ipo: 4, crypto: 5 }
             const sorted = [...data.symbols].sort((a: SymbolInfo, b: SymbolInfo) => {
               const orderA = categoryOrder[a.category] ?? 99
@@ -99,7 +99,7 @@ export function ChartTabs({ traderId, selectedSymbol, updateKey, exchangeId }: C
     }
   }, [marketType, marketConfig.exchange, marketConfig.hasDropdown])
 
-  // Close dropdown on outside click
+  // 点击外部关闭下拉菜单
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -110,14 +110,14 @@ export function ChartTabs({ traderId, selectedSymbol, updateKey, exchangeId }: C
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  // Update default symbol when switching market type
+  // 切换市场类型时更新默认 symbol
   const handleMarketTypeChange = (type: MarketType) => {
     setMarketType(type)
     setChartSymbol(MARKET_CONFIG[type].defaultSymbol)
     setShowDropdown(false)
   }
 
-  // Filtered symbol list
+  // 筛选后的 symbol 列表
   const filteredSymbols = availableSymbols.filter(s => {
     const q = searchFilter.toLowerCase()
     return s.symbol.toLowerCase().includes(q)
@@ -125,7 +125,7 @@ export function ChartTabs({ traderId, selectedSymbol, updateKey, exchangeId }: C
       || s.name.toLowerCase().includes(q)
   })
 
-  // Auto-switch to kline chart when symbol selected externally
+  // 外部选择 symbol 时自动切换到 K 线图
   useEffect(() => {
     if (selectedSymbol) {
       setChartSymbol(selectedSymbol)
@@ -133,12 +133,12 @@ export function ChartTabs({ traderId, selectedSymbol, updateKey, exchangeId }: C
     }
   }, [selectedSymbol, updateKey])
 
-  // Handle manual symbol input
+  // 处理手动 symbol 输入
   const handleSymbolSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (symbolInput.trim()) {
       let symbol = symbolInput.trim().toUpperCase()
-      // Auto-append USDT suffix for crypto
+      // 为加密货币自动追加 USDT 后缀
       if (marketType === 'crypto' && !symbol.endsWith('USDT')) {
         symbol = symbol + 'USDT'
       }
@@ -150,16 +150,16 @@ export function ChartTabs({ traderId, selectedSymbol, updateKey, exchangeId }: C
   return (
     <div className={`nofx-glass rounded-lg border border-[rgba(26,24,19,0.1)] relative z-10 w-full flex flex-col transition-all duration-300 ${typeof window !== 'undefined' && window.innerWidth < 768 ? 'h-[500px]' : 'h-[600px]'
       }`}>
-      {/* 
-        Premium Professional Toolbar 
-        Mobile: Single row, horizontal scroll with gradient mask
-        Desktop: Standard flex-wrap/nowrap
+      {/*
+        高级专业工具栏
+        移动端：单行、带渐变遮罩的横向滚动
+        桌面端：标准 flex-wrap/nowrap
       */}
       <div
         className="relative z-20 flex flex-wrap md:flex-nowrap items-center justify-between gap-y-2 px-3 py-2 shrink-0 backdrop-blur-md bg-nofx-bg/80 rounded-t-lg"
         style={{ borderBottom: '1px solid rgba(26, 24, 19, 0.14)' }}
       >
-        {/* Left: Tab Switcher */}
+        {/* 左侧：标签切换器 */}
         <div className="flex flex-wrap items-center gap-1">
           <button
             onClick={() => setActiveTab('equity')}
@@ -185,7 +185,7 @@ export function ChartTabs({ traderId, selectedSymbol, updateKey, exchangeId }: C
             <span className="md:hidden">Kline</span>
           </button>
 
-          {/* Market Type Pills - Only when kline active, HIDDEN on mobile to save space */}
+          {/* 市场类型胶囊 —— 仅 K 线激活时显示，移动端隐藏以节省空间 */}
           {activeTab === 'kline' && (
             <div className="hidden md:flex items-center gap-1 ml-2 border-l border-[rgba(26,24,19,0.14)] pl-2">
               {(Object.keys(MARKET_CONFIG) as MarketType[]).map((type) => {
@@ -209,10 +209,10 @@ export function ChartTabs({ traderId, selectedSymbol, updateKey, exchangeId }: C
           )}
         </div>
 
-        {/* Right: Symbol + Interval */}
+        {/* 右侧：symbol + 周期 */}
         {activeTab === 'kline' && (
           <div className="flex items-center gap-2 md:gap-3 w-full md:w-auto min-w-0">
-            {/* Symbol Dropdown */}
+            {/* symbol 下拉菜单 */}
             <div className="shrink-0 relative" ref={dropdownRef}>
               {marketConfig.hasDropdown ? (
                 <>
@@ -268,7 +268,7 @@ export function ChartTabs({ traderId, selectedSymbol, updateKey, exchangeId }: C
               )}
             </div>
 
-            {/* Interval Selector - Allow scrolling if needed */}
+            {/* 周期选择器 —— 必要时允许滚动 */}
             <div className="flex items-center bg-nofx-bg-deeper rounded border border-[rgba(26,24,19,0.14)] overflow-x-auto no-scrollbar max-w-[200px] md:max-w-none">
               {INTERVALS.map((int) => (
                 <button
@@ -284,7 +284,7 @@ export function ChartTabs({ traderId, selectedSymbol, updateKey, exchangeId }: C
               ))}
             </div>
 
-            {/* Quick Input - Hidden on mobile, dropdown search is enough */}
+            {/* 快速输入 —— 移动端隐藏，下拉搜索已足够 */}
             <form onSubmit={handleSymbolSubmit} className="hidden md:flex items-center shrink-0">
               <input
                 type="text"
@@ -301,7 +301,7 @@ export function ChartTabs({ traderId, selectedSymbol, updateKey, exchangeId }: C
         )}
       </div>
 
-      {/* Tab Content - Chart autosizes to this container */}
+      {/* 标签内容 —— 图表自动适配此容器 */}
       <div className="relative flex-1 bg-nofx-bg/50 rounded-b-lg overflow-hidden h-full min-h-0">
         <AnimatePresence mode="wait">
           {activeTab === 'equity' ? (
@@ -328,7 +328,7 @@ export function ChartTabs({ traderId, selectedSymbol, updateKey, exchangeId }: C
                 symbol={chartSymbol}
                 interval={interval}
                 traderID={traderId}
-                // Dynamic auto-sizing via ResizeObserver
+                // 通过 ResizeObserver 动态自动调整尺寸
                 exchange={currentExchange}
                 onSymbolChange={setChartSymbol}
               />

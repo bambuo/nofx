@@ -9,9 +9,9 @@ import (
 	"time"
 )
 
-// GetBalance gets account balance (with cache)
+// GetBalance 获取账户余额（带缓存）
 func (t *FuturesTrader) GetBalance() (map[string]any, error) {
-	// First check if cache is valid
+	// 先检查缓存是否有效
 	t.balanceCacheMutex.RLock()
 	if t.cachedBalance != nil && time.Since(t.balanceCacheTime) < t.cacheDuration {
 		cacheAge := time.Since(t.balanceCacheTime)
@@ -21,7 +21,7 @@ func (t *FuturesTrader) GetBalance() (map[string]any, error) {
 	}
 	t.balanceCacheMutex.RUnlock()
 
-	// Cache expired or doesn't exist, call API
+	// 缓存已过期或不存在时调用 API
 	logger.Infof("🔄 Cache expired, calling Binance API to get account balance...")
 	account, err := t.client.NewGetAccountService().Do(context.Background())
 	if err != nil {
@@ -47,7 +47,7 @@ func (t *FuturesTrader) GetBalance() (map[string]any, error) {
 		account.AvailableBalance,
 		account.TotalUnrealizedProfit)
 
-	// Update cache
+	// 更新缓存
 	t.balanceCacheMutex.Lock()
 	t.cachedBalance = result
 	t.balanceCacheTime = time.Now()
@@ -56,29 +56,29 @@ func (t *FuturesTrader) GetBalance() (map[string]any, error) {
 	return result, nil
 }
 
-// GetClosedPnL retrieves recent closing trades from Binance Futures
-// Note: Binance does NOT have a position history API, only trade history.
-// This returns individual closing trades (realizedPnl != 0) for real-time position closure detection.
-// NOT suitable for historical position reconstruction - use only for matching recent closures.
+// GetClosedPnL 从 Binance Futures 获取近期平仓成交
+// 注意：Binance 没有仓位历史 API，只有成交历史。
+// 返回逐笔平仓成交（realizedPnl != 0），用于实时检测仓位关闭。
+// 不适合历史仓位重建 —— 仅用于匹配近期平仓。
 func (t *FuturesTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.ClosedPnLRecord, error) {
 	trades, err := t.GetTrades(startTime, limit)
 	if err != nil {
 		return nil, err
 	}
 
-	// Filter only closing trades (realizedPnl != 0) and convert to ClosedPnLRecord
+	// 仅筛选平仓成交（realizedPnl != 0）并转换为 ClosedPnLRecord
 	var records []types.ClosedPnLRecord
 	for _, trade := range trades {
 		if trade.RealizedPnL == 0 {
-			continue // Skip opening trades
+			continue // 跳过开仓成交
 		}
 
-		// Determine side from trade
+		// 根据成交确定方向
 		side := "long"
 		if trade.PositionSide == "SHORT" || trade.PositionSide == "short" {
 			side = "short"
 		} else if trade.PositionSide == "BOTH" || trade.PositionSide == "" {
-			// One-way mode: selling closes long, buying closes short
+			// 单向模式：卖出平多，买入平空
 			if trade.Side == "SELL" || trade.Side == "Sell" {
 				side = "long"
 			} else {
@@ -86,7 +86,7 @@ func (t *FuturesTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.Cl
 			}
 		}
 
-		// Calculate entry price from PnL (mathematically accurate for this trade)
+		// 根据 PnL 计算入场价（对本笔成交在数学上精确）
 		var entryPrice float64
 		if trade.Quantity > 0 {
 			if side == "long" {
@@ -115,8 +115,8 @@ func (t *FuturesTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.Cl
 	return records, nil
 }
 
-// GetTrades retrieves trade history from Binance Futures using Income API
-// Note: Income API has delays (~minutes), for real-time use GetTradesForSymbol instead
+// GetTrades 使用 Income API 从 Binance Futures 获取成交历史
+// 注意：Income API 有延迟（约数分钟），实时场景请改用 GetTradesForSymbol
 func (t *FuturesTrader) GetTrades(startTime time.Time, limit int) ([]types.TradeRecord, error) {
 	if limit <= 0 {
 		limit = 100
@@ -125,7 +125,7 @@ func (t *FuturesTrader) GetTrades(startTime time.Time, limit int) ([]types.Trade
 		limit = 1000
 	}
 
-	// Use Income API to get REALIZED_PNL records (all symbols)
+	// 使用 Income API 获取 REALIZED_PNL 记录（所有 symbol）
 	incomes, err := t.client.NewGetIncomeHistoryService().
 		IncomeType("REALIZED_PNL").
 		StartTime(startTime.UnixMilli()).
@@ -139,18 +139,18 @@ func (t *FuturesTrader) GetTrades(startTime time.Time, limit int) ([]types.Trade
 	for _, income := range incomes {
 		pnl, _ := strconv.ParseFloat(income.Income, 64)
 		if pnl == 0 {
-			continue // Skip zero PnL records
+			continue // 跳过零 PnL 记录
 		}
 
-		// Income API doesn't provide full trade details, create a minimal record
-		// This is mainly used for detecting recent closures, not historical reconstruction
+		// Income API 不提供完整成交详情，创建最小记录
+		// 主要用于检测近期平仓，不用于历史重建
 		trade := types.TradeRecord{
 			TradeID:     strconv.FormatInt(income.TranID, 10),
 			Symbol:      income.Symbol,
 			RealizedPnL: pnl,
 			Time:        time.UnixMilli(income.Time).UTC(),
-			// Note: Income API doesn't provide price, quantity, side, fee
-			// For accurate data, use GetTradesForSymbol with specific symbol
+			// 注意：Income API 不提供价格、数量、方向和手续费
+			// 如需准确数据，使用 GetTradesForSymbol 并指定 symbol
 		}
 		trades = append(trades, trade)
 	}
@@ -158,8 +158,8 @@ func (t *FuturesTrader) GetTrades(startTime time.Time, limit int) ([]types.Trade
 	return trades, nil
 }
 
-// GetTradesForSymbol retrieves trade history for a specific symbol
-// This is more reliable than using Income API which may have delays
+// GetTradesForSymbol 获取指定 symbol 的成交历史
+// 这比可能延迟的 Income API 更可靠
 func (t *FuturesTrader) GetTradesForSymbol(symbol string, startTime time.Time, limit int) ([]types.TradeRecord, error) {
 	if limit <= 0 {
 		limit = 100
@@ -201,8 +201,8 @@ func (t *FuturesTrader) GetTradesForSymbol(symbol string, startTime time.Time, l
 	return trades, nil
 }
 
-// GetTradesForSymbolFromID retrieves trade history for a specific symbol starting from a given trade ID
-// This is used for incremental sync - only fetch new trades since last sync
+// GetTradesForSymbolFromID 从给定成交 ID 开始获取指定 symbol 的成交历史
+// 用于增量同步 —— 仅获取上次同步以来的新成交
 func (t *FuturesTrader) GetTradesForSymbolFromID(symbol string, fromID int64, limit int) ([]types.TradeRecord, error) {
 	if limit <= 0 {
 		limit = 100
@@ -244,8 +244,8 @@ func (t *FuturesTrader) GetTradesForSymbolFromID(symbol string, fromID int64, li
 	return trades, nil
 }
 
-// GetCommissionSymbols returns symbols that have new commission records since lastSyncTime
-// COMMISSION income is generated for every trade, so this is more reliable than REALIZED_PNL
+// GetCommissionSymbols 返回自 lastSyncTime 以来有新佣金记录的 symbol
+// 每笔成交都会生成 COMMISSION 收入，因此比 REALIZED_PNL 更可靠
 func (t *FuturesTrader) GetCommissionSymbols(lastSyncTime time.Time) ([]string, error) {
 	incomes, err := t.client.NewGetIncomeHistoryService().
 		IncomeType("COMMISSION").
@@ -271,8 +271,8 @@ func (t *FuturesTrader) GetCommissionSymbols(lastSyncTime time.Time) ([]string, 
 	return symbols, nil
 }
 
-// GetPnLSymbols returns symbols that have REALIZED_PNL records since lastSyncTime
-// This is a fallback when COMMISSION detection fails (VIP users, BNB fee discount)
+// GetPnLSymbols 返回自 lastSyncTime 以来有 REALIZED_PNL 记录的 symbol
+// 在 COMMISSION 检测失败时作为回退（VIP 用户、BNB 手续费折扣）
 func (t *FuturesTrader) GetPnLSymbols(lastSyncTime time.Time) ([]string, error) {
 	incomes, err := t.client.NewGetIncomeHistoryService().
 		IncomeType("REALIZED_PNL").

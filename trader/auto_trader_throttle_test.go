@@ -64,8 +64,8 @@ func TestTradeThrottleAllowsLongShortPairInCycle(t *testing.T) {
 	at := &AutoTrader{}
 	ctx := &kernel.Context{}
 
-	// One open already queued this cycle (e.g. the long) — the second open
-	// (the short) must still be allowed so a directional pair can open.
+	// 本周期已排队一次开仓（例如多头）—— 第二次开仓
+	// （空头）仍应被允许，以便开出方向组合。
 	reason := at.tradeThrottleReason(kernel.Decision{Symbol: "xyz:INTC", Action: "open_short"}, ctx, 1)
 	if reason != "" {
 		t.Fatalf("expected the second (short) open in cycle to be allowed, got %q", reason)
@@ -76,11 +76,11 @@ func TestTradeThrottleBlocksOpensOverCycleCap(t *testing.T) {
 	at := &AutoTrader{}
 	ctx := &kernel.Context{}
 
-	// under the 6-per-cycle cap, a further open is allowed
+	// 在每周期 6 次上限内，允许继续开仓
 	if reason := at.tradeThrottleReason(kernel.Decision{Symbol: "xyz:INTC", Action: "open_long"}, ctx, 5); reason != "" {
 		t.Fatalf("expected open within the 6-per-cycle cap to be allowed, got %q", reason)
 	}
-	// at the cap, the next open is blocked
+	// 达到上限后，下一次开仓被阻止
 	if reason := at.tradeThrottleReason(kernel.Decision{Symbol: "xyz:INTC", Action: "open_long"}, ctx, 6); !strings.Contains(reason, "6 new position") {
 		t.Fatalf("expected open beyond the 6-per-cycle cap to be blocked, got %q", reason)
 	}

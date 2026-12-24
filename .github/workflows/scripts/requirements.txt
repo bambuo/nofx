@@ -1,2 +1,2 @@
-# Python dependencies for GitHub Actions scripts
+# GitHub Actions 脚本的 Python 依赖
 requests>=2.31.0

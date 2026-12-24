@@ -54,7 +54,7 @@ func (t *LighterTraderV2) openPosition(symbol string, quantity float64, leverage
 	return result, nil
 }
 
-// Truncate only digits beyond the market precision, never a binary rounding artifact.
+// 仅截断超出市场精度的数字，绝不受二进制舍入伪影影响。
 func scaledQuantity(quantity float64, precision int) (int64, error) {
 	if quantity <= 0 || math.IsNaN(quantity) || math.IsInf(quantity, 0) || precision < 0 || precision > 18 {
 		return 0, fmt.Errorf("invalid quantity %v or precision %d", quantity, precision)
@@ -74,13 +74,13 @@ func (t *LighterTraderV2) CloseShort(symbol string, quantity float64) (map[strin
 	return t.closePosition(symbol, quantity, "short")
 }
 
-// CreateOrder Create order (market or limit) - uses official SDK for signing
+// CreateOrder 创建订单（市价或限价）—— 使用官方 SDK 签名
 func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float64, price float64, orderType string, reduceOnly bool) (map[string]any, error) {
 	if t.txClient == nil {
 		return nil, fmt.Errorf("TxClient not initialized")
 	}
 
-	// Get market info (includes market_id and precision)
+	// 获取市场信息（包含 market_id 和精度）
 	marketInfo, err := t.getMarketInfo(symbol)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get market info: %w", err)
@@ -89,12 +89,12 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 
 	clientOrderIndex := nextClientOrderIndex()
 
-	var orderTypeValue uint8 = 0 // 0=limit, 1=market
+	var orderTypeValue uint8 = 0 // 0=限价，1=市价
 	if orderType == "market" {
 		orderTypeValue = 1
 	}
 
-	// Convert quantity to LIGHTER base_amount format using dynamic precision from API
+	// 使用 API 返回的动态精度将数量转换为 LIGHTER base_amount 格式
 	baseAmount, err := scaledQuantity(quantity, marketInfo.SizeDecimals)
 	if err != nil {
 		return nil, err
@@ -102,29 +102,29 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 	logger.Infof("🔸 Using size precision: %d decimals, quantity=%.4f → baseAmount=%d",
 		marketInfo.SizeDecimals, quantity, baseAmount)
 
-	// Set price based on order type
+	// 根据订单类型设置价格
 	priceValue := uint32(0)
 	if orderType == "limit" {
 		priceValue = uint32(price * float64(pow10(marketInfo.PriceDecimals)))
 		logger.Infof("🔸 LIMIT order - Price: %.2f (precision: %d decimals)", price, marketInfo.PriceDecimals)
 	} else {
-		// Market order - Price field is used as PRICE PROTECTION (slippage limit)
-		// NOT as the execution price! Set it wider to allow order to fill.
+		// 市价单 —— Price 字段用作价格保护（滑点限制）
+		// 并非成交价！将其设得更宽以允许订单成交。
 		marketPrice, err := t.GetMarketPrice(symbol)
 		if err != nil {
 			return nil, fmt.Errorf("failed to get market price: %w", err)
 		}
 
-		// For BUY: set price protection ABOVE market (allow buying up to 105% of market price)
-		// For SELL: set price protection BELOW market (allow selling down to 95% of market price)
+		// BUY：将价格保护设在市场价之上（允许最高以市价的 105% 买入）
+		// SELL：将价格保护设在市场价之下（允许最低以市价的 95% 卖出）
 		var protectedPrice float64
 		if isAsk {
-			// Selling: accept down to 95% of market price
+			// 卖出：最低接受市场价的 95%
 			protectedPrice = marketPrice * 0.95
 			logger.Infof("🔸 MARKET SELL order - Price protection: %.2f (95%% of market %.2f, precision: %d decimals)",
 				protectedPrice, marketPrice, marketInfo.PriceDecimals)
 		} else {
-			// Buying: accept up to 105% of market price
+			// 买入：最高接受市场价的 105%
 			protectedPrice = marketPrice * 1.05
 			logger.Infof("🔸 MARKET BUY order - Price protection: %.2f (105%% of market %.2f, precision: %d decimals)",
 				protectedPrice, marketPrice, marketInfo.PriceDecimals)
@@ -132,18 +132,18 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 		priceValue = uint32(protectedPrice * float64(pow10(marketInfo.PriceDecimals)))
 	}
 
-	// TimeInForce and Expiry based on order type
-	// Market orders MUST use TimeInForce=0 (ImmediateOrCancel)
-	// Limit orders use TimeInForce=1 (GoodTillTime)
+	// 根据订单类型设置 TimeInForce 和 Expiry
+	// 市价单必须使用 TimeInForce=0（ImmediateOrCancel）
+	// 限价单使用 TimeInForce=1（GoodTillTime）
 	var orderExpiry int64 = 0
-	var timeInForce uint8 = 0 // Default: ImmediateOrCancel for market orders
+	var timeInForce uint8 = 0 // 默认：市价单为 ImmediateOrCancel
 
 	if orderType == "limit" {
-		timeInForce = 1 // GoodTillTime for limit orders
+		timeInForce = 1 // 限价单为 GoodTillTime
 		orderExpiry = time.Now().Add(7 * 24 * time.Hour).UnixMilli()
 	}
 
-	// Set reduceOnly flag
+	// 设置 reduceOnly 标志
 	var reduceOnlyValue uint8 = 0
 	if reduceOnly {
 		reduceOnlyValue = 1
@@ -162,9 +162,9 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 		OrderExpiry:      orderExpiry,
 	}
 
-	// Sign transaction using SDK (nonce will be auto-fetched)
-	// Must provide FromAccountIndex and ApiKeyIndex for nonce auto-fetch to work
-	nonce := int64(-1) // -1 means auto-fetch
+	// 使用 SDK 签名交易（nonce 将自动获取）
+	// 必须提供 FromAccountIndex 和 ApiKeyIndex，nonce 自动获取才能工作
+	nonce := int64(-1) // -1 表示自动获取
 	apiKeyIdx := t.apiKeyIndex
 	tx, err := t.txClient.GetCreateOrderTransaction(txReq, &types.TransactOpts{
 		FromAccountIndex: &t.accountIndex,
@@ -175,16 +175,16 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 		return nil, fmt.Errorf("failed to sign order: %w", err)
 	}
 
-	// Get tx_info from SDK (uses json.Marshal which produces base64 for []byte)
+	// 从 SDK 获取 tx_info（使用 json.Marshal，对 []byte 生成 base64）
 	txInfo, err := tx.GetTxInfo()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get tx info: %w", err)
 	}
 
-	// Debug: Log the tx_info content
+	// 调试：记录 tx_info 内容
 	logger.Debugf("tx_type: %d, tx_info: %s", tx.GetTxType(), txInfo)
 
-	// The signed client index remains usable even if sendTx loses its response.
+	// 即使 sendTx 丢失响应，已签名的 client index 仍可使用。
 	submittedQty := decimal.New(baseAmount, -int32(marketInfo.SizeDecimals)).InexactFloat64()
 	orderResp, err := t.submitOrder(int(tx.GetTxType()), txInfo)
 	if err != nil {
@@ -227,7 +227,7 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 	return orderResp, nil
 }
 
-// SendTxResponse Send transaction response
+// SendTxResponse 发送交易响应
 type SendTxResponse struct {
 	Code                   int            `json:"code"`
 	Message                string         `json:"message"`
@@ -236,7 +236,7 @@ type SendTxResponse struct {
 	Data                   map[string]any `json:"data"`
 }
 
-// CreateOrderTxInfoAPI Order transaction info with CamelCase JSON tags (matching SDK) + hex signature
+// CreateOrderTxInfoAPI 带 CamelCase JSON 标签（匹配 SDK）和十六进制签名的订单交易信息
 type CreateOrderTxInfoAPI struct {
 	AccountIndex     int64  `json:"AccountIndex"`
 	ApiKeyIndex      uint8  `json:"ApiKeyIndex"`
@@ -252,7 +252,7 @@ type CreateOrderTxInfoAPI struct {
 	OrderExpiry      int64  `json:"OrderExpiry"`
 	ExpiredAt        int64  `json:"ExpiredAt"`
 	Nonce            int64  `json:"Nonce"`
-	Sig              string `json:"Sig"` // Hex-encoded signature (string)
+	Sig              string `json:"Sig"` // 十六进制编码签名（字符串）
 }
 
 type pendingProtectionError struct {
@@ -268,33 +268,33 @@ func (e *pendingProtectionError) PendingClientIndex() int64 { return e.index }
 
 var errSubmissionUnknown = errors.New("sendTx outcome unknown; reconcile before retrying")
 
-// submitOrder Submit signed order to LIGHTER API using multipart/form-data
+// submitOrder 使用 multipart/form-data 向 LIGHTER API 提交已签名订单
 func (t *LighterTraderV2) submitOrder(txType int, txInfo string) (map[string]any, error) {
-	// Build multipart form data (Lighter API requires form-data, not JSON)
+	// 构建 multipart 表单数据（Lighter API 要求 form-data，而非 JSON）
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
 
-	// Add tx_type field
+	// 添加 tx_type 字段
 	if err := writer.WriteField("tx_type", strconv.Itoa(txType)); err != nil {
 		return nil, fmt.Errorf("failed to write tx_type: %w", err)
 	}
 
-	// Add tx_info field
+	// 添加 tx_info 字段
 	if err := writer.WriteField("tx_info", txInfo); err != nil {
 		return nil, fmt.Errorf("failed to write tx_info: %w", err)
 	}
 
-	// Add price_protection field (false = use Price field as slippage protection)
+	// 添加 price_protection 字段（false = 使用 Price 字段作为滑点保护）
 	if err := writer.WriteField("price_protection", "false"); err != nil {
 		return nil, fmt.Errorf("failed to write price_protection: %w", err)
 	}
 
-	// Close multipart writer
+	// 关闭 multipart writer
 	if err := writer.Close(); err != nil {
 		return nil, fmt.Errorf("failed to close multipart writer: %w", err)
 	}
 
-	// Send POST request to /api/v1/sendTx
+	// 向 /api/v1/sendTx 发送 POST 请求
 	endpoint := fmt.Sprintf("%s/api/v1/sendTx", t.baseURL)
 	httpReq, err := http.NewRequest("POST", endpoint, &body)
 	if err != nil {
@@ -316,14 +316,14 @@ func (t *LighterTraderV2) submitOrder(txType int, txInfo string) (map[string]any
 	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusRequestTimeout || json.Unmarshal(respBody, &sendResp) != nil || sendResp.Code == 0 || (resp.StatusCode != http.StatusOK && sendResp.Code == 200) {
 		return nil, fmt.Errorf("%w (HTTP %d)", errSubmissionUnknown, resp.StatusCode)
 	}
-	// Log full response for debugging
+	// 记录完整响应以供调试
 	logger.Debugf("API response: %s", string(respBody))
 
-	// Check response code
+	// 检查响应码
 	if sendResp.Code != 200 {
-		// Provide more specific error message for signature errors
-		// Code 21120: invalid signature (order submission)
-		// Code 29500: internal server error: invalid signature (authenticated GET APIs)
+		// 为签名错误提供更具体的错误消息
+		// 代码 21120：无效签名（订单提交）
+		// 代码 29500：内部服务器错误：无效签名（已认证 GET API）
 		if (sendResp.Code == 21120 || sendResp.Code == 29500) && strings.Contains(sendResp.Message, "invalid signature") {
 			if !t.apiKeyValid {
 				return nil, fmt.Errorf("API Key MISMATCH (code %d): The API key stored in NOFX does not match the one registered on Lighter. Please update your Lighter API key in Exchange settings at app.lighter.xyz", sendResp.Code)
@@ -333,11 +333,11 @@ func (t *LighterTraderV2) submitOrder(txType int, txInfo string) (map[string]any
 		return nil, fmt.Errorf("failed to submit order (code %d): %s", sendResp.Code, sendResp.Message)
 	}
 
-	// Extract transaction hash and order ID
-	// tx_hash is at top level in response, not in data
+	// 提取交易哈希和订单 ID
+	// tx_hash 位于响应顶层，不在 data 中
 	txHash := sendResp.TxHash
 	if txHash == "" {
-		// Fallback to data.tx_hash if present
+		// 如存在则回退到 data.tx_hash
 		if th, ok := sendResp.Data["tx_hash"].(string); ok {
 			txHash = th
 		}
@@ -348,16 +348,16 @@ func (t *LighterTraderV2) submitOrder(txType int, txInfo string) (map[string]any
 	result := map[string]any{
 		"tx_hash": txHash,
 		"status":  "submitted",
-		"orderId": txHash, // Use tx_hash as orderId initially
+		"orderId": txHash, // 初始将 tx_hash 用作 orderId
 	}
 
 	return result, nil
 }
 
-// normalizeSymbol Convert NOFX symbol format to Lighter format
-// NOFX uses "BTC-PERP", "BTCUSDT", etc. Lighter uses "BTC", "ETH", etc.
+// normalizeSymbol 将 NOFX symbol 格式转换为 Lighter 格式
+// NOFX 使用 "BTC-PERP"、"BTCUSDT" 等，Lighter 使用 "BTC"、"ETH" 等。
 func normalizeSymbol(symbol string) string {
-	// Remove common suffixes
+	// 移除常见后缀
 	s := strings.TrimSuffix(symbol, "-PERP")
 	s = strings.TrimSuffix(s, "USDT")
 	s = strings.TrimSuffix(s, "USDC")
@@ -366,18 +366,18 @@ func normalizeSymbol(symbol string) string {
 	return strings.ToUpper(s)
 }
 
-// getMarketInfo Get market info including precision - dynamically fetch from API
+// getMarketInfo 获取包括精度在内的市场信息 —— 从 API 动态获取
 func (t *LighterTraderV2) getMarketInfo(symbol string) (*MarketInfo, error) {
-	// Normalize symbol to Lighter format
+	// 将 symbol 规范化为 Lighter 格式
 	normalizedSymbol := normalizeSymbol(symbol)
 
-	// Fetch market list from API (cached for 1 hour)
+	// 从 API 获取市场列表（缓存 1 小时）
 	markets, err := t.fetchMarketList()
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch market list: %w", err)
 	}
 
-	// 2. Find market by symbol
+	// 2. 按 symbol 查找市场
 	for _, market := range markets {
 		if market.Symbol == normalizedSymbol {
 			return &market, nil
@@ -387,11 +387,11 @@ func (t *LighterTraderV2) getMarketInfo(symbol string) (*MarketInfo, error) {
 	return nil, fmt.Errorf("unknown market symbol: %s (normalized: %s)", symbol, normalizedSymbol)
 }
 
-// getMarketIndex Get market index (convert from symbol) - dynamically fetch from API
+// getMarketIndex 获取市场索引（从 symbol 转换）—— 从 API 动态获取
 func (t *LighterTraderV2) getMarketIndex(symbol string) (uint16, error) {
 	marketInfo, err := t.getMarketInfo(symbol)
 	if err != nil {
-		// Fallback to hardcoded mapping
+		// 回退到硬编码映射
 		logger.Infof("⚠️  Failed to get market info from API, using hardcoded mapping: %v", err)
 		normalizedSymbol := normalizeSymbol(symbol)
 		return t.getFallbackMarketIndex(normalizedSymbol)
@@ -399,7 +399,7 @@ func (t *LighterTraderV2) getMarketIndex(symbol string) (uint16, error) {
 	return marketInfo.MarketID, nil
 }
 
-// MarketInfo Market information
+// MarketInfo 市场信息
 type MarketInfo struct {
 	Symbol        string `json:"symbol"`
 	MarketID      uint16 `json:"market_id"`
@@ -407,9 +407,9 @@ type MarketInfo struct {
 	PriceDecimals int    `json:"price_decimals"`
 }
 
-// fetchMarketList Fetch market list from API with caching (TTL: 1 hour)
+// fetchMarketList 从 API 获取市场列表并缓存（TTL：1 小时）
 func (t *LighterTraderV2) fetchMarketList() ([]MarketInfo, error) {
-	// Check cache (TTL: 1 hour)
+	// 检查缓存（TTL：1 小时）
 	t.marketMutex.RLock()
 	if len(t.marketListCache) > 0 && time.Since(t.marketListCacheTime) < time.Hour {
 		cached := t.marketListCache
@@ -418,7 +418,7 @@ func (t *LighterTraderV2) fetchMarketList() ([]MarketInfo, error) {
 	}
 	t.marketMutex.RUnlock()
 
-	// Fetch from API
+	// 从 API 获取
 	endpoint := fmt.Sprintf("%s/api/v1/orderBooks", t.baseURL)
 
 	req, err := http.NewRequest("GET", endpoint, nil)
@@ -439,7 +439,7 @@ func (t *LighterTraderV2) fetchMarketList() ([]MarketInfo, error) {
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
-	// Parse response - Lighter API returns { code: 200, order_books: [...] }
+	// 解析响应 —— Lighter API 返回 { code: 200, order_books: [...] }
 	var apiResp struct {
 		Code       int `json:"code"`
 		OrderBooks []struct {
@@ -459,7 +459,7 @@ func (t *LighterTraderV2) fetchMarketList() ([]MarketInfo, error) {
 		return nil, fmt.Errorf("failed to get market list (code %d)", apiResp.Code)
 	}
 
-	// Convert to MarketInfo list (only active markets)
+	// 转换为 MarketInfo 列表（仅活跃市场）
 	markets := make([]MarketInfo, 0, len(apiResp.OrderBooks))
 	for _, market := range apiResp.OrderBooks {
 		if market.Status == "active" {
@@ -472,7 +472,7 @@ func (t *LighterTraderV2) fetchMarketList() ([]MarketInfo, error) {
 		}
 	}
 
-	// Update cache
+	// 更新缓存
 	t.marketMutex.Lock()
 	t.marketListCache = markets
 	t.marketListCacheTime = time.Now()
@@ -482,9 +482,9 @@ func (t *LighterTraderV2) fetchMarketList() ([]MarketInfo, error) {
 	return markets, nil
 }
 
-// getFallbackMarketIndex Hardcoded fallback mapping (using Lighter symbol format)
+// getFallbackMarketIndex 硬编码回退映射（使用 Lighter symbol 格式）
 func (t *LighterTraderV2) getFallbackMarketIndex(symbol string) (uint16, error) {
-	// Lighter uses simple symbols like "BTC", "ETH" with market_id
+	// Lighter 使用 "BTC"、"ETH" 等简单 symbol 和 market_id
 	fallbackMap := map[string]uint16{
 		"ETH":  0,
 		"BTC":  1,
@@ -505,47 +505,47 @@ func (t *LighterTraderV2) getFallbackMarketIndex(symbol string) (uint16, error) 
 	return 0, fmt.Errorf("unknown market symbol: %s (try fetching market list)", symbol)
 }
 
-// SetLeverage Set leverage (implements Trader interface)
-// Lighter uses InitialMarginFraction to represent leverage:
-//   - InitialMarginFraction = (100 / leverage) * 100  (stored as percentage * 100)
-//   - e.g., 5x leverage = 20% margin = 2000 in API
-//   - e.g., 20x leverage = 5% margin = 500 in API
+// SetLeverage 设置杠杆（实现 Trader 接口）
+// Lighter 使用 InitialMarginFraction 表示杠杆：
+//   - InitialMarginFraction = (100 / leverage) * 100（以百分比 * 100 存储）
+//   - 例如 5x 杠杆 = 20% 保证金 = API 中的 2000
+//   - 例如 20x 杠杆 = 5% 保证金 = API 中的 500
 func (t *LighterTraderV2) SetLeverage(symbol string, leverage int) error {
 	if t.txClient == nil {
 		return fmt.Errorf("TxClient not initialized")
 	}
 
-	// Validate leverage range (1x to 50x typical max)
+	// 校验杠杆范围（通常最大 1x 到 50x）
 	if leverage < 1 || leverage > 50 {
 		return fmt.Errorf("leverage must be between 1 and 50, got %d", leverage)
 	}
 
-	// Get market info (includes market_id)
+	// 获取市场信息（包含 market_id）
 	marketInfo, err := t.getMarketInfo(symbol)
 	if err != nil {
 		return fmt.Errorf("failed to get market info: %w", err)
 	}
 	marketIndex := int64(marketInfo.MarketID)
 
-	// Calculate InitialMarginFraction from leverage
-	// leverage = 100 / margin_fraction_percent
-	// margin_fraction_percent = 100 / leverage
-	// API value = margin_fraction_percent * 100
+	// 根据杠杆计算 InitialMarginFraction
+	// 计算公式：leverage = 100 / margin_fraction_percent
+	// 计算公式：margin_fraction_percent = 100 / leverage
+	// API 值 = margin_fraction_percent * 100
 	marginFractionPercent := 100.0 / float64(leverage)
 	initialMarginFraction := uint16(marginFractionPercent * 100) // e.g., 5x => 20% => 2000
 
 	logger.Infof("⚙️  Setting leverage: %s = %dx (margin_fraction=%.2f%%, API value=%d)",
 		symbol, leverage, marginFractionPercent, initialMarginFraction)
 
-	// Build UpdateLeverage request
+	// 构建 UpdateLeverage 请求
 	txReq := &types.UpdateLeverageTxReq{
 		MarketIndex:           marketIndex,
 		InitialMarginFraction: initialMarginFraction,
-		MarginMode:            0, // 0 = cross margin (default)
+		MarginMode:            0, // 0 = 全仓保证金（默认）
 	}
 
-	// Sign transaction using SDK
-	nonce := int64(-1) // Auto-fetch nonce
+	// 使用 SDK 签名交易
+	nonce := int64(-1) // 自动获取 nonce
 	tx, err := t.txClient.GetUpdateLeverageTransaction(txReq, &types.TransactOpts{
 		Nonce: &nonce,
 	})
@@ -553,13 +553,13 @@ func (t *LighterTraderV2) SetLeverage(symbol string, leverage int) error {
 		return fmt.Errorf("failed to sign leverage transaction: %w", err)
 	}
 
-	// Get tx_info from SDK
+	// 从 SDK 获取 tx_info
 	txInfo, err := tx.GetTxInfo()
 	if err != nil {
 		return fmt.Errorf("failed to get tx info: %w", err)
 	}
 
-	// Submit to Lighter API (reuse submitOrder which handles any transaction type)
+	// 提交到 Lighter API（复用可处理任意交易类型的 submitOrder）
 	result, err := t.submitOrder(int(tx.GetTxType()), txInfo)
 	if err != nil {
 		return fmt.Errorf("failed to submit leverage transaction: %w", err)
@@ -569,22 +569,22 @@ func (t *LighterTraderV2) SetLeverage(symbol string, leverage int) error {
 	return nil
 }
 
-// SetMarginMode Set margin mode (implements Trader interface)
-// Lighter uses UpdateLeverage transaction which includes both leverage and margin mode
-// MarginMode: 0 = cross, 1 = isolated
+// SetMarginMode 设置保证金模式（实现 Trader 接口）
+// Lighter 使用同时包含杠杆和保证金模式的 UpdateLeverage 交易
+// MarginMode：0 = 全仓，1 = 逐仓
 func (t *LighterTraderV2) SetMarginMode(symbol string, isCrossMargin bool) error {
 	if t.txClient == nil {
 		return fmt.Errorf("TxClient not initialized")
 	}
 
-	// Get market info
+	// 获取市场信息
 	marketInfo, err := t.getMarketInfo(symbol)
 	if err != nil {
 		return fmt.Errorf("failed to get market info: %w", err)
 	}
 	marketIndex := int64(marketInfo.MarketID)
 
-	// Determine margin mode value
+	// 确定保证金模式值
 	var marginMode uint8 = 0 // cross
 	modeStr := "cross"
 	if !isCrossMargin {
@@ -592,25 +592,25 @@ func (t *LighterTraderV2) SetMarginMode(symbol string, isCrossMargin bool) error
 		modeStr = "isolated"
 	}
 
-	// Get current position to preserve leverage, or use default 10x if no position
-	var initialMarginFraction uint16 = 1000 // Default 10x leverage (10% margin = 1000)
+	// 获取当前仓位以保留杠杆，无仓位时使用默认 10x
+	var initialMarginFraction uint16 = 1000 // 默认 10x 杠杆（10% 保证金 = 1000）
 	pos, err := t.GetPosition(symbol)
 	if err == nil && pos != nil && pos.Leverage > 0 {
-		// Calculate InitialMarginFraction from current leverage
+		// 根据当前杠杆计算 InitialMarginFraction
 		marginFractionPercent := 100.0 / pos.Leverage
 		initialMarginFraction = uint16(marginFractionPercent * 100)
 	}
 
 	logger.Infof("⚙️  Setting margin mode: %s = %s (margin_mode=%d, preserving leverage)", symbol, modeStr, marginMode)
 
-	// Build UpdateLeverage request (also updates margin mode)
+	// 构建 UpdateLeverage 请求（同时更新保证金模式）
 	txReq := &types.UpdateLeverageTxReq{
 		MarketIndex:           marketIndex,
 		InitialMarginFraction: initialMarginFraction,
 		MarginMode:            marginMode,
 	}
 
-	// Sign transaction
+	// 签名交易
 	nonce := int64(-1)
 	tx, err := t.txClient.GetUpdateLeverageTransaction(txReq, &types.TransactOpts{
 		Nonce: &nonce,
@@ -619,13 +619,13 @@ func (t *LighterTraderV2) SetMarginMode(symbol string, isCrossMargin bool) error
 		return fmt.Errorf("failed to sign margin mode transaction: %w", err)
 	}
 
-	// Get tx_info
+	// 获取 tx_info
 	txInfo, err := tx.GetTxInfo()
 	if err != nil {
 		return fmt.Errorf("failed to get tx info: %w", err)
 	}
 
-	// Submit to Lighter API
+	// 提交到 Lighter API
 	result, err := t.submitOrder(int(tx.GetTxType()), txInfo)
 	if err != nil {
 		return fmt.Errorf("failed to submit margin mode transaction: %w", err)
@@ -635,55 +635,55 @@ func (t *LighterTraderV2) SetMarginMode(symbol string, isCrossMargin bool) error
 	return nil
 }
 
-// CreateStopOrder Create stop-loss or take-profit order with TriggerPrice
-// Order types: "stop_loss" (type=2), "take_profit" (type=4)
+// CreateStopOrder 创建带 TriggerPrice 的止损或止盈单
+// 订单类型："stop_loss"（type=2）、"take_profit"（type=4）
 func (t *LighterTraderV2) CreateStopOrder(symbol string, isAsk bool, quantity float64, triggerPrice float64, orderType string) (map[string]any, error) {
 	if t.txClient == nil {
 		return nil, fmt.Errorf("TxClient not initialized")
 	}
 
-	// Get market info (includes market_id and precision)
+	// 获取市场信息（包含 market_id 和精度）
 	marketInfo, err := t.getMarketInfo(symbol)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get market info: %w", err)
 	}
 	marketIndex := int64(marketInfo.MarketID)
 
-	// Build order request
+	// 构建订单请求
 	clientOrderIndex := nextClientOrderIndex()
 
-	// Order type: StopLossOrder=2, TakeProfitOrder=4
-	var orderTypeValue uint8 = 2 // Default: StopLossOrder
+	// 订单类型：StopLossOrder=2，TakeProfitOrder=4
+	var orderTypeValue uint8 = 2 // 默认：StopLossOrder
 	if orderType == "take_profit" {
 		orderTypeValue = 4 // TakeProfitOrder
 	}
 
-	// Convert quantity to base amount using dynamic precision
+	// 使用动态精度将数量转换为基础数量
 	baseAmount, err := scaledQuantity(quantity, marketInfo.SizeDecimals)
 	if err != nil {
 		return nil, err
 	}
 
-	// TriggerPrice: use dynamic price precision from API
+	// TriggerPrice：使用 API 返回的动态价格精度
 	triggerPriceValue := uint32(triggerPrice * float64(pow10(marketInfo.PriceDecimals)))
 
-	// For stop orders, Price should be set to a reasonable execution price
-	// Stop-loss sell: price slightly below trigger (95% of trigger)
-	// Take-profit sell: price slightly below trigger (95% of trigger)
-	// Stop-loss buy: price slightly above trigger (105% of trigger)
-	// Take-profit buy: price slightly above trigger (105% of trigger)
+	// 对于止损单，Price 应设为合理的执行价格
+	// 止损卖出：价格略低于触发价（触发价的 95%）
+	// 止盈卖出：价格略低于触发价（触发价的 95%）
+	// 止损买入：价格略高于触发价（触发价的 105%）
+	// 止盈买入：价格略高于触发价（触发价的 105%）
 	var priceValue uint32
 	if isAsk {
-		// Sell order - set price at 95% of trigger to ensure execution
+		// 卖单 —— 将价格设为触发价的 95% 以确保执行
 		priceValue = uint32(triggerPrice * 0.95 * float64(pow10(marketInfo.PriceDecimals)))
 	} else {
-		// Buy order - set price at 105% of trigger to ensure execution
+		// 买单 —— 将价格设为触发价的 105% 以确保执行
 		priceValue = uint32(triggerPrice * 1.05 * float64(pow10(marketInfo.PriceDecimals)))
 	}
 
-	// Stop orders MUST use ImmediateOrCancel (0) with expiry set
-	// Lighter SDK validates: StopLossOrder/TakeProfitOrder require TimeInForce=0 (ImmediateOrCancel)
-	orderExpiry := time.Now().Add(30 * 24 * time.Hour).UnixMilli() // 30 days
+	// 止损单必须使用 ImmediateOrCancel (0) 并设置 expiry
+	// Lighter SDK 校验：StopLossOrder/TakeProfitOrder 要求 TimeInForce=0（ImmediateOrCancel）
+	orderExpiry := time.Now().Add(30 * 24 * time.Hour).UnixMilli() // 30 天
 
 	txReq := &types.CreateOrderTxReq{
 		MarketIndex:      marketIndex,
@@ -692,13 +692,13 @@ func (t *LighterTraderV2) CreateStopOrder(symbol string, isAsk bool, quantity fl
 		Price:            priceValue,
 		IsAsk:            boolToUint8(isAsk),
 		Type:             orderTypeValue,
-		TimeInForce:      0, // ImmediateOrCancel - REQUIRED for stop/take-profit orders!
-		ReduceOnly:       1, // Stop orders should be reduce-only
+		TimeInForce:      0, // ImmediateOrCancel —— 止损/止盈单必需！
+		ReduceOnly:       1, // 止损单应为只减仓
 		TriggerPrice:     triggerPriceValue,
 		OrderExpiry:      orderExpiry,
 	}
 
-	// Sign transaction
+	// 签名交易
 	nonce := int64(-1)
 	tx, err := t.txClient.GetCreateOrderTransaction(txReq, &types.TransactOpts{
 		Nonce: &nonce,
@@ -707,7 +707,7 @@ func (t *LighterTraderV2) CreateStopOrder(symbol string, isAsk bool, quantity fl
 		return nil, fmt.Errorf("failed to sign stop order: %w", err)
 	}
 
-	// Get tx_info
+	// 获取 tx_info
 	txInfo, err := tx.GetTxInfo()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get tx info: %w", err)
@@ -715,7 +715,7 @@ func (t *LighterTraderV2) CreateStopOrder(symbol string, isAsk bool, quantity fl
 
 	logger.Debugf("stop order - type: %d, trigger: %.2f, price: %.2f, isAsk: %v", orderTypeValue, triggerPrice, float64(priceValue)/100, isAsk)
 
-	// Submit order
+	// 提交订单
 	orderResp, err := t.submitOrder(int(tx.GetTxType()), txInfo)
 	if err != nil {
 		if errors.Is(err, errSubmissionUnknown) {
@@ -733,7 +733,7 @@ func (t *LighterTraderV2) CreateStopOrder(symbol string, isAsk bool, quantity fl
 	return orderResp, nil
 }
 
-// boolToUint8 Convert boolean to uint8
+// boolToUint8 将布尔值转换为 uint8
 func boolToUint8(b bool) uint8 {
 	if b {
 		return 1
@@ -741,7 +741,7 @@ func boolToUint8(b bool) uint8 {
 	return 0
 }
 
-// pow10 returns 10^n as int64
+// pow10 以 int64 返回 10^n
 func pow10(n int) int64 {
 	result := int64(1)
 	for range n {
@@ -750,9 +750,9 @@ func pow10(n int) int64 {
 	return result
 }
 
-// GetOpenOrders gets all open/pending orders for a symbol
+// GetOpenOrders 获取指定交易对象的全部挂单
 func (t *LighterTraderV2) GetOpenOrders(symbol string) ([]tradertypes.OpenOrder, error) {
-	// Get active orders from Lighter API
+	// 从 Lighter API 获取活跃订单
 	activeOrders, err := t.GetActiveOrders(symbol)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get active orders: %w", err)
@@ -760,13 +760,13 @@ func (t *LighterTraderV2) GetOpenOrders(symbol string) ([]tradertypes.OpenOrder,
 
 	var result []tradertypes.OpenOrder
 	for _, order := range activeOrders {
-		// Convert side: Lighter uses is_ask (true=sell, false=buy)
+		// 转换方向：Lighter 使用 is_ask（true=卖出，false=买入）
 		side := "BUY"
 		if order.IsAsk {
 			side = "SELL"
 		}
 
-		// Determine order type from Lighter's type field
+		// 根据 Lighter 的 type 字段确定订单类型
 		orderType := "LIMIT"
 		if order.Type == "market" {
 			orderType = "MARKET"
@@ -776,23 +776,23 @@ func (t *LighterTraderV2) GetOpenOrders(symbol string) ([]tradertypes.OpenOrder,
 			orderType = "TAKE_PROFIT_MARKET"
 		}
 
-		// Determine position side based on order direction and reduce-only flag
+		// 根据订单方向和只减仓标志确定仓位方向
 		positionSide := "LONG"
 		if order.ReduceOnly {
-			// For reduce-only orders, position side is opposite to order side
+			// 只减仓订单的仓位方向与订单方向相反
 			if side == "BUY" {
-				positionSide = "SHORT" // Buying to close short
+				positionSide = "SHORT" // 买入平空
 			} else {
-				positionSide = "LONG" // Selling to close long
+				positionSide = "LONG" // 卖出平多
 			}
 		} else {
-			// For opening orders
+			// 对于开仓订单
 			if side == "SELL" {
 				positionSide = "SHORT"
 			}
 		}
 
-		// Parse price and quantity from string fields
+		// 从字符串字段解析价格和数量
 		price, _ := strconv.ParseFloat(order.Price, 64)
 		quantity, _ := strconv.ParseFloat(order.RemainingBaseAmount, 64)
 		if quantity == 0 {
@@ -818,27 +818,27 @@ func (t *LighterTraderV2) GetOpenOrders(symbol string) ([]tradertypes.OpenOrder,
 	return result, nil
 }
 
-// PlaceLimitOrder implements GridTrader interface for grid trading
-// Places a limit order at the specified price
+// PlaceLimitOrder 为网格交易实现 GridTrader 接口
+// 按指定价格下限价单
 func (t *LighterTraderV2) PlaceLimitOrder(req *tradertypes.LimitOrderRequest) (*tradertypes.LimitOrderResult, error) {
 	if t.txClient == nil {
 		return nil, fmt.Errorf("TxClient not initialized")
 	}
 
-	// Determine if this is a sell (ask) order
+	// 判断是否为卖出（ask）订单
 	isAsk := req.Side == "SELL"
 
 	logger.Infof("📝 LIGHTER placing limit order: %s %s @ %.4f, qty=%.4f, leverage=%dx",
 		req.Symbol, req.Side, req.Price, req.Quantity, req.Leverage)
 
-	// Set leverage before placing order (important for grid trading)
+	// 下单前设置杠杆（对网格交易很重要）
 	if req.Leverage > 0 {
 		if err := t.SetLeverage(req.Symbol, req.Leverage); err != nil {
 			logger.Warnf("⚠️  Failed to set leverage: %v (continuing with current leverage)", err)
 		}
 	}
 
-	// Create limit order using existing CreateOrder function
+	// 使用现有 CreateOrder 函数创建限价单
 	orderResult, err := t.CreateOrder(req.Symbol, isAsk, req.Quantity, req.Price, "limit", req.ReduceOnly)
 	if err != nil {
 		index, _ := orderResult["client_order_index"].(int64)

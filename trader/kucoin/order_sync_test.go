@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Test credentials - set via environment variables
+// 测试凭据 —— 通过环境变量设置
 func getKuCoinTestCredentials(t *testing.T) (string, string, string) {
 	apiKey := os.Getenv("KUCOIN_TEST_API_KEY")
 	secretKey := os.Getenv("KUCOIN_TEST_SECRET_KEY")
@@ -27,7 +27,7 @@ func createKuCoinTestTrader(t *testing.T) *KuCoinTrader {
 	return trader
 }
 
-// TestKuCoinConnection tests basic API connectivity
+// TestKuCoinConnection 测试基本 API 连通性
 func TestKuCoinConnection(t *testing.T) {
 	trader := createKuCoinTestTrader(t)
 
@@ -43,7 +43,7 @@ func TestKuCoinConnection(t *testing.T) {
 	t.Logf("  totalEquity: %v", balance["totalEquity"])
 }
 
-// TestKuCoinGetPositions tests position retrieval
+// TestKuCoinGetPositions 测试仓位获取
 func TestKuCoinGetPositions(t *testing.T) {
 	trader := createKuCoinTestTrader(t)
 
@@ -68,11 +68,11 @@ func TestKuCoinGetPositions(t *testing.T) {
 	}
 }
 
-// TestKuCoinGetTrades tests trade history retrieval with proper JSON parsing
+// TestKuCoinGetTrades 测试正确解析 JSON 的成交历史获取
 func TestKuCoinGetTrades(t *testing.T) {
 	trader := createKuCoinTestTrader(t)
 
-	// Get trades from last 24 hours (KuCoin API quirk: >24h startAt returns 0)
+	// 获取最近 24 小时成交（KuCoin API 特性：超过 24 小时的 startAt 返回 0）
 	startTime := time.Now().Add(-24 * time.Hour)
 
 	trades, err := trader.GetTrades(startTime, 100)
@@ -88,7 +88,7 @@ func TestKuCoinGetTrades(t *testing.T) {
 		t.Logf("       PnL: %.4f", trade.ProfitLoss)
 	}
 
-	// Verify trade data integrity
+	// 验证成交数据完整性
 	for i, trade := range trades {
 		if trade.TradeID == "" {
 			t.Errorf("Trade %d has empty TradeID", i)
@@ -112,7 +112,7 @@ func TestKuCoinGetTrades(t *testing.T) {
 	}
 }
 
-// TestKuCoinGetRecentTrades tests recent trades endpoint
+// TestKuCoinGetRecentTrades 测试近期成交端点
 func TestKuCoinGetRecentTrades(t *testing.T) {
 	trader := createKuCoinTestTrader(t)
 
@@ -129,9 +129,9 @@ func TestKuCoinGetRecentTrades(t *testing.T) {
 	}
 }
 
-// TestKuCoinTradeToRecord tests conversion to TradeRecord
+// TestKuCoinTradeToRecord 测试转换为 TradeRecord
 func TestKuCoinTradeToRecord(t *testing.T) {
-	// Test open_long
+	// 测试 open_long
 	trade1 := KuCoinTrade{
 		TradeID:     "test-trade-1",
 		Symbol:      "BTCUSDT",
@@ -147,7 +147,7 @@ func TestKuCoinTradeToRecord(t *testing.T) {
 		t.Errorf("open_long should have PositionSide=LONG, got %s", record1.PositionSide)
 	}
 
-	// Test close_long
+	// 测试 close_long
 	trade2 := KuCoinTrade{
 		TradeID:     "test-trade-2",
 		Symbol:      "BTCUSDT",
@@ -163,7 +163,7 @@ func TestKuCoinTradeToRecord(t *testing.T) {
 		t.Errorf("close_long should have PositionSide=LONG, got %s", record2.PositionSide)
 	}
 
-	// Test open_short
+	// 测试 open_short
 	trade3 := KuCoinTrade{
 		TradeID:     "test-trade-3",
 		Symbol:      "ETHUSDT",
@@ -179,7 +179,7 @@ func TestKuCoinTradeToRecord(t *testing.T) {
 		t.Errorf("open_short should have PositionSide=SHORT, got %s", record3.PositionSide)
 	}
 
-	// Test close_short
+	// 测试 close_short
 	trade4 := KuCoinTrade{
 		TradeID:     "test-trade-4",
 		Symbol:      "ETHUSDT",
@@ -198,7 +198,7 @@ func TestKuCoinTradeToRecord(t *testing.T) {
 	t.Logf("✅ TradeRecord conversion tests passed")
 }
 
-// TestKuCoinOrderActionDetermination tests that order action is correctly determined
+// TestKuCoinOrderActionDetermination 测试订单动作判断正确
 func TestKuCoinOrderActionDetermination(t *testing.T) {
 	trader := createKuCoinTestTrader(t)
 
@@ -208,7 +208,7 @@ func TestKuCoinOrderActionDetermination(t *testing.T) {
 		t.Fatalf("Failed to get trades: %v", err)
 	}
 
-	// Analyze trade patterns
+	// 分析成交模式
 	actionCounts := make(map[string]int)
 	for _, trade := range trades {
 		actionCounts[trade.OrderAction]++
@@ -219,11 +219,11 @@ func TestKuCoinOrderActionDetermination(t *testing.T) {
 		t.Logf("  %s: %d", action, count)
 	}
 
-	// Verify logical consistency:
-	// - BUY + open_long: opening a long position
-	// - BUY + close_short: closing a short position
-	// - SELL + open_short: opening a short position
-	// - SELL + close_long: closing a long position
+	// 验证逻辑一致性：
+	// - BUY + open_long：开多头仓位
+	// - BUY + close_short：平空头仓位
+	// - SELL + open_short：开空头仓位
+	// - SELL + close_long：平多头仓位
 	for i, trade := range trades {
 		switch trade.OrderAction {
 		case "open_long":
@@ -246,7 +246,7 @@ func TestKuCoinOrderActionDetermination(t *testing.T) {
 	}
 }
 
-// TestKuCoinPositionBuilding tests that trades can be used to build position state
+// TestKuCoinPositionBuilding 测试能用成交构建仓位状态
 func TestKuCoinPositionBuilding(t *testing.T) {
 	trader := createKuCoinTestTrader(t)
 
@@ -256,7 +256,7 @@ func TestKuCoinPositionBuilding(t *testing.T) {
 		t.Fatalf("Failed to get trades: %v", err)
 	}
 
-	// Group trades by symbol and build position state
+	// 按 symbol 分组成交并构建仓位状态
 	type PositionState struct {
 		LongQty    float64
 		ShortQty   float64
@@ -293,7 +293,7 @@ func TestKuCoinPositionBuilding(t *testing.T) {
 			symbol, pos.TradeCount, pos.LongQty, pos.ShortQty, pos.LongPnL, pos.ShortPnL)
 	}
 
-	// Now compare with actual positions from exchange
+	// 现在与交易所实际仓位比较
 	actualPositions, err := trader.GetPositions()
 	if err != nil {
 		t.Fatalf("Failed to get actual positions: %v", err)
@@ -308,11 +308,11 @@ func TestKuCoinPositionBuilding(t *testing.T) {
 	}
 }
 
-// TestKuCoinRawAPIResponse tests raw API response to verify field types
+// TestKuCoinRawAPIResponse 测试原始 API 响应以验证字段类型
 func TestKuCoinRawAPIResponse(t *testing.T) {
 	trader := createKuCoinTestTrader(t)
 
-	// Make raw request to fills endpoint
+	// 向 fills 端点发起原始请求
 	startTime := time.Now().Add(-24 * time.Hour)
 	path := fmt.Sprintf("%s?pageSize=10&startAt=%d", kucoinFillsPath, startTime.UnixMilli())
 
@@ -329,12 +329,12 @@ func TestKuCoinRawAPIResponse(t *testing.T) {
 	t.Logf("%s", response)
 }
 
-// TestKuCoinValueCalculation tests that calculated value (price * qty) matches API value
-// This is the key test to verify multiplier and qty calculation is correct
+// TestKuCoinValueCalculation 测试计算值（price * qty）与 API value 一致
+// 这是验证乘数和数量计算正确性的关键测试
 func TestKuCoinValueCalculation(t *testing.T) {
 	trader := createKuCoinTestTrader(t)
 
-	// Get raw API response to compare
+	// 获取原始 API 响应以比较
 	path := fmt.Sprintf("%s?pageSize=20", kucoinFillsPath)
 	data, err := trader.doRequest("GET", path, nil)
 	if err != nil {
@@ -343,25 +343,25 @@ func TestKuCoinValueCalculation(t *testing.T) {
 
 	var rawResponse struct {
 		Items []struct {
-			Symbol    string `json:"symbol"`
-			TradeId   string `json:"tradeId"`
-			Price     string `json:"price"`
-			Size      int64  `json:"size"`
-			Value     string `json:"value"` // This is the actual USDT value from API
-			Side      string `json:"side"`
+			Symbol  string `json:"symbol"`
+			TradeId string `json:"tradeId"`
+			Price   string `json:"price"`
+			Size    int64  `json:"size"`
+			Value   string `json:"value"` // 这是 API 返回的实际 USDT 价值
+			Side    string `json:"side"`
 		} `json:"items"`
 	}
 	if err := json.Unmarshal(data, &rawResponse); err != nil {
 		t.Fatalf("Failed to parse raw response: %v", err)
 	}
 
-	// Get trades via GetTrades
+	// 通过 GetTrades 获取成交
 	trades, err := trader.GetTrades(time.Time{}, 20)
 	if err != nil {
 		t.Fatalf("Failed to get trades: %v", err)
 	}
 
-	// Build a map of tradeID -> calculated value
+	// 构建 tradeID -> 计算值的 map
 	calculatedValues := make(map[string]float64)
 	for _, trade := range trades {
 		calculatedValues[trade.TradeID] = trade.FillPrice * trade.FillQty
@@ -385,7 +385,7 @@ func TestKuCoinValueCalculation(t *testing.T) {
 			continue
 		}
 
-		// Allow 1% tolerance for rounding
+		// 允许 1% 舍入容差
 		tolerance := apiValue * 0.01
 		diff := calculatedValue - apiValue
 		if diff < 0 {
@@ -407,7 +407,7 @@ func TestKuCoinValueCalculation(t *testing.T) {
 	}
 }
 
-// TestKuCoinEntryExitPrice tests that entry/exit prices are correctly captured
+// TestKuCoinEntryExitPrice 测试正确捕获入场/出场价
 func TestKuCoinEntryExitPrice(t *testing.T) {
 	trader := createKuCoinTestTrader(t)
 
@@ -416,7 +416,7 @@ func TestKuCoinEntryExitPrice(t *testing.T) {
 		t.Fatalf("Failed to get trades: %v", err)
 	}
 
-	// Group trades by symbol to track entry/exit
+	// 按 symbol 分组成交以跟踪入场/出场
 	type PositionTracker struct {
 		OpenTrades  []KuCoinTrade
 		CloseTrades []KuCoinTrade
@@ -442,7 +442,7 @@ func TestKuCoinEntryExitPrice(t *testing.T) {
 			continue
 		}
 
-		// Calculate weighted average entry price
+		// 计算加权平均入场价
 		var totalEntryValue, totalEntryQty float64
 		for _, trade := range pos.OpenTrades {
 			totalEntryValue += trade.FillPrice * trade.FillQty
@@ -453,7 +453,7 @@ func TestKuCoinEntryExitPrice(t *testing.T) {
 			avgEntryPrice = totalEntryValue / totalEntryQty
 		}
 
-		// Calculate weighted average exit price
+		// 计算加权平均出场价
 		var totalExitValue, totalExitQty float64
 		for _, trade := range pos.CloseTrades {
 			totalExitValue += trade.FillPrice * trade.FillQty
@@ -464,10 +464,10 @@ func TestKuCoinEntryExitPrice(t *testing.T) {
 			avgExitPrice = totalExitValue / totalExitQty
 		}
 
-		// Calculate P&L (simplified: (exit - entry) * qty for long)
+		// 计算盈亏（简化：多头为 (exit - entry) * qty）
 		pnl := 0.0
 		if totalEntryQty > 0 && totalExitQty > 0 {
-			// Use the smaller qty for P&L calculation
+			// 使用较小数量计算盈亏
 			closedQty := totalExitQty
 			if totalEntryQty < closedQty {
 				closedQty = totalEntryQty
@@ -482,13 +482,13 @@ func TestKuCoinEntryExitPrice(t *testing.T) {
 			len(pos.CloseTrades), totalExitQty, avgExitPrice, totalExitValue)
 		t.Logf("    Calculated P&L: %.4f USDT", pnl)
 
-		// Verify entry qty matches exit qty for closed positions
+		// 验证已平仓仓位的入场数量与出场数量匹配
 		if len(pos.OpenTrades) > 0 && len(pos.CloseTrades) > 0 {
 			qtyDiff := totalEntryQty - totalExitQty
 			if qtyDiff < 0 {
 				qtyDiff = -qtyDiff
 			}
-			tolerance := totalEntryQty * 0.001 // 0.1% tolerance
+			tolerance := totalEntryQty * 0.001 // 0.1% 容差
 			if qtyDiff > tolerance {
 				t.Logf("    ⚠️ Entry/Exit qty mismatch: %.6f", qtyDiff)
 			}
@@ -496,11 +496,11 @@ func TestKuCoinEntryExitPrice(t *testing.T) {
 	}
 }
 
-// TestKuCoinPnLCalculation tests P&L calculation against actual exchange data
+// TestKuCoinPnLCalculation 对照实际交易所数据测试盈亏计算
 func TestKuCoinPnLCalculation(t *testing.T) {
 	trader := createKuCoinTestTrader(t)
 
-	// Get current balance for reference
+	// 获取当前余额供参考
 	balance, err := trader.GetBalance()
 	if err != nil {
 		t.Logf("Warning: Could not get balance: %v", err)
@@ -515,15 +515,15 @@ func TestKuCoinPnLCalculation(t *testing.T) {
 		t.Fatalf("Failed to get trades: %v", err)
 	}
 
-	// Group by symbol and calculate P&L
+	// 按 symbol 分组并计算盈亏
 	type SymbolPnL struct {
-		Symbol       string
-		TotalFees    float64
-		GrossPnL     float64 // From price difference
-		NetPnL       float64 // Gross - fees
-		OpenQty      float64
-		CloseQty     float64
-		AvgOpenPrice float64
+		Symbol        string
+		TotalFees     float64
+		GrossPnL      float64 // 来自价格差
+		NetPnL        float64 // 毛收益减去手续费
+		OpenQty       float64
+		CloseQty      float64
+		AvgOpenPrice  float64
 		AvgClosePrice float64
 	}
 	pnlBySymbol := make(map[string]*SymbolPnL)
@@ -555,7 +555,7 @@ func TestKuCoinPnLCalculation(t *testing.T) {
 			closedQty = p.OpenQty
 		}
 
-		// For LONG: P&L = (exitPrice - entryPrice) * qty
+		// 多头：P&L = (exitPrice - entryPrice) * qty
 		if closedQty > 0 && p.AvgOpenPrice > 0 && p.AvgClosePrice > 0 {
 			p.GrossPnL = (p.AvgClosePrice - p.AvgOpenPrice) * closedQty
 			p.NetPnL = p.GrossPnL - p.TotalFees
@@ -579,11 +579,11 @@ func TestKuCoinPnLCalculation(t *testing.T) {
 	t.Logf("  Total Net P&L: %.4f USDT", totalNetPnL)
 }
 
-// TestKuCoinGetTradesDebug tests GetTrades with detailed debugging
+// TestKuCoinGetTradesDebug 带详细调试测试 GetTrades
 func TestKuCoinGetTradesDebug(t *testing.T) {
 	trader := createKuCoinTestTrader(t)
 
-	// Test with different time windows
+	// 测试不同时间窗口
 	timeWindows := []struct {
 		name     string
 		duration time.Duration
@@ -610,7 +610,7 @@ func TestKuCoinGetTradesDebug(t *testing.T) {
 			continue
 		}
 
-		// Parse to count items
+		// 解析并统计项目数
 		var resp struct {
 			TotalNum int `json:"totalNum"`
 			Items    []struct {

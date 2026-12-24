@@ -1,28 +1,28 @@
-# Grid Market Regime Detection Implementation Plan
+# 网格市场状态检测实施计划
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
+> **致 Claude：** 必需子技能：使用 superpowers:executing-plans 逐项实施本计划。
 
-**Goal:** Implement multi-period box indicators and 4-level ranging classification for grid trading with automatic parameter adjustment and breakout handling.
+**目标：** 为网格交易实现多周期箱体指标与 4 级震荡分类，并自动调整参数和处理突破。
 
-**Architecture:** Add Donchian channel calculation to market package, extend grid models with box/regime fields, implement breakout detection in auto_trader_grid, add risk control panel to frontend.
+**架构：** 在 market 包中增加唐奇安通道计算，为网格模型扩展箱体/市场状态字段，在 auto_trader_grid 中实现突破检测，并在前端添加风险控制面板。
 
-**Tech Stack:** Go (backend), React/TypeScript (frontend), GORM (database), 1-hour Kline data
+**技术栈：** Go（后端）、React/TypeScript（前端）、GORM（数据库）、1 小时 K 线数据
 
 ---
 
-## Task 1: Add Donchian Channel Calculation
+## 任务 1：添加唐奇安通道计算
 
-**Files:**
-- Modify: `market/data.go`
-- Test: `market/data_test.go`
+**涉及文件：**
+- 修改：`market/data.go`
+- 测试：`market/data_test.go`
 
-**Step 1: Write the failing test**
+**步骤 1：编写预期失败的测试**
 
-Add to `market/data_test.go`:
+在 `market/data_test.go` 中添加：
 
 ```go
 func TestCalculateDonchian(t *testing.T) {
-	// Create test klines with known high/low values
+	// 创建具有已知最高价/最低价的测试 K 线
 	klines := []Kline{
 		{High: 100, Low: 90},
 		{High: 105, Low: 88},
@@ -49,7 +49,7 @@ func TestCalculateDonchian_PartialPeriod(t *testing.T) {
 
 	upper, lower := calculateDonchian(klines, 10)
 
-	// Should use all available klines when period > len(klines)
+	// 当 period > len(klines) 时应使用所有可用 K 线
 	if upper != 105 {
 		t.Errorf("Expected upper = 105, got %v", upper)
 	}
@@ -59,23 +59,23 @@ func TestCalculateDonchian_PartialPeriod(t *testing.T) {
 }
 ```
 
-**Step 2: Run test to verify it fails**
+**步骤 2：运行测试并确认失败**
 
-Run: `cd /Users/yida/gopro/open-nofx && go test -v ./market/... -run TestCalculateDonchian`
-Expected: FAIL with "undefined: calculateDonchian"
+运行：`cd /Users/yida/gopro/open-nofx && go test -v ./market/... -run TestCalculateDonchian`
+预期：失败，报错 "undefined: calculateDonchian"
 
-**Step 3: Write minimal implementation**
+**步骤 3：编写最小实现**
 
-Add to `market/data.go`:
+在 `market/data.go` 中添加：
 
 ```go
-// calculateDonchian calculates Donchian channel (highest high, lowest low) for given period
+// calculateDonchian 计算指定周期的唐奇安通道（最高价、最低价）
 func calculateDonchian(klines []Kline, period int) (upper, lower float64) {
 	if len(klines) == 0 {
 		return 0, 0
 	}
 
-	// Use all available klines if period > len(klines)
+	// 如果 period > len(klines)，使用所有可用 K 线
 	start := len(klines) - period
 	if start < 0 {
 		start = 0
@@ -96,18 +96,18 @@ func calculateDonchian(klines []Kline, period int) (upper, lower float64) {
 	return upper, lower
 }
 
-// ExportCalculateDonchian exports calculateDonchian for testing
+// ExportCalculateDonchian 导出 calculateDonchian 供测试使用
 func ExportCalculateDonchian(klines []Kline, period int) (float64, float64) {
 	return calculateDonchian(klines, period)
 }
 ```
 
-**Step 4: Run test to verify it passes**
+**步骤 4：运行测试并确认通过**
 
-Run: `cd /Users/yida/gopro/open-nofx && go test -v ./market/... -run TestCalculateDonchian`
-Expected: PASS
+运行：`cd /Users/yida/gopro/open-nofx && go test -v ./market/... -run TestCalculateDonchian`
+预期：通过
 
-**Step 5: Commit**
+**步骤 5：提交**
 
 ```bash
 git add market/data.go market/data_test.go
@@ -116,35 +116,35 @@ git commit -m "feat(market): add Donchian channel calculation"
 
 ---
 
-## Task 2: Add Box Data Types
+## 任务 2：添加箱体数据类型
 
-**Files:**
-- Modify: `market/types.go`
+**涉及文件：**
+- 修改：`market/types.go`
 
-**Step 1: Add BoxData struct**
+**步骤 1：添加 BoxData 结构体**
 
-Add to `market/types.go`:
+在 `market/types.go` 中添加：
 
 ```go
-// BoxData represents multi-period Donchian channel (box) data
+// BoxData 表示多周期唐奇安通道（箱体）数据
 type BoxData struct {
-	// Short-term box (72 1h candles = 3 days)
+	// 短期箱体（72 根 1 小时 K 线 = 3 天）
 	ShortUpper float64 `json:"short_upper"`
 	ShortLower float64 `json:"short_lower"`
 
-	// Mid-term box (240 1h candles = 10 days)
+	// 中期箱体（240 根 1 小时 K 线 = 10 天）
 	MidUpper float64 `json:"mid_upper"`
 	MidLower float64 `json:"mid_lower"`
 
-	// Long-term box (500 1h candles = ~21 days)
+	// 长期箱体（500 根 1 小时 K 线 = 约 21 天）
 	LongUpper float64 `json:"long_upper"`
 	LongLower float64 `json:"long_lower"`
 
-	// Current price position relative to boxes
+	// 当前价格相对于各箱体的位置
 	CurrentPrice float64 `json:"current_price"`
 }
 
-// RegimeLevel represents the ranging classification level
+// RegimeLevel 表示震荡分类等级
 type RegimeLevel string
 
 const (
@@ -155,7 +155,7 @@ const (
 	RegimeLevelTrending RegimeLevel = "trending" // 趋势
 )
 
-// BreakoutLevel represents which box level has been broken
+// BreakoutLevel 表示已突破哪个箱体级别
 type BreakoutLevel string
 
 const (
@@ -166,7 +166,7 @@ const (
 )
 ```
 
-**Step 2: Commit**
+**步骤 2：提交**
 
 ```bash
 git add market/types.go
@@ -175,23 +175,23 @@ git commit -m "feat(market): add BoxData and RegimeLevel types"
 
 ---
 
-## Task 3: Add GetBoxData Function
+## 任务 3：添加 GetBoxData 函数
 
-**Files:**
-- Modify: `market/data.go`
-- Test: `market/data_test.go`
+**涉及文件：**
+- 修改：`market/data.go`
+- 测试：`market/data_test.go`
 
-**Step 1: Write the failing test**
+**步骤 1：编写预期失败的测试**
 
-Add to `market/data_test.go`:
+在 `market/data_test.go` 中添加：
 
 ```go
 func TestGetBoxData(t *testing.T) {
-	// This test requires mocking kline data source
-	// For now, test the internal calculation logic
+	// 此测试需要 mock K 线数据源
+	// 当前先测试内部计算逻辑
 	klines := make([]Kline, 500)
 	for i := 0; i < 500; i++ {
-		// Create synthetic price data
+		// 创建合成价格数据
 		basePrice := 100.0
 		klines[i] = Kline{
 			High: basePrice + float64(i%10),
@@ -216,14 +216,14 @@ func TestGetBoxData(t *testing.T) {
 }
 ```
 
-**Step 2: Run test to verify it fails**
+**步骤 2：运行测试并确认失败**
 
-Run: `cd /Users/yida/gopro/open-nofx && go test -v ./market/... -run TestGetBoxData`
-Expected: FAIL with "undefined: calculateBoxData"
+运行：`cd /Users/yida/gopro/open-nofx && go test -v ./market/... -run TestGetBoxData`
+预期：失败，报错 "undefined: calculateBoxData"
 
-**Step 3: Write minimal implementation**
+**步骤 3：编写最小实现**
 
-Add to `market/data.go`:
+在 `market/data.go` 中添加：
 
 ```go
 const (
@@ -232,7 +232,7 @@ const (
 	LongBoxPeriod  = 500 // ~21 days of 1h candles
 )
 
-// calculateBoxData calculates multi-period box data from klines
+// calculateBoxData 根据 K 线计算多周期箱体数据
 func calculateBoxData(klines []Kline, currentPrice float64) *BoxData {
 	box := &BoxData{
 		CurrentPrice: currentPrice,
@@ -249,11 +249,11 @@ func calculateBoxData(klines []Kline, currentPrice float64) *BoxData {
 	return box
 }
 
-// GetBoxData fetches 1h klines and calculates box data for a symbol
+// GetBoxData 获取 1 小时 K 线并计算 symbol 的箱体数据
 func GetBoxData(symbol string) (*BoxData, error) {
 	symbol = Normalize(symbol)
 
-	// Fetch 500 1h klines
+	// 获取 500 根 1 小时 K 线
 	var klines []Kline
 	var err error
 
@@ -277,12 +277,12 @@ func GetBoxData(symbol string) (*BoxData, error) {
 }
 ```
 
-**Step 4: Run test to verify it passes**
+**步骤 4：运行测试并确认通过**
 
-Run: `cd /Users/yida/gopro/open-nofx && go test -v ./market/... -run TestGetBoxData`
-Expected: PASS
+运行：`cd /Users/yida/gopro/open-nofx && go test -v ./market/... -run TestGetBoxData`
+预期：通过
 
-**Step 5: Commit**
+**步骤 5：提交**
 
 ```bash
 git add market/data.go market/data_test.go
@@ -291,35 +291,35 @@ git commit -m "feat(market): add GetBoxData for multi-period box calculation"
 
 ---
 
-## Task 4: Update GridConfigModel with Box Parameters
+## 任务 4：更新 GridConfigModel 的箱体参数
 
-**Files:**
-- Modify: `store/grid.go`
+**涉及文件：**
+- 修改：`store/grid.go`
 
-**Step 1: Add new fields to GridConfigModel**
+**步骤 1：向 GridConfigModel 添加新字段**
 
-Add fields after `TrendResumeThreshold` in `store/grid.go`:
+在 `store/grid.go` 的 `TrendResumeThreshold` 后添加字段：
 
 ```go
-	// Box indicator periods (1h candles)
+	// 箱体指标周期（1 小时 K 线）
 	ShortBoxPeriod int `json:"short_box_period" gorm:"default:72"`  // 3 days
 	MidBoxPeriod   int `json:"mid_box_period" gorm:"default:240"`   // 10 days
 	LongBoxPeriod  int `json:"long_box_period" gorm:"default:500"`  // 21 days
 
-	// Effective leverage limits by regime level
+	// 各市场状态等级的有效杠杆上限
 	NarrowRegimeLeverage   int `json:"narrow_regime_leverage" gorm:"default:2"`
 	StandardRegimeLeverage int `json:"standard_regime_leverage" gorm:"default:4"`
 	WideRegimeLeverage     int `json:"wide_regime_leverage" gorm:"default:3"`
 	VolatileRegimeLeverage int `json:"volatile_regime_leverage" gorm:"default:2"`
 
-	// Position limits by regime level (percentage of total investment)
+	// 各市场状态等级的仓位上限（占总投入的百分比）
 	NarrowRegimePositionPct   float64 `json:"narrow_regime_position_pct" gorm:"default:40"`
 	StandardRegimePositionPct float64 `json:"standard_regime_position_pct" gorm:"default:70"`
 	WideRegimePositionPct     float64 `json:"wide_regime_position_pct" gorm:"default:60"`
 	VolatileRegimePositionPct float64 `json:"volatile_regime_position_pct" gorm:"default:40"`
 ```
 
-**Step 2: Commit**
+**步骤 2：提交**
 
 ```bash
 git add store/grid.go
@@ -328,20 +328,20 @@ git commit -m "feat(store): add box period and regime leverage fields to GridCon
 
 ---
 
-## Task 5: Update GridInstanceModel with Box State
+## 任务 5：更新 GridInstanceModel 的箱体状态
 
-**Files:**
-- Modify: `store/grid.go`
+**涉及文件：**
+- 修改：`store/grid.go`
 
-**Step 1: Add new fields to GridInstanceModel**
+**步骤 1：向 GridInstanceModel 添加新字段**
 
-Add fields after `ConsecutiveTrending` in `store/grid.go`:
+在 `store/grid.go` 的 `ConsecutiveTrending` 后添加字段：
 
 ```go
-	// Current regime level (narrow/standard/wide/volatile/trending)
+	// 当前市场状态等级（narrow/standard/wide/volatile/trending）
 	CurrentRegimeLevel string `json:"current_regime_level" gorm:"default:standard"`
 
-	// Box state
+	// 箱体状态
 	ShortBoxUpper float64 `json:"short_box_upper"`
 	ShortBoxLower float64 `json:"short_box_lower"`
 	MidBoxUpper   float64 `json:"mid_box_upper"`
@@ -349,17 +349,17 @@ Add fields after `ConsecutiveTrending` in `store/grid.go`:
 	LongBoxUpper  float64 `json:"long_box_upper"`
 	LongBoxLower  float64 `json:"long_box_lower"`
 
-	// Breakout state
+	// 突破状态
 	BreakoutLevel        string    `json:"breakout_level" gorm:"default:none"` // none/short/mid/long
 	BreakoutDirection    string    `json:"breakout_direction"`                 // up/down
 	BreakoutConfirmCount int       `json:"breakout_confirm_count" gorm:"default:0"`
 	BreakoutStartTime    time.Time `json:"breakout_start_time"`
 
-	// Position adjustment due to breakout
+	// 因突破而进行的仓位调整
 	PositionReductionPct float64 `json:"position_reduction_pct" gorm:"default:0"` // 0 = normal, 50 = reduced
 ```
 
-**Step 2: Commit**
+**步骤 2：提交**
 
 ```bash
 git add store/grid.go
@@ -368,15 +368,15 @@ git commit -m "feat(store): add box state and breakout fields to GridInstanceMod
 
 ---
 
-## Task 6: Add Regime Level Classification
+## 任务 6：添加市场状态等级分类
 
-**Files:**
-- Create: `trader/grid_regime.go`
-- Test: `trader/grid_regime_test.go`
+**涉及文件：**
+- 新建：`trader/grid_regime.go`
+- 测试：`trader/grid_regime_test.go`
 
-**Step 1: Write the failing test**
+**步骤 1：编写预期失败的测试**
 
-Create `trader/grid_regime_test.go`:
+新建 `trader/grid_regime_test.go`：
 
 ```go
 package trader
@@ -410,44 +410,44 @@ func TestClassifyRegimeLevel(t *testing.T) {
 }
 ```
 
-**Step 2: Run test to verify it fails**
+**步骤 2：运行测试并确认失败**
 
-Run: `cd /Users/yida/gopro/open-nofx && go test -v ./trader/... -run TestClassifyRegimeLevel`
-Expected: FAIL with "undefined: classifyRegimeLevel"
+运行：`cd /Users/yida/gopro/open-nofx && go test -v ./trader/... -run TestClassifyRegimeLevel`
+预期：失败，报错 "undefined: classifyRegimeLevel"
 
-**Step 3: Write minimal implementation**
+**步骤 3：编写最小实现**
 
-Create `trader/grid_regime.go`:
+新建 `trader/grid_regime.go`：
 
 ```go
 package trader
 
 import "nofx/market"
 
-// classifyRegimeLevel determines the regime level based on market indicators
-// bollingerWidth: Bollinger band width as percentage
-// atr14Pct: ATR14 as percentage of current price
+// classifyRegimeLevel 根据市场指标确定市场状态等级
+// bollingerWidth：布林带宽度百分比
+// atr14Pct：ATR14 占当前价格的百分比
 func classifyRegimeLevel(bollingerWidth, atr14Pct float64) market.RegimeLevel {
-	// Narrow: Bollinger < 2%, ATR < 1%
+	// 窄幅：Bollinger < 2%，ATR < 1%
 	if bollingerWidth < 2.0 && atr14Pct < 1.0 {
 		return market.RegimeLevelNarrow
 	}
 
-	// Standard: Bollinger 2-3%, ATR 1-2%
+	// 标准：Bollinger 2-3%，ATR 1-2%
 	if bollingerWidth <= 3.0 && atr14Pct <= 2.0 {
 		return market.RegimeLevelStandard
 	}
 
-	// Wide: Bollinger 3-4%, ATR 2-3%
+	// 宽幅：Bollinger 3-4%，ATR 2-3%
 	if bollingerWidth <= 4.0 && atr14Pct <= 3.0 {
 		return market.RegimeLevelWide
 	}
 
-	// Volatile: Bollinger > 4%, ATR > 3%
+	// 高波动：Bollinger > 4%，ATR > 3%
 	return market.RegimeLevelVolatile
 }
 
-// getRegimeLeverageLimit returns the effective leverage limit for a regime level
+// getRegimeLeverageLimit 返回市场状态等级的有效杠杆上限
 func getRegimeLeverageLimit(level market.RegimeLevel, config *store.GridStrategyConfig) int {
 	switch level {
 	case market.RegimeLevelNarrow:
@@ -463,7 +463,7 @@ func getRegimeLeverageLimit(level market.RegimeLevel, config *store.GridStrategy
 	}
 }
 
-// getRegimePositionLimit returns the position limit percentage for a regime level
+// getRegimePositionLimit 返回市场状态等级的仓位上限百分比
 func getRegimePositionLimit(level market.RegimeLevel, config *store.GridStrategyConfig) float64 {
 	switch level {
 	case market.RegimeLevelNarrow:
@@ -480,12 +480,12 @@ func getRegimePositionLimit(level market.RegimeLevel, config *store.GridStrategy
 }
 ```
 
-**Step 4: Run test to verify it passes**
+**步骤 4：运行测试并确认通过**
 
-Run: `cd /Users/yida/gopro/open-nofx && go test -v ./trader/... -run TestClassifyRegimeLevel`
-Expected: PASS
+运行：`cd /Users/yida/gopro/open-nofx && go test -v ./trader/... -run TestClassifyRegimeLevel`
+预期：通过
 
-**Step 5: Commit**
+**步骤 5：提交**
 
 ```bash
 git add trader/grid_regime.go trader/grid_regime_test.go
@@ -494,15 +494,15 @@ git commit -m "feat(trader): add regime level classification"
 
 ---
 
-## Task 7: Add Breakout Detection
+## 任务 7：添加突破检测
 
-**Files:**
-- Modify: `trader/grid_regime.go`
-- Test: `trader/grid_regime_test.go`
+**涉及文件：**
+- 修改：`trader/grid_regime.go`
+- 测试：`trader/grid_regime_test.go`
 
-**Step 1: Write the failing test**
+**步骤 1：编写预期失败的测试**
 
-Add to `trader/grid_regime_test.go`:
+在 `trader/grid_regime_test.go` 中添加：
 
 ```go
 func TestDetectBoxBreakout(t *testing.T) {
@@ -516,27 +516,27 @@ func TestDetectBoxBreakout(t *testing.T) {
 		CurrentPrice: 95,
 	}
 
-	// No breakout
+	// 无突破
 	level, direction := detectBoxBreakout(box)
 	if level != market.BreakoutNone {
 		t.Errorf("Expected no breakout, got %v", level)
 	}
 
-	// Short breakout up
+	// 短期箱体向上突破
 	box.CurrentPrice = 101
 	level, direction = detectBoxBreakout(box)
 	if level != market.BreakoutShort || direction != "up" {
 		t.Errorf("Expected short breakout up, got %v %v", level, direction)
 	}
 
-	// Mid breakout down
+	// 中期箱体向下突破
 	box.CurrentPrice = 84
 	level, direction = detectBoxBreakout(box)
 	if level != market.BreakoutMid || direction != "down" {
 		t.Errorf("Expected mid breakout down, got %v %v", level, direction)
 	}
 
-	// Long breakout up
+	// 长期箱体向上突破
 	box.CurrentPrice = 112
 	level, direction = detectBoxBreakout(box)
 	if level != market.BreakoutLong || direction != "up" {
@@ -545,22 +545,22 @@ func TestDetectBoxBreakout(t *testing.T) {
 }
 ```
 
-**Step 2: Run test to verify it fails**
+**步骤 2：运行测试并确认失败**
 
-Run: `cd /Users/yida/gopro/open-nofx && go test -v ./trader/... -run TestDetectBoxBreakout`
-Expected: FAIL with "undefined: detectBoxBreakout"
+运行：`cd /Users/yida/gopro/open-nofx && go test -v ./trader/... -run TestDetectBoxBreakout`
+预期：失败，报错 "undefined: detectBoxBreakout"
 
-**Step 3: Write minimal implementation**
+**步骤 3：编写最小实现**
 
-Add to `trader/grid_regime.go`:
+在 `trader/grid_regime.go` 中添加：
 
 ```go
-// detectBoxBreakout checks if price has broken out of any box level
-// Returns the highest breakout level and direction
+// detectBoxBreakout 检查价格是否突破任一箱体级别
+// 返回最高突破级别和方向
 func detectBoxBreakout(box *market.BoxData) (market.BreakoutLevel, string) {
 	price := box.CurrentPrice
 
-	// Check long box first (highest priority)
+	// 先检查长期箱体（最高优先级）
 	if price > box.LongUpper {
 		return market.BreakoutLong, "up"
 	}
@@ -568,7 +568,7 @@ func detectBoxBreakout(box *market.BoxData) (market.BreakoutLevel, string) {
 		return market.BreakoutLong, "down"
 	}
 
-	// Check mid box
+	// 检查中期箱体
 	if price > box.MidUpper {
 		return market.BreakoutMid, "up"
 	}
@@ -576,7 +576,7 @@ func detectBoxBreakout(box *market.BoxData) (market.BreakoutLevel, string) {
 		return market.BreakoutMid, "down"
 	}
 
-	// Check short box
+	// 检查短期箱体
 	if price > box.ShortUpper {
 		return market.BreakoutShort, "up"
 	}
@@ -588,12 +588,12 @@ func detectBoxBreakout(box *market.BoxData) (market.BreakoutLevel, string) {
 }
 ```
 
-**Step 4: Run test to verify it passes**
+**步骤 4：运行测试并确认通过**
 
-Run: `cd /Users/yida/gopro/open-nofx && go test -v ./trader/... -run TestDetectBoxBreakout`
-Expected: PASS
+运行：`cd /Users/yida/gopro/open-nofx && go test -v ./trader/... -run TestDetectBoxBreakout`
+预期：通过
 
-**Step 5: Commit**
+**步骤 5：提交**
 
 ```bash
 git add trader/grid_regime.go trader/grid_regime_test.go
@@ -602,15 +602,15 @@ git commit -m "feat(trader): add box breakout detection"
 
 ---
 
-## Task 8: Add Breakout Confirmation Logic
+## 任务 8：添加突破确认逻辑
 
-**Files:**
-- Modify: `trader/grid_regime.go`
-- Test: `trader/grid_regime_test.go`
+**涉及文件：**
+- 修改：`trader/grid_regime.go`
+- 测试：`trader/grid_regime_test.go`
 
-**Step 1: Write the failing test**
+**步骤 1：编写预期失败的测试**
 
-Add to `trader/grid_regime_test.go`:
+在 `trader/grid_regime_test.go` 中添加：
 
 ```go
 func TestBreakoutConfirmation(t *testing.T) {
@@ -620,25 +620,25 @@ func TestBreakoutConfirmation(t *testing.T) {
 		ConfirmCount: 0,
 	}
 
-	// First confirmation
+	// 首次确认
 	confirmed := confirmBreakout(state, market.BreakoutShort, "up")
 	if confirmed || state.ConfirmCount != 1 {
 		t.Errorf("Expected not confirmed, count=1, got confirmed=%v count=%d", confirmed, state.ConfirmCount)
 	}
 
-	// Second confirmation
+	// 第二次确认
 	confirmed = confirmBreakout(state, market.BreakoutShort, "up")
 	if confirmed || state.ConfirmCount != 2 {
 		t.Errorf("Expected not confirmed, count=2, got confirmed=%v count=%d", confirmed, state.ConfirmCount)
 	}
 
-	// Third confirmation - should confirm
+	// 第三次确认 —— 应确认突破
 	confirmed = confirmBreakout(state, market.BreakoutShort, "up")
 	if !confirmed || state.ConfirmCount != 3 {
 		t.Errorf("Expected confirmed, count=3, got confirmed=%v count=%d", confirmed, state.ConfirmCount)
 	}
 
-	// Reset on price return
+	// 价格回归时重置
 	state.ConfirmCount = 2
 	confirmed = confirmBreakout(state, market.BreakoutNone, "")
 	if state.ConfirmCount != 0 {
@@ -647,19 +647,19 @@ func TestBreakoutConfirmation(t *testing.T) {
 }
 ```
 
-**Step 2: Run test to verify it fails**
+**步骤 2：运行测试并确认失败**
 
-Run: `cd /Users/yida/gopro/open-nofx && go test -v ./trader/... -run TestBreakoutConfirmation`
-Expected: FAIL with "undefined: BreakoutState"
+运行：`cd /Users/yida/gopro/open-nofx && go test -v ./trader/... -run TestBreakoutConfirmation`
+预期：失败，报错 "undefined: BreakoutState"
 
-**Step 3: Write minimal implementation**
+**步骤 3：编写最小实现**
 
-Add to `trader/grid_regime.go`:
+在 `trader/grid_regime.go` 中添加：
 
 ```go
 const BreakoutConfirmRequired = 3 // 3 candles to confirm breakout
 
-// BreakoutState tracks the current breakout state
+// BreakoutState 跟踪当前突破状态
 type BreakoutState struct {
 	Level        market.BreakoutLevel
 	Direction    string
@@ -667,9 +667,9 @@ type BreakoutState struct {
 	StartTime    time.Time
 }
 
-// confirmBreakout updates breakout state and returns true if breakout is confirmed
+// confirmBreakout 更新突破状态，确认突破时返回 true
 func confirmBreakout(state *BreakoutState, currentLevel market.BreakoutLevel, direction string) bool {
-	// If price returned to box, reset state
+	// 如果价格回到箱体内，重置状态
 	if currentLevel == market.BreakoutNone {
 		state.ConfirmCount = 0
 		state.Level = market.BreakoutNone
@@ -677,11 +677,11 @@ func confirmBreakout(state *BreakoutState, currentLevel market.BreakoutLevel, di
 		return false
 	}
 
-	// If same breakout continues, increment count
+	// 如果同一突破持续，增加计数
 	if state.Level == currentLevel && state.Direction == direction {
 		state.ConfirmCount++
 	} else {
-		// New breakout, reset count
+		// 新的突破，重置计数
 		state.Level = currentLevel
 		state.Direction = direction
 		state.ConfirmCount = 1
@@ -692,12 +692,12 @@ func confirmBreakout(state *BreakoutState, currentLevel market.BreakoutLevel, di
 }
 ```
 
-**Step 4: Run test to verify it passes**
+**步骤 4：运行测试并确认通过**
 
-Run: `cd /Users/yida/gopro/open-nofx && go test -v ./trader/... -run TestBreakoutConfirmation`
-Expected: PASS
+运行：`cd /Users/yida/gopro/open-nofx && go test -v ./trader/... -run TestBreakoutConfirmation`
+预期：通过
 
-**Step 5: Commit**
+**步骤 5：提交**
 
 ```bash
 git add trader/grid_regime.go trader/grid_regime_test.go
@@ -706,15 +706,15 @@ git commit -m "feat(trader): add breakout confirmation logic"
 
 ---
 
-## Task 9: Add Breakout Handler
+## 任务 9：添加突破处理器
 
-**Files:**
-- Modify: `trader/grid_regime.go`
-- Test: `trader/grid_regime_test.go`
+**涉及文件：**
+- 修改：`trader/grid_regime.go`
+- 测试：`trader/grid_regime_test.go`
 
-**Step 1: Write the failing test**
+**步骤 1：编写预期失败的测试**
 
-Add to `trader/grid_regime_test.go`:
+在 `trader/grid_regime_test.go` 中添加：
 
 ```go
 func TestGetBreakoutAction(t *testing.T) {
@@ -739,17 +739,17 @@ func TestGetBreakoutAction(t *testing.T) {
 }
 ```
 
-**Step 2: Run test to verify it fails**
+**步骤 2：运行测试并确认失败**
 
-Run: `cd /Users/yida/gopro/open-nofx && go test -v ./trader/... -run TestGetBreakoutAction`
-Expected: FAIL with "undefined: BreakoutAction"
+运行：`cd /Users/yida/gopro/open-nofx && go test -v ./trader/... -run TestGetBreakoutAction`
+预期：失败，报错 "undefined: BreakoutAction"
 
-**Step 3: Write minimal implementation**
+**步骤 3：编写最小实现**
 
-Add to `trader/grid_regime.go`:
+在 `trader/grid_regime.go` 中添加：
 
 ```go
-// BreakoutAction represents the action to take on breakout
+// BreakoutAction 表示突破时应采取的动作
 type BreakoutAction int
 
 const (
@@ -759,7 +759,7 @@ const (
 	BreakoutActionCloseAll       // Long box breakout: pause + cancel + close all
 )
 
-// getBreakoutAction returns the appropriate action for a breakout level
+// getBreakoutAction 返回突破级别对应的动作
 func getBreakoutAction(level market.BreakoutLevel) BreakoutAction {
 	switch level {
 	case market.BreakoutShort:
@@ -774,12 +774,12 @@ func getBreakoutAction(level market.BreakoutLevel) BreakoutAction {
 }
 ```
 
-**Step 4: Run test to verify it passes**
+**步骤 4：运行测试并确认通过**
 
-Run: `cd /Users/yida/gopro/open-nofx && go test -v ./trader/... -run TestGetBreakoutAction`
-Expected: PASS
+运行：`cd /Users/yida/gopro/open-nofx && go test -v ./trader/... -run TestGetBreakoutAction`
+预期：通过
 
-**Step 5: Commit**
+**步骤 5：提交**
 
 ```bash
 git add trader/grid_regime.go trader/grid_regime_test.go
@@ -788,49 +788,49 @@ git commit -m "feat(trader): add breakout action handler"
 
 ---
 
-## Task 10: Integrate Breakout Detection into Grid Cycle
+## 任务 10：将突破检测集成到网格周期
 
-**Files:**
-- Modify: `trader/auto_trader_grid.go`
+**涉及文件：**
+- 修改：`trader/auto_trader_grid.go`
 
-**Step 1: Add checkBoxBreakout method**
+**步骤 1：添加 checkBoxBreakout 方法**
 
-Add to `trader/auto_trader_grid.go` after `checkBreakout` function:
+在 `trader/auto_trader_grid.go` 的 `checkBreakout` 函数后添加：
 
 ```go
-// checkBoxBreakout checks for multi-period box breakouts and takes appropriate action
+// checkBoxBreakout 检查多周期箱体突破并采取相应动作
 func (at *AutoTrader) checkBoxBreakout() error {
 	gridConfig := at.config.StrategyConfig.GridConfig
 	if gridConfig == nil {
 		return nil
 	}
 
-	// Get box data
+	// 获取箱体数据
 	box, err := market.GetBoxData(gridConfig.Symbol)
 	if err != nil {
 		logger.Infof("Failed to get box data: %v", err)
 		return nil // Non-fatal, continue with other checks
 	}
 
-	// Update instance with box values
+	// 用箱体值更新实例
 	at.gridState.mu.Lock()
-	// Store box values in grid state for reference
+	// 将箱体值存入网格状态供参考
 	at.gridState.mu.Unlock()
 
-	// Detect breakout
+	// 检测突破
 	breakoutLevel, direction := detectBoxBreakout(box)
 
-	// Get current breakout state from instance
+	// 从实例获取当前突破状态
 	state := &BreakoutState{
 		Level:        market.BreakoutLevel(at.gridState.BreakoutLevel),
 		Direction:    at.gridState.BreakoutDirection,
 		ConfirmCount: at.gridState.BreakoutConfirmCount,
 	}
 
-	// Check if breakout is confirmed (3 candles)
+	// 检查突破是否确认（3 根 K 线）
 	confirmed := confirmBreakout(state, breakoutLevel, direction)
 
-	// Update grid state
+	// 更新网格状态
 	at.gridState.mu.Lock()
 	at.gridState.BreakoutLevel = string(state.Level)
 	at.gridState.BreakoutDirection = state.Direction
@@ -841,18 +841,18 @@ func (at *AutoTrader) checkBoxBreakout() error {
 		return nil
 	}
 
-	// Take action based on breakout level
+	// 根据突破级别采取动作
 	action := getBreakoutAction(breakoutLevel)
 	return at.executeBreakoutAction(action)
 }
 
-// executeBreakoutAction executes the appropriate action for a breakout
+// executeBreakoutAction 执行突破的相应动作
 func (at *AutoTrader) executeBreakoutAction(action BreakoutAction) error {
 	gridConfig := at.config.StrategyConfig.GridConfig
 
 	switch action {
 	case BreakoutActionReducePosition:
-		// Short box breakout: reduce position to 50%
+		// 短期箱体突破：仓位降至 50%
 		logger.Infof("Short box breakout confirmed, reducing position to 50%%")
 		at.gridState.mu.Lock()
 		at.gridState.PositionReductionPct = 50
@@ -860,7 +860,7 @@ func (at *AutoTrader) executeBreakoutAction(action BreakoutAction) error {
 		return nil
 
 	case BreakoutActionPauseGrid:
-		// Mid box breakout: pause grid + cancel orders
+		// 中期箱体突破：暂停网格 + 撤销订单
 		logger.Infof("Mid box breakout confirmed, pausing grid and canceling orders")
 		at.gridState.mu.Lock()
 		at.gridState.IsPaused = true
@@ -868,7 +868,7 @@ func (at *AutoTrader) executeBreakoutAction(action BreakoutAction) error {
 		return at.cancelAllGridOrders()
 
 	case BreakoutActionCloseAll:
-		// Long box breakout: pause + cancel + close all
+		// 长期箱体突破：暂停 + 撤单 + 全部平仓
 		logger.Infof("Long box breakout confirmed, closing all positions")
 		at.gridState.mu.Lock()
 		at.gridState.IsPaused = true
@@ -882,7 +882,7 @@ func (at *AutoTrader) executeBreakoutAction(action BreakoutAction) error {
 	return nil
 }
 
-// closeAllPositions closes all open positions
+// closeAllPositions 关闭所有未平仓仓位
 func (at *AutoTrader) closeAllPositions() error {
 	gridConfig := at.config.StrategyConfig.GridConfig
 
@@ -916,18 +916,18 @@ func (at *AutoTrader) closeAllPositions() error {
 }
 ```
 
-**Step 2: Add checkBoxBreakout call to RunGridCycle**
+**步骤 2：在 RunGridCycle 中调用 checkBoxBreakout**
 
-In `RunGridCycle`, add after existing breakout check:
+在 `RunGridCycle` 中，于现有突破检查后添加：
 
 ```go
-	// Check multi-period box breakout
+	// 检查多周期箱体突破
 	if err := at.checkBoxBreakout(); err != nil {
 		logger.Infof("Box breakout check error: %v", err)
 	}
 ```
 
-**Step 3: Commit**
+**步骤 3：提交**
 
 ```bash
 git add trader/auto_trader_grid.go
@@ -936,17 +936,17 @@ git commit -m "feat(trader): integrate box breakout detection into grid cycle"
 
 ---
 
-## Task 11: Add False Breakout Recovery
+## 任务 11：添加假突破恢复
 
-**Files:**
-- Modify: `trader/auto_trader_grid.go`
+**涉及文件：**
+- 修改：`trader/auto_trader_grid.go`
 
-**Step 1: Add recovery logic**
+**步骤 1：添加恢复逻辑**
 
-Add to `trader/auto_trader_grid.go`:
+在 `trader/auto_trader_grid.go` 中添加：
 
 ```go
-// checkFalseBreakoutRecovery checks if price has returned to box after breakout
+// checkFalseBreakoutRecovery 检查突破后价格是否回到箱体内
 func (at *AutoTrader) checkFalseBreakoutRecovery() error {
 	gridConfig := at.config.StrategyConfig.GridConfig
 	if gridConfig == nil {
@@ -959,18 +959,18 @@ func (at *AutoTrader) checkFalseBreakoutRecovery() error {
 	positionReduction := at.gridState.PositionReductionPct
 	at.gridState.mu.RUnlock()
 
-	// Only check if we had a breakout
+	// 仅当发生过突破时检查
 	if breakoutLevel == string(market.BreakoutNone) && positionReduction == 0 && !isPaused {
 		return nil
 	}
 
-	// Get current box data
+	// 获取当前箱体数据
 	box, err := market.GetBoxData(gridConfig.Symbol)
 	if err != nil {
 		return nil
 	}
 
-	// Check if price is back inside the long box
+	// 检查价格是否回到长期箱体内
 	if box.CurrentPrice >= box.LongLower && box.CurrentPrice <= box.LongUpper {
 		logger.Infof("Price returned to box, recovering with 50%% position")
 
@@ -987,16 +987,16 @@ func (at *AutoTrader) checkFalseBreakoutRecovery() error {
 }
 ```
 
-**Step 2: Add call in RunGridCycle**
+**步骤 2：在 RunGridCycle 中添加调用**
 
 ```go
-	// Check for false breakout recovery
+	// 检查假突破恢复
 	if err := at.checkFalseBreakoutRecovery(); err != nil {
 		logger.Infof("False breakout recovery check error: %v", err)
 	}
 ```
 
-**Step 3: Commit**
+**步骤 3：提交**
 
 ```bash
 git add trader/auto_trader_grid.go
@@ -1005,17 +1005,17 @@ git commit -m "feat(trader): add false breakout recovery logic"
 
 ---
 
-## Task 12: Update GridState with Box Fields
+## 任务 12：更新 GridState 的箱体字段
 
-**Files:**
-- Modify: `trader/auto_trader_grid.go`
+**涉及文件：**
+- 修改：`trader/auto_trader_grid.go`
 
-**Step 1: Add box fields to GridState struct**
+**步骤 1：向 GridState 结构体添加箱体字段**
 
-Add to `GridState` struct in `trader/auto_trader_grid.go`:
+在 `trader/auto_trader_grid.go` 的 `GridState` 结构体中添加：
 
 ```go
-	// Box state
+	// 箱体状态
 	ShortBoxUpper float64
 	ShortBoxLower float64
 	MidBoxUpper   float64
@@ -1023,19 +1023,19 @@ Add to `GridState` struct in `trader/auto_trader_grid.go`:
 	LongBoxUpper  float64
 	LongBoxLower  float64
 
-	// Breakout state
+	// 突破状态
 	BreakoutLevel        string
 	BreakoutDirection    string
 	BreakoutConfirmCount int
 
-	// Position reduction (0 = normal, 50 = reduced after false breakout)
+	// 仓位缩减（0 = 正常，50 = 假突破后已缩减）
 	PositionReductionPct float64
 
-	// Current regime level
+	// 当前市场状态等级
 	CurrentRegimeLevel string
 ```
 
-**Step 2: Commit**
+**步骤 2：提交**
 
 ```bash
 git add trader/auto_trader_grid.go
@@ -1044,35 +1044,35 @@ git commit -m "feat(trader): add box and regime fields to GridState"
 
 ---
 
-## Task 13: Add Frontend Types
+## 任务 13：添加前端类型
 
-**Files:**
-- Modify: `web/src/types.ts` (or equivalent types file)
+**涉及文件：**
+- 修改：`web/src/types.ts`（或等价类型文件）
 
-**Step 1: Add grid risk info types**
+**步骤 1：添加网格风险信息类型**
 
-Add to types file:
+在类型文件中添加：
 
 ```typescript
 export interface GridRiskInfo {
-  // Leverage info
+  // 杠杆信息
   currentLeverage: number
   effectiveLeverage: number
   recommendedLeverage: number
 
-  // Position info
+  // 仓位信息
   currentPosition: number
   maxPosition: number
   positionPercent: number
 
-  // Liquidation info
+  // 强平信息
   liquidationPrice: number
   liquidationDistance: number // percentage
 
-  // Market state
+  // 市场状态
   regimeLevel: 'narrow' | 'standard' | 'wide' | 'volatile' | 'trending'
 
-  // Box state
+  // 箱体状态
   shortBoxUpper: number
   shortBoxLower: number
   midBoxUpper: number
@@ -1081,13 +1081,13 @@ export interface GridRiskInfo {
   longBoxLower: number
   currentPrice: number
 
-  // Breakout state
+  // 突破状态
   breakoutLevel: 'none' | 'short' | 'mid' | 'long'
   breakoutDirection: 'up' | 'down' | ''
 }
 ```
 
-**Step 2: Commit**
+**步骤 2：提交**
 
 ```bash
 git add web/src/types.ts
@@ -1096,17 +1096,17 @@ git commit -m "feat(web): add GridRiskInfo type"
 
 ---
 
-## Task 14: Add API Endpoint for Risk Info
+## 任务 14：添加风险信息 API 端点
 
-**Files:**
-- Modify: `api/server.go`
+**涉及文件：**
+- 修改：`api/server.go`
 
-**Step 1: Add handler function**
+**步骤 1：添加处理函数**
 
-Add to `api/server.go`:
+在 `api/server.go` 中添加：
 
 ```go
-// handleGetGridRiskInfo returns current risk information for a grid trader
+// handleGetGridRiskInfo 返回网格交易员当前的风险信息
 func (s *Server) handleGetGridRiskInfo(c *gin.Context) {
 	traderID := c.Param("id")
 
@@ -1127,15 +1127,15 @@ func (s *Server) handleGetGridRiskInfo(c *gin.Context) {
 }
 ```
 
-**Step 2: Add route**
+**步骤 2：添加路由**
 
-Add route in `setupRoutes`:
+在 `setupRoutes` 中添加路由：
 
 ```go
 	api.GET("/traders/:id/grid-risk", s.handleGetGridRiskInfo)
 ```
 
-**Step 3: Commit**
+**步骤 3：提交**
 
 ```bash
 git add api/server.go
@@ -1144,17 +1144,17 @@ git commit -m "feat(api): add grid risk info endpoint"
 
 ---
 
-## Task 15: Add GetGridRiskInfo Method to AutoTrader
+## 任务 15：为 AutoTrader 添加 GetGridRiskInfo 方法
 
-**Files:**
-- Modify: `trader/auto_trader_grid.go`
+**涉及文件：**
+- 修改：`trader/auto_trader_grid.go`
 
-**Step 1: Add method**
+**步骤 1：添加方法**
 
-Add to `trader/auto_trader_grid.go`:
+在 `trader/auto_trader_grid.go` 中添加：
 
 ```go
-// GridRiskInfo contains risk information for frontend display
+// GridRiskInfo 包含供前端展示的风险信息
 type GridRiskInfo struct {
 	CurrentLeverage     int     `json:"current_leverage"`
 	EffectiveLeverage   float64 `json:"effective_leverage"`
@@ -1181,7 +1181,7 @@ type GridRiskInfo struct {
 	BreakoutDirection string `json:"breakout_direction"`
 }
 
-// GetGridRiskInfo returns current risk information
+// GetGridRiskInfo 返回当前风险信息
 func (at *AutoTrader) GetGridRiskInfo() *GridRiskInfo {
 	gridConfig := at.config.StrategyConfig.GridConfig
 	if gridConfig == nil {
@@ -1191,14 +1191,14 @@ func (at *AutoTrader) GetGridRiskInfo() *GridRiskInfo {
 	at.gridState.mu.RLock()
 	defer at.gridState.mu.RUnlock()
 
-	// Get current price
+	// 获取当前价格
 	currentPrice, _ := at.trader.GetMarketPrice(gridConfig.Symbol)
 
-	// Calculate effective leverage
+	// 计算有效杠杆
 	totalInvestment := gridConfig.TotalInvestment
 	leverage := gridConfig.Leverage
 
-	// Get current position value
+	// 获取当前仓位价值
 	positions, _ := at.trader.GetPositions()
 	var currentPositionValue float64
 	for _, pos := range positions {
@@ -1212,13 +1212,13 @@ func (at *AutoTrader) GetGridRiskInfo() *GridRiskInfo {
 
 	effectiveLeverage := currentPositionValue / totalInvestment
 
-	// Calculate max position based on regime
+	// 根据市场状态计算最大仓位
 	regimeLevel := market.RegimeLevel(at.gridState.CurrentRegimeLevel)
 	maxPositionPct := getRegimePositionLimit(regimeLevel, gridConfig)
 	maxPosition := totalInvestment * maxPositionPct / 100 * float64(leverage)
 	recommendedLeverage := getRegimeLeverageLimit(regimeLevel, gridConfig)
 
-	// Calculate liquidation distance
+	// 计算强平距离
 	liquidationDistance := 100.0 / float64(leverage) * 0.9 // ~90% of theoretical max
 
 	var liquidationPrice float64
@@ -1254,7 +1254,7 @@ func (at *AutoTrader) GetGridRiskInfo() *GridRiskInfo {
 }
 ```
 
-**Step 2: Commit**
+**步骤 2：提交**
 
 ```bash
 git add trader/auto_trader_grid.go
@@ -1263,14 +1263,14 @@ git commit -m "feat(trader): add GetGridRiskInfo method"
 
 ---
 
-## Task 16: Create GridRiskPanel Component
+## 任务 16：创建 GridRiskPanel 组件
 
-**Files:**
-- Create: `web/src/components/strategy/GridRiskPanel.tsx`
+**涉及文件：**
+- 新建：`web/src/components/strategy/GridRiskPanel.tsx`
 
-**Step 1: Create component**
+**步骤 1：创建组件**
 
-Create `web/src/components/strategy/GridRiskPanel.tsx`:
+新建 `web/src/components/strategy/GridRiskPanel.tsx`：
 
 ```tsx
 import { useState, useEffect } from 'react'
@@ -1484,7 +1484,7 @@ export function GridRiskPanel({ traderId, language }: GridRiskPanelProps) {
 }
 ```
 
-**Step 2: Commit**
+**步骤 2：提交**
 
 ```bash
 git add web/src/components/strategy/GridRiskPanel.tsx
@@ -1493,19 +1493,19 @@ git commit -m "feat(web): add GridRiskPanel component"
 
 ---
 
-## Task 17: Update AI Prompt with Box Indicators
+## 任务 17：用箱体指标更新 AI 提示词
 
-**Files:**
-- Modify: `kernel/grid_engine.go`
+**涉及文件：**
+- 修改：`kernel/grid_engine.go`
 
-**Step 1: Update BuildGridUserPrompt to include box data**
+**步骤 1：更新 BuildGridUserPrompt 以包含箱体数据**
 
-Add box data section to the prompt in `kernel/grid_engine.go`:
+在 `kernel/grid_engine.go` 的提示词中添加箱体数据部分：
 
 ```go
-// In BuildGridUserPrompt function, add after market data section:
+// 在 BuildGridUserPrompt 函数中，于市场数据部分后添加：
 
-	// Box Indicator Section
+	// 箱体指标部分
 	if gridCtx.BoxData != nil {
 		sb.WriteString("\n## Box Indicators (Donchian Channels)\n\n")
 		sb.WriteString("| Box Level | Upper | Lower | Width |\n")
@@ -1522,10 +1522,10 @@ Add box data section to the prompt in `kernel/grid_engine.go`:
 		sb.WriteString(fmt.Sprintf("| Long (21d) | %.2f | %.2f | %.2f%% |\n",
 			gridCtx.BoxData.LongUpper, gridCtx.BoxData.LongLower, longWidth))
 
-		// Price position
+		// 价格位置
 		sb.WriteString(fmt.Sprintf("\nCurrent Price: %.2f\n", gridCtx.BoxData.CurrentPrice))
 
-		// Check position relative to boxes
+		// 检查仓位相对于箱体的位置
 		price := gridCtx.BoxData.CurrentPrice
 		if price > gridCtx.BoxData.LongUpper || price < gridCtx.BoxData.LongLower {
 			sb.WriteString("⚠️ BREAKOUT: Price outside long-term box!\n")
@@ -1535,20 +1535,20 @@ Add box data section to the prompt in `kernel/grid_engine.go`:
 	}
 ```
 
-**Step 2: Update GridContext struct**
+**步骤 2：更新 GridContext 结构体**
 
-Add BoxData field to GridContext:
+向 GridContext 添加 BoxData 字段：
 
 ```go
 type GridContext struct {
-	// ... existing fields ...
+	// ... 现有字段 ...
 
-	// Box data
+	// 箱体数据
 	BoxData *market.BoxData
 }
 ```
 
-**Step 3: Commit**
+**步骤 3：提交**
 
 ```bash
 git add kernel/grid_engine.go
@@ -1557,20 +1557,20 @@ git commit -m "feat(kernel): add box indicators to AI prompt"
 
 ---
 
-## Task 18: Database Migration
+## 任务 18：数据库迁移
 
-**Files:**
-- Modify: `store/grid.go`
+**涉及文件：**
+- 修改：`store/grid.go`
 
-**Step 1: Update InitGridSchema to migrate new fields**
+**步骤 1：更新 InitGridSchema 以迁移新字段**
 
-The GORM AutoMigrate will handle adding new columns. Verify by running:
+GORM AutoMigrate 会处理新增列。通过运行以下命令验证：
 
 ```bash
 cd /Users/yida/gopro/open-nofx && go run . migrate
 ```
 
-**Step 2: Commit**
+**步骤 2：提交**
 
 ```bash
 git add store/grid.go
@@ -1579,21 +1579,21 @@ git commit -m "chore(store): ensure new grid fields are migrated"
 
 ---
 
-## Task 19: Run All Tests
+## 任务 19：运行所有测试
 
-**Step 1: Run backend tests**
+**步骤 1：运行后端测试**
 
 ```bash
 cd /Users/yida/gopro/open-nofx && go test -v ./...
 ```
 
-**Step 2: Run frontend tests (if available)**
+**步骤 2：运行前端测试（如果可用）**
 
 ```bash
 cd /Users/yida/gopro/open-nofx/web && npm test
 ```
 
-**Step 3: Fix any failing tests and commit**
+**步骤 3：修复所有失败测试并提交**
 
 ```bash
 git add .
@@ -1602,25 +1602,25 @@ git commit -m "test: fix tests for grid regime implementation"
 
 ---
 
-## Task 20: Final Integration Test
+## 任务 20：最终集成测试
 
-**Step 1: Start the server**
+**步骤 1：启动服务器**
 
 ```bash
 cd /Users/yida/gopro/open-nofx && go run .
 ```
 
-**Step 2: Verify API endpoint**
+**步骤 2：验证 API 端点**
 
 ```bash
 curl http://localhost:8080/api/traders/<trader-id>/grid-risk
 ```
 
-**Step 3: Verify frontend displays risk panel**
+**步骤 3：验证前端显示风险面板**
 
-Open browser and check grid trading page shows risk panel.
+打开浏览器，确认网格交易页面显示风险面板。
 
-**Step 4: Final commit**
+**步骤 4：最终提交**
 
 ```bash
 git add .
@@ -1629,27 +1629,27 @@ git commit -m "feat: complete grid market regime detection implementation"
 
 ---
 
-## Summary
+## 总结
 
-| Task | Description | Files |
+| 任务 | 描述 | 文件 |
 |------|-------------|-------|
-| 1 | Donchian calculation | market/data.go |
-| 2 | Box data types | market/types.go |
-| 3 | GetBoxData function | market/data.go |
-| 4 | GridConfigModel fields | store/grid.go |
-| 5 | GridInstanceModel fields | store/grid.go |
-| 6 | Regime classification | trader/grid_regime.go |
-| 7 | Breakout detection | trader/grid_regime.go |
-| 8 | Breakout confirmation | trader/grid_regime.go |
-| 9 | Breakout handler | trader/grid_regime.go |
-| 10 | Grid cycle integration | trader/auto_trader_grid.go |
-| 11 | False breakout recovery | trader/auto_trader_grid.go |
-| 12 | GridState fields | trader/auto_trader_grid.go |
-| 13 | Frontend types | web/src/types.ts |
-| 14 | API endpoint | api/server.go |
-| 15 | GetGridRiskInfo method | trader/auto_trader_grid.go |
-| 16 | GridRiskPanel component | web/src/components/ |
-| 17 | AI prompt update | kernel/grid_engine.go |
-| 18 | Database migration | store/grid.go |
-| 19 | Run all tests | - |
-| 20 | Integration test | - |
+| 1 | 唐奇安通道计算 | market/data.go |
+| 2 | 箱体数据类型 | market/types.go |
+| 3 | GetBoxData 函数 | market/data.go |
+| 4 | GridConfigModel 字段 | store/grid.go |
+| 5 | GridInstanceModel 字段 | store/grid.go |
+| 6 | 市场状态分类 | trader/grid_regime.go |
+| 7 | 突破检测 | trader/grid_regime.go |
+| 8 | 突破确认 | trader/grid_regime.go |
+| 9 | 突破处理 | trader/grid_regime.go |
+| 10 | 网格周期集成 | trader/auto_trader_grid.go |
+| 11 | 假突破恢复 | trader/auto_trader_grid.go |
+| 12 | GridState 字段 | trader/auto_trader_grid.go |
+| 13 | 前端类型 | web/src/types.ts |
+| 14 | API 端点 | api/server.go |
+| 15 | GetGridRiskInfo 方法 | trader/auto_trader_grid.go |
+| 16 | GridRiskPanel 组件 | web/src/components/ |
+| 17 | AI 提示词更新 | kernel/grid_engine.go |
+| 18 | 数据库迁移 | store/grid.go |
+| 19 | 运行所有测试 | - |
+| 20 | 集成测试 | - |

@@ -7,9 +7,9 @@ import (
 	"time"
 )
 
-// GetBalance gets account balance
+// GetBalance 获取账户余额
 func (t *KuCoinTrader) GetBalance() (map[string]any, error) {
-	// Check cache
+	// 检查缓存
 	t.balanceCacheMutex.RLock()
 	if t.cachedBalance != nil && time.Since(t.balanceCacheTime) < t.cacheDuration {
 		t.balanceCacheMutex.RUnlock()
@@ -38,17 +38,17 @@ func (t *KuCoinTrader) GetBalance() (map[string]any, error) {
 	}
 
 	result := map[string]any{
-		"totalWalletBalance":    account.MarginBalance, // Wallet balance (without unrealized PnL)
+		"totalWalletBalance":    account.MarginBalance, // 钱包余额（不含未实现 PnL）
 		"availableBalance":      account.AvailableBalance,
 		"totalUnrealizedProfit": account.UnrealisedPNL,
 		"total_equity":          account.AccountEquity,
-		"totalEquity":           account.AccountEquity, // For GetAccountInfo compatibility
+		"totalEquity":           account.AccountEquity, // 为兼容 GetAccountInfo
 	}
 
 	logger.Infof("✓ KuCoin balance: Total equity=%.2f, Available=%.2f, Unrealized PnL=%.2f",
 		account.AccountEquity, account.AvailableBalance, account.UnrealisedPNL)
 
-	// Update cache
+	// 更新缓存
 	t.balanceCacheMutex.Lock()
 	t.cachedBalance = result
 	t.balanceCacheTime = time.Now()

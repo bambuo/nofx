@@ -1,63 +1,60 @@
-# Bybit API Setup Guide
+# Bybit API 配置指南
 
-This guide explains how to create and configure Bybit API keys for use with NOFX.
+本文介绍如何创建并配置用于 NOFX 的 Bybit API 密钥。
 
-## Create API Key
+## 创建 API 密钥
 
-1. Log in to your [Bybit account](https://partner.bybit.com/b/83856)
-2. Go to **Account & Security** → **API Management**
-3. Click **Create New Key**
-4. Select **System-generated API Keys**
-5. Complete 2FA verification
-6. Name your API key (e.g., "NOFX Trading")
+1. 登录 [Bybit 账户](https://partner.bybit.com/b/83856)。
+2. 进入 **账户与安全** → **API 管理**。
+3. 点击 **创建新密钥**。
+4. 选择 **系统生成的 API 密钥**。
+5. 完成双重验证。
+6. 为密钥命名，例如“NOFX Trading”。
 
-## Configure API Permissions
+## 配置 API 权限
 
-Enable the following permissions:
+启用以下权限：
 
-- ✅ **Read-Write** - Required for trading
-- ✅ **Contract** - Required for futures/perpetual trading
-- ❌ **Withdrawals** - Keep disabled for security
+- ✅ **读写**：交易必需。
+- ✅ **合约**：期货和永续合约交易必需。
+- ❌ **提现**：出于安全考虑应保持关闭。
 
-## IP Whitelist (Recommended)
+## IP 白名单（推荐）
 
-For enhanced security:
+1. 在 API 密钥上点击 **编辑**。
+2. 将服务器 IP 地址加入白名单。
+3. 保存修改。
 
-1. Click **Edit** on your API key
-2. Add your server's IP address to the whitelist
-3. Save changes
+## 保存密钥
 
-## Save Your Keys
+创建完成后会显示：
 
-After creation, you'll see:
-- **API Key**: `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
-- **API Secret**: `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
+- **API Key**：`xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
+- **API Secret**：`xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
 
-⚠️ **Important**: Save the API Secret immediately - it's only shown once!
+⚠️ **重要：** API Secret 只会显示一次，请立即安全保存。
 
-## Configure in NOFX
+## 在 NOFX 中配置
 
-Add your API credentials through the NOFX web interface:
+1. 打开 NOFX 管理界面（http://localhost:3000）。
+2. 进入 **交易所配置**。
+3. 启用 **Bybit**。
+4. 填写 API Key 和 API Secret。
+5. 保存配置。
 
-1. Open NOFX dashboard (http://localhost:3000)
-2. Go to **Exchange Configuration**
-3. Enable **Bybit**
-4. Enter your API Key and API Secret
-5. Save configuration
+## 故障排查
 
-## Troubleshooting
+| 错误 | 解决方法 |
+| --- | --- |
+| `Invalid API key` | 检查 API Key 是否正确 |
+| `Signature error` | 检查 API Secret 是否正确 |
+| `IP not allowed` | 将服务器 IP 加入白名单 |
+| `Permission denied` | 启用合约交易权限 |
 
-| Error | Solution |
-|-------|----------|
-| `Invalid API key` | Check if API key is correct |
-| `Signature error` | Check if API Secret is correct |
-| `IP not allowed` | Add your IP to whitelist |
-| `Permission denied` | Enable Contract trading permission |
+## 安全建议
 
-## Security Best Practices
-
-- Never share your API keys
-- Use IP whitelisting
-- Don't enable withdrawal permissions
-- Create separate API keys for different applications
-- Regularly rotate your API keys
+- 不要向任何人泄露 API 密钥。
+- 使用 IP 白名单。
+- 不要启用提现权限。
+- 为不同应用创建独立 API 密钥。
+- 定期轮换 API 密钥。

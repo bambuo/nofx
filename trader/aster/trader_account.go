@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// GetBalance Get account balance
+// GetBalance 获取账户余额
 func (t *AsterTrader) GetBalance() (map[string]any, error) {
 	params := make(map[string]any)
 	body, err := t.request("GET", "/fapi/v3/balance", params)
@@ -25,7 +25,7 @@ func (t *AsterTrader) GetBalance() (map[string]any, error) {
 		return nil, err
 	}
 
-	// Find USDT balance
+	// 查找 USDT 余额
 	availableBalance := 0.0
 	crossUnPnl := 0.0
 	crossWalletBalance := 0.0
@@ -35,7 +35,7 @@ func (t *AsterTrader) GetBalance() (map[string]any, error) {
 		if asset, ok := bal["asset"].(string); ok && asset == "USDT" {
 			foundUSDT = true
 
-			// Parse Aster fields (reference: https://github.com/asterdex/api-docs)
+			// 解析 Aster 字段（参考：https://github.com/asterdex/api-docs）
 			var parseErr error
 			if avail, ok := bal["availableBalance"].(string); ok {
 				if availableBalance, parseErr = types.ParseFloatField("availableBalance", avail); parseErr != nil {
@@ -60,11 +60,11 @@ func (t *AsterTrader) GetBalance() (map[string]any, error) {
 		logger.Infof("⚠️  USDT asset record not found!")
 	}
 
-	// Get positions to calculate margin used and real unrealized PnL
+	// 获取仓位以计算已用保证金和真实未实现 PnL
 	positions, err := t.GetPositions()
 	if err != nil {
 		logger.Infof("⚠️  Failed to get position information: %v", err)
-		// fallback: use simple calculation when unable to get positions
+		// 回退：无法获取仓位时使用简单计算
 		return map[string]any{
 			"totalWalletBalance":    crossWalletBalance,
 			"availableBalance":      availableBalance,
@@ -72,8 +72,8 @@ func (t *AsterTrader) GetBalance() (map[string]any, error) {
 		}, nil
 	}
 
-	// Critical fix: accumulate real unrealized PnL from positions
-	// Aster's crossUnPnl field is inaccurate, need to recalculate from position data
+	// 关键修复：汇总仓位的真实未实现 PnL
+	// Aster 的 crossUnPnl 字段不准确，需要根据仓位数据重算
 	totalMarginUsed := 0.0
 	realUnrealizedPnl := 0.0
 	for _, pos := range positions {
@@ -93,23 +93,23 @@ func (t *AsterTrader) GetBalance() (map[string]any, error) {
 		totalMarginUsed += marginUsed
 	}
 
-	// Aster correct calculation method:
-	// Total equity = available balance + margin used
-	// Wallet balance = total equity - unrealized PnL
-	// Unrealized PnL = calculated from accumulated positions (don't use API's crossUnPnl)
+	// Aster 正确计算方法：
+	// 总净值 = 可用余额 + 已用保证金
+	// 钱包余额 = 总净值 - 未实现 PnL
+	// 未实现 PnL = 从汇总仓位计算（不要使用 API 的 crossUnPnl）
 	totalEquity := availableBalance + totalMarginUsed
 	totalWalletBalance := totalEquity - realUnrealizedPnl
 
 	return map[string]any{
-		"totalWalletBalance":    totalWalletBalance, // Wallet balance (excluding unrealized PnL)
-		"availableBalance":      availableBalance,   // Available balance
-		"totalUnrealizedProfit": realUnrealizedPnl,  // Unrealized PnL (accumulated from positions)
+		"totalWalletBalance":    totalWalletBalance, // 钱包余额（不含未实现 PnL）
+		"availableBalance":      availableBalance,   // 可用余额
+		"totalUnrealizedProfit": realUnrealizedPnl,  // 未实现 PnL（由仓位汇总）
 	}, nil
 }
 
-// GetMarketPrice Get market price
+// GetMarketPrice 获取市场价格
 func (t *AsterTrader) GetMarketPrice(symbol string) (float64, error) {
-	// Use ticker interface to get current price
+	// 使用 ticker 接口获取当前价格
 	resp, err := t.client.Get(fmt.Sprintf("%s/fapi/v3/ticker/price?symbol=%s", t.baseURL, symbol))
 	if err != nil {
 		return 0, err
@@ -134,23 +134,23 @@ func (t *AsterTrader) GetMarketPrice(symbol string) (float64, error) {
 	return strconv.ParseFloat(priceStr, 64)
 }
 
-// GetClosedPnL gets recent closing trades from Aster
-// Note: Aster does NOT have a position history API, only trade history.
-// This returns individual closing trades for real-time position closure detection.
+// GetClosedPnL 从 Aster 获取近期平仓成交
+// 注意：Aster 没有仓位历史 API，只有成交历史。
+// 返回逐笔平仓成交，用于实时检测仓位关闭。
 func (t *AsterTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.ClosedPnLRecord, error) {
 	trades, err := t.GetTrades(startTime, limit)
 	if err != nil {
 		return nil, err
 	}
 
-	// Filter only closing trades (realizedPnl != 0)
+	// 仅筛选平仓成交（realizedPnl 不为 0）
 	var records []types.ClosedPnLRecord
 	for _, trade := range trades {
 		if trade.RealizedPnL == 0 {
 			continue
 		}
 
-		// Determine side from PositionSide or trade direction
+		// 根据 PositionSide 或成交方向确定方向
 		side := "long"
 		if trade.PositionSide == "SHORT" || trade.PositionSide == "short" {
 			side = "short"
@@ -162,7 +162,7 @@ func (t *AsterTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.Clos
 			}
 		}
 
-		// Calculate entry price from PnL
+		// 根据 PnL 计算入场价
 		var entryPrice float64
 		if trade.Quantity > 0 {
 			if side == "long" {
@@ -191,13 +191,13 @@ func (t *AsterTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.Clos
 	return records, nil
 }
 
-// AsterTradeRecord represents a trade from Aster API
+// AsterTradeRecord 表示 Aster API 的成交
 type AsterTradeRecord struct {
 	ID           int64  `json:"id"`
 	Symbol       string `json:"symbol"`
 	OrderID      int64  `json:"orderId"`
-	Side         string `json:"side"`         // BUY or SELL
-	PositionSide string `json:"positionSide"` // LONG or SHORT
+	Side         string `json:"side"`         // BUY 或 SELL
+	PositionSide string `json:"positionSide"` // LONG 或 SHORT
 	Price        string `json:"price"`
 	Qty          string `json:"qty"`
 	RealizedPnl  string `json:"realizedPnl"`
@@ -207,19 +207,19 @@ type AsterTradeRecord struct {
 	Maker        bool   `json:"maker"`
 }
 
-// GetTrades retrieves trade history from Aster
+// GetTrades 从 Aster 获取成交历史
 func (t *AsterTrader) GetTrades(startTime time.Time, limit int) ([]types.TradeRecord, error) {
 	if limit <= 0 {
 		limit = 500
 	}
 
-	// Build request params
+	// 构建请求参数
 	params := map[string]any{
 		"startTime": startTime.UnixMilli(),
 		"limit":     limit,
 	}
 
-	// Use existing request method with signing
+	// 使用现有带签名的请求方法
 	body, err := t.request("GET", "/fapi/v3/userTrades", params)
 	if err != nil {
 		logger.Infof("⚠️  Aster userTrades API error: %v", err)
@@ -232,7 +232,7 @@ func (t *AsterTrader) GetTrades(startTime time.Time, limit int) ([]types.TradeRe
 		return []types.TradeRecord{}, nil
 	}
 
-	// Convert to unified TradeRecord format
+	// 转换为统一 TradeRecord 格式
 	var result []types.TradeRecord
 	for _, at := range asterTrades {
 		price, _ := strconv.ParseFloat(at.Price, 64)
@@ -257,13 +257,13 @@ func (t *AsterTrader) GetTrades(startTime time.Time, limit int) ([]types.TradeRe
 	return result, nil
 }
 
-// GetOrderBook gets the order book for a symbol
+// GetOrderBook 获取指定交易对象的订单簿
 func (t *AsterTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]float64, err error) {
 	if depth <= 0 {
 		depth = 20
 	}
 
-	// Aster uses public endpoint (no signature required)
+	// Aster 使用公开端点（无需签名）
 	resp, err := t.client.Get(fmt.Sprintf("%s/fapi/v3/depth?symbol=%s&limit=%d", t.baseURL, symbol, depth))
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to fetch order book: %w", err)
@@ -276,14 +276,14 @@ func (t *AsterTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]flo
 	}
 
 	var result struct {
-		Bids [][]string `json:"bids"` // [[price, qty], ...]
-		Asks [][]string `json:"asks"` // [[price, qty], ...]
+		Bids [][]string `json:"bids"` // 格式：[[price, qty], ...]
+		Asks [][]string `json:"asks"` // 格式：[[price, qty], ...]
 	}
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, nil, fmt.Errorf("failed to parse order book: %w", err)
 	}
 
-	// Convert string arrays to float64 arrays
+	// 将字符串数组转换为 float64 数组
 	bids = make([][]float64, len(result.Bids))
 	for i, bid := range result.Bids {
 		if len(bid) >= 2 {

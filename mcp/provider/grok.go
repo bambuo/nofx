@@ -23,12 +23,12 @@ type GrokClient struct {
 
 func (c *GrokClient) BaseClient() *mcp.Client { return c.Client }
 
-// NewGrokClient creates Grok client (backward compatible)
+// NewGrokClient 创建 Grok 客户端（向后兼容）
 func NewGrokClient() mcp.AIClient {
 	return NewGrokClientWithOptions()
 }
 
-// NewGrokClientWithOptions creates Grok client (supports options pattern)
+// NewGrokClientWithOptions 创建 Grok 客户端（支持选项模式）
 func NewGrokClientWithOptions(opts ...mcp.ClientOption) mcp.AIClient {
 	grokOpts := []mcp.ClientOption{
 		mcp.WithProvider(mcp.ProviderGrok),
@@ -67,7 +67,7 @@ func (c *GrokClient) SetAPIKey(apiKey string, customURL string, customModel stri
 	}
 }
 
-// Grok uses standard OpenAI-compatible API with Bearer auth
+// Grok 使用标准 OpenAI 兼容 API 与 Bearer 认证
 func (c *GrokClient) SetAuthHeader(reqHeaders http.Header) {
 	c.Client.SetAuthHeader(reqHeaders)
 }

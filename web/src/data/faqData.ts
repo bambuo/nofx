@@ -25,21 +25,21 @@ export interface FAQCategory {
 }
 
 /**
- * FAQ Data Configuration
- * Comprehensive FAQ covering all aspects of NOFX
+ * FAQ 数据配置
+ * 覆盖 NOFX 各方面的完整 FAQ
  *
  * Categories:
- * 1. Getting Started - Basic concepts and overview
- * 2. Installation - Setup methods and requirements
- * 3. Configuration - AI models, exchanges, strategies
- * 4. Trading - How trading works, common issues
- * 5. Technical Issues - Troubleshooting common problems
- * 6. Security - API keys, encryption, best practices
- * 7. Features - Strategy Studio, Backtest
- * 8. Contributing - How to contribute to the project
+ * 1. 入门 —— 基本概念与概览
+ * 2. 安装 —— 安装方式与要求
+ * 3. 配置 —— AI 模型、交易所、策略
+ * 4. 交易 —— 交易如何运作及常见问题
+ * 5. 技术问题 —— 排查常见问题
+ * 6. 安全 —— API 密钥、加密、最佳实践
+ * 7. 功能 —— 策略工作室、回测
+ * 8. 贡献 —— 如何为项目贡献
  */
 export const faqCategories: FAQCategory[] = [
-  // ===== 1. GETTING STARTED =====
+  // ===== 1. 入门 =====
   {
     id: 'getting-started',
     titleKey: 'faqCategoryGettingStarted',
@@ -78,7 +78,7 @@ export const faqCategories: FAQCategory[] = [
     ],
   },
 
-  // ===== 2. INSTALLATION =====
+  // ===== 2. 安装 =====
   {
     id: 'installation',
     titleKey: 'faqCategoryInstallation',
@@ -117,7 +117,7 @@ export const faqCategories: FAQCategory[] = [
     ],
   },
 
-  // ===== 3. CONFIGURATION =====
+  // ===== 3. 配置 =====
   {
     id: 'configuration',
     titleKey: 'faqCategoryConfiguration',
@@ -156,7 +156,7 @@ export const faqCategories: FAQCategory[] = [
     ],
   },
 
-  // ===== 4. TRADING =====
+  // ===== 4. 交易 =====
   {
     id: 'trading',
     titleKey: 'faqCategoryTrading',
@@ -205,7 +205,7 @@ export const faqCategories: FAQCategory[] = [
     ],
   },
 
-  // ===== 5. TECHNICAL ISSUES =====
+  // ===== 5. 技术问题 =====
   {
     id: 'technical-issues',
     titleKey: 'faqCategoryTechnicalIssues',
@@ -254,7 +254,7 @@ export const faqCategories: FAQCategory[] = [
     ],
   },
 
-  // ===== 6. SECURITY =====
+  // ===== 6. 安全 =====
   {
     id: 'security',
     titleKey: 'faqCategorySecurity',
@@ -283,7 +283,7 @@ export const faqCategories: FAQCategory[] = [
     ],
   },
 
-  // ===== 7. FEATURES =====
+  // ===== 7. 功能 =====
   {
     id: 'features',
     titleKey: 'faqCategoryFeatures',
@@ -312,7 +312,7 @@ export const faqCategories: FAQCategory[] = [
     ],
   },
 
-  // ===== 8. AI MODELS =====
+  // ===== 8. AI 模型 =====
   {
     id: 'ai-models',
     titleKey: 'faqCategoryAIModels',
@@ -341,7 +341,7 @@ export const faqCategories: FAQCategory[] = [
     ],
   },
 
-  // ===== 9. CONTRIBUTING =====
+  // ===== 9. 贡献 =====
   {
     id: 'contributing',
     titleKey: 'faqCategoryContributing',

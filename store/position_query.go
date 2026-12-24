@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// TraderStats trading statistics metrics
+// TraderStats 交易统计指标
 type TraderStats struct {
 	TotalTrades    int     `json:"total_trades"`
 	WinTrades      int     `json:"win_trades"`
@@ -21,7 +21,7 @@ type TraderStats struct {
 	MaxDrawdownPct float64 `json:"max_drawdown_pct"`
 }
 
-// GetPositionStats gets position statistics
+// GetPositionStats 获取仓位统计
 func (s *PositionStore) GetPositionStats(traderID string) (map[string]any, error) {
 	stats := make(map[string]any)
 
@@ -54,13 +54,13 @@ func (s *PositionStore) GetPositionStats(traderID string) (map[string]any, error
 	return stats, nil
 }
 
-// GetFullStats gets complete trading statistics
+// GetFullStats 获取完整交易统计
 func (s *PositionStore) GetFullStats(traderID string) (*TraderStats, error) {
 	return s.GetFullStatsByTraderFilters([]string{traderID}, nil)
 }
 
-// GetFullStatsByTraderFilters gets complete trading statistics for explicit
-// trader IDs plus optional legacy trader ID patterns.
+// GetFullStatsByTraderFilters 获取显式指定的交易员 ID 及
+// 可选旧式交易员 ID 模式的完整交易统计。
 func (s *PositionStore) GetFullStatsByTraderFilters(traderIDs []string, traderIDPatterns []string) (*TraderStats, error) {
 	stats := &TraderStats{}
 
@@ -112,7 +112,7 @@ func (s *PositionStore) GetFullStatsByTraderFilters(traderIDs []string, traderID
 	return stats, nil
 }
 
-// RecentTrade recent trade record
+// RecentTrade 近期成交记录
 type RecentTrade struct {
 	Symbol       string  `json:"symbol"`
 	Side         string  `json:"side"`
@@ -125,7 +125,7 @@ type RecentTrade struct {
 	HoldDuration string  `json:"hold_duration"`
 }
 
-// GetRecentTrades gets recent closed trades
+// GetRecentTrades 获取近期已平仓交易
 func (s *PositionStore) GetRecentTrades(traderID string, limit int) ([]RecentTrade, error) {
 	var positions []TraderPosition
 	err := s.db.Where("trader_id = ? AND status = ?", traderID, "CLOSED").
@@ -144,11 +144,11 @@ func (s *PositionStore) GetRecentTrades(traderID string, limit int) ([]RecentTra
 			EntryPrice:  pos.EntryPrice,
 			ExitPrice:   pos.ExitPrice,
 			RealizedPnL: pos.RealizedPnL,
-			EntryTime:   pos.EntryTime / 1000, // Convert ms to seconds for API compatibility
+			EntryTime:   pos.EntryTime / 1000, // 为兼容 API 将毫秒转换为秒
 		}
 
 		if pos.ExitTime > 0 {
-			t.ExitTime = pos.ExitTime / 1000 // Convert ms to seconds
+			t.ExitTime = pos.ExitTime / 1000 // 将毫秒转换为秒
 			durationMs := pos.ExitTime - pos.EntryTime
 			t.HoldDuration = formatDurationMs(durationMs)
 		}
@@ -167,7 +167,7 @@ func (s *PositionStore) GetRecentTrades(traderID string, limit int) ([]RecentTra
 	return trades, nil
 }
 
-// calculateSharpeRatioFromPnls calculates Sharpe ratio
+// calculateSharpeRatioFromPnls 计算夏普比率
 func calculateSharpeRatioFromPnls(pnls []float64) float64 {
 	if len(pnls) < 2 {
 		return 0
@@ -192,7 +192,7 @@ func calculateSharpeRatioFromPnls(pnls []float64) float64 {
 	return mean / stdDev
 }
 
-// calculateMaxDrawdownFromPnls calculates maximum drawdown
+// calculateMaxDrawdownFromPnls 计算最大回撤
 func calculateMaxDrawdownFromPnls(pnls []float64) float64 {
 	if len(pnls) == 0 {
 		return 0
@@ -219,7 +219,7 @@ func calculateMaxDrawdownFromPnls(pnls []float64) float64 {
 	return maxDD
 }
 
-// SymbolStats per-symbol trading statistics
+// SymbolStats 按 symbol 统计的交易数据
 type SymbolStats struct {
 	Symbol      string  `json:"symbol"`
 	TotalTrades int     `json:"total_trades"`
@@ -230,13 +230,13 @@ type SymbolStats struct {
 	AvgHoldMins float64 `json:"avg_hold_mins"`
 }
 
-// GetSymbolStats gets per-symbol trading statistics
+// GetSymbolStats 获取按 symbol 统计的交易数据
 func (s *PositionStore) GetSymbolStats(traderID string, limit int) ([]SymbolStats, error) {
 	return s.GetSymbolStatsByTraderFilters([]string{traderID}, nil, limit)
 }
 
-// GetSymbolStatsByTraderFilters gets per-symbol trading statistics for explicit
-// trader IDs plus optional legacy trader ID patterns.
+// GetSymbolStatsByTraderFilters 获取显式指定的交易员 ID 及
+// 可选旧式交易员 ID 模式的按 symbol 交易统计。
 func (s *PositionStore) GetSymbolStatsByTraderFilters(traderIDs []string, traderIDPatterns []string, limit int) ([]SymbolStats, error) {
 	var positions []TraderPosition
 	err := s.closedPositionsByTraderFilters(traderIDs, traderIDPatterns).Find(&positions).Error
@@ -244,7 +244,7 @@ func (s *PositionStore) GetSymbolStatsByTraderFilters(traderIDs []string, trader
 		return nil, fmt.Errorf("failed to query symbol stats: %w", err)
 	}
 
-	// Group by symbol
+	// 按 symbol 分组
 	symbolMap := make(map[string]*SymbolStats)
 	symbolHoldMins := make(map[string][]float64)
 
@@ -261,7 +261,7 @@ func (s *PositionStore) GetSymbolStatsByTraderFilters(traderIDs []string, trader
 		}
 
 		if pos.ExitTime > 0 {
-			holdMins := float64(pos.ExitTime-pos.EntryTime) / 60000.0 // ms to minutes
+			holdMins := float64(pos.ExitTime-pos.EntryTime) / 60000.0 // 毫秒转换为分钟
 			symbolHoldMins[pos.Symbol] = append(symbolHoldMins[pos.Symbol], holdMins)
 		}
 	}
@@ -282,7 +282,7 @@ func (s *PositionStore) GetSymbolStatsByTraderFilters(traderIDs []string, trader
 		stats = append(stats, *s)
 	}
 
-	// Sort by TotalPnL descending and limit
+	// 按 TotalPnL 降序排序并限制数量
 	for i := 0; i < len(stats)-1; i++ {
 		for j := i + 1; j < len(stats); j++ {
 			if stats[j].TotalPnL > stats[i].TotalPnL {
@@ -298,7 +298,7 @@ func (s *PositionStore) GetSymbolStatsByTraderFilters(traderIDs []string, trader
 	return stats, nil
 }
 
-// HoldingTimeStats holding duration analysis
+// HoldingTimeStats 持仓时长分析
 type HoldingTimeStats struct {
 	Range      string  `json:"range"`
 	TradeCount int     `json:"trade_count"`
@@ -306,7 +306,7 @@ type HoldingTimeStats struct {
 	AvgPnL     float64 `json:"avg_pnl"`
 }
 
-// GetHoldingTimeStats analyzes performance by holding duration
+// GetHoldingTimeStats 按持仓时长分析表现
 func (s *PositionStore) GetHoldingTimeStats(traderID string) ([]HoldingTimeStats, error) {
 	var positions []TraderPosition
 	err := s.db.Where("trader_id = ? AND status = ? AND exit_time > 0", traderID, "CLOSED").Find(&positions).Error
@@ -329,7 +329,7 @@ func (s *PositionStore) GetHoldingTimeStats(traderID string) ([]HoldingTimeStats
 		if pos.ExitTime == 0 {
 			continue
 		}
-		holdHours := float64(pos.ExitTime-pos.EntryTime) / 3600000.0 // ms to hours
+		holdHours := float64(pos.ExitTime-pos.EntryTime) / 3600000.0 // 毫秒转换为小时
 
 		var rangeKey string
 		switch {
@@ -367,7 +367,7 @@ func (s *PositionStore) GetHoldingTimeStats(traderID string) ([]HoldingTimeStats
 	return stats, nil
 }
 
-// DirectionStats long/short performance comparison
+// DirectionStats 多空表现对比
 type DirectionStats struct {
 	Side       string  `json:"side"`
 	TradeCount int     `json:"trade_count"`
@@ -376,13 +376,13 @@ type DirectionStats struct {
 	AvgPnL     float64 `json:"avg_pnl"`
 }
 
-// GetDirectionStats analyzes long vs short performance
+// GetDirectionStats 分析做多与做空的表现
 func (s *PositionStore) GetDirectionStats(traderID string) ([]DirectionStats, error) {
 	return s.GetDirectionStatsByTraderFilters([]string{traderID}, nil)
 }
 
-// GetDirectionStatsByTraderFilters analyzes long vs short performance for
-// explicit trader IDs plus optional legacy trader ID patterns.
+// GetDirectionStatsByTraderFilters 分析显式指定的交易员 ID 及
+// 显式指定的交易员 ID 以及可选的旧式交易员 ID 模式。
 func (s *PositionStore) GetDirectionStatsByTraderFilters(traderIDs []string, traderIDPatterns []string) ([]DirectionStats, error) {
 	var positions []TraderPosition
 	err := s.closedPositionsByTraderFilters(traderIDs, traderIDPatterns).Find(&positions).Error

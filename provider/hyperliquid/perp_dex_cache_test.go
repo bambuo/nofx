@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// withStubbedPerpDexFetch swaps the live fetch function and resets the cache,
-// restoring both when the test finishes.
+// withStubbedPerpDexFetch 替换实时抓取函数并重置缓存，
+// 测试结束时恢复二者。
 func withStubbedPerpDexFetch(t *testing.T, fn func(ctx context.Context, client *http.Client, dex string) ([]CoinInfo, error)) {
 	t.Helper()
 	original := fetchPerpDexCoinsFn
@@ -62,7 +62,7 @@ func TestGetPerpDexCoinsServesStaleOnUpstreamError(t *testing.T) {
 		t.Fatalf("first call: %v", err)
 	}
 
-	// Expire the cache so the next call must attempt a refresh.
+	// 使缓存过期，以便下一次调用必须尝试刷新。
 	perpDexCoinCache.mu.Lock()
 	entry := perpDexCoinCache.entries["xyz"]
 	entry.fetchedAt = time.Now().Add(-2 * perpDexCacheTTL)

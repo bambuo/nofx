@@ -10,22 +10,22 @@ import (
 )
 
 // ============================================================
-// Mock Logger
+// 模拟日志器
 // ============================================================
 
-// MockLogger Mock logger (for testing)
+// MockLogger 模拟日志器（用于测试）
 type MockLogger struct {
 	mu      sync.Mutex
 	Logs    []LogEntry
-	Enabled bool // Whether logging is enabled
+	Enabled bool // 是否启用日志
 }
 
-// LogEntry log entry
+// LogEntry 日志条目
 type LogEntry struct {
 	Level   string
 	Format  string
 	Args    []any
-	Message string // Formatted message
+	Message string // 格式化后的消息
 }
 
 func NewMockLogger() *MockLogger {
@@ -68,14 +68,14 @@ func (m *MockLogger) log(level, format string, args ...any) {
 	})
 }
 
-// GetLogs gets all logs
+// GetLogs 获取所有日志
 func (m *MockLogger) GetLogs() []LogEntry {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]LogEntry{}, m.Logs...)
 }
 
-// GetLogsByLevel gets logs by specified level
+// GetLogsByLevel 按指定级别获取日志
 func (m *MockLogger) GetLogsByLevel(level string) []LogEntry {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -89,14 +89,14 @@ func (m *MockLogger) GetLogsByLevel(level string) []LogEntry {
 	return result
 }
 
-// Clear clears all logs
+// Clear 清空所有日志
 func (m *MockLogger) Clear() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.Logs = make([]LogEntry, 0)
 }
 
-// HasLog checks if contains specified message
+// HasLog 检查是否包含指定消息
 func (m *MockLogger) HasLog(level, message string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -110,18 +110,18 @@ func (m *MockLogger) HasLog(level, message string) bool {
 }
 
 // ============================================================
-// Mock HTTP Client (implements http.RoundTripper)
+// 模拟 HTTP 客户端（实现 http.RoundTripper）
 // ============================================================
 
-// MockHTTPClient Mock HTTP client (implements http.RoundTripper)
+// MockHTTPClient 模拟 HTTP 客户端（实现 http.RoundTripper）
 type MockHTTPClient struct {
 	mu sync.Mutex
 
-	// Configuration
+	// 配置
 	Response     string
 	StatusCode   int
 	Error        error
-	ResponseFunc func(req *http.Request) (*http.Response, error) // Custom response function
+	ResponseFunc func(req *http.Request) (*http.Response, error) // 自定义响应函数
 
 	// Recording
 	Requests []*http.Request
@@ -134,32 +134,32 @@ func NewMockHTTPClient() *MockHTTPClient {
 	}
 }
 
-// ToHTTPClient converts to http.Client
+// ToHTTPClient 转换为 http.Client
 func (m *MockHTTPClient) ToHTTPClient() *http.Client {
 	return &http.Client{
 		Transport: m,
 	}
 }
 
-// RoundTrip implements http.RoundTripper interface
+// RoundTrip 实现 http.RoundTripper 接口
 func (m *MockHTTPClient) RoundTrip(req *http.Request) (*http.Response, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	// Record request
+	// 记录请求
 	m.Requests = append(m.Requests, req)
 
-	// If custom response function exists, use it
+	// 如存在自定义响应函数则使用它
 	if m.ResponseFunc != nil {
 		return m.ResponseFunc(req)
 	}
 
-	// If error is set, return error
+	// 如设置了错误则返回错误
 	if m.Error != nil {
 		return nil, m.Error
 	}
 
-	// Return mock response
+	// 返回模拟响应
 	resp := &http.Response{
 		StatusCode: m.StatusCode,
 		Body:       io.NopCloser(bytes.NewBufferString(m.Response)),
@@ -169,14 +169,14 @@ func (m *MockHTTPClient) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, nil
 }
 
-// GetRequests gets all requests
+// GetRequests 获取所有请求
 func (m *MockHTTPClient) GetRequests() []*http.Request {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]*http.Request{}, m.Requests...)
 }
 
-// GetLastRequest gets last request
+// GetLastRequest 获取最后一个请求
 func (m *MockHTTPClient) GetLastRequest() *http.Request {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -187,14 +187,14 @@ func (m *MockHTTPClient) GetLastRequest() *http.Request {
 	return m.Requests[len(m.Requests)-1]
 }
 
-// Reset resets state
+// Reset 重置状态
 func (m *MockHTTPClient) Reset() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.Requests = make([]*http.Request, 0)
 }
 
-// SetSuccessResponse sets success response
+// SetSuccessResponse 设置成功响应
 func (m *MockHTTPClient) SetSuccessResponse(content string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -204,7 +204,7 @@ func (m *MockHTTPClient) SetSuccessResponse(content string) {
 	m.Error = nil
 }
 
-// SetErrorResponse sets error response
+// SetErrorResponse 设置错误响应
 func (m *MockHTTPClient) SetErrorResponse(statusCode int, message string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -214,7 +214,7 @@ func (m *MockHTTPClient) SetErrorResponse(statusCode int, message string) {
 	m.Error = nil
 }
 
-// SetNetworkError sets network error
+// SetNetworkError 设置网络错误
 func (m *MockHTTPClient) SetNetworkError(err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -223,10 +223,10 @@ func (m *MockHTTPClient) SetNetworkError(err error) {
 }
 
 // ============================================================
-// Mock Client Hooks (for testing hook mechanism)
+// 模拟客户端 Hooks（用于测试 hook 机制）
 // ============================================================
 
-// MockClientHooks Mock client hooks
+// MockClientHooks 模拟客户端 hooks
 type MockClientHooks struct {
 	BuildRequestBodyCalled int
 	BuildUrlCalled         int
@@ -235,7 +235,7 @@ type MockClientHooks struct {
 	ParseResponseCalled    int
 	IsRetryableErrorCalled int
 
-	// Custom return values
+	// 自定义返回值
 	BuildUrlFunc           func() string
 	ParseResponseFunc      func([]byte) (string, error)
 	IsRetryableErrorFunc   func(error) bool

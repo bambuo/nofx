@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// GetPositions Get position information
+// GetPositions 获取仓位信息
 func (t *AsterTrader) GetPositions() ([]map[string]any, error) {
 	params := make(map[string]any)
 	body, err := t.request("GET", "/fapi/v3/positionRisk", params)
@@ -30,7 +30,7 @@ func (t *AsterTrader) GetPositions() ([]map[string]any, error) {
 
 		posAmt, _ := strconv.ParseFloat(posAmtStr, 64)
 		if posAmt == 0 {
-			continue // Skip empty positions
+			continue // 跳过空仓位
 		}
 
 		entryPrice, _ := strconv.ParseFloat(pos["entryPrice"].(string), 64)
@@ -39,14 +39,14 @@ func (t *AsterTrader) GetPositions() ([]map[string]any, error) {
 		leverageVal, _ := strconv.ParseFloat(pos["leverage"].(string), 64)
 		liquidationPrice, _ := strconv.ParseFloat(pos["liquidationPrice"].(string), 64)
 
-		// Determine direction (consistent with Binance)
+		// 确定方向（与 Binance 一致）
 		side := "long"
 		if posAmt < 0 {
 			side = "short"
 			posAmt = -posAmt
 		}
 
-		// Return same field names as Binance
+		// 返回与 Binance 相同的字段名
 		result = append(result, map[string]any{
 			"symbol":           pos["symbol"],
 			"side":             side,
@@ -62,10 +62,10 @@ func (t *AsterTrader) GetPositions() ([]map[string]any, error) {
 	return result, nil
 }
 
-// SetMarginMode Set margin mode
+// SetMarginMode 设置保证金模式
 func (t *AsterTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
-	// Aster supports margin mode settings
-	// API format similar to Binance: CROSSED (cross margin) / ISOLATED (isolated margin)
+	// Aster 支持保证金模式设置
+	// API 格式类似 Binance：CROSSED（全仓）/ ISOLATED（逐仓）
 	marginType := "CROSSED"
 	if !isCrossMargin {
 		marginType = "ISOLATED"
@@ -76,16 +76,16 @@ func (t *AsterTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 		"marginType": marginType,
 	}
 
-	// Use request method to call API
+	// 使用 request 方法调用 API
 	_, err := t.request("POST", "/fapi/v3/marginType", params)
 	if err != nil {
-		// Ignore error if it indicates no need to change
+		// 如果错误表示无需更改则忽略
 		if strings.Contains(err.Error(), "No need to change") ||
 			strings.Contains(err.Error(), "Margin type cannot be changed") {
 			logger.Infof("  ✓ %s margin mode is already %s or cannot be changed due to existing positions", symbol, marginType)
 			return nil
 		}
-		// Detect multi-assets mode (error code -4168)
+		// 检测多资产模式（错误码 -4168）
 		if strings.Contains(err.Error(), "Multi-Assets mode") ||
 			strings.Contains(err.Error(), "-4168") ||
 			strings.Contains(err.Error(), "4168") {
@@ -93,7 +93,7 @@ func (t *AsterTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 			logger.Infof("  💡 Tip: To use isolated margin mode, please disable multi-assets mode on the exchange")
 			return nil
 		}
-		// Detect unified account API
+		// 检测统一账户 API
 		if strings.Contains(err.Error(), "unified") ||
 			strings.Contains(err.Error(), "portfolio") ||
 			strings.Contains(err.Error(), "Portfolio") {
@@ -101,7 +101,7 @@ func (t *AsterTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 			return fmt.Errorf("please use 'Spot & Futures Trading' API permission, not 'Unified Account API'")
 		}
 		logger.Infof("  ⚠️ Failed to set margin mode: %v", err)
-		// Don't return error, let trading continue
+		// 不返回错误，让交易继续
 		return nil
 	}
 
@@ -109,7 +109,7 @@ func (t *AsterTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 	return nil
 }
 
-// SetLeverage Set leverage multiplier
+// SetLeverage 设置杠杆倍数
 func (t *AsterTrader) SetLeverage(symbol string, leverage int) error {
 	params := map[string]any{
 		"symbol":   symbol,

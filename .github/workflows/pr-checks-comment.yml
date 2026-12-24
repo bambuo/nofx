@@ -1,30 +1,30 @@
 name: PR Checks - Comment
 
-# This workflow posts ADVISORY check results as comments
-# Runs in the main repo context with write permissions (SAFE)
-# Triggered after pr-checks-run.yml completes
+# 此工作流将咨询性检查结果发布为评论
+# 在主仓库上下文中运行并具有写权限（安全）
+# 在 pr-checks-run.yml 完成后触发
 #
-# NOTE: PR title and size checks are handled by pr-checks.yml (no duplication)
-#       This workflow only posts backend/frontend advisory check results
+# 注意：PR 标题和大小检查由 pr-checks.yml 处理（不重复）
+# 此工作流仅发布后端/前端咨询性检查结果
 
 on:
   workflow_run:
     workflows: ["PR Checks - Run"]
     types: [completed]
 
-# Write permissions - SAFE because runs in main repo context
-# This token has write access to the base repository
-# Fork PRs exist in the base repo, so we can comment on them
+# 写权限 —— 安全，因为运行在主仓库上下文
+# 此 token 对基础仓库有写权限
+# Fork PR 位于基础仓库中，因此可对其评论
 permissions:
   pull-requests: write
   issues: write
-  actions: read  # Needed to download artifacts
+  actions: read  # 需要用于下载 artifacts
 
 jobs:
   comment:
     name: Post Advisory Check Results
     runs-on: ubuntu-latest
-    # Only run if the workflow was triggered by a pull_request event
+    # 仅当工作流由 pull_request 事件触发时运行
     if: github.event.workflow_run.event == 'pull_request'
     steps:
       - name: Download artifacts
@@ -64,7 +64,7 @@ jobs:
             echo "vet_status=$(jq -r '.vet_status' artifacts/backend-results/backend-results.json)" >> $GITHUB_OUTPUT
             echo "test_status=$(jq -r '.test_status' artifacts/backend-results/backend-results.json)" >> $GITHUB_OUTPUT
 
-            # Read output files
+            # 读取输出文件
             if [ -f artifacts/backend-results/fmt-files.txt ]; then
               echo "fmt_files<<EOF" >> $GITHUB_OUTPUT
               cat artifacts/backend-results/fmt-files.txt >> $GITHUB_OUTPUT
@@ -94,7 +94,7 @@ jobs:
             cat artifacts/frontend-results/frontend-results.json
             echo "build_status=$(jq -r '.build_status' artifacts/frontend-results/frontend-results.json)" >> $GITHUB_OUTPUT
 
-            # Read output files
+            # 读取输出文件
             if [ -f artifacts/frontend-results/build-output-short.txt ]; then
               echo "build_output<<EOF" >> $GITHUB_OUTPUT
               cat artifacts/frontend-results/build-output-short.txt >> $GITHUB_OUTPUT
@@ -112,14 +112,14 @@ jobs:
           script: |
             const prNumber = ${{ steps.backend.outputs.pr_number }};
 
-            // Get PR details
+            // 获取 PR 详情
             const { data: pr } = await github.rest.pulls.get({
               owner: context.repo.owner,
               repo: context.repo.repo,
               pull_number: prNumber
             });
 
-            // Check PR title format (Conventional Commits)
+            // 检查 PR 标题格式（Conventional Commits）
             const prTitle = pr.title;
             const conventionalCommitPattern = /^(feat|fix|docs|style|refactor|perf|test|chore|ci|security|build)(\(.+\))?: .+/;
             const titleValid = conventionalCommitPattern.test(prTitle);
@@ -127,7 +127,7 @@ jobs:
             core.setOutput('pr_title', prTitle);
             core.setOutput('title_valid', titleValid);
 
-            // Calculate PR size
+            // 计算 PR 大小
             const additions = pr.additions;
             const deletions = pr.deletions;
             const total = additions + deletions;
@@ -161,7 +161,7 @@ jobs:
             let comment = '## 🤖 Advisory Check Results\n\n';
             comment += 'These are **advisory** checks to help improve code quality. They won\'t block your PR from being merged.\n\n';
 
-            // PR Information section
+            // PR 信息部分
             const prTitle = '${{ steps.pr-info.outputs.pr_title }}';
             const titleValid = '${{ steps.pr-info.outputs.title_valid }}' === 'true';
             const prSize = '${{ steps.pr-info.outputs.pr_size }}';
@@ -172,7 +172,7 @@ jobs:
 
             comment += '### 📋 PR Information\n\n';
 
-            // Title check
+            // 标题检查
             if (titleValid) {
               comment += '**Title Format:** ✅ Good - Follows Conventional Commits\n';
             } else {
@@ -186,7 +186,7 @@ jobs:
               comment += '</details>\n\n';
             }
 
-            // Size check
+            // 大小检查
             comment += `**PR Size:** ${sizeEmoji} ${prSize} (${totalLines} lines: +${additions} -${deletions})\n`;
 
             if (prSize === 'Large') {
@@ -195,7 +195,7 @@ jobs:
 
             comment += '\n';
 
-            // Backend checks
+            // 后端检查
             const fmtStatus = '${{ steps.backend.outputs.fmt_status }}';
             const vetStatus = '${{ steps.backend.outputs.vet_status }}';
             const testStatus = '${{ steps.backend.outputs.test_status }}';
@@ -235,7 +235,7 @@ jobs:
               comment += '```\n';
             }
 
-            // Frontend checks
+            // 前端检查
             const buildStatus = '${{ steps.frontend.outputs.build_status }}';
 
             if (buildStatus) {
@@ -262,7 +262,7 @@ jobs:
             comment += '---\n\n';
             comment += '*These checks are advisory and won\'t block your PR from being merged. This comment is automatically generated from [pr-checks-run.yml](https://github.com/NoFxAiOS/nofx/blob/dev/.github/workflows/pr-checks-run.yml).*';
 
-            // Post comment
+            // 发布评论
             await github.rest.issues.createComment({
               issue_number: prNumber,
               owner: context.repo.owner,
@@ -275,7 +275,7 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            // Try to get PR number from the workflow_run event
+            // 尝试从 workflow_run 事件获取 PR 编号
             const pulls = await github.rest.pulls.list({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -291,7 +291,7 @@ jobs:
             const pr = pulls.data[0];
             const prNumber = pr.number;
 
-            // Get PR information for fallback comment
+            // 获取回退评论所需的 PR 信息
             const prTitle = pr.title;
             const conventionalCommitPattern = /^(feat|fix|docs|style|refactor|perf|test|chore|ci|security|build)(\(.+\))?: .+/;
             const titleValid = conventionalCommitPattern.test(prTitle);
@@ -316,7 +316,7 @@ jobs:
             let comment = '## ⚠️ Advisory Checks - Results Unavailable\n\n';
             comment += 'The advisory checks workflow completed, but results could not be retrieved.\n\n';
 
-            // Add PR Information
+            // 添加 PR 信息
             comment += '### 📋 PR Information\n\n';
 
             if (titleValid) {

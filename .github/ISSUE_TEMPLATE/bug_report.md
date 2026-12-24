@@ -1,118 +1,81 @@
 ---
-name: Bug Report
-about: Report a bug to help us improve NOFX
-title: '[BUG] '
+name: 缺陷报告
+about: 报告 NOFX 中的缺陷，帮助我们改进
+title: '[缺陷] '
 labels: bug
 assignees: ''
 ---
 
-> **⚠️ Before submitting:** Please check the [Troubleshooting Guide](../../docs/guides/TROUBLESHOOTING.md) ([中文版](../../docs/guides/TROUBLESHOOTING.zh-CN.md)) to see if your issue can be resolved quickly.
+> **⚠️ 提交前：** 请先查看[故障排查指南](../../docs/guides/TROUBLESHOOTING.md)，确认问题是否已有快速解决方法。
 
-## 🐛 Bug Description
-<!-- A clear and concise description of what the bug is -->
+## 🐛 缺陷描述
 
+<!-- 清晰简洁地描述问题 -->
 
-## 🔍 Bug Category
-<!-- Check the category that best describes this bug -->
-- [ ] Trading execution (orders not executing, wrong position size, etc.)
-- [ ] AI decision issues (unexpected decisions, only opening one direction, etc.)
-- [ ] Exchange connection (API errors, authentication failures, etc.)
-- [ ] UI/Frontend (display issues, buttons not working, data not updating, etc.)
-- [ ] Backend/API (server errors, crashes, performance issues, etc.)
-- [ ] Configuration (settings not saving, database errors, etc.)
-- [ ] Other: _________________
+## 🔍 缺陷分类
 
-## 📋 Steps to Reproduce
-1. Go to '...'
-2. Click on '...' / Run command '...'
-3. Configure '...'
-4. See error
+- [ ] 交易执行：订单未执行、仓位大小错误等
+- [ ] AI 决策：异常决策、只开单边仓位等
+- [ ] 交易所连接：API 错误、认证失败等
+- [ ] UI 或前端：显示错误、按钮失效、数据不刷新等
+- [ ] 后端或 API：服务错误、崩溃、性能问题等
+- [ ] 配置：设置无法保存、数据库错误等
+- [ ] 其他：
 
-## ✅ Expected Behavior
-<!-- What you expected to happen -->
+## 📋 复现步骤
 
+1. 打开……
+2. 点击……或执行命令……
+3. 配置……
+4. 出现错误……
 
-## ❌ Actual Behavior
-<!-- What actually happened -->
+## ✅ 预期行为
 
+## ❌ 实际行为
 
-## 📸 Screenshots & Logs
+## 📸 截图与日志
 
-### Frontend Error (if applicable)
-<!-- How to capture frontend errors: -->
-<!-- 1. Open browser DevTools (F12 or Right-click → Inspect) -->
-<!-- 2. Go to "Console" tab to see JavaScript errors -->
-<!-- 3. Screenshot the error messages -->
-<!-- 4. Check "Network" tab for failed API requests (show status code & response) -->
+### 前端错误（如适用）
 
-**Browser Console Screenshot:**
-<!-- Paste screenshot here -->
+请提供浏览器控制台截图和 Network 面板中失败请求的截图，包含状态码与响应内容。
 
-**Network Tab (failed requests):**
-<!-- Paste screenshot of failed API calls here -->
+### 后端日志（如适用）
 
-### Backend Logs (if applicable)
-<!-- How to capture backend logs: -->
-
-**Docker users:**
 ```bash
-# View backend logs
+# Docker 用户：查看最近 100 行日志
 docker compose logs backend --tail=100
 
-# OR continuously follow logs
+# 持续跟踪日志
 docker compose logs -f backend
-```
 
-**Manual/PM2 users:**
-```bash
-# Terminal output where you ran: ./nofx
-# OR PM2 logs:
+# 手动或 PM2 用户
 pm2 logs nofx --lines 100
 ```
 
-**Backend Log Output:**
-```
-Paste backend logs here (last 50-100 lines around the error)
-```
+请粘贴错误前后约 50～100 行后端日志。
 
-### Trading/Decision Logs (if trading issue)
-<!-- Decision logs are saved in: decision_logs/{trader_id}/ -->
-<!-- Find the latest JSON file and paste relevant parts -->
+### 交易或决策日志（交易问题）
 
-**Decision Log Path:** `decision_logs/{trader_id}/{timestamp}.json`
+决策日志通常位于 `decision_logs/{trader_id}/`，请粘贴最新相关 JSON 中的关键内容。
 
-```json
-{
-  "paste relevant decision log here if applicable"
-}
-```
+## 💻 环境信息
 
-## 💻 Environment
+- 操作系统：
+- 部署方式：Docker／手动／PM2
+- Go 版本（`go version`）：
+- NOFX 版本（`git log -1 --oneline` 或发行标签）：
+- 浏览器与版本：
+- Node.js 版本（`node -v`）：
+- 交易所：
+- 账户类型：主账户／子账户
+- 持仓模式：双向持仓／单向持仓
+- AI 模型：
+- Trader 数量：
 
-**System:**
-- **OS:** [e.g. macOS 13, Ubuntu 22.04, Windows 11]
-- **Deployment:** [Docker / Manual / PM2]
+## 🔧 相关配置
 
-**Backend:**
-- **Go Version:** [run: `go version`]
-- **NOFX Version:** [run: `git log -1 --oneline` or check release tag]
+<!-- 仅提供非敏感配置；切勿粘贴 API Key、私钥或完整凭证。 -->
 
-**Frontend:**
-- **Browser:** [e.g. Chrome 120, Firefox 121, Safari 17]
-- **Node.js Version:** [run: `node -v`]
-
-**Trading Setup:**
-- **Exchange:** [Binance / Hyperliquid / Aster]
-- **Account Type:** [Main Account / Subaccount]
-- **Position Mode:** [Hedge Mode (Dual) / One-way Mode] ← **Important for trading bugs!**
-- **AI Model:** [DeepSeek / Qwen / Custom]
-- **Number of Traders:** [e.g. 1, 2, etc.]
-
-## 🔧 Configuration (if relevant)
-<!-- Only include non-sensitive parts of your config -->
-<!-- ⚠️ NEVER paste API keys or private keys! -->
-
-**Leverage Settings:**
 ```json
 {
   "btc_eth_leverage": 5,
@@ -120,48 +83,21 @@ Paste backend logs here (last 50-100 lines around the error)
 }
 ```
 
-**Any custom settings:**
-<!-- e.g. modified scan_interval, custom coin list, etc. -->
+## 📊 补充上下文
 
+- 发生频率：每次／偶尔／仅一次
+- 之前是否正常：是／否
+- 何时开始出现问题：
+- 最近是否修改依赖、交易所或配置：
+- 影响：系统无法启动／交易停止／仅 UI 异常／轻微显示问题／其他
 
-## 📊 Additional Context
+## 💡 可能的解决方案
 
-**Frequency:**
-- [ ] Happens every time
-- [ ] Happens randomly
-- [ ] Happened once
+<!-- 可选：您尝试过的修复、绕过方法或原因判断 -->
 
-**Timeline:**
-- Did this work before? [ ] Yes [ ] No
-- When did it break? [e.g. after upgrade to v3.0.0, after changing config, etc.]
-- Recent changes? [e.g. updated dependencies, changed exchange, etc.]
+## 📝 加快处理的提示
 
-**Impact:**
-- [ ] System cannot start
-- [ ] Trading stopped/broken
-- [ ] UI broken but trading works
-- [ ] Minor visual issue
-- [ ] Other: _________________
-
-## 💡 Possible Solution
-<!-- Optional: If you have ideas on how to fix this, or workarounds you've tried -->
-
-
----
-
-## 📝 Quick Tips for Faster Resolution
-
-**For Trading Issues:**
-1. ✅ Check Binance position mode: Go to Futures → ⚙️ Preferences → Position Mode → Must be **Hedge Mode**
-2. ✅ Verify API permissions: Futures trading must be enabled
-3. ✅ Check decision logs in `decision_logs/{trader_id}/` for AI reasoning
-
-**For Connection Issues:**
-4. ✅ Test API connectivity: `curl http://localhost:8080/api/health`
-5. ✅ Check API rate limits on exchange
-6. ✅ Verify API keys are not expired
-
-**For UI Issues:**
-7. ✅ Hard refresh: Ctrl+Shift+R (or Cmd+Shift+R on Mac)
-8. ✅ Check browser console (F12) for errors
-9. ✅ Verify backend is running: `docker compose ps` or `ps aux | grep nofx`
+1. 交易问题请确认交易所使用双向持仓模式，并启用合约交易权限。
+2. 检查 `decision_logs/{trader_id}/` 中的 AI 决策日志。
+3. 连接问题可运行 `curl http://localhost:8080/api/health`，并检查 API 限流和密钥有效期。
+4. UI 问题请强制刷新页面，打开浏览器开发者工具（F12）查看控制台和后端运行状态。

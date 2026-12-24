@@ -143,7 +143,7 @@ trader := &config.TraderRecord{
 
 **实现：** `api/server.go:handleUpdateTrader()`
 
-**用途：** update trader, 包括Initial Balance基准值
+**用途：** 更新 trader，包括 Initial Balance 基准值
 
 **请求体：**
 ```json
@@ -201,10 +201,10 @@ trader := &config.TraderRecord{
 
 | 字段 | 定义 | 计算方式 | 存储位置 | 更新频率 |
 |-----|------|---------|---------|---------|
-| **Initial Balance** | 基准余额 | 创建/手动同步时获取equity | DB: traders.initial_balance | 创建时+手动 |
-| **Current Equity** | 当前净值 | wallet + unrealized | 不存储（实时计算） | 实时 |
-| **Total PNL** | 总盈亏 | current_equity - initial_balance | 不存储（实时计算） | 实时 |
-| **Total PNL %** | 盈亏百分比 | (total_pnl / initial_balance) × 100 | 不存储（实时计算） | 实时 |
+| **初始余额（Initial Balance）** | 基准余额 | 创建/手动同步时获取equity | DB: traders.initial_balance | 创建时+手动 |
+| **当前净值（Current Equity）** | 当前净值 | wallet + unrealized | 不存储（实时计算） | 实时 |
+| **总盈亏（Total PNL）** | 总盈亏 | current_equity - initial_balance | 不存储（实时计算） | 实时 |
+| **总盈亏百分比（Total PNL %）** | 盈亏百分比 | (total_pnl / initial_balance) × 100 | 不存储（实时计算） | 实时 |
 
 ---
 

@@ -1,12 +1,12 @@
 /**
- * HTTP Client with Axios
+ * 基于 Axios 的 HTTP 客户端
  *
  * Features:
- * - Axios-based unified request wrapper
- * - Automatic error interception and toast notifications
- * - Network errors and system errors are intercepted and shown via toast
- * - Only business logic errors are returned to the caller
- * - Automatic 401 token expiration handling
+ * - 基于 Axios 的统一请求封装
+ * - 自动拦截错误并显示 toast 通知
+ * - 网络错误和系统错误会被拦截并通过 toast 展示
+ * - 仅业务逻辑错误返回给调用方
+ * - 自动处理 401 令牌过期
  */
 
 import axios, { AxiosInstance, AxiosError, AxiosResponse } from 'axios'
@@ -19,7 +19,7 @@ function getLang(): Language {
 }
 
 /**
- * Business response format - only business errors reach the caller
+ * 业务响应格式 —— 只有业务错误会到达调用方
  */
 export interface ApiResponse<T = any> {
   success: boolean
@@ -50,14 +50,14 @@ export class ApiError extends Error {
 }
 
 /**
- * HTTP Client Class
+ * HTTP 客户端类
  */
 export class HttpClient {
   private axiosInstance: AxiosInstance
   private static isHandling401 = false
 
   constructor() {
-    // Create axios instance
+    // 创建 axios 实例
     this.axiosInstance = axios.create({
       baseURL: '/',
       timeout: 30000,
@@ -66,22 +66,22 @@ export class HttpClient {
       },
     })
 
-    // Setup interceptors
+    // 设置拦截器
     this.setupInterceptors()
   }
 
   /**
-   * Reset 401 handling flag (call after successful login)
+   * 重置 401 处理标志（登录成功后调用）
    */
   public reset401Flag(): void {
     HttpClient.isHandling401 = false
   }
 
   /**
-   * Setup request and response interceptors
+   * 设置请求与响应拦截器
    */
   private setupInterceptors(): void {
-    // Request interceptor - add auth token
+    // 请求拦截器 —— 添加认证令牌
     this.axiosInstance.interceptors.request.use(
       (config) => {
         const token = localStorage.getItem('auth_token')
@@ -95,10 +95,10 @@ export class HttpClient {
       }
     )
 
-    // Response interceptor - handle errors
+    // 响应拦截器 —— 处理错误
     this.axiosInstance.interceptors.response.use(
       (response: AxiosResponse) => {
-        // Success response - pass through
+        // 成功响应 —— 直接透传
         return response
       },
       (error: AxiosError) => {
@@ -108,9 +108,9 @@ export class HttpClient {
   }
 
   /**
-   * Handle different types of errors
-   * Network and system errors are intercepted and shown via toast
-   * Only business errors are returned to caller
+   * 处理不同类型的错误
+   * 网络错误和系统错误会被拦截并通过 toast 展示
+   * 只有业务错误返回给调用方
    */
   private async handleError(error: AxiosError): Promise<any> {
     const isSilent = (error.config as any)?.silentError === true
@@ -124,7 +124,7 @@ export class HttpClient {
       | undefined
     const serverMessage = errorData?.error || errorData?.message
 
-    // Network error (no response from server)
+    // 网络错误（服务器无响应）
     if (!error.response) {
       const isTimeout = error.code === 'ECONNABORTED'
       const lang = getLang()
@@ -144,7 +144,7 @@ export class HttpClient {
 
     const status = error.response?.status ?? 0
 
-    // Handle 401 Unauthorized
+    // 处理 401 未授权
     if (status === 401) {
       if (HttpClient.isHandling401) {
         throw new Error('Session expired')
@@ -152,14 +152,14 @@ export class HttpClient {
 
       HttpClient.isHandling401 = true
 
-      // Clean up
+      // 清理
       localStorage.removeItem('auth_token')
       localStorage.removeItem('auth_user')
 
-      // Notify global listeners
+      // 通知全局监听器
       window.dispatchEvent(new Event('unauthorized'))
 
-      // Only redirect if not already on login page
+      // 仅当前不在登录页时重定向
       if (!window.location.pathname.includes('/login')) {
         const returnUrl = window.location.pathname + window.location.search
         if (returnUrl !== '/login' && returnUrl !== '/') {
@@ -169,14 +169,14 @@ export class HttpClient {
         sessionStorage.setItem('from401', 'true')
         window.location.href = '/login'
 
-        // Return pending promise
+        // 返回 pending promise
         return new Promise(() => {})
       }
 
       throw new Error('Session expired')
     }
 
-    // Handle 403 Forbidden - system error
+    // 处理 403 禁止访问 —— 系统错误
     if (status === 403) {
       if (!isSilent) {
         toast.error('Permission Denied', {
@@ -187,7 +187,7 @@ export class HttpClient {
       throw new Error('Permission denied')
     }
 
-    // Handle 404 Not Found - system error
+    // 处理 404 未找到 —— 系统错误
     if (status === 404) {
       if (!isSilent) {
         toast.error('API Not Found', {
@@ -198,7 +198,7 @@ export class HttpClient {
       throw new Error('API not found')
     }
 
-    // Handle 500+ Server Error - system error
+    // 处理 500+ 服务器错误 —— 系统错误
     if (status >= 500) {
       if (serverMessage) {
         return Promise.reject(error)
@@ -212,15 +212,15 @@ export class HttpClient {
       throw new Error('Server error')
     }
 
-    // 4xx errors (except 401/403/404) are business logic errors
-    // Return them to the caller for handling
+    // 4xx 错误（除 401/403/404 外）属于业务逻辑错误
+    // 返回给调用方处理
     return Promise.reject(error)
   }
 
   /**
-   * Generic JSON request with standardized response
-   * System/network errors are already intercepted and shown via toast
-   * Only business errors are returned
+   * 带标准化响应的通用 JSON 请求
+   * 系统/网络错误已被拦截并通过 toast 展示
+   * 只返回业务错误
    */
   async request<T = any>(
     url: string,
@@ -251,8 +251,8 @@ export class HttpClient {
         message: (response.data as any)?.message,
       }
     } catch (error) {
-      // If we get here, it's a business logic error (4xx except 401/403/404)
-      // System errors were already intercepted and toasted
+      // 到达这里说明是业务逻辑错误（除 401/403/404 外的 4xx）
+      // 系统错误已被拦截并提示
       if (axios.isAxiosError(error) && error.response) {
         const errorData = error.response.data as any
         return {
@@ -264,13 +264,13 @@ export class HttpClient {
         }
       }
 
-      // Network error or other exception (already toasted)
+      // 网络错误或其他异常（已提示）
       throw error
     }
   }
 
   /**
-   * GET request
+   * GET 请求
    */
   async get<T = any>(
     url: string,
@@ -281,7 +281,7 @@ export class HttpClient {
   }
 
   /**
-   * POST request
+   * POST 请求
    */
   async post<T = any>(
     url: string,
@@ -292,7 +292,7 @@ export class HttpClient {
   }
 
   /**
-   * PUT request
+   * PUT 请求
    */
   async put<T = any>(
     url: string,
@@ -303,7 +303,7 @@ export class HttpClient {
   }
 
   /**
-   * DELETE request
+   * DELETE 请求
    */
   async delete<T = any>(
     url: string,
@@ -313,7 +313,7 @@ export class HttpClient {
   }
 
   /**
-   * PATCH request
+   * PATCH 请求
    */
   async patch<T = any>(
     url: string,

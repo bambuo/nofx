@@ -26,7 +26,7 @@ export function ChartWithOrdersSimple({
       setError(null)
 
       try {
-        // Fetch kline data from our own service
+        // 从自有服务获取 K 线数据
         const limit = 100
         const klineUrl = `/api/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
 
@@ -40,7 +40,7 @@ export function ChartWithOrdersSimple({
         console.log('[ChartSimple] Received klines:', klineResult.data.length)
         setKlineCount(klineResult.data.length)
 
-        // Test fetching order data
+        // 测试获取订单数据
         if (traderID) {
           const tradesUrl = `/api/trades?trader_id=${traderID}&symbol=${symbol}&limit=100`
           console.log('[ChartSimple] Fetching trades from:', tradesUrl)
@@ -67,7 +67,7 @@ export function ChartWithOrdersSimple({
 
   return (
     <div className="relative" style={{ background: '#F1ECE2', borderRadius: '8px', overflow: 'hidden', minHeight: height }}>
-      {/* Title bar */}
+      {/* 标题栏 */}
       <div className="flex items-center justify-between p-4" style={{ borderBottom: '1px solid rgba(26, 24, 19, 0.14)' }}>
         <div className="flex items-center gap-3">
           <span className="text-xl">📈</span>
@@ -82,7 +82,7 @@ export function ChartWithOrdersSimple({
         )}
       </div>
 
-      {/* Test info */}
+      {/* 测试信息 */}
       <div className="p-8 space-y-4">
         {error ? (
           <div className="text-center">

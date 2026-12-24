@@ -19,7 +19,7 @@ import {
 import { httpClient } from '../../lib/httpClient'
 import { NofxSelect } from '../ui/select'
 
-// Extract the name part after the underscore
+// 提取下划线后的名称部分
 function getShortName(fullName: string): string {
   const parts = fullName.split('_')
   return parts.length > 1 ? parts[parts.length - 1] : fullName
@@ -37,7 +37,7 @@ function getStrategyAIConfig(strategy: Strategy) {
   )
 }
 
-// Exchange registration link configuration
+// 交易所注册链接配置
 const EXCHANGE_REGISTRATION_LINKS: Record<
   string,
   { url: string; hasReferral?: boolean }
@@ -61,7 +61,7 @@ const EXCHANGE_REGISTRATION_LINKS: Record<
     hasReferral: true,
   },
 }
-// Internal form state type
+// 内部表单状态类型
 interface FormState {
   trader_id?: string
   trader_name: string
@@ -105,7 +105,7 @@ export function TraderConfigModal({
   const [isSaving, setIsSaving] = useState(false)
   const [strategies, setStrategies] = useState<Strategy[]>([])
 
-  // Fetch the user's strategy list
+  // 获取用户的策略列表
   useEffect(() => {
     const fetchStrategies = async () => {
       try {
@@ -115,7 +115,7 @@ export function TraderConfigModal({
         if (result.success && result.data?.strategies) {
           const strategyList = result.data.strategies
           setStrategies(strategyList)
-          // If no strategy is selected, default to the active strategy
+          // 如果未选择策略，默认使用激活的策略
           if (!formData.strategy_id && !isEditMode) {
             const activeStrategy = strategyList.find((s) => s.is_active)
             if (activeStrategy) {
@@ -237,7 +237,7 @@ export function TraderConfigModal({
           className="p-6 space-y-6 overflow-y-auto"
           style={{ maxHeight: 'calc(100vh - 16rem)' }}
         >
-          {/* Basic Info */}
+          {/* 基本信息 */}
           <div className="bg-nofx-bg border border-nofx-gold/20 rounded-lg p-5">
             <h3 className="text-lg font-semibold text-nofx-text mb-5 flex items-center gap-2">
               <span className="text-nofx-gold">1</span>{' '}
@@ -292,10 +292,10 @@ export function TraderConfigModal({
                           : ''),
                     }))}
                   />
-                  {/* Exchange Registration Link */}
+                  {/* 交易所注册链接 */}
                   {formData.exchange_id &&
                     (() => {
-                      // Find the selected exchange to get its type
+                      // 查找所选交易所以获取其类型
                       const selectedExchange = availableExchanges.find(
                         (e) => e.id === formData.exchange_id
                       )
@@ -326,7 +326,7 @@ export function TraderConfigModal({
             </div>
           </div>
 
-          {/* Strategy Selection */}
+          {/* 策略选择 */}
           <div className="bg-nofx-bg border border-nofx-gold/20 rounded-lg p-5">
             <h3 className="text-lg font-semibold text-nofx-text mb-5 flex items-center gap-2">
               <span className="text-nofx-gold">2</span>{' '}
@@ -364,7 +364,7 @@ export function TraderConfigModal({
                 )}
               </div>
 
-              {/* Strategy Preview */}
+              {/* 策略预览 */}
               {selectedStrategy && (
                 <div className="mt-3 p-4 bg-nofx-bg-lighter border border-nofx-gold/20 rounded-lg">
                   <div className="flex items-center gap-2 mb-2">
@@ -430,7 +430,7 @@ export function TraderConfigModal({
             </div>
           </div>
 
-          {/* Trading Parameters */}
+          {/* 交易参数 */}
           <div className="bg-nofx-bg border border-nofx-gold/20 rounded-lg p-5">
             <h3 className="text-lg font-semibold text-nofx-text mb-5 flex items-center gap-2">
               <span className="text-nofx-gold">3</span>{' '}
@@ -494,7 +494,7 @@ export function TraderConfigModal({
                 </div>
               </div>
 
-              {/* Competition visibility */}
+              {/* 竞赛可见性 */}
               <div>
                 <label className="text-sm text-nofx-text block mb-2">
                   {t('competitionDisplay', language)}

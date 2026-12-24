@@ -1,75 +1,67 @@
-# OKX API Setup Guide
+# OKX API 配置指南
 
-This guide explains how to create and configure OKX API keys for use with NOFX.
+本文介绍如何创建并配置用于 NOFX 的 OKX API 密钥。
 
-## Create API Key
+## 创建 API 密钥
 
-1. Log in to your [OKX account](https://www.okx.com/join/1865360)
-2. Go to **Account** → **API**
-3. Click **Create API Key**
-4. Select **Trade** as the purpose
-5. Complete 2FA verification
-6. Name your API key (e.g., "NOFX Trading")
+1. 登录 [OKX 账户](https://www.okx.com/join/1865360)。
+2. 进入 **账户** → **API**。
+3. 点击 **创建 API 密钥**。
+4. 用途选择 **交易**。
+5. 完成双重验证。
+6. 为密钥命名，例如“NOFX Trading”。
 
-## Configure API Permissions
+## 配置 API 权限
 
-Enable the following permissions:
+- ✅ **读取**：必需。
+- ✅ **交易**：交易必需。
+- ❌ **提现**：出于安全考虑应保持关闭。
 
-- ✅ **Read** - Required
-- ✅ **Trade** - Required for trading
-- ❌ **Withdraw** - Keep disabled for security
+## 口令（Passphrase）
 
-## Passphrase
+OKX 除 API Key 和 Secret Key 外还要求设置口令：
 
-OKX requires a passphrase in addition to API Key and Secret:
+1. 创建 API 时设置一个高强度口令。
+2. 安全保存口令，配置 NOFX 时需要使用。
 
-1. Create a strong passphrase during API creation
-2. Save it securely - you'll need it for configuration
+## IP 白名单（推荐）
 
-## IP Whitelist (Recommended)
+1. 在 API 密钥上点击 **编辑**。
+2. 启用 **IP 白名单**。
+3. 添加服务器 IP 地址。
+4. 保存修改。
 
-For enhanced security:
+## 保存密钥
 
-1. Click **Edit** on your API key
-2. Enable **IP Whitelist**
-3. Add your server's IP address
-4. Save changes
+创建完成后会得到：
 
-## Save Your Keys
+- **API Key**：`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`
+- **Secret Key**：`xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
+- **Passphrase**：创建时设置的口令
 
-After creation, you'll have:
-- **API Key**: `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`
-- **Secret Key**: `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
-- **Passphrase**: Your created passphrase
+⚠️ **重要：** Secret Key 只显示一次，请立即安全保存。
 
-⚠️ **Important**: Save the Secret Key immediately - it's only shown once!
+## 在 NOFX 中配置
 
-## Configure in NOFX
+1. 打开 NOFX 管理界面（http://localhost:3000）。
+2. 进入 **交易所配置**。
+3. 启用 **OKX**。
+4. 填写 API Key、Secret Key 和 Passphrase。
+5. 保存配置。
 
-Add your API credentials through the NOFX web interface:
+## 故障排查
 
-1. Open NOFX dashboard (http://localhost:3000)
-2. Go to **Exchange Configuration**
-3. Enable **OKX**
-4. Enter:
-   - **API Key**
-   - **Secret Key**
-   - **Passphrase**
-5. Save configuration
+| 错误 | 解决方法 |
+| --- | --- |
+| `Invalid API key` | 检查 API Key 是否正确 |
+| `Invalid signature` | 检查 Secret Key 和 Passphrase 是否正确 |
+| `IP not whitelisted` | 将服务器 IP 加入白名单，或关闭 IP 限制 |
+| `Permission denied` | 在 API 权限中启用交易 |
 
-## Troubleshooting
+## 安全建议
 
-| Error | Solution |
-|-------|----------|
-| `Invalid API key` | Check if API key is correct |
-| `Invalid signature` | Check if Secret key and Passphrase are correct |
-| `IP not whitelisted` | Add your IP to whitelist or disable IP restriction |
-| `Permission denied` | Enable Trade permission in API settings |
-
-## Security Best Practices
-
-- Never share your API keys or passphrase
-- Use IP whitelisting
-- Don't enable withdrawal permissions
-- Create separate API keys for different applications
-- Regularly rotate your API keys
+- 不要泄露 API 密钥或口令。
+- 使用 IP 白名单。
+- 不要启用提现权限。
+- 为不同应用创建独立密钥。
+- 定期轮换 API 密钥。

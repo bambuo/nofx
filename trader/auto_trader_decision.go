@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// saveEquitySnapshot saves equity snapshot independently (for drawing profit curve, decoupled from AI decision)
+// saveEquitySnapshot 独立保存净值快照（用于绘制收益曲线，与 AI 决策解耦）
 func (at *AutoTrader) saveEquitySnapshot(ctx *kernel.Context) {
 	if at.store == nil || ctx == nil {
 		return
@@ -34,7 +34,7 @@ func (at *AutoTrader) saveEquitySnapshot(ctx *kernel.Context) {
 	}
 }
 
-// saveDecision saves AI decision log to database (only records AI input/output, for debugging)
+// saveDecision 将 AI 决策日志保存到数据库（仅记录 AI 输入/输出，用于调试）
 func (at *AutoTrader) saveDecision(record *store.DecisionRecord) error {
 	if at.store == nil {
 		return nil
@@ -57,7 +57,7 @@ func (at *AutoTrader) saveDecision(record *store.DecisionRecord) error {
 	return nil
 }
 
-// GetStatus gets system status (for API)
+// GetStatus 获取系统状态（供 API）
 func (at *AutoTrader) GetStatus() map[string]any {
 	aiProvider := "DeepSeek"
 	if at.config.UseQwen {
@@ -84,7 +84,7 @@ func (at *AutoTrader) GetStatus() map[string]any {
 		"ai_provider":     aiProvider,
 	}
 
-	// Add strategy info
+	// 添加策略信息
 	if at.config.StrategyConfig != nil {
 		result["strategy_type"] = at.config.StrategyConfig.StrategyType
 		if at.config.StrategyConfig.GridConfig != nil {
@@ -95,7 +95,7 @@ func (at *AutoTrader) GetStatus() map[string]any {
 	return result
 }
 
-// GetAccountInfo gets account information (for API)
+// GetAccountInfo 获取账户信息（供 API）
 func (at *AutoTrader) GetAccountInfo() (map[string]any, error) {
 	account, err := at.executionVenue().AccountSnapshot(context.Background())
 	if err != nil {
@@ -149,7 +149,7 @@ func (at *AutoTrader) GetAccountInfo() (map[string]any, error) {
 	}, nil
 }
 
-// GetPositions gets position list (for API)
+// GetPositions 获取仓位列表（供 API）
 func (at *AutoTrader) GetPositions() ([]map[string]any, error) {
 	positions, err := at.executionVenue().Positions(context.Background())
 	if err != nil {
@@ -179,15 +179,15 @@ func (at *AutoTrader) GetPositions() ([]map[string]any, error) {
 	return result, nil
 }
 
-// recordAndConfirmOrder polls order status for actual fill data and records position
-// action: open_long, open_short, close_long, close_short
-// entryPrice: entry price when closing (0 when opening)
+// recordAndConfirmOrder 轮询订单状态以获取实际成交数据并记录仓位
+// action 取值：open_long、open_short、close_long、close_short
+// entryPrice：平仓时的入场价（开仓时为 0）
 func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]any, symbol, action string, quantity float64, price float64, leverage int, entryPrice float64) {
 	if at.store == nil {
 		return
 	}
 
-	// Get order ID (supports multiple types)
+	// 获取订单 ID（支持多种类型）
 	var orderID string
 	switch v := orderResult["orderId"].(type) {
 	case int64:
@@ -205,7 +205,7 @@ func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]any, symbol, 
 		return
 	}
 
-	// Determine positionSide
+	// 确定 positionSide
 	var positionSide string
 	switch action {
 	case "open_long", "close_long":
@@ -218,15 +218,15 @@ func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]any, symbol, 
 	var actualQty = quantity
 	var fee float64
 
-	// Exchanges with OrderSync: Skip immediate order recording, let OrderSync handle it
-	// This ensures accurate data from GetTrades API and avoids duplicate records
+	// 支持 OrderSync 的交易所：跳过即时订单记录，交给 OrderSync 处理
+	// 这可确保 GetTrades API 数据准确并避免重复记录
 	switch at.exchange {
 	case "binance", "lighter", "hyperliquid", "bybit", "okx", "bitget", "aster", "kucoin", "gate":
 		logger.Infof("  📝 Order submitted (id: %s), will be synced by OrderSync", orderID)
 		return
 	}
 
-	// For exchanges without OrderSync (e.g., Binance): record immediately and poll for fill data
+	// 对没有 OrderSync 的交易所（例如 Binance）：立即记录并轮询成交数据
 	orderRecord := at.createOrderRecord(orderID, symbol, action, positionSide, quantity, price, leverage)
 	if err := at.store.Order().CreateOrder(orderRecord); err != nil {
 		logger.Infof("  ⚠️ Failed to record order: %v", err)
@@ -234,38 +234,38 @@ func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]any, symbol, 
 		logger.Infof("  📝 Order recorded: %s [%s] %s", orderID, action, symbol)
 	}
 
-	// Wait for order to be filled and get actual fill data
+	// 等待订单成交并获取实际成交数据
 	time.Sleep(500 * time.Millisecond)
 	for range 5 {
 		status, err := at.trader.GetOrderStatus(symbol, orderID)
 		if err == nil {
 			statusStr, _ := status["status"].(string)
 			if statusStr == "FILLED" {
-				// Get actual fill price
+				// 获取实际成交价
 				if avgPrice, ok := status["avgPrice"].(float64); ok && avgPrice > 0 {
 					actualPrice = avgPrice
 				}
-				// Get actual executed quantity
+				// 获取实际成交数量
 				if execQty, ok := status["executedQty"].(float64); ok && execQty > 0 {
 					actualQty = execQty
 				}
-				// Get commission/fee
+				// 获取手续费
 				if commission, ok := status["commission"].(float64); ok {
 					fee = commission
 				}
 				logger.Infof("  ✅ Order filled: avgPrice=%.6f, qty=%.6f, fee=%.6f", actualPrice, actualQty, fee)
 
-				// Update order status to FILLED
+				// 将订单状态更新为 FILLED
 				if err := at.store.Order().UpdateOrderStatus(orderRecord.ID, "FILLED", actualQty, actualPrice, fee); err != nil {
 					logger.Infof("  ⚠️ Failed to update order status: %v", err)
 				}
 
-				// Record fill details
+				// 记录成交详情
 				at.recordOrderFill(orderRecord.ID, orderID, symbol, action, actualPrice, actualQty, fee)
 				break
 			} else if statusStr == "CANCELED" || statusStr == "EXPIRED" || statusStr == "REJECTED" {
 				logger.Infof("  ⚠️ Order %s, skipping position record", statusStr)
-				// Update order status
+				// 更新订单状态
 				if err := at.store.Order().UpdateOrderStatus(orderRecord.ID, statusStr, 0, 0, 0); err != nil {
 					logger.Infof("  ⚠️ Failed to update order status: %v", err)
 				}
@@ -275,17 +275,17 @@ func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]any, symbol, 
 		time.Sleep(500 * time.Millisecond)
 	}
 
-	// Normalize symbol for position record consistency
+	// 规范化 symbol 以保持仓位记录一致
 	normalizedSymbolForPosition := market.Normalize(symbol)
 
 	logger.Infof("  📝 Recording position (ID: %s, action: %s, price: %.6f, qty: %.6f, fee: %.4f)",
 		orderID, action, actualPrice, actualQty, fee)
 
-	// Record position change with actual fill data (use normalized symbol)
+	// 使用实际成交数据记录仓位变化（使用规范化 symbol）
 	at.recordPositionChange(orderID, normalizedSymbolForPosition, positionSide, action, actualQty, actualPrice, leverage, entryPrice, fee)
 
-	// Send anonymous trade statistics for experience improvement (async, non-blocking)
-	// This helps us understand overall product usage across all deployments
+	// 发送匿名交易统计以改进体验（异步、非阻塞）
+	// 帮助我们了解所有部署中的产品整体使用情况
 	telemetry.TrackTrade(telemetry.TradeEvent{
 		Exchange:  at.exchange,
 		TradeType: action,
@@ -297,7 +297,7 @@ func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]any, symbol, 
 	})
 }
 
-// recordPositionChange records position change (create record on open, update record on close)
+// recordPositionChange 记录仓位变化（开仓时创建记录，平仓时更新记录）
 func (at *AutoTrader) recordPositionChange(orderID, symbol, side, action string, quantity, price float64, leverage int, entryPrice float64, fee float64) {
 	if at.store == nil {
 		return
@@ -305,14 +305,14 @@ func (at *AutoTrader) recordPositionChange(orderID, symbol, side, action string,
 
 	switch action {
 	case "open_long", "open_short":
-		// Open position: create new position record
+		// 开仓：创建新的仓位记录
 		nowMs := time.Now().UTC().UnixMilli()
 		pos := &store.TraderPosition{
 			TraderID:     at.id,
-			ExchangeID:   at.exchangeID, // Exchange account UUID
-			ExchangeType: at.exchange,   // Exchange type: binance/bybit/okx/etc
+			ExchangeID:   at.exchangeID, // 交易所账户 UUID
+			ExchangeType: at.exchange,   // 交易所类型：binance/bybit/okx 等
 			Symbol:       symbol,
-			Side:         side, // LONG or SHORT
+			Side:         side, // LONG 或 SHORT
 			Quantity:     quantity,
 			EntryPrice:   price,
 			EntryOrderID: orderID,
@@ -329,15 +329,15 @@ func (at *AutoTrader) recordPositionChange(orderID, symbol, side, action string,
 		}
 
 	case "close_long", "close_short":
-		// Close position using PositionBuilder for consistent handling
-		// PositionBuilder will handle both cases:
-		// 1. If open position exists: close it properly
-		// 2. If no open position (e.g., table cleared): create a closed position record
+		// 使用 PositionBuilder 平仓以保持处理一致
+		// PositionBuilder 会处理两种情况：
+		// 1. 如果存在未平仓仓位：正确平仓
+		// 2. 如果没有未平仓仓位（例如表被清空）：创建已平仓记录
 		posBuilder := store.NewPositionBuilder(at.store.Position())
 		if err := posBuilder.ProcessTrade(
 			at.id, at.exchangeID, at.exchange,
 			symbol, side, action,
-			quantity, price, fee, 0, // realizedPnL will be calculated
+			quantity, price, fee, 0, // 将计算 realizedPnL
 			time.Now().UTC().UnixMilli(), orderID,
 		); err != nil {
 			logger.Infof("  ⚠️ Failed to process close position: %v", err)
@@ -347,12 +347,12 @@ func (at *AutoTrader) recordPositionChange(orderID, symbol, side, action string,
 	}
 }
 
-// createOrderRecord creates an order record struct from order details
+// createOrderRecord 根据订单详情创建订单记录结构体
 func (at *AutoTrader) createOrderRecord(orderID, symbol, action, positionSide string, quantity, price float64, leverage int) *store.TraderOrder {
-	// Determine order type (market for auto trader)
+	// 确定订单类型（自动交易员使用市价单）
 	orderType := "MARKET"
 
-	// Determine side (BUY/SELL)
+	// 确定买卖方向（BUY/SELL）
 	var side string
 	switch action {
 	case "open_long", "close_short":
@@ -361,13 +361,13 @@ func (at *AutoTrader) createOrderRecord(orderID, symbol, action, positionSide st
 		side = "SELL"
 	}
 
-	// Use action as orderAction directly (keep lowercase format)
+	// 直接使用 action 作为 orderAction（保留小写格式）
 	orderAction := action
 
-	// Determine if it's a reduce only order
+	// 确定是否为只减仓订单
 	reduceOnly := (action == "close_long" || action == "close_short")
 
-	// Normalize symbol for consistency
+	// 规范化交易符号以保持一致性
 	normalizedSymbol := market.Normalize(symbol)
 
 	return &store.TraderOrder{
@@ -396,13 +396,13 @@ func (at *AutoTrader) createOrderRecord(orderID, symbol, action, positionSide st
 	}
 }
 
-// recordOrderFill records order fill/trade details
+// recordOrderFill 记录订单成交/交易详情
 func (at *AutoTrader) recordOrderFill(orderRecordID int64, exchangeOrderID, symbol, action string, price, quantity, fee float64) {
 	if at.store == nil {
 		return
 	}
 
-	// Determine side (BUY/SELL)
+	// 确定买卖方向（BUY/SELL）
 	var side string
 	switch action {
 	case "open_long", "close_short":
@@ -411,10 +411,10 @@ func (at *AutoTrader) recordOrderFill(orderRecordID int64, exchangeOrderID, symb
 		side = "SELL"
 	}
 
-	// Generate a simple trade ID (exchange doesn't always provide one)
+	// 生成简单成交 ID（交易所并不总提供）
 	tradeID := fmt.Sprintf("%s-%d", exchangeOrderID, time.Now().UnixNano())
 
-	// Normalize symbol for consistency
+	// 规范化交易符号以保持一致性
 	normalizedSymbol := market.Normalize(symbol)
 
 	fill := &store.TraderFill{
@@ -431,14 +431,14 @@ func (at *AutoTrader) recordOrderFill(orderRecordID int64, exchangeOrderID, symb
 		QuoteQuantity:   price * quantity,
 		Commission:      fee,
 		CommissionAsset: "USDT",
-		RealizedPnL:     0,     // Will be calculated for close orders
-		IsMaker:         false, // Market orders are usually taker
+		RealizedPnL:     0,     // 平仓订单将进行计算
+		IsMaker:         false, // 市价单通常为 taker
 		CreatedAt:       time.Now().UTC().UnixMilli(),
 	}
 
-	// Calculate realized PnL for close orders
+	// 计算平仓订单的已实现 PnL
 	if action == "close_long" || action == "close_short" {
-		// Try to get the entry price from the open position
+		// 尝试从当前持仓获取入场价
 		var positionSide string
 		if action == "close_long" {
 			positionSide = "LONG"
@@ -462,7 +462,7 @@ func (at *AutoTrader) recordOrderFill(orderRecordID int64, exchangeOrderID, symb
 	}
 }
 
-// GetOpenOrders returns open orders (pending SL/TP) from exchange
+// GetOpenOrders 从交易所返回挂单（待触发 SL/TP）
 func (at *AutoTrader) GetOpenOrders(symbol string) ([]OpenOrder, error) {
 	return at.trader.GetOpenOrders(symbol)
 }

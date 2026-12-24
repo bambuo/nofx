@@ -10,18 +10,18 @@ import (
 )
 
 // ============================================================================
-// Grid Level Calculation and Rebalancing
+// 网格价位计算与再平衡
 // ============================================================================
 
-// calculateDefaultBounds calculates default bounds based on price
+// calculateDefaultBounds 根据价格计算默认边界
 func (at *AutoTrader) calculateDefaultBounds(price float64, config *store.GridStrategyConfig) {
-	// Default: +/-3% from current price
+	// 默认：相对当前价格 +/-3%
 	multiplier := 0.03 * float64(config.GridCount) / 10
 	at.gridState.UpperPrice = price * (1 + multiplier)
 	at.gridState.LowerPrice = price * (1 - multiplier)
 }
 
-// calculateATRBounds calculates bounds using ATR
+// calculateATRBounds 使用 ATR 计算边界
 func (at *AutoTrader) calculateATRBounds(price float64, mktData *market.Data, config *store.GridStrategyConfig) {
 	atr := 0.0
 	if mktData.LongerTermContext != nil {
@@ -43,22 +43,22 @@ func (at *AutoTrader) calculateATRBounds(price float64, mktData *market.Data, co
 	at.gridState.LowerPrice = price - halfRange
 }
 
-// initializeGridLevels creates the grid level structure
+// initializeGridLevels 创建网格价位结构
 func (at *AutoTrader) initializeGridLevels(currentPrice float64, config *store.GridStrategyConfig) {
 	levels := make([]kernel.GridLevelInfo, config.GridCount)
 	totalWeight := 0.0
 	weights := make([]float64, config.GridCount)
 
-	// Calculate weights based on distribution
+	// 根据分布计算权重
 	for i := 0; i < config.GridCount; i++ {
 		switch config.Distribution {
 		case "gaussian":
-			// Gaussian distribution - more weight in the middle
+			// 高斯分布 —— 中间权重更大
 			center := float64(config.GridCount-1) / 2
 			sigma := float64(config.GridCount) / 4
 			weights[i] = math.Exp(-math.Pow(float64(i)-center, 2) / (2 * sigma * sigma))
 		case "pyramid":
-			// Pyramid - more weight at bottom
+			// 金字塔分布 —— 底部权重更大
 			weights[i] = float64(config.GridCount - i)
 		default: // uniform
 			weights[i] = 1.0
@@ -66,12 +66,12 @@ func (at *AutoTrader) initializeGridLevels(currentPrice float64, config *store.G
 		totalWeight += weights[i]
 	}
 
-	// Create levels
+	// 创建价位
 	for i := 0; i < config.GridCount; i++ {
 		price := at.gridState.LowerPrice + float64(i)*at.gridState.GridSpacing
 		allocatedUSD := config.TotalInvestment * weights[i] / totalWeight
 
-		// Determine initial side (below current price = buy, above = sell)
+		// 确定初始方向（低于当前价 = 买入，高于当前价 = 卖出）
 		side := griddomain.SideBuy
 		if price > currentPrice {
 			side = griddomain.SideSell
@@ -88,19 +88,19 @@ func (at *AutoTrader) initializeGridLevels(currentPrice float64, config *store.G
 
 	at.gridState.Levels = levels
 
-	// Apply direction-based side assignment if enabled
+	// 如启用则按方向分配买卖侧
 	if config.EnableDirectionAdjust {
 		at.applyGridDirection(currentPrice)
 	}
 }
 
-// applyGridDirection adjusts grid level sides based on the current direction
-// This redistributes buy/sell levels according to the direction bias ratio
+// applyGridDirection 根据当前方向调整网格价位买卖侧
+// 根据方向偏置比例重新分配买卖价位数量
 func (at *AutoTrader) applyGridDirection(currentPrice float64) {
 	config := at.gridState.Config
 	direction := at.gridState.CurrentDirection
 
-	// Get bias ratio from config, default to 0.7 (70%/30%)
+	// 从配置获取偏置比例，默认 0.7（70%/30%）
 	biasRatio := config.DirectionBiasRatio
 	if biasRatio <= 0 || biasRatio > 1 {
 		biasRatio = 0.7
@@ -108,11 +108,11 @@ func (at *AutoTrader) applyGridDirection(currentPrice float64) {
 
 	buyRatio, _ := direction.GetBuySellRatio(biasRatio)
 
-	// Calculate how many levels should be buy vs sell based on direction
+	// 根据方向计算买入与卖出价位数量
 	totalLevels := len(at.gridState.Levels)
 	targetBuyLevels := int(float64(totalLevels) * buyRatio)
 
-	// For neutral: use price-based assignment (buy below, sell above)
+	// 中性：按价格位置分配（下方买入、上方卖出）
 	if direction == market.GridDirectionNeutral {
 		for i := range at.gridState.Levels {
 			if at.gridState.Levels[i].Price <= currentPrice {
@@ -124,25 +124,25 @@ func (at *AutoTrader) applyGridDirection(currentPrice float64) {
 		return
 	}
 
-	// For long/long_bias: more buy levels
-	// For short/short_bias: more sell levels
+	// 多 / 偏多：更多买入价位
+	// 空 / 偏空：更多卖出价位
 	switch direction {
 	case market.GridDirectionLong:
-		// 100% buy - all levels are buy
+		// 100% 买入 —— 所有价位均为买入
 		for i := range at.gridState.Levels {
 			at.gridState.Levels[i].Side = griddomain.SideBuy
 		}
 
 	case market.GridDirectionShort:
-		// 100% sell - all levels are sell
+		// 100% 卖出 —— 所有价位均为卖出
 		for i := range at.gridState.Levels {
 			at.gridState.Levels[i].Side = griddomain.SideSell
 		}
 
 	case market.GridDirectionLongBias, market.GridDirectionShortBias:
-		// Assign sides based on position relative to current price
-		// For long_bias: keep all below as buy, convert some above to buy
-		// For short_bias: keep all above as sell, convert some below to sell
+		// 根据相对当前价格的位置分配买卖侧
+		// 偏多：保留所有下方价位为买入，并将部分上方价位转为买入
+		// 偏空：保留所有上方价位为卖出，并将部分下方价位转为卖出
 		buyCount := 0
 		sellCount := 0
 
@@ -151,7 +151,7 @@ func (at *AutoTrader) applyGridDirection(currentPrice float64) {
 			needMoreSells := sellCount < (totalLevels - targetBuyLevels)
 
 			if at.gridState.Levels[i].Price <= currentPrice {
-				// Level below or at current price
+				// 价位低于或等于当前价格
 				if needMoreBuys {
 					at.gridState.Levels[i].Side = griddomain.SideBuy
 					buyCount++
@@ -160,7 +160,7 @@ func (at *AutoTrader) applyGridDirection(currentPrice float64) {
 					sellCount++
 				}
 			} else {
-				// Level above current price
+				// 价位高于当前价格
 				if needMoreSells && direction == market.GridDirectionShortBias {
 					at.gridState.Levels[i].Side = griddomain.SideSell
 					sellCount++
@@ -182,8 +182,8 @@ func (at *AutoTrader) applyGridDirection(currentPrice float64) {
 		direction, buyRatio*100)
 }
 
-// checkGridSkew checks if grid is heavily skewed (too many fills on one side)
-// Returns: (skewed bool, buyFilledCount int, sellFilledCount int)
+// checkGridSkew 检查网格是否严重偏斜（一侧成交过多）
+// 返回：(skewed bool, buyFilledCount int, sellFilledCount int)
 func (at *AutoTrader) checkGridSkew() (bool, int, int) {
 	at.gridState.mu.RLock()
 	defer at.gridState.mu.RUnlock()
@@ -209,13 +209,13 @@ func (at *AutoTrader) checkGridSkew() (bool, int, int) {
 		}
 	}
 
-	// Grid is skewed if one side has 3x more fills than the other
-	// or if one side is completely empty
+	// 如果一侧成交数是另一侧的 3 倍，或一侧完全为空，则网格偏斜
+	// （一侧为空的情况）
 	skewed := false
 	if buyFilled > 0 && sellFilled == 0 && sellEmpty > 5 {
-		skewed = true // All buys filled, no sells
+		skewed = true // 所有买单已成交，无卖单
 	} else if sellFilled > 0 && buyFilled == 0 && buyEmpty > 5 {
-		skewed = true // All sells filled, no buys
+		skewed = true // 所有卖单已成交，无买单
 	} else if buyFilled >= 3*sellFilled && buyFilled > 5 {
 		skewed = true
 	} else if sellFilled >= 3*buyFilled && sellFilled > 5 {
@@ -225,7 +225,7 @@ func (at *AutoTrader) checkGridSkew() (bool, int, int) {
 	return skewed, buyFilled, sellFilled
 }
 
-// autoAdjustGrid automatically adjusts grid when heavily skewed
+// autoAdjustGrid 在严重偏斜时自动调整网格
 func (at *AutoTrader) autoAdjustGrid() {
 	skewed, buyFilled, sellFilled := at.checkGridSkew()
 	if !skewed {
@@ -237,44 +237,44 @@ func (at *AutoTrader) autoAdjustGrid() {
 
 	gridConfig := at.config.StrategyConfig.GridConfig
 
-	// Get current price
+	// 获取当前价格
 	currentPrice, err := at.trader.GetMarketPrice(gridConfig.Symbol)
 	if err != nil {
 		logger.Errorf("[Grid] Failed to get price for auto-adjust: %v", err)
 		return
 	}
 
-	// Check if price is near grid boundary
+	// 检查价格是否接近网格边界
 	at.gridState.mu.RLock()
 	upper := at.gridState.UpperPrice
 	lower := at.gridState.LowerPrice
 	at.gridState.mu.RUnlock()
 
-	// Only adjust if price has moved significantly (>30% of grid range)
+	// 仅当价格显著移动（> 网格范围的 30%）时调整
 	gridRange := upper - lower
 	midPrice := (upper + lower) / 2
 	priceDeviation := math.Abs(currentPrice - midPrice)
 
 	if priceDeviation < gridRange*0.3 {
-		return // Price still near center, don't adjust
+		return // 价格仍在中心附近，不调整
 	}
 
 	logger.Infof("[Grid] Adjusting grid around new price $%.2f", currentPrice)
 
-	// Cancel existing orders first (before taking the lock for state modification)
+	// 先撤销现有订单（在获取状态修改锁之前）
 	if err := at.cancelAllGridOrders(); err != nil {
 		logger.Errorf("[Grid] Failed to cancel orders during auto-adjust: %v", err)
 		return
 	}
 
-	// CRITICAL FIX: Hold lock for the entire adjustment operation to ensure atomicity
+	// 关键修复：整个调整操作期间持锁以确保原子性
 	at.gridState.mu.Lock()
 	defer at.gridState.mu.Unlock()
 
-	// CRITICAL FIX: Recalculate grid bounds centered on current price
-	// Use the same logic as InitializeGrid() - either ATR-based or default percentage
+	// 关键修复：以当前价格为中心重新计算网格边界
+	// 使用与 InitializeGrid() 相同的逻辑 —— 基于 ATR 或默认百分比
 	if gridConfig.UseATRBounds {
-		// Try to get ATR for bound calculation
+		// 尝试获取用于计算边界的 ATR
 		mktData, err := market.GetWithTimeframes(gridConfig.Symbol, []string{"4h"}, "4h", 20)
 		if err != nil {
 			logger.Warnf("[Grid] Failed to get market data for ATR during adjust: %v, using default bounds", err)
@@ -283,11 +283,11 @@ func (at *AutoTrader) autoAdjustGrid() {
 			at.calculateATRBoundsLocked(currentPrice, mktData, gridConfig)
 		}
 	} else {
-		// Use default bounds calculation (scaled by grid count)
+		// 使用默认边界计算（按网格数量缩放）
 		at.calculateDefaultBoundsLocked(currentPrice, gridConfig)
 	}
 
-	// Recalculate grid spacing based on new bounds
+	// 根据新边界重新计算网格间距
 	at.gridState.GridSpacing = (at.gridState.UpperPrice - at.gridState.LowerPrice) / float64(gridConfig.GridCount-1)
 
 	logger.Infof("[Grid] New bounds: $%.2f - $%.2f, spacing: $%.2f",
@@ -296,8 +296,8 @@ func (at *AutoTrader) autoAdjustGrid() {
 	at.rebuildGridLevelsLocked(currentPrice, gridConfig)
 }
 
-// Carry each open position to a distinct new level, including any outstanding
-// close confirmation. The caller must have reconciled canceled entries first.
+// 将每个未平仓仓位带到不同的新价位，包括任何尚未确认的
+// 平仓确认。调用方必须先对已撤销的入场单完成对账。
 func (at *AutoTrader) rebuildGridLevelsLocked(price float64, config *store.GridStrategyConfig) {
 	previous := at.gridState.Levels
 	for _, l := range previous {
@@ -337,15 +337,15 @@ func (at *AutoTrader) rebuildGridLevelsLocked(price float64, config *store.GridS
 	}
 }
 
-// calculateDefaultBoundsLocked calculates default bounds (caller must hold lock)
+// calculateDefaultBoundsLocked 计算默认边界（调用方必须持锁）
 func (at *AutoTrader) calculateDefaultBoundsLocked(price float64, config *store.GridStrategyConfig) {
-	// Default: +/-3% from current price, scaled by grid count
+	// 默认：相对当前价格 +/-3%，按网格数量缩放
 	multiplier := 0.03 * float64(config.GridCount) / 10
 	at.gridState.UpperPrice = price * (1 + multiplier)
 	at.gridState.LowerPrice = price * (1 - multiplier)
 }
 
-// calculateATRBoundsLocked calculates bounds using ATR (caller must hold lock)
+// calculateATRBoundsLocked 使用 ATR 计算边界（调用方必须持锁）
 func (at *AutoTrader) calculateATRBoundsLocked(price float64, mktData *market.Data, config *store.GridStrategyConfig) {
 	atr := 0.0
 	if mktData.LongerTermContext != nil {
@@ -367,22 +367,22 @@ func (at *AutoTrader) calculateATRBoundsLocked(price float64, mktData *market.Da
 	at.gridState.LowerPrice = price - halfRange
 }
 
-// initializeGridLevelsLocked creates the grid level structure (caller must hold lock)
+// initializeGridLevelsLocked 创建网格价位结构（调用方必须持锁）
 func (at *AutoTrader) initializeGridLevelsLocked(currentPrice float64, config *store.GridStrategyConfig) {
 	levels := make([]kernel.GridLevelInfo, config.GridCount)
 	totalWeight := 0.0
 	weights := make([]float64, config.GridCount)
 
-	// Calculate weights based on distribution
+	// 根据分布计算权重
 	for i := 0; i < config.GridCount; i++ {
 		switch config.Distribution {
 		case "gaussian":
-			// Gaussian distribution - more weight in the middle
+			// 高斯分布 —— 中间权重更大
 			center := float64(config.GridCount-1) / 2
 			sigma := float64(config.GridCount) / 4
 			weights[i] = math.Exp(-math.Pow(float64(i)-center, 2) / (2 * sigma * sigma))
 		case "pyramid":
-			// Pyramid - more weight at bottom
+			// 金字塔分布 —— 底部权重更大
 			weights[i] = float64(config.GridCount - i)
 		default: // uniform
 			weights[i] = 1.0
@@ -390,12 +390,12 @@ func (at *AutoTrader) initializeGridLevelsLocked(currentPrice float64, config *s
 		totalWeight += weights[i]
 	}
 
-	// Create levels
+	// 创建价位
 	for i := 0; i < config.GridCount; i++ {
 		price := at.gridState.LowerPrice + float64(i)*at.gridState.GridSpacing
 		allocatedUSD := config.TotalInvestment * weights[i] / totalWeight
 
-		// Determine initial side (below current price = buy, above = sell)
+		// 确定初始方向（低于当前价 = 买入，高于当前价 = 卖出）
 		side := griddomain.SideBuy
 		if price > currentPrice {
 			side = griddomain.SideSell
@@ -412,18 +412,18 @@ func (at *AutoTrader) initializeGridLevelsLocked(currentPrice float64, config *s
 
 	at.gridState.Levels = levels
 
-	// Apply direction-based side assignment if enabled (note: caller holds lock)
+	// 如启用则按方向分配买卖侧（注意：调用方持锁）
 	if config.EnableDirectionAdjust {
 		at.applyGridDirectionLocked(currentPrice)
 	}
 }
 
-// applyGridDirectionLocked adjusts grid level sides based on the current direction (caller must hold lock)
+// applyGridDirectionLocked 根据当前方向调整网格价位买卖侧（调用方必须持锁）
 func (at *AutoTrader) applyGridDirectionLocked(currentPrice float64) {
 	config := at.gridState.Config
 	direction := at.gridState.CurrentDirection
 
-	// Get bias ratio from config, default to 0.7 (70%/30%)
+	// 从配置获取偏置比例，默认 0.7（70%/30%）
 	biasRatio := config.DirectionBiasRatio
 	if biasRatio <= 0 || biasRatio > 1 {
 		biasRatio = 0.7
@@ -431,7 +431,7 @@ func (at *AutoTrader) applyGridDirectionLocked(currentPrice float64) {
 
 	buyRatio, _ := direction.GetBuySellRatio(biasRatio)
 
-	// For neutral: use price-based assignment (buy below, sell above)
+	// 中性：按价格位置分配（下方买入、上方卖出）
 	if direction == market.GridDirectionNeutral {
 		for i := range at.gridState.Levels {
 			if at.gridState.Levels[i].Price <= currentPrice {

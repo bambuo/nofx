@@ -16,7 +16,7 @@ func TestRunStopsWhenStopChannelCloses(t *testing.T) {
 		return nil
 	})
 
-	// Let a few ticks happen, then stop.
+	// 让循环运行几次后停止。
 	time.Sleep(30 * time.Millisecond)
 	close(stop)
 	time.Sleep(20 * time.Millisecond)
@@ -25,7 +25,7 @@ func TestRunStopsWhenStopChannelCloses(t *testing.T) {
 		t.Fatal("sync function never ran")
 	}
 
-	// No further calls after stop.
+	// 停止后不再调用。
 	time.Sleep(40 * time.Millisecond)
 	if calls.Load() != after {
 		t.Fatalf("sync kept running after stop: %d -> %d", after, calls.Load())
@@ -42,9 +42,9 @@ func TestRunBacksOffOnConsecutiveFailures(t *testing.T) {
 		return errors.New("API returned status 429")
 	})
 
-	// With a 10ms base interval and exponential backoff (10, 20, 40, 80...),
-	// 100ms allows at most ~4 failing attempts. Without backoff there would
-	// be ~10.
+	// 基础间隔为 10ms 且使用指数退避（10、20、40、80……）时，
+	// 100ms 内最多约 4 次失败尝试。如果没有退避，则会有
+	// 约 10 次。
 	time.Sleep(100 * time.Millisecond)
 	got := calls.Load()
 	if got == 0 {
@@ -60,7 +60,7 @@ func TestRunRecoversIntervalAfterSuccess(t *testing.T) {
 	defer close(stop)
 	var calls atomic.Int64
 
-	// Fail twice, then succeed forever.
+	// 失败两次，之后一直成功。
 	Run(stop, 5*time.Millisecond, "test", func() error {
 		n := calls.Add(1)
 		if n <= 2 {
@@ -69,8 +69,8 @@ func TestRunRecoversIntervalAfterSuccess(t *testing.T) {
 		return nil
 	})
 
-	// Failures at 5ms and 15ms (backoff 10ms), success at ~35ms (backoff 20ms),
-	// then the interval resets to 5ms — plenty of successful runs by 150ms.
+	// 在 5ms 和 15ms 失败（退避 10ms），约 35ms 成功（退避 20ms），
+	// 然后间隔重置为 5ms —— 到 150ms 时已有足够多的成功运行。
 	time.Sleep(150 * time.Millisecond)
 	if got := calls.Load(); got < 8 {
 		t.Fatalf("expected interval to reset after success, got only %d calls", got)

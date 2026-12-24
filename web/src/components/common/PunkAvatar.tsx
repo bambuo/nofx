@@ -6,7 +6,7 @@ interface PunkAvatarProps {
   className?: string
 }
 
-// Hash function to generate consistent random values from seed
+// 根据种子生成一致随机值的哈希函数
 function hashCode(str: string): number {
   let hash = 0
   for (let i = 0; i < str.length; i++) {
@@ -17,12 +17,12 @@ function hashCode(str: string): number {
   return Math.abs(hash)
 }
 
-// Get a value from hash at specific position
+// 从哈希的指定位置获取值
 function getHashValue(hash: number, position: number, max: number): number {
   return ((hash >> (position * 4)) & 0xF) % max
 }
 
-// Color palettes - Web3/Crypto aesthetic
+// 调色板 —— Web3/加密美学
 const BACKGROUNDS = [
   '#1a1a2e', '#16213e', '#0f3460', '#1b1b2f', '#162447',
   '#1f1f3d', '#2d132c', '#1e1e3f', '#0d1b2a', '#1b263b',
@@ -50,7 +50,7 @@ export function PunkAvatar({ seed, size = 40, className = '' }: PunkAvatarProps)
   const avatar = useMemo(() => {
     const hash = hashCode(seed)
 
-    // Deterministic selections based on hash
+    // 基于哈希的确定性选择
     const bgColor = BACKGROUNDS[getHashValue(hash, 0, BACKGROUNDS.length)]
     const skinColor = SKIN_TONES[getHashValue(hash, 1, SKIN_TONES.length)]
     const hairColor = HAIR_COLORS[getHashValue(hash, 2, HAIR_COLORS.length)]
@@ -79,7 +79,7 @@ export function PunkAvatar({ seed, size = 40, className = '' }: PunkAvatarProps)
     }
   }, [seed])
 
-  // Pixel size for 24x24 grid
+  // 24x24 网格的像素尺寸
   const px = size / 24
 
   const renderHair = () => {
@@ -117,7 +117,7 @@ export function PunkAvatar({ seed, size = 40, className = '' }: PunkAvatarProps)
             <rect x={16*px} y={6*px} width={2*px} height={8*px} fill={hairColor} />
           </>
         )
-      case 4: // Bald with shine
+      case 4: // 光头带高光
         return (
           <rect x={9*px} y={5*px} width={2*px} height={1*px} fill="rgba(255,255,255,0.3)" />
         )
@@ -189,7 +189,7 @@ export function PunkAvatar({ seed, size = 40, className = '' }: PunkAvatarProps)
             <rect x={14*px} y={10.5*px} width={2*px} height={1*px} fill="#000" />
           </>
         )
-      case 4: // Big eyes
+      case 4: // 大眼睛
         return (
           <>
             <rect x={7*px} y={9*px} width={3*px} height={3*px} fill="#fff" />
@@ -306,7 +306,7 @@ export function PunkAvatar({ seed, size = 40, className = '' }: PunkAvatarProps)
       {/* Background */}
       <rect width={size} height={size} fill={avatar.bgColor} rx={size * 0.15} />
 
-      {/* Head shape */}
+      {/* 头部形状 */}
       <rect x={7*px} y={6*px} width={10*px} height={12*px} fill={avatar.skinColor} />
       <rect x={8*px} y={5*px} width={8*px} height={1*px} fill={avatar.skinColor} />
       <rect x={8*px} y={18*px} width={8*px} height={1*px} fill={avatar.skinColor} />
@@ -318,7 +318,7 @@ export function PunkAvatar({ seed, size = 40, className = '' }: PunkAvatarProps)
       {/* Neck */}
       <rect x={10*px} y={18*px} width={4*px} height={3*px} fill={avatar.skinColor} />
 
-      {/* Hair (rendered before accessories) */}
+      {/* 头发（在配饰前渲染） */}
       {renderHair()}
 
       {/* Eyes */}
@@ -330,14 +330,14 @@ export function PunkAvatar({ seed, size = 40, className = '' }: PunkAvatarProps)
       {/* Mouth */}
       {renderMouth()}
 
-      {/* Accessories (glasses, earrings, etc.) */}
+      {/* 配饰（眼镜、耳环等） */}
       {renderAccessories()}
     </svg>
   )
 }
 
-// Pre-defined punk collection for special traders
+// 特殊交易员的预定义 punk 集合
 export function getTraderAvatar(traderId: string, traderName: string): string {
-  // Use a combination of ID and name for more unique results
+  // 组合使用 ID 和名称以获得更独特的结果
   return `${traderId}-${traderName}`
 }

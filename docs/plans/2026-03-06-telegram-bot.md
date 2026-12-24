@@ -1,12 +1,12 @@
-# Telegram Bot Integration Implementation Plan
+# Telegram 机器人集成实施计划
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
+> **致 Claude：** 必需子技能：使用 superpowers:executing-plans 逐项实施本计划。
 
-**Goal:** 在 NOFX 单进程内内置 Telegram Bot，用户通过自然语言（LLM 解析意图）在 Telegram 配置策略、交易所、大模型、交易员、查询持仓、控制交易。
+**目标：** 在 NOFX 单进程内内置 Telegram Bot，用户通过自然语言（LLM 解析意图）在 Telegram 配置策略、交易所、大模型、交易员、查询持仓、控制交易。
 
-**Architecture:** 新增 `telegram/` 包，单一 Facade 层（`service/nofx.go`）作为唯一接触 NOFX 内部的边界，借鉴 openclaw compaction 模式实现多轮对话记忆压缩，`main.go` 仅增加 3 行。
+**架构：** 新增 `telegram/` 包，单一 Facade 层（`service/nofx.go`）作为唯一接触 NOFX 内部的边界，借鉴 openclaw compaction 模式实现多轮对话记忆压缩，`main.go` 仅增加 3 行。
 
-**Tech Stack:** Go, `github.com/go-telegram-bot-api/telegram-bot-api/v5`（已在 go.mod）, `nofx/mcp`（复用现有 LLM 客户端）
+**技术栈：** Go, `github.com/go-telegram-bot-api/telegram-bot-api/v5`（已在 go.mod）, `nofx/mcp`（复用现有 LLM 客户端）
 
 ---
 
@@ -112,13 +112,13 @@ main.go                     # 修改：加 3 行启动 Telegram Bot
 
 ### Task 1: 扩展 Config
 
-**Files:**
-- Modify: `config/config.go`
+**涉及文件：**
+- 修改：`config/config.go`
 
 **Step 1: 在 Config struct 末尾加两个字段**
 
 ```go
-// Telegram Bot configuration
+// Telegram 机器人配置
 TelegramBotToken    string // TELEGRAM_BOT_TOKEN
 TelegramAdminChatID int64  // TELEGRAM_ADMIN_CHAT_ID (only this user can operate)
 ```
@@ -146,7 +146,7 @@ cd /Users/yida/gopro/open-nofx && go build ./...
 
 Expected: 无错误
 
-**Step 4: Commit**
+**步骤 4：提交**
 
 ```bash
 git add config/config.go
@@ -157,8 +157,8 @@ git commit -m "feat(telegram): add TelegramBotToken and TelegramAdminChatID to c
 
 ### Task 2: Facade 层 telegram/service/nofx.go
 
-**Files:**
-- Create: `telegram/service/nofx.go`
+**涉及文件：**
+- 新建：`telegram/service/nofx.go`
 
 这是**唯一**接触 NOFX 内部（store、manager）的文件。handler 不直接碰 store/manager。
 
@@ -173,8 +173,8 @@ import (
 	"nofx/store"
 )
 
-// NofxService is the single facade between Telegram bot and NOFX internals.
-// All store/manager access MUST go through this layer.
+// NofxService 是 Telegram 机器人与 NOFX 内部实现之间的统一门面。
+// 所有 store/manager 访问都必须经过此层。
 type NofxService struct {
 	store   *store.Store
 	manager *manager.TraderManager
@@ -185,7 +185,7 @@ func New(st *store.Store, tm *manager.TraderManager) *NofxService {
 	return &NofxService{store: st, manager: tm, userID: "default"}
 }
 
-// --- Trader ---
+// --- 交易员 ---
 
 func (s *NofxService) ListTraders() ([]store.Trader, error) {
 	return s.store.Trader().List(s.userID)
@@ -203,7 +203,7 @@ func (s *NofxService) StopTrader(traderID string) error {
 	return s.manager.StopTrader(traderID)
 }
 
-// --- Strategy ---
+// --- 策略 ---
 
 func (s *NofxService) ListStrategies() ([]store.Strategy, error) {
 	return s.store.Strategy().List(s.userID)
@@ -230,7 +230,7 @@ func (s *NofxService) UpdateStrategyPrompt(strategyID uint, prompt string) error
 	return s.store.Strategy().Update(strategy)
 }
 
-// --- AI Model ---
+// --- AI 模型 ---
 
 func (s *NofxService) ListModels() ([]store.AIModel, error) {
 	return s.store.AIModel().List(s.userID)
@@ -249,7 +249,7 @@ func (s *NofxService) CreateModel(provider, apiKey, model string) (*store.AIMode
 	return m, nil
 }
 
-// --- Exchange ---
+// --- 交易所 ---
 
 func (s *NofxService) ListExchanges() ([]store.Exchange, error) {
 	return s.store.Exchange().List(s.userID)
@@ -268,7 +268,7 @@ func (s *NofxService) CreateExchange(exchangeType, apiKey, secretKey string) (*s
 	return ex, nil
 }
 
-// --- Positions / Query ---
+// --- 仓位 / 查询 ---
 
 func (s *NofxService) GetPositions(traderID string) ([]store.TraderPosition, error) {
 	return s.store.Position().ListByTrader(traderID)
@@ -299,7 +299,7 @@ cd /Users/yida/gopro/open-nofx && go build ./telegram/...
 
 Expected: 只可能有 store 方法名不匹配的错误，逐一修正即可。
 
-**Step 4: Commit**
+**步骤 4：提交**
 
 ```bash
 git add telegram/service/nofx.go
@@ -310,8 +310,8 @@ git commit -m "feat(telegram): add NofxService facade layer"
 
 ### Task 3: 会话记忆 telegram/session/memory.go
 
-**Files:**
-- Create: `telegram/session/memory.go`
+**涉及文件：**
+- 新建：`telegram/session/memory.go`
 
 借鉴 openclaw compaction 模式：token 超阈值 → LLM 静默压缩 → 写入长期记忆 → 清空短期历史。
 
@@ -327,20 +327,20 @@ import (
 )
 
 const (
-	// When short-term history exceeds this token estimate, trigger compaction
+	// 当短期历史超过此 token 估算值时触发压缩
 	compactionThresholdTokens = 3000
-	// Rough estimate: 1 token ≈ 4 chars (Chinese ~2 chars/token)
+	// 粗略估算：1 token ≈ 4 个字符（中文约 2 个字符/token）
 	charsPerToken = 3
 )
 
-// Message represents a single conversation turn
+// Message 表示单个对话轮次
 type Message struct {
 	Role    string // "user" or "assistant"
 	Content string
 }
 
-// Memory manages conversation history with automatic compaction.
-// Inspired by openclaw's compaction pattern.
+// Memory 管理对话历史并自动压缩。
+// 灵感来自 openclaw 的压缩模式。
 type Memory struct {
 	LongTerm  string    // Durable summary (survives compaction)
 	ShortTerm []Message // Recent conversation (cleared on compaction)
@@ -351,7 +351,7 @@ func NewMemory(llm mcp.AIClient) *Memory {
 	return &Memory{llm: llm}
 }
 
-// Add appends a message and triggers compaction if needed
+// Add 追加一条消息，并在需要时触发压缩
 func (m *Memory) Add(role, content string) {
 	m.ShortTerm = append(m.ShortTerm, Message{Role: role, Content: content})
 	if m.estimateTokens() > compactionThresholdTokens {
@@ -359,7 +359,7 @@ func (m *Memory) Add(role, content string) {
 	}
 }
 
-// BuildContext returns context string for LLM intent parsing
+// BuildContext 返回用于 LLM 意图解析的上下文字符串
 func (m *Memory) BuildContext() string {
 	var sb strings.Builder
 	if m.LongTerm != "" {
@@ -376,10 +376,10 @@ func (m *Memory) BuildContext() string {
 	return sb.String()
 }
 
-// Reset clears session (called on /start or new session)
+// Reset 清空会话（在 /start 或新会话时调用）
 func (m *Memory) Reset() {
 	m.ShortTerm = []Message{}
-	// LongTerm is preserved intentionally
+	// 特意保留 LongTerm
 }
 
 func (m *Memory) estimateTokens() int {
@@ -390,7 +390,7 @@ func (m *Memory) estimateTokens() int {
 	return total / charsPerToken
 }
 
-// compact summarizes short-term history into long-term memory (silent, user doesn't see this)
+// compact 将短期历史摘要到长期记忆（静默进行，用户看不到）
 func (m *Memory) compact() {
 	if m.llm == nil || len(m.ShortTerm) == 0 {
 		return
@@ -409,11 +409,11 @@ func (m *Memory) compact() {
 
 	summary, err := m.llm.CallWithMessages(systemPrompt, history)
 	if err != nil {
-		// Compaction failed: keep short-term as-is, don't lose data
+		// 压缩失败：原样保留短期历史，不丢失数据
 		return
 	}
 
-	// Write summary to long-term, clear short-term
+	// 将摘要写入长期记忆，清空短期历史
 	if m.LongTerm != "" {
 		m.LongTerm = m.LongTerm + "\n" + summary
 	} else {
@@ -429,7 +429,7 @@ func (m *Memory) compact() {
 cd /Users/yida/gopro/open-nofx && go build ./telegram/...
 ```
 
-**Step 3: Commit**
+**步骤 3：提交**
 
 ```bash
 git add telegram/session/memory.go
@@ -440,8 +440,8 @@ git commit -m "feat(telegram): add conversation memory with openclaw-style compa
 
 ### Task 4: 会话状态 telegram/session/session.go
 
-**Files:**
-- Create: `telegram/session/session.go`
+**涉及文件：**
+- 新建：`telegram/session/session.go`
 
 **Step 1: 创建文件**
 
@@ -454,7 +454,7 @@ import (
 	"time"
 )
 
-// Intent represents what the user is currently trying to do
+// Intent 表示用户当前试图完成的任务
 type Intent string
 
 const (
@@ -468,7 +468,7 @@ const (
 	IntentUpdatePrompt    Intent = "update_prompt"
 )
 
-// Session holds state for a single Telegram conversation
+// Session 保存单个 Telegram 对话的状态
 type Session struct {
 	ChatID    int64
 	Intent    Intent
@@ -477,7 +477,7 @@ type Session struct {
 	UpdatedAt time.Time
 }
 
-// Manager manages all active sessions (one per chat ID)
+// Manager 管理所有活跃会话（每个 chat ID 一个）
 type Manager struct {
 	mu       sync.RWMutex
 	sessions map[int64]*Session
@@ -491,7 +491,7 @@ func NewManager(llm mcp.AIClient) *Manager {
 	}
 }
 
-// Get returns or creates a session for the given chat ID
+// Get 返回或创建指定 chat ID 的会话
 func (m *Manager) Get(chatID int64) *Session {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -511,13 +511,13 @@ func (m *Manager) Get(chatID int64) *Session {
 	return s
 }
 
-// Reset clears session intent and params (keeps memory)
+// Reset 清空会话意图和参数（保留 memory）
 func (s *Session) Reset() {
 	s.Intent = IntentNone
 	s.Params = make(map[string]string)
 }
 
-// ResetFull clears everything including memory (on /start command)
+// ResetFull 清空包括 memory 在内的所有内容（/start 命令时）
 func (s *Session) ResetFull() {
 	s.Reset()
 	s.Memory.Reset()
@@ -535,7 +535,7 @@ func (s *Session) ResetFull() {
 cd /Users/yida/gopro/open-nofx && go build ./telegram/...
 ```
 
-**Step 3: Commit**
+**步骤 3：提交**
 
 ```bash
 git add telegram/session/session.go
@@ -546,8 +546,8 @@ git commit -m "feat(telegram): add session state manager"
 
 ### Task 5: LLM 意图解析 telegram/intent/parser.go
 
-**Files:**
-- Create: `telegram/intent/parser.go`
+**涉及文件：**
+- 新建：`telegram/intent/parser.go`
 
 复用 `nofx/mcp` 的现有 LLM 客户端，不引入新依赖。
 
@@ -562,7 +562,7 @@ import (
 	"strings"
 )
 
-// ParsedIntent is the structured output from LLM intent parsing
+// ParsedIntent 是 LLM 意图解析的结构化输出
 type ParsedIntent struct {
 	Action  string            `json:"action"`  // e.g. "config_strategy", "query_positions"
 	Params  map[string]string `json:"params"`  // extracted parameters
@@ -595,7 +595,7 @@ const systemPrompt = `你是 NOFX 交易系统的对话助手。分析用户消�
 
 安全要求：API Key 等敏感信息原样保留在 params 中，不要截断或修改。`
 
-// Parser uses LLM to parse user message into structured intent
+// Parser 使用 LLM 将用户消息解析为结构化意图
 type Parser struct {
 	llm mcp.AIClient
 }
@@ -604,7 +604,7 @@ func NewParser(llm mcp.AIClient) *Parser {
 	return &Parser{llm: llm}
 }
 
-// Parse sends user message + conversation context to LLM, returns structured intent
+// Parse 将用户消息和对话上下文发送给 LLM，返回结构化意图
 func (p *Parser) Parse(userMessage, conversationContext string) (*ParsedIntent, error) {
 	userPrompt := userMessage
 	if conversationContext != "" {
@@ -616,12 +616,12 @@ func (p *Parser) Parse(userMessage, conversationContext string) (*ParsedIntent, 
 		return nil, err
 	}
 
-	// Extract JSON from response (LLM may wrap in markdown code block)
+	// 从响应提取 JSON（LLM 可能用 Markdown 代码块包裹）
 	jsonStr := extractJSON(resp)
 
 	var result ParsedIntent
 	if err := json.Unmarshal([]byte(jsonStr), &result); err != nil {
-		// Fallback: return unknown intent with raw response as reply
+		// 回退：返回 unknown 意图，并将原始响应作为回复
 		return &ParsedIntent{
 			Action: "unknown",
 			Reply:  "抱歉，我没有理解你的意思。请描述你想做什么，例如：「帮我创建一个 BTC 策略」",
@@ -631,7 +631,7 @@ func (p *Parser) Parse(userMessage, conversationContext string) (*ParsedIntent, 
 }
 
 func extractJSON(s string) string {
-	// Strip markdown code block if present
+	// 如存在 Markdown 代码块则剥离
 	s = strings.TrimSpace(s)
 	if idx := strings.Index(s, "```json"); idx >= 0 {
 		s = s[idx+7:]
@@ -641,7 +641,7 @@ func extractJSON(s string) string {
 	if idx := strings.LastIndex(s, "```"); idx >= 0 {
 		s = s[:idx]
 	}
-	// Find first { to last }
+	// 查找第一个 { 到最后一个 }
 	start := strings.Index(s, "{")
 	end := strings.LastIndex(s, "}")
 	if start >= 0 && end > start {
@@ -657,7 +657,7 @@ func extractJSON(s string) string {
 cd /Users/yida/gopro/open-nofx && go build ./telegram/...
 ```
 
-**Step 3: Commit**
+**步骤 3：提交**
 
 ```bash
 git add telegram/intent/parser.go
@@ -668,8 +668,8 @@ git commit -m "feat(telegram): add LLM intent parser"
 
 ### Task 6: 业务处理 telegram/handler/handler.go
 
-**Files:**
-- Create: `telegram/handler/handler.go`
+**涉及文件：**
+- 新建：`telegram/handler/handler.go`
 
 handler 只调 service/ 和 intent/，不直接碰 store/manager。
 
@@ -686,7 +686,7 @@ import (
 	"strings"
 )
 
-// Handler dispatches parsed intents to the right operation
+// Handler 将解析后的意图分派到正确操作
 type Handler struct {
 	svc     *service.NofxService
 	parser  *intent.Parser
@@ -697,28 +697,28 @@ func New(svc *service.NofxService, parser *intent.Parser, sessions *session.Mana
 	return &Handler{svc: svc, parser: parser, sessions: sessions}
 }
 
-// Handle processes a user message and returns the bot reply
+// Handle 处理用户消息并返回机器人回复
 func (h *Handler) Handle(chatID int64, userMessage string) string {
 	sess := h.sessions.Get(chatID)
 
-	// Record user message in memory
+	// 将用户消息记录到 memory
 	sess.Memory.Add("user", userMessage)
 
-	// Build conversation context for LLM
+	// 为 LLM 构建对话上下文
 	ctx := sess.Memory.BuildContext()
 
-	// Parse intent via LLM
+	// 通过 LLM 解析意图
 	parsed, err := h.parser.Parse(userMessage, ctx)
 	if err != nil {
 		return "❌ 解析失败，请重试"
 	}
 
-	// Merge newly extracted params into session
+	// 将新提取的参数合并到会话
 	for k, v := range parsed.Params {
 		sess.Params[k] = v
 	}
 
-	// If there are missing params, ask user
+	// 如果有缺失参数，向用户询问
 	if len(parsed.Missing) > 0 {
 		sess.Intent = session.Intent(parsed.Action)
 		reply := parsed.Reply
@@ -726,7 +726,7 @@ func (h *Handler) Handle(chatID int64, userMessage string) string {
 		return reply
 	}
 
-	// Execute the action
+	// 执行操作
 	reply := h.execute(sess, parsed)
 	sess.Memory.Add("assistant", reply)
 	sess.Reset() // clear intent after successful execution
@@ -771,8 +771,8 @@ func (h *Handler) createStrategy(params map[string]string) string {
 	if name == "" {
 		name = "我的策略"
 	}
-	// Build a minimal strategy config JSON from params
-	// Full StrategyConfig is complex; we start with essential fields
+	// 根据参数构建最小策略配置 JSON
+	// 完整 StrategyConfig 较复杂；先使用必要字段
 	configJSON := buildStrategyConfigJSON(params)
 	strategy, err := h.svc.CreateStrategy(name, configJSON)
 	if err != nil {
@@ -861,7 +861,7 @@ func (h *Handler) stopTrader(params map[string]string) string {
 }
 
 func (h *Handler) updatePrompt(params map[string]string) string {
-	// strategy_id must be numeric; convert from params
+	// strategy_id 必须为数字；从参数转换
 	strategyIDStr := params["strategy_id"]
 	var strategyID uint
 	fmt.Sscanf(strategyIDStr, "%d", &strategyID)
@@ -872,7 +872,7 @@ func (h *Handler) updatePrompt(params map[string]string) string {
 	return "✅ 策略 Prompt 已更新"
 }
 
-// buildStrategyConfigJSON builds a minimal valid StrategyConfig JSON from params
+// buildStrategyConfigJSON 根据参数构建最小有效 StrategyConfig JSON
 func buildStrategyConfigJSON(params map[string]string) string {
 	coins := params["coins"]
 	if coins == "" {
@@ -944,7 +944,7 @@ func formatParams(params map[string]string) string {
 cd /Users/yida/gopro/open-nofx && go build ./telegram/...
 ```
 
-**Step 3: Commit**
+**步骤 3：提交**
 
 ```bash
 git add telegram/handler/handler.go
@@ -955,8 +955,8 @@ git commit -m "feat(telegram): add intent handler with 6 feature areas"
 
 ### Task 7: Bot 入口 telegram/bot.go
 
-**Files:**
-- Create: `telegram/bot.go`
+**涉及文件：**
+- 新建：`telegram/bot.go`
 
 **Step 1: 创建文件**
 
@@ -977,8 +977,8 @@ import (
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 )
 
-// Start initializes and runs the Telegram bot.
-// Called from main.go as a goroutine.
+// Start 初始化并运行 Telegram 机器人。
+// 从 main.go 以 goroutine 调用。
 func Start(cfg *config.Config, st *store.Store, tm *manager.TraderManager) {
 	if cfg.TelegramBotToken == "" {
 		logger.Info("📵 Telegram bot not configured (TELEGRAM_BOT_TOKEN not set), skipping")
@@ -993,10 +993,10 @@ func Start(cfg *config.Config, st *store.Store, tm *manager.TraderManager) {
 
 	logger.Infof("🤖 Telegram bot started: @%s", bot.Self.UserName)
 
-	// Build the LLM client for intent parsing (use DeepSeek by default)
+	// 构建用于意图解析的 LLM 客户端（默认使用 DeepSeek）
 	llmClient := mcp.New()
-	// Configure with whatever key is available in env (intent parsing is lightweight)
-	// The service layer will use store to get user-configured models for actual trading
+	// 使用环境变量中可用的密钥配置（意图解析开销很低）
+	// 服务层将使用 store 获取用户配置的模型用于实际交易
 
 	svc := service.New(st, tm)
 	parser := intent.NewParser(llmClient)
@@ -1014,7 +1014,7 @@ func Start(cfg *config.Config, st *store.Store, tm *manager.TraderManager) {
 
 		chatID := update.Message.Chat.ID
 
-		// Access control: only allow configured admin chat ID
+		// 访问控制：仅允许已配置的管理员 chat ID
 		if cfg.TelegramAdminChatID != 0 && chatID != cfg.TelegramAdminChatID {
 			msg := tgbotapi.NewMessage(chatID, "⛔ 未授权访问")
 			bot.Send(msg)
@@ -1026,7 +1026,7 @@ func Start(cfg *config.Config, st *store.Store, tm *manager.TraderManager) {
 			continue
 		}
 
-		// Handle /start command
+		// 处理 /start 命令
 		if text == "/start" {
 			sessions.Get(chatID).ResetFull()
 			reply := tgbotapi.NewMessage(chatID, welcomeMessage())
@@ -1034,7 +1034,7 @@ func Start(cfg *config.Config, st *store.Store, tm *manager.TraderManager) {
 			continue
 		}
 
-		// Process message
+		// 处理消息
 		reply := h.Handle(chatID, text)
 		msg := tgbotapi.NewMessage(chatID, reply)
 		msg.ParseMode = "Markdown"
@@ -1077,7 +1077,7 @@ func welcomeMessage() string {
 cd /Users/yida/gopro/open-nofx && go build ./telegram/...
 ```
 
-**Step 3: Commit**
+**步骤 3：提交**
 
 ```bash
 git add telegram/bot.go
@@ -1088,8 +1088,8 @@ git commit -m "feat(telegram): add Telegram bot entry point with access control"
 
 ### Task 8: 接入 main.go（3 行改动）
 
-**Files:**
-- Modify: `main.go`
+**涉及文件：**
+- 修改：`main.go`
 
 **Step 1: 加 import**
 
@@ -1103,7 +1103,7 @@ git commit -m "feat(telegram): add Telegram bot entry point with access control"
 
 找到这段代码：
 ```go
-// Start API server
+// 启动 API 服务器
 server := api.NewServer(...)
 go func() { ... }()
 ```
@@ -1111,7 +1111,7 @@ go func() { ... }()
 在其后加：
 
 ```go
-// Start Telegram bot (if configured)
+// 启动 Telegram 机器人（如已配置）
 go telegram.Start(cfg, st, traderManager)
 logger.Info("🤖 Telegram bot goroutine started")
 ```
@@ -1124,7 +1124,7 @@ cd /Users/yida/gopro/open-nofx && go build -o nofx .
 
 Expected: 成功编译，无错误
 
-**Step 4: Commit**
+**步骤 4：提交**
 
 ```bash
 git add main.go
@@ -1135,20 +1135,20 @@ git commit -m "feat(telegram): wire Telegram bot into main startup (3 lines)"
 
 ### Task 9: .env.example 文档更新
 
-**Files:**
+**涉及文件：**
 - Modify: `.env.example` 或 `.env`（若存在）
 
 **Step 1: 在 .env.example 末尾加**
 
 ```env
-# Telegram Bot Configuration
-# Get token from @BotFather on Telegram
+# Telegram 机器人配置
+# 从 Telegram 的 @BotFather 获取 token
 TELEGRAM_BOT_TOKEN=
-# Get your chat ID from @userinfobot on Telegram
+# 从 Telegram 的 @userinfobot 获取 chat ID
 TELEGRAM_ADMIN_CHAT_ID=
 ```
 
-**Step 2: Commit**
+**步骤 2：提交**
 
 ```bash
 git add .env.example

@@ -107,7 +107,7 @@ func parseKline(kr KlineResponse) (Kline, error) {
 		return kline, fmt.Errorf("invalid kline data")
 	}
 
-	// Parse each field
+	// 解析每个字段
 	kline.OpenTime = int64(kr[0].(float64))
 	kline.Open, _ = strconv.ParseFloat(kr[1].(string), 64)
 	kline.High, _ = strconv.ParseFloat(kr[2].(string), 64)

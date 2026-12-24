@@ -1,84 +1,84 @@
-# NOFX Strategy Module - Technical Documentation
+# NOFX 策略模块技术文档
 
-**Language:** [English](STRATEGY_MODULE.md) | [中文](STRATEGY_MODULE.zh-CN.md)
+**语言：** 中文
 
-## Overview
+## 概述
 
-This document describes the complete data flow of the NOFX strategy module, including coin selection, data assembly, prompt construction, AI request, response parsing, and decision execution.
+本文档详细描述 NOFX 策略模块的完整数据流程，包括币种选择、数据组装、提示词构建、AI 请求、响应解析和决策执行。
 
 ---
 
-## Complete Data Flow
+## 完整数据流程图
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                    Trading Cycle (Every N Minutes)              │
+│                    交易周期 (每 N 分钟)                          │
 └─────────────────────────────────────────────────────────────────┘
 
-1. Coin Selection (GetCandidateCoins)
-   ├─ Static (manually configured symbol list)
-   ├─ Hyperliquid Top Volume (hyper_main)
-   ├─ Hyperliquid Dynamic Rank (hyper_rank)
-   ├─ Hyperliquid All Markets (hyper_all)
-   └─ Mixed (Hyperliquid sources + static list)
+1. 币种选择 (GetCandidateCoins)
+   ├─ Static (手动配置的币种列表)
+   ├─ Hyperliquid 成交额排行 (hyper_main)
+   ├─ Hyperliquid 动态榜单 (hyper_rank)
+   ├─ Hyperliquid 全市场 (hyper_all)
+   └─ Mixed (Hyperliquid 数据源 + 静态列表)
         ↓
-2. Data Assembly (buildTradingContext)
-   ├─ Account balance → equity, available, unrealizedPnL
-   ├─ Current positions → symbol, side, entry, mark, qty, leverage
-   ├─ K-line data → OHLCV (5m, 15m, 1h, 4h)
-   ├─ Technical indicators → EMA, MACD, RSI, ATR, Volume
-   ├─ On-chain data → OI, Funding Rate
-   └─ Recent trades → Last 10 closed trades
+2. 数据组装 (buildTradingContext)
+   ├─ 账户余额 → equity, available, unrealizedPnL
+   ├─ 当前持仓 → symbol, side, entry, mark, qty, leverage
+   ├─ K线数据 → OHLCV (5m, 15m, 1h, 4h)
+   ├─ 技术指标 → EMA, MACD, RSI, ATR, Volume
+   ├─ 链上数据 → OI, Funding Rate
+   └─ 最近交易 → 最近10笔已平仓
         ↓
-3. System Prompt (BuildSystemPrompt)
-   ├─ Role definition
-   ├─ Trading mode (aggressive/conservative/scalping)
-   ├─ Hard constraints (code enforced)
-   ├─ AI guidance (suggested values)
-   ├─ Trading frequency
-   ├─ Entry standards
-   ├─ Decision process
-   └─ Output format (XML + JSON)
+3. 系统提示词 (BuildSystemPrompt)
+   ├─ 角色定义
+   ├─ 交易模式 (aggressive/conservative/scalping)
+   ├─ 硬性约束 (代码强制执行)
+   ├─ AI引导 (建议值)
+   ├─ 交易频率
+   ├─ 入场标准
+   ├─ 决策流程
+   └─ 输出格式 (XML + JSON)
         ↓
-4. User Prompt (BuildUserPrompt)
-   ├─ System status (time, cycle number)
-   ├─ BTC market overview
-   ├─ Account information
-   ├─ Current positions (with indicators)
-   ├─ Candidate coins (full market data)
-   └─ "Please analyze and output decisions..."
+4. 用户提示词 (BuildUserPrompt)
+   ├─ 系统状态 (时间, 周期号)
+   ├─ BTC市场概览
+   ├─ 账户信息
+   ├─ 当前持仓 (含技术指标)
+   ├─ 候选币种 (完整市场数据)
+   └─ "请分析并输出决策..."
         ↓
-5. AI Request (CallWithMessages)
-   ├─ Select AI model
+5. AI请求 (CallWithMessages)
+   ├─ 选择AI模型
    ├─ POST: system_prompt + user_prompt
-   ├─ Timeout: 120s, Retries: 3
-   └─ Return raw response
+   ├─ 超时: 120秒, 重试: 3次
+   └─ 返回原始响应
         ↓
-6. AI Parsing (parseFullDecisionResponse)
-   ├─ Extract Chain of Thought <reasoning>
-   ├─ Extract JSON decision <decision>
-   ├─ Fix character encoding
-   ├─ Validate JSON format
-   ├─ Parse decision array
-   └─ Validate risk parameters
+6. AI解析 (parseFullDecisionResponse)
+   ├─ 提取思维链 <reasoning>
+   ├─ 提取JSON决策 <decision>
+   ├─ 修复字符编码
+   ├─ 验证JSON格式
+   ├─ 解析决策数组
+   └─ 验证风控参数
         ↓
-7. Decision Execution
-   ├─ Sort: Close first → Open → hold/wait
-   ├─ Risk control enforcement
-   ├─ Submit orders
-   ├─ Confirm fills
-   └─ Record to database
+7. 决策执行
+   ├─ 排序: 平仓优先 → 开仓 → hold/wait
+   ├─ 风控强制执行
+   ├─ 提交订单
+   ├─ 确认成交
+   └─ 记录到数据库
 ```
 
 ---
 
-## 1. Coin Selection
+## 1. 币种选择 (Coin Selection)
 
-**Core File:** `kernel/engine.go`
+**核心文件:** `kernel/engine.go`
 
-**Entry Method:** `StrategyEngine.GetCandidateCoins()`
+**入口方法:** `StrategyEngine.GetCandidateCoins()`
 
-### 1.1 Static Coin List
+### 1.1 静态币种列表 (Static)
 
 ```go
 if coinSource.SourceType == "static" {
@@ -91,11 +91,11 @@ if coinSource.SourceType == "static" {
 }
 ```
 
-- **Config:** `StrategyConfig.CoinSource.StaticCoins`
-- **Usage:** Manually specify trading coins (max 10)
-- **Tag:** `["static"]`
+- **配置:** `StrategyConfig.CoinSource.StaticCoins`
+- **用途:** 手动指定交易币种（最多 10 个）
+- **标签:** `["static"]`
 
-### 1.2 Hyperliquid Top Volume (hyper_main)
+### 1.2 Hyperliquid 成交额排行 (hyper_main)
 
 ```go
 func (e *StrategyEngine) getHyperMainCoins(limit int) ([]CandidateCoin, error) {
@@ -110,25 +110,25 @@ func (e *StrategyEngine) getHyperMainCoins(limit int) ([]CandidateCoin, error) {
 }
 ```
 
-- **Config:** `CoinSource.UseHyperMain`, `CoinSource.HyperMainLimit`
-- **Usage:** Trade the top N Hyperliquid perpetuals by 24h volume
-- **Tag:** `["hyper_main"]`
+- **配置:** `CoinSource.UseHyperMain`, `CoinSource.HyperMainLimit`
+- **用途:** 交易 24 小时成交额最高的 N 个 Hyperliquid 永续合约
+- **标签:** `["hyper_main"]`
 
-### 1.3 Hyperliquid Dynamic Rank (hyper_rank)
+### 1.3 Hyperliquid 动态榜单 (hyper_rank)
 
 ```go
 func (e *StrategyEngine) getHyperRankCoins(category, direction string, limit int) ([]CandidateCoin, error) {
-    // category: stock | commodity | index | forex | pre_ipo | crypto | all
-    // direction: gainers | losers | volume
-    // limit: default 5, capped at 10
+    // 类别取值：stock | commodity | index | forex | pre_ipo | crypto | all
+    // 方向取值：gainers | losers | volume
+    // 数量上限：默认 5，最高 10
 }
 ```
 
-- **Config:** `CoinSource.HyperRankCategory`, `CoinSource.HyperRankDirection`, `CoinSource.HyperRankLimit`
-- **Usage:** Dynamically rank Hyperliquid instruments by 24h change / volume
-- **Tag:** `["hyper_rank_<category>_<direction>"]`
+- **配置:** `CoinSource.HyperRankCategory`, `CoinSource.HyperRankDirection`, `CoinSource.HyperRankLimit`
+- **用途:** 按 24 小时涨跌幅 / 成交额动态排行 Hyperliquid 品种
+- **标签:** `["hyper_rank_<category>_<direction>"]`
 
-### 1.4 Hyperliquid All Markets (hyper_all)
+### 1.4 Hyperliquid 全市场 (hyper_all)
 
 ```go
 func (e *StrategyEngine) getHyperAllCoins() ([]CandidateCoin, error) {
@@ -137,49 +137,49 @@ func (e *StrategyEngine) getHyperAllCoins() ([]CandidateCoin, error) {
 }
 ```
 
-- **Config:** `CoinSource.UseHyperAll`
-- **Usage:** Scan every available Hyperliquid perpetual
-- **Tag:** `["hyper_all"]`
+- **配置:** `CoinSource.UseHyperAll`
+- **用途:** 扫描全部可用的 Hyperliquid 永续合约
+- **标签:** `["hyper_all"]`
 
-### 1.5 Mixed Mode
+### 1.5 混合模式 (Mixed)
 
 ```go
 if config.CoinSource.SourceType == "mixed" {
-    // combine hyper_all / hyper_main / static coins
-    // Deduplicate and merge, keep multi-source tags
+    // 组合 hyper_all / hyper_main / 静态币种
+    // 去重合并，保留多来源标签
 }
 ```
 
-- **Feature:** Use multiple sources simultaneously
-- **Tag Example:** `["hyper_main", "static"]`
+- **特点:** 同时使用多个数据源
+- **标签示例:** `["hyper_main", "static"]`
 
 ---
 
-## 2. Data Assembly
+## 2. 数据组装 (Data Assembly)
 
-**Core File:** `trader/auto_trader.go:562-791`, `decision/engine.go:299-374`
+**核心文件:** `trader/auto_trader.go:562-791`, `decision/engine.go:299-374`
 
-**Entry Method:** `AutoTrader.buildTradingContext()`
+**入口方法:** `AutoTrader.buildTradingContext()`
 
-### 2.1 Account Data
+### 2.1 账户数据
 
 ```go
-// trader/auto_trader.go:565-583
+// 文件：trader/auto_trader.go:565-583
 balance, err := at.trader.GetBalance()
 equity := balance["total_equity"].(float64)
 available := balance["available_balance"].(float64)
 unrealizedPnL := balance["total_pnl"].(float64)
 ```
 
-**Extracted Fields:**
-- `total_equity` - Total account equity
-- `available_balance` - Available balance
-- `total_pnl` - Unrealized PnL
+**提取字段:**
+- `total_equity` - 账户总权益
+- `available_balance` - 可用余额
+- `total_pnl` - 未实现盈亏
 
-### 2.2 Position Data
+### 2.2 持仓数据
 
 ```go
-// trader/auto_trader.go:588-682
+// 文件：trader/auto_trader.go:588-682
 positions, err := at.trader.GetPositions()
 for _, pos := range positions {
     position := decision.Position{
@@ -195,10 +195,10 @@ for _, pos := range positions {
 }
 ```
 
-### 2.3 Market Data Fetching
+### 2.3 市场数据获取
 
 ```go
-// decision/engine.go:299-374
+// 文件：decision/engine.go:299-374
 func (e *StrategyEngine) fetchMarketDataWithStrategy(symbols []string) map[string]*market.Data {
     timeframes := config.Indicators.Klines.SelectedTimeframes  // ["5m", "15m", "1h", "4h"]
     primaryTF := config.Indicators.Klines.PrimaryTimeframe     // "5m"
@@ -211,86 +211,86 @@ func (e *StrategyEngine) fetchMarketDataWithStrategy(symbols []string) map[strin
 }
 ```
 
-### 2.4 Technical Indicator Calculation
+### 2.4 技术指标计算
 
-**File:** `market/data.go:59-98`
+**文件:** `market/data.go:59-98`
 
-| Indicator | Config | Calculation |
-|-----------|--------|-------------|
+| 指标 | 配置 | 计算方法 |
+|------|------|----------|
 | **EMA** | `EnableEMA`, `EMAPeriods` | `calculateEMA(klines, period)` |
 | **MACD** | `EnableMACD` | `calculateMACD(klines)` - 12/26/9 |
 | **RSI** | `EnableRSI`, `RSIPeriods` | `calculateRSI(klines, period)` |
 | **ATR** | `EnableATR`, `ATRPeriods` | `calculateATR(klines, period)` |
-| **Volume** | `EnableVolume` | Raw volume data |
-| **OI** | `EnableOI` | Open interest data |
-| **Funding Rate** | `EnableFundingRate` | Funding rate |
+| **Volume** | `EnableVolume` | 原始成交量数据 |
+| **OI** | `EnableOI` | 持仓量数据 |
+| **Funding Rate** | `EnableFundingRate` | 资金费率 |
 
 ---
 
-## 3. System Prompt
+## 3. 系统提示词 (System Prompt)
 
-**Core File:** `decision/engine.go:700-818`
+**核心文件:** `decision/engine.go:700-818`
 
-**Entry Method:** `StrategyEngine.BuildSystemPrompt(accountEquity, variant)`
+**入口方法:** `StrategyEngine.BuildSystemPrompt(accountEquity, variant)`
 
-### 3.1 Prompt Structure (8 Sections)
+### 3.1 提示词结构 (8个部分)
 
 ```
-1. Role Definition          [Editable]
-2. Trading Mode Variant     [Runtime determined]
-3. Hard Constraints         [Code enforced + AI guided]
-4. Trading Frequency        [Editable]
-5. Entry Standards          [Editable]
-6. Decision Process         [Editable]
-7. Output Format            [Fixed XML + JSON structure]
-8. Custom Prompt            [Optional]
+1. 角色定义          [可编辑]
+2. 交易模式变体      [运行时确定]
+3. 硬性约束          [代码强制 + AI引导]
+4. 交易频率          [可编辑]
+5. 入场标准          [可编辑]
+6. 决策流程          [可编辑]
+7. 输出格式          [固定XML + JSON结构]
+8. 自定义提示词      [可选]
 ```
 
-### 3.2 Role Definition
+### 3.2 角色定义
 
 ```go
-// decision/engine.go:706-713
+// 文件：decision/engine.go:706-713
 roleDefinition := config.PromptSections.RoleDefinition
 if roleDefinition == "" {
     roleDefinition = "You are a professional cryptocurrency trading AI..."
 }
 ```
 
-### 3.3 Trading Mode Variants
+### 3.3 交易模式变体
 
-| Mode | Characteristics |
-|------|-----------------|
-| `aggressive` | Trend breakout, higher position tolerance |
-| `conservative` | Multi-signal confirmation, conservative money management |
-| `scalping` | Short-term momentum, tight take-profit |
+| 模式 | 特点 |
+|------|------|
+| `aggressive` | 趋势突破，较高仓位容忍度 |
+| `conservative` | 多信号确认，保守资金管理 |
+| `scalping` | 短线动量，紧止盈 |
 
-### 3.4 Hard Constraints
+### 3.4 硬性约束
 
-**Code Enforced:**
-
-```go
-// decision/engine.go:725-749
-maxPositions := config.RiskControl.MaxPositions           // Default: 3
-altcoinMaxRatio := config.RiskControl.AltcoinMaxPositionValueRatio  // Default: 1.0
-btcethMaxRatio := config.RiskControl.BTCETHMaxPositionValueRatio    // Default: 5.0
-maxMarginUsage := config.RiskControl.MaxMarginUsage       // Default: 90%
-minPositionSize := config.RiskControl.MinPositionSize     // Default: 12 USDT
-```
-
-**AI Guided (Suggested Values):**
+**代码强制执行 (CODE ENFORCED):**
 
 ```go
-altcoinMaxLeverage := config.RiskControl.AltcoinMaxLeverage  // Default: 5x
-btcethMaxLeverage := config.RiskControl.BTCETHMaxLeverage    // Default: 5x
-minRiskRewardRatio := config.RiskControl.MinRiskRewardRatio  // Default: 1:3
-minConfidence := config.RiskControl.MinConfidence            // Default: 75
+// 文件：decision/engine.go:725-749
+maxPositions := config.RiskControl.MaxPositions           // 默认: 3
+altcoinMaxRatio := config.RiskControl.AltcoinMaxPositionValueRatio  // 默认: 1.0
+btcethMaxRatio := config.RiskControl.BTCETHMaxPositionValueRatio    // 默认: 5.0
+maxMarginUsage := config.RiskControl.MaxMarginUsage       // 默认: 90%
+minPositionSize := config.RiskControl.MinPositionSize     // 默认: 12 USDT
 ```
 
-### 3.5 Output Format Requirements
+**AI引导 (建议值):**
+
+```go
+altcoinMaxLeverage := config.RiskControl.AltcoinMaxLeverage  // 默认: 5x
+btcethMaxLeverage := config.RiskControl.BTCETHMaxLeverage    // 默认: 5x
+minRiskRewardRatio := config.RiskControl.MinRiskRewardRatio  // 默认: 1:3
+minConfidence := config.RiskControl.MinConfidence            // 默认: 75
+```
+
+### 3.5 输出格式要求
 
 ```xml
 <reasoning>
-[Chain of Thought analysis process]
+[思维链分析过程]
 </reasoning>
 
 <decision>
@@ -314,30 +314,30 @@ minConfidence := config.RiskControl.MinConfidence            // Default: 75
 
 ---
 
-## 4. User Prompt
+## 4. 用户提示词 (User Prompt)
 
-**Core File:** `decision/engine.go:884-1007`
+**核心文件:** `decision/engine.go:884-1007`
 
-**Entry Method:** `StrategyEngine.BuildUserPrompt(ctx)`
+**入口方法:** `StrategyEngine.BuildUserPrompt(ctx)`
 
-### 4.1 Prompt Content Structure
+### 4.1 提示词内容结构
 
 ```
-1. System Status           [Time, cycle number, runtime]
-2. BTC Market Overview     [Price, change%, MACD, RSI]
-3. Account Info            [Equity, balance%, PnL%, margin%, positions]
-4. Recent Trades           [Last 10 closed trades]
-5. Current Positions       [Detailed position data + indicators]
-6. Candidate Coins         [Full market data]
+1. 系统状态          [时间, 周期号, 运行时长]
+2. BTC市场概览      [价格, 涨跌幅, MACD, RSI]
+3. 账户信息          [权益, 余额%, 盈亏%, 保证金%, 持仓数]
+4. 最近成交          [最近10笔已平仓交易]
+5. 当前持仓          [详细持仓数据 + 技术指标]
+6. 候选币种          [完整市场数据]
 ```
 
-### 4.2 Account Info Format
+### 4.2 账户信息格式
 
 ```
 Account: Equity 1000.00 | Balance 800.00 (80.0%) | PnL +5.5% | Margin 20.0% | Positions 2
 ```
 
-### 4.3 Position Info Format
+### 4.3 持仓信息格式
 
 ```
 1. BTCUSDT LONG | Entry 68000.0000 Current 69500.0000
@@ -352,7 +352,7 @@ Account: Equity 1000.00 | Balance 800.00 (80.0%) | PnL +5.5% | Margin 20.0% | Po
    Funding Rate: 0.0100%
 ```
 
-### 4.4 Candidate Coin Format
+### 4.4 候选币种格式
 
 ```
 ### 1. ETHUSDT (Hyperliquid Top20)
@@ -375,23 +375,23 @@ RSI7: [55.0, 56.2, 57.1, 57.8, 58.0]
 
 ---
 
-## 5. AI Request
+## 5. AI请求 (AI Request)
 
-**Core File:** `decision/engine.go:222-293`, `mcp/client.go:136-150`
+**核心文件:** `decision/engine.go:222-293`, `mcp/client.go:136-150`
 
-### 5.1 Request Flow
+### 5.1 请求流程
 
 ```go
-// decision/engine.go:263-268
+// 文件：decision/engine.go:263-268
 aiCallStart := time.Now()
 aiResponse, err := mcpClient.CallWithMessages(systemPrompt, userPrompt)
 aiCallDuration := time.Since(aiCallStart)
 ```
 
-### 5.2 Supported AI Models
+### 5.2 支持的AI模型
 
-| Model | Client File | Default Model |
-|-------|-------------|---------------|
+| 模型 | 客户端文件 | 默认模型 |
+|------|-----------|----------|
 | **DeepSeek** | `mcp/deepseek_client.go` | deepseek-chat |
 | **Qwen** | `mcp/qwen_client.go` | qwen-max |
 | **Claude** | `mcp/claude_client.go` | claude-3-5-sonnet |
@@ -400,10 +400,10 @@ aiCallDuration := time.Since(aiCallStart)
 | **OpenAI** | `mcp/openai_client.go` | gpt-5.2 |
 | **Kimi** | `mcp/kimi_client.go` | moonshot-v1-8k |
 
-### 5.3 Request Parameters
+### 5.3 请求参数
 
 ```go
-// mcp/client.go
+// 文件：mcp/client.go
 Timeout: 120 seconds
 MaxRetries: 3
 RetryDelay: 2 seconds (exponential backoff)
@@ -411,164 +411,164 @@ RetryDelay: 2 seconds (exponential backoff)
 
 ---
 
-## 6. AI Response Parsing
+## 6. AI响应解析 (Response Parsing)
 
-**Core File:** `decision/engine.go:1303-1604`
+**核心文件:** `decision/engine.go:1303-1604`
 
-**Entry Method:** `parseFullDecisionResponse(response, accountEquity, leverage, ratio)`
+**入口方法:** `parseFullDecisionResponse(response, accountEquity, leverage, ratio)`
 
-### 6.1 Parsing Flow
+### 6.1 解析流程
 
 ```
-Raw AI Response (text)
+原始AI响应 (文本)
     ↓
-1. Extract Chain of Thought  [extractCoTTrace()]
+1. 提取思维链  [extractCoTTrace()]
     ↓
-2. Extract JSON Decision     [extractDecisions()]
+2. 提取JSON决策  [extractDecisions()]
     ↓
-3. Validate JSON Format      [validateJSONFormat()]
+3. 验证JSON格式  [validateJSONFormat()]
     ↓
-4. Parse JSON                [json.Unmarshal()]
+4. 解析JSON  [json.Unmarshal()]
     ↓
-5. Validate Decisions        [validateDecisions()]
+5. 验证决策  [validateDecisions()]
     ↓
-6. Build FullDecision        [Return structured result]
+6. 构建FullDecision  [返回结构化结果]
 ```
 
-### 6.2 Chain of Thought Extraction
+### 6.2 思维链提取
 
 ```go
-// decision/engine.go:1327-1345
+// 文件：decision/engine.go:1327-1345
 func extractCoTTrace(response string) string {
-    // Priority 1: <reasoning> XML tag
+    // 优先级1: <reasoning> XML标签
     if match := reReasoningTag.FindStringSubmatch(response); len(match) > 1 {
         return strings.TrimSpace(match[1])
     }
-    // Priority 2: Text before <decision> tag
-    // Priority 3: Text before JSON [
-    // Priority 4: Full response
+    // 优先级2: <decision>标签之前的文本
+    // 优先级3: JSON [ 之前的文本
+    // 优先级4: 完整响应
 }
 ```
 
-### 6.3 JSON Decision Extraction
+### 6.3 JSON决策提取
 
 ```go
-// decision/engine.go:1347-1408
+// 文件：decision/engine.go:1347-1408
 func extractDecisions(response string) (string, error) {
-    // 1. Remove invisible characters
+    // 1. 移除不可见字符
     response = removeInvisibleRunes(response)
 
-    // 2. Fix character encoding
+    // 2. 修复字符编码
     response = fixMissingQuotes(response)
 
-    // 3. Extract JSON (priority)
-    //    - <decision> XML tag + ```json
-    //    - Standalone ```json code block
-    //    - Bare JSON array
+    // 3. 提取JSON (优先级)
+    //    - <decision> XML标签 + ```json
+    //    - 独立 ```json 代码块
+    //    - 裸JSON数组
 }
 ```
 
-### 6.4 Character Encoding Fix
+### 6.4 字符编码修复
 
 ```go
-// decision/engine.go:1410-1432
+// 文件：decision/engine.go:1410-1432
 func fixMissingQuotes(s string) string {
-    // Chinese quotes → ASCII
+    // 中文引号 → ASCII
     s = strings.ReplaceAll(s, """, "\"")
     s = strings.ReplaceAll(s, """, "\"")
 
-    // Chinese brackets → ASCII
+    // 中文括号 → ASCII
     s = strings.ReplaceAll(s, "［", "[")
     s = strings.ReplaceAll(s, "］", "]")
     s = strings.ReplaceAll(s, "｛", "{")
     s = strings.ReplaceAll(s, "｝", "}")
 
-    // Chinese punctuation → ASCII
+    // 中文标点 → ASCII
     s = strings.ReplaceAll(s, "：", ":")
     s = strings.ReplaceAll(s, "，", ",")
 }
 ```
 
-### 6.5 Decision Validation
+### 6.5 决策验证
 
 ```go
-// decision/engine.go:1480-1602
+// 文件：decision/engine.go:1480-1602
 func validateDecisions(decisions []Decision, equity, leverage, ratio float64) error {
     for _, d := range decisions {
-        // 1. Validate action type
+        // 1. 验证action类型
         validActions := []string{"open_long", "open_short", "close_long", "close_short", "hold", "wait"}
 
-        // 2. Open position validation
+        // 2. 开仓验证
         if isOpenAction(d.Action) {
-            // Leverage range check
-            // Position size check
-            // Stop loss/take profit check
-            // Risk/reward ratio check
-            // Confidence check
+            // 杠杆范围检查
+            // 仓位大小检查
+            // 止损止盈检查
+            // 风险回报比检查
+            // 置信度检查
         }
 
-        // 3. Close position validation
+        // 3. 平仓验证
         if isCloseAction(d.Action) {
-            // Symbol must exist
+            // Symbol必须存在
         }
     }
 }
 ```
 
-### 6.6 Decision Structure
+### 6.6 Decision结构体
 
 ```go
-// decision/engine.go:128-143
+// 文件：decision/engine.go:128-143
 type Decision struct {
-    Symbol          string   // Trading pair: "BTCUSDT"
+    Symbol          string   // 交易对: "BTCUSDT"
     Action          string   // "open_long", "open_short", "close_long", "close_short", "hold", "wait"
-    Leverage        int      // Leverage multiplier
-    PositionSizeUSD float64  // Position value (USDT)
-    StopLoss        float64  // Stop loss price
-    TakeProfit      float64  // Take profit price
-    Confidence      int      // Confidence 0-100
-    RiskUSD         float64  // Max risk (USDT)
-    Reasoning       string   // Decision reasoning
+    Leverage        int      // 杠杆倍数
+    PositionSizeUSD float64  // 仓位价值 (USDT)
+    StopLoss        float64  // 止损价格
+    TakeProfit      float64  // 止盈价格
+    Confidence      int      // 置信度 0-100
+    RiskUSD         float64  // 最大风险 (USDT)
+    Reasoning       string   // 决策理由
 }
 ```
 
 ---
 
-## 7. Decision Execution
+## 7. 决策执行 (Execution)
 
-**Core File:** `trader/auto_trader.go:392-560`
+**核心文件:** `trader/auto_trader.go:392-560`
 
-### 7.1 Decision Sorting
+### 7.1 决策排序
 
 ```go
-// trader/auto_trader.go:519-526
+// 文件：trader/auto_trader.go:519-526
 sort.SliceStable(decisions, func(i, j int) bool {
     priority := map[string]int{
-        "close_long": 1, "close_short": 1,  // Highest priority
-        "open_long": 2, "open_short": 2,    // Second priority
-        "hold": 3, "wait": 3,               // Lowest priority
+        "close_long": 1, "close_short": 1,  // 最高优先级
+        "open_long": 2, "open_short": 2,    // 次优先级
+        "hold": 3, "wait": 3,               // 最低优先级
     }
     return priority[decisions[i].Action] < priority[decisions[j].Action]
 })
 ```
 
-### 7.2 Risk Control Enforcement
+### 7.2 风控强制执行
 
-**File:** `trader/auto_trader.go:1769-1851`
+**文件:** `trader/auto_trader.go:1769-1851`
 
-| Check | Method | Action |
-|-------|--------|--------|
-| Max positions | `enforceMaxPositions()` | Reject new opens |
-| Position value cap | `enforcePositionValueRatio()` | Auto reduce size |
-| Min position | `enforceMinPositionSize()` | Reject small orders |
-| Margin adjustment | Auto calculate | Adjust by available balance |
+| 检查项 | 方法 | 动作 |
+|--------|------|------|
+| 最大持仓数 | `enforceMaxPositions()` | 拒绝新开仓 |
+| 仓位价值上限 | `enforcePositionValueRatio()` | 自动缩减仓位 |
+| 最小仓位 | `enforceMinPositionSize()` | 拒绝过小订单 |
+| 保证金调整 | 自动计算 | 根据可用余额调整 |
 
-### 7.3 Order Execution
+### 7.3 订单执行
 
 ```go
-// trader/auto_trader.go:1631-1767
+// 文件：trader/auto_trader.go:1631-1767
 func (at *AutoTrader) recordAndConfirmOrder(orderID, symbol, side, action string) {
-    // 1. Poll order status (5 retries, 500ms interval)
+    // 1. 轮询订单状态 (5次重试, 500ms间隔)
     for i := 0; i < 5; i++ {
         status := at.trader.GetOrderStatus(orderID)
         if status.Status == "FILLED" {
@@ -577,82 +577,82 @@ func (at *AutoTrader) recordAndConfirmOrder(orderID, symbol, side, action string
         time.Sleep(500 * time.Millisecond)
     }
 
-    // 2. Extract fill info
+    // 2. 提取成交信息
     filledPrice := status.AvgPrice
     filledQty := status.FilledQty
     fee := status.Fee
 
-    // 3. Record to database
+    // 3. 记录到数据库
     at.store.Position().SaveOrder(...)
 }
 ```
 
-### 7.4 Decision Log Saving
+### 7.4 决策日志保存
 
 ```go
-// trader/auto_trader.go:1235-1256
+// 文件：trader/auto_trader.go:1235-1256
 record := &store.DecisionRecord{
     CycleNumber:    cycleNumber,
     TraderID:       traderID,
     Timestamp:      time.Now(),
-    SystemPrompt:   systemPrompt,     // Full system prompt
-    InputPrompt:    userPrompt,       // Full user prompt
-    CoTTrace:       cotTrace,         // AI chain of thought
-    DecisionJSON:   decisionsJSON,    // Parsed decisions
-    RawResponse:    rawResponse,      // Raw AI response
-    ExecutionLog:   executionResults, // Execution results
-    CandidateCoins: candidateCoins,   // Candidate coins
-    Success:        success,          // Execution status
+    SystemPrompt:   systemPrompt,     // 完整系统提示词
+    InputPrompt:    userPrompt,       // 完整用户提示词
+    CoTTrace:       cotTrace,         // AI思维链
+    DecisionJSON:   decisionsJSON,    // 解析后的决策
+    RawResponse:    rawResponse,      // 原始AI响应
+    ExecutionLog:   executionResults, // 执行结果
+    CandidateCoins: candidateCoins,   // 候选币种
+    Success:        success,          // 执行状态
 }
 at.store.Decision().LogDecision(record)
 ```
 
 ---
 
-## Core File Index
+## 核心文件索引
 
-| Module | File | Key Methods |
-|--------|------|-------------|
-| **Main Loop** | `trader/auto_trader.go` | `Run()`, `runCycle()`, `buildTradingContext()` |
-| **Coin Selection** | `kernel/engine.go` | `GetCandidateCoins()` |
-| **Data Fetching** | `market/data.go` | `Get()`, `GetWithTimeframes()` |
-| **Indicator Calc** | `market/data.go:59-98` | `calculateEMA()`, `calculateMACD()`, `calculateRSI()` |
-| **System Prompt** | `kernel/engine_prompt.go` | `BuildSystemPrompt()` |
-| **User Prompt** | `kernel/engine_prompt.go` | `BuildUserPrompt()` |
-| **Market Format** | `kernel/engine_prompt.go` | `formatMarketData()` |
-| **AI Request** | `kernel/engine_analysis.go` | `GetFullDecisionWithStrategy()` |
-| **MCP Client** | `mcp/client.go:136-150` | `CallWithMessages()` |
-| **Response Parse** | `kernel/engine_analysis.go` | `parseFullDecisionResponse()` |
-| **CoT Extract** | `kernel/engine_analysis.go` | `extractCoTTrace()` |
-| **JSON Extract** | `kernel/engine_analysis.go` | `extractDecisions()` |
-| **Decision Valid** | `kernel/validate.go` | `validateDecisions()` |
-| **Risk Enforce** | `trader/auto_trader.go:1769-1851` | `enforceMaxPositions()`, `enforcePositionValueRatio()` |
-| **Strategy Config** | `store/strategy.go` | `StrategyConfig`, `RiskControlConfig` |
-| **Market Lists** | `provider/hyperliquid/coins.go` | `GetAllCoinSymbols()`, `GetMainCoinSymbols()`, `GetPerpDexCoins()` |
+| 模块 | 文件 | 关键方法 |
+|------|------|----------|
+| **主循环** | `trader/auto_trader.go` | `Run()`, `runCycle()`, `buildTradingContext()` |
+| **币种选择** | `kernel/engine.go` | `GetCandidateCoins()` |
+| **数据获取** | `market/data.go` | `Get()`, `GetWithTimeframes()` |
+| **指标计算** | `market/data.go:59-98` | `calculateEMA()`, `calculateMACD()`, `calculateRSI()` |
+| **系统提示词** | `kernel/engine_prompt.go` | `BuildSystemPrompt()` |
+| **用户提示词** | `kernel/engine_prompt.go` | `BuildUserPrompt()` |
+| **市场数据格式化** | `kernel/engine_prompt.go` | `formatMarketData()` |
+| **AI请求** | `kernel/engine_analysis.go` | `GetFullDecisionWithStrategy()` |
+| **MCP客户端** | `mcp/client.go:136-150` | `CallWithMessages()` |
+| **响应解析** | `kernel/engine_analysis.go` | `parseFullDecisionResponse()` |
+| **思维链提取** | `kernel/engine_analysis.go` | `extractCoTTrace()` |
+| **JSON提取** | `kernel/engine_analysis.go` | `extractDecisions()` |
+| **决策验证** | `kernel/validate.go` | `validateDecisions()` |
+| **风控执行** | `trader/auto_trader.go:1769-1851` | `enforceMaxPositions()`, `enforcePositionValueRatio()` |
+| **策略配置** | `store/strategy.go` | `StrategyConfig`, `RiskControlConfig` |
+| **市场列表** | `provider/hyperliquid/coins.go` | `GetAllCoinSymbols()`, `GetMainCoinSymbols()`, `GetPerpDexCoins()` |
 
 ---
 
-## Configuration Reference
+## 配置参考
 
-### Strategy Config Structure
+### 策略配置结构
 
 ```go
-// store/strategy.go
+// 文件：store/strategy.go
 type StrategyConfig struct {
-    // Coin Source
+    // 币种来源
     CoinSource struct {
         SourceType         string   // "static", "hyper_main", "hyper_rank", "hyper_all", "mixed"
-        StaticCoins        []string // Static coin list
-        ExcludedCoins      []string // Filtered out from all sources
-        UseHyperAll        bool     // Use all Hyperliquid perps
-        UseHyperMain       bool     // Use top Hyperliquid coins by 24h volume
-        HyperMainLimit     int      // hyper_main fetch limit (default 10)
+        StaticCoins        []string // 静态币种列表
+        ExcludedCoins      []string // 从所有数据源中排除
+        UseHyperAll        bool     // 使用全部 Hyperliquid 永续合约
+        UseHyperMain       bool     // 使用 Hyperliquid 24h 成交额排行
+        HyperMainLimit     int      // hyper_main 获取数量（默认 10）
         HyperRankCategory  string   // stock | commodity | index | forex | pre_ipo | crypto | all
         HyperRankDirection string   // gainers | losers | volume
-        HyperRankLimit     int      // hyper_rank fetch limit (default 5, max 10)
+        HyperRankLimit     int      // hyper_rank 获取数量（默认 5，最大 10）
     }
 
-    // Technical Indicators
+    // 技术指标
     Indicators struct {
         EnableEMA         bool
         EMAPeriods        []int   // [20, 50]
@@ -672,20 +672,20 @@ type StrategyConfig struct {
         }
     }
 
-    // Risk Control
+    // 风控配置
     RiskControl struct {
-        MaxPositions               int     // Max positions
-        BTCETHMaxLeverage          int     // BTC/ETH max leverage
-        AltcoinMaxLeverage         int     // Altcoin max leverage
-        BTCETHMaxPositionValueRatio float64 // BTC/ETH position ratio cap
-        AltcoinMaxPositionValueRatio float64 // Altcoin position ratio cap
-        MaxMarginUsage             float64 // Max margin usage
-        MinPositionSize            float64 // Min position size
-        MinRiskRewardRatio         float64 // Min risk/reward ratio
-        MinConfidence              int     // Min confidence
+        MaxPositions               int     // 最大持仓数
+        BTCETHMaxLeverage          int     // BTC/ETH最大杠杆
+        AltcoinMaxLeverage         int     // 山寨币最大杠杆
+        BTCETHMaxPositionValueRatio float64 // BTC/ETH仓位比例上限
+        AltcoinMaxPositionValueRatio float64 // 山寨币仓位比例上限
+        MaxMarginUsage             float64 // 最大保证金使用率
+        MinPositionSize            float64 // 最小仓位
+        MinRiskRewardRatio         float64 // 最小风险回报比
+        MinConfidence              int     // 最小置信度
     }
 
-    // Prompt Sections
+    // 提示词部分
     PromptSections struct {
         RoleDefinition   string
         TradingFrequency string
@@ -693,12 +693,12 @@ type StrategyConfig struct {
         DecisionProcess  string
     }
 
-    // Custom Prompt
+    // 自定义提示词
     CustomPrompt string
 }
 ```
 
 ---
 
-**Document Version:** 1.0.0
-**Last Updated:** 2025-01-15
+**文档版本:** 1.0.0
+**最后更新:** 2025-01-15

@@ -56,7 +56,7 @@ export function SetupPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  // Clean up any stale auth state on setup page load
+  // 加载设置页时清理过期的认证状态
   useEffect(() => {
     localStorage.removeItem('auth_token')
     localStorage.removeItem('auth_user')
@@ -84,23 +84,23 @@ export function SetupPage() {
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-nofx-bg">
-      {/* Decorative background - simulates the main app behind a modal */}
+      {/* 装饰性背景 —— 在弹窗后模拟主应用 */}
 
       {/* Grid */}
       <div className="absolute inset-0 pointer-events-none">
         <div className="absolute inset-x-0 bottom-0 h-[60vh] bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-40" style={{ transform: 'perspective(500px) rotateX(60deg) translateY(80px) scale(2)' }} />
       </div>
 
-      {/* Glow spots */}
+      {/* 辉光光斑 */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-[10%] left-[15%] w-[500px] h-[500px] bg-nofx-gold/8 rounded-full blur-[150px]" />
         <div className="absolute bottom-[5%] right-[10%] w-[400px] h-[400px] bg-nofx-gold/6 rounded-full blur-[140px]" />
         <div className="absolute top-[40%] right-[30%] w-[300px] h-[300px] bg-nofx-success/4 rounded-full blur-[120px]" />
       </div>
 
-      {/* Faux UI elements in background to simulate the app */}
+      {/* 背景中的伪 UI 元素以模拟应用 */}
       <div className="absolute inset-0 pointer-events-none opacity-[0.06]">
-        {/* Fake header bar */}
+        {/* 模拟头部栏 */}
         <div className="h-14 border-b border-nofx-text/20 flex items-center px-6 gap-4">
           <div className="w-8 h-8 rounded-lg bg-nofx-text/40" />
           <div className="h-3 w-20 rounded bg-nofx-text/30" />
@@ -108,7 +108,7 @@ export function SetupPage() {
           <div className="h-3 w-16 rounded bg-nofx-text/20" />
           <div className="h-3 w-16 rounded bg-nofx-text/20" />
         </div>
-        {/* Fake content cards */}
+        {/* 模拟内容卡片 */}
         <div className="p-6 grid grid-cols-4 gap-4 mt-2">
           {[...Array(4)].map((_, i) => (
             <div key={i} className="h-24 rounded-xl border border-nofx-text/15 bg-nofx-text/5" />
@@ -119,16 +119,16 @@ export function SetupPage() {
         </div>
       </div>
 
-      {/* Blur overlay */}
+      {/* 模糊遮罩 */}
       <div className="absolute inset-0 backdrop-blur-md bg-nofx-bg/60" />
 
       <LanguageSwitcher />
 
-      {/* Modal card */}
+      {/* 弹窗卡片 */}
       <div className="relative z-10 flex min-h-screen items-center justify-center px-4 py-16">
         <div className="w-full max-w-sm animate-[fadeInUp_0.4s_ease-out]">
 
-          {/* Logo + Title */}
+          {/* Logo + 标题 */}
           <div className="text-center mb-8">
             <div className="flex justify-center mb-4">
               <div className="relative">

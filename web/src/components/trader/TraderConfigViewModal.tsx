@@ -3,7 +3,7 @@ import { t } from '../../i18n/translations'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { PunkAvatar, getTraderAvatar } from '../common/PunkAvatar'
 
-// Extract the name part after the last underscore
+// 提取最后一个下划线后的名称部分
 function getShortName(fullName: string): string {
   const parts = fullName.split('_')
   return parts.length > 1 ? parts[parts.length - 1] : fullName
@@ -71,7 +71,7 @@ export function TraderConfigViewModal({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {/* Running Status */}
+            {/* 运行状态 */}
             <div
               className="px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1"
               style={
@@ -96,7 +96,7 @@ export function TraderConfigViewModal({
 
         {/* Content */}
         <div className="p-6 space-y-6">
-          {/* Basic Info */}
+          {/* 基本信息 */}
           <div className="bg-nofx-bg border border-nofx-gold/20 rounded-lg p-5">
             <h3 className="text-lg font-semibold text-nofx-text mb-4 flex items-center gap-2">
               {'🤖 ' + t('traderConfigView.basicInfo', language)}
@@ -135,7 +135,7 @@ export function TraderConfigViewModal({
             </div>
           </div>
 
-          {/* Strategy Info - only show if strategy is bound */}
+          {/* 策略信息 —— 仅在绑定策略时显示 */}
           {traderData.strategy_id && (
             <div className="bg-nofx-bg border border-nofx-gold/20 rounded-lg p-5">
               <h3 className="text-lg font-semibold text-nofx-text mb-4 flex items-center gap-2">

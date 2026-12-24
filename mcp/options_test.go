@@ -7,7 +7,7 @@ import (
 )
 
 // ============================================================
-// Test Basic Options
+// 测试基本选项
 // ============================================================
 
 func TestWithProvider(t *testing.T) {
@@ -116,7 +116,7 @@ func TestWithHTTPClient(t *testing.T) {
 }
 
 // ============================================================
-// Test Preset Configuration Options
+// 测试预设配置选项
 // ============================================================
 
 func TestWithDeepSeekConfig(t *testing.T) {
@@ -162,7 +162,7 @@ func TestWithQwenConfig(t *testing.T) {
 }
 
 // ============================================================
-// Test Options Combination
+// 测试选项组合
 // ============================================================
 
 func TestMultipleOptions(t *testing.T) {
@@ -170,7 +170,7 @@ func TestMultipleOptions(t *testing.T) {
 
 	cfg := DefaultConfig()
 
-	// Apply multiple options
+	// 应用多个选项
 	options := []ClientOption{
 		WithProvider("test-provider"),
 		WithAPIKey("sk-test-key"),
@@ -186,7 +186,7 @@ func TestMultipleOptions(t *testing.T) {
 		opt(cfg)
 	}
 
-	// Verify all options are applied
+	// 验证所有选项均已应用
 	if cfg.Provider != "test-provider" {
 		t.Error("Provider should be set")
 	}
@@ -223,14 +223,14 @@ func TestMultipleOptions(t *testing.T) {
 func TestOptionsOverride(t *testing.T) {
 	cfg := DefaultConfig()
 
-	// First apply DeepSeek configuration
+	// 首先应用 DeepSeek 配置
 	WithDeepSeekConfig("sk-deepseek-key")(cfg)
 
-	// Then override some options
+	// 随后覆盖部分选项
 	WithModel("custom-model")(cfg)
 	WithMaxTokens(5000)(cfg)
 
-	// Verify override succeeded
+	// 验证覆盖成功
 	if cfg.Model != "custom-model" {
 		t.Errorf("Model should be overridden to 'custom-model', got '%s'", cfg.Model)
 	}
@@ -239,7 +239,7 @@ func TestOptionsOverride(t *testing.T) {
 		t.Errorf("MaxTokens should be overridden to 5000, got %d", cfg.MaxTokens)
 	}
 
-	// Verify other DeepSeek configurations remain unchanged
+	// 验证其他 DeepSeek 配置保持不变
 	if cfg.Provider != ProviderDeepSeek {
 		t.Error("Provider should still be DeepSeek")
 	}
@@ -250,7 +250,7 @@ func TestOptionsOverride(t *testing.T) {
 }
 
 // ============================================================
-// Test Integration with Client
+// 测试与 Client 的集成
 // ============================================================
 
 func TestOptionsWithNewClient(t *testing.T) {
@@ -266,7 +266,7 @@ func TestOptionsWithNewClient(t *testing.T) {
 
 	c := client.(*Client)
 
-	// Verify options are correctly applied to client
+	// 验证选项已正确应用到客户端
 	if c.Provider != "test-provider" {
 		t.Error("Provider should be set from options")
 	}
@@ -288,4 +288,4 @@ func TestOptionsWithNewClient(t *testing.T) {
 	}
 }
 
-// Provider-specific option tests are in mcp/provider/options_test.go
+// provider 专用选项测试位于 mcp/provider/options_test.go

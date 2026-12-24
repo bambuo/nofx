@@ -89,7 +89,7 @@ export function RegisterPage() {
         setError(msg)
         toast.error(msg)
       }
-      // success path is handled in AuthContext (auto login + navigation)
+      // 成功路径由 AuthContext 处理（自动登录 + 导航）
     } catch (e) {
       console.error('Registration error:', e)
       const errorMsg =

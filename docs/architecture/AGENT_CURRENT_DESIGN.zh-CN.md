@@ -64,7 +64,7 @@
 2. 从登录态里取出 `user_id`
 3. 通过 `agent.WithStoreUserID(...)` 写入 request context
 
-### Agent Web Handler
+### Agent Web 处理器
 
 真正的 HTTP handler 在：
 
@@ -91,9 +91,9 @@
 
 也就是说，现在这些都不再在外层直接处理：
 
-- setup flow
-- trade confirmation
-- direct trade regex
+- 设置流程
+- 交易确认
+- 直接交易正则
 - 自然语言配置流程
 - 自然语言策略创建
 
@@ -296,13 +296,13 @@
 
 这两个容易混淆，但职责完全不同。
 
-`DynamicSnapshots`：
+`DynamicSnapshots`（动态快照）：
 
 - 当前系统状态快照
 - 是候选集合 / 当前事实
 - 例如当前有两个策略：`激进`、`新策略`
 
-`CurrentReferences`：
+`CurrentReferences`（当前引用）：
 
 - 当前对话焦点对象
 - 是“这个”到底指谁
@@ -322,7 +322,7 @@ planner 主逻辑在：
 生成计划时，当前会把这些东西一起送给模型：
 
 - 当前用户请求
-- tool schema
+- 工具 schema
 - `Persistent Preferences`
 - `TaskState`
 - `ExecutionState`
@@ -363,26 +363,26 @@ planner 主逻辑在：
 
 不同 step 类型行为如下：
 
-### tool
+### tool（工具调用）
 
 - 调内部 tool
 - 把结果写入 `ExecutionLog`
 - 根据结果更新 `CurrentReferences`
 - 必要时触发 replanner
 
-### reason
+### reason（推理）
 
 - 发起一次短 reasoning 调用
 - 生成一段简短中间推理
 - 写入 `ExecutionLog`
 
-### ask_user
+### ask_user（询问用户）
 
 - 进入 `waiting_user`
 - 保存 `WaitingState`
 - 把问题直接回给用户
 
-### respond
+### respond（回复）
 
 - 生成最终回答
 - 标记当前执行完成
@@ -567,7 +567,7 @@ trader 资源：
 现在比之前更统一，但整体仍然是：
 
 - Agent 主入口
-- Planner
+- 规划器（Planner）
 - Tool 执行
 
 而不是完整 node-graph 引擎。
@@ -586,10 +586,10 @@ trader 资源：
 
 当前只覆盖：
 
-- strategy
-- trader
-- model
-- exchange
+- strategy（策略）
+- trader（交易员）
+- model（模型）
+- exchange（交易所）
 
 后面如果要更强，需要考虑：
 

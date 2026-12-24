@@ -9,20 +9,20 @@ import (
 	"gorm.io/gorm"
 )
 
-// TelegramConfig stores the Telegram bot binding (single row, always ID=1)
+// TelegramConfig 存储 Telegram 机器人绑定（单行，始终 ID=1）
 type TelegramConfig struct {
 	ID        uint      `gorm:"primaryKey"`
 	BotToken  string    `gorm:"column:bot_token"`
 	ChatID    int64     `gorm:"column:chat_id"`
-	Username  string    `gorm:"column:username"` // @username for display
+	Username  string    `gorm:"column:username"` // 用于显示的 @username
 	BoundAt   time.Time `gorm:"column:bound_at"`
-	ModelID   string    `gorm:"column:model_id;default:''"` // AI model used for Telegram replies
-	Language  string    `gorm:"column:language;default:''"` // "zh" or "en"; empty = not chosen yet
+	ModelID   string    `gorm:"column:model_id;default:''"` // Telegram 回复所使用的 AI 模型
+	Language  string    `gorm:"column:language;default:''"` // "zh" 或 "en"；空值表示尚未选择
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
 
-// String returns a safe string representation of TelegramConfig with the token masked.
+// String 返回 TelegramConfig 的安全字符串表示，其中令牌已脱敏。
 func (tc TelegramConfig) String() string {
 	token := "***"
 	if tc.BotToken == "" {
@@ -32,17 +32,17 @@ func (tc TelegramConfig) String() string {
 		tc.ID, tc.ChatID, tc.Username, token, tc.BoundAt)
 }
 
-// TelegramConfigStore defines the interface for Telegram bot binding operations
+// TelegramConfigStore 定义 Telegram 机器人绑定操作的接口
 type TelegramConfigStore interface {
-	Get() (*TelegramConfig, error)                // Get current config (may not exist)
-	SaveToken(botToken string) error              // Save bot token only (Web UI sets this)
-	Save(botToken, modelID string) error          // Save bot token + selected AI model
-	BindUser(chatID int64, username string) error // Called on first /start
-	IsBound() (bool, error)                       // Check if any user is bound
-	GetBoundChatID() (int64, error)               // Get bound chat ID (0 if not bound)
-	Unbind() error                                // Remove binding
-	SetLanguage(lang string) error                // Set UI language ("en" or "zh")
-	GetLanguage() string                          // Get UI language; returns "en" if not set
+	Get() (*TelegramConfig, error)                // 获取当前配置（可能不存在）
+	SaveToken(botToken string) error              // 仅保存机器人令牌（由 Web UI 设置）
+	Save(botToken, modelID string) error          // 保存机器人令牌和所选 AI 模型
+	BindUser(chatID int64, username string) error // 首次 /start 时调用
+	IsBound() (bool, error)                       // 检查是否有用户已绑定
+	GetBoundChatID() (int64, error)               // 获取已绑定的 chat ID（未绑定则为 0）
+	Unbind() error                                // 移除绑定
+	SetLanguage(lang string) error                // 设置界面语言（"en" 或 "zh"）
+	GetLanguage() string                          // 获取界面语言；未设置时返回 "en"
 }
 
 type telegramConfigStore struct {
@@ -50,7 +50,7 @@ type telegramConfigStore struct {
 	mu sync.RWMutex
 }
 
-// NewTelegramConfigStore creates a new TelegramConfigStore
+// NewTelegramConfigStore 创建新的 TelegramConfigStore
 func NewTelegramConfigStore(db *gorm.DB) TelegramConfigStore {
 	return &telegramConfigStore{db: db}
 }
@@ -155,7 +155,7 @@ func (s *telegramConfigStore) GetLanguage() string {
 	defer s.mu.RUnlock()
 	var cfg TelegramConfig
 	if err := s.db.First(&cfg, 1).Error; err != nil {
-		return "en" // default: English
+		return "en" // 默认：英文
 	}
 	if cfg.Language == "" {
 		return "en"

@@ -16,17 +16,17 @@ import (
 	"time"
 )
 
-// Indodax API endpoints
+// Indodax API 端点
 const (
 	indodaxBaseURL    = "https://indodax.com"
 	indodaxPublicAPI  = "/api"
 	indodaxPrivateAPI = "/tapi"
 )
 
-// IndodaxTrader implements types.Trader interface for Indodax Spot Exchange
-// Indodax is Indonesia's largest crypto exchange, supporting IDR (Indonesian Rupiah) pairs.
-// Since Indodax is spot-only, futures-specific methods (OpenShort, CloseShort, leverage, etc.)
-// are gracefully stubbed.
+// IndodaxTrader 为 Indodax 现货交易所实现 types.Trader 接口
+// Indodax 是印度尼西亚最大的加密货币交易所，支持 IDR（印尼盾）交易对。
+// 由于 Indodax 纯现货，期货专用方法（OpenShort、CloseShort、杠杆等）
+// 均优雅地以桩实现处理。
 type IndodaxTrader struct {
 	apiKey    string
 	secretKey string
@@ -35,12 +35,12 @@ type IndodaxTrader struct {
 	nonce      int64
 	nonceMutex sync.Mutex
 
-	// Cache for pair info
+	// 交易对信息缓存
 	pairCache      map[string]*IndodaxPair
 	pairCacheMutex sync.RWMutex
 	pairCacheTime  time.Time
 
-	// Cache for balance
+	// 余额缓存
 	cachedBalance     map[string]any
 	cachedPositions   []map[string]any
 	balanceCacheTime  time.Time
@@ -49,7 +49,7 @@ type IndodaxTrader struct {
 	cacheMutex        sync.RWMutex
 }
 
-// IndodaxPair represents a trading pair on Indodax
+// IndodaxPair 表示 Indodax 上的交易对
 type IndodaxPair struct {
 	ID                     string  `json:"id"`
 	Symbol                 string  `json:"symbol"`
@@ -66,7 +66,7 @@ type IndodaxPair struct {
 	TradeMinTradedCurrency float64 `json:"trade_min_traded_currency"`
 }
 
-// IndodaxResponse represents the standard Indodax private API response
+// IndodaxResponse 表示标准 Indodax 私有 API 响应
 type IndodaxResponse struct {
 	Success   int             `json:"success"`
 	Return    json.RawMessage `json:"return,omitempty"`
@@ -74,7 +74,7 @@ type IndodaxResponse struct {
 	ErrorCode string          `json:"error_code,omitempty"`
 }
 
-// IndodaxTicker represents ticker data
+// IndodaxTicker 表示 ticker 数据
 type IndodaxTicker struct {
 	High       string `json:"high"`
 	Low        string `json:"low"`
@@ -84,12 +84,12 @@ type IndodaxTicker struct {
 	ServerTime int64  `json:"server_time"`
 }
 
-// IndodaxTickerResponse wraps ticker response
+// IndodaxTickerResponse 封装 ticker 响应
 type IndodaxTickerResponse struct {
 	Ticker IndodaxTicker `json:"ticker"`
 }
 
-// NewIndodaxTrader creates a new Indodax trader instance
+// NewIndodaxTrader 创建新的 Indodax 交易员实例
 func NewIndodaxTrader(apiKey, secretKey string) *IndodaxTrader {
 	return &IndodaxTrader{
 		apiKey:        apiKey,
@@ -101,7 +101,7 @@ func NewIndodaxTrader(apiKey, secretKey string) *IndodaxTrader {
 	}
 }
 
-// getNonce returns a unique incrementing nonce for each request
+// getNonce 为每次请求返回唯一的递增 nonce
 func (t *IndodaxTrader) getNonce() int64 {
 	t.nonceMutex.Lock()
 	defer t.nonceMutex.Unlock()
@@ -109,14 +109,14 @@ func (t *IndodaxTrader) getNonce() int64 {
 	return t.nonce
 }
 
-// sign generates HMAC-SHA512 signature for request body
+// sign 为请求体生成 HMAC-SHA512 签名
 func (t *IndodaxTrader) sign(body string) string {
 	mac := hmac.New(sha512.New, []byte(t.secretKey))
 	mac.Write([]byte(body))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-// doPublicRequest makes a public API GET request
+// doPublicRequest 发起公开 API GET 请求
 func (t *IndodaxTrader) doPublicRequest(path string) ([]byte, error) {
 	reqURL := indodaxBaseURL + indodaxPublicAPI + path
 
@@ -143,11 +143,11 @@ func (t *IndodaxTrader) doPublicRequest(path string) ([]byte, error) {
 	return data, nil
 }
 
-// doPrivateRequest makes a signed private API POST request
+// doPrivateRequest 发起已签名的私有 API POST 请求
 func (t *IndodaxTrader) doPrivateRequest(params url.Values) ([]byte, error) {
 	reqURL := indodaxBaseURL + indodaxPrivateAPI
 
-	// Add nonce
+	// 添加 nonce
 	params.Set("nonce", strconv.FormatInt(t.getNonce(), 10))
 
 	body := params.Encode()
@@ -177,7 +177,7 @@ func (t *IndodaxTrader) doPrivateRequest(params url.Values) ([]byte, error) {
 		return nil, fmt.Errorf("rate limit exceeded, please try again later")
 	}
 
-	// Parse response to check success
+	// 解析响应以检查成功
 	var apiResp IndodaxResponse
 	if err := json.Unmarshal(data, &apiResp); err != nil {
 		return nil, fmt.Errorf("failed to parse response: %w (body: %s)", err, string(data))
@@ -190,17 +190,17 @@ func (t *IndodaxTrader) doPrivateRequest(params url.Values) ([]byte, error) {
 	return apiResp.Return, nil
 }
 
-// convertSymbol converts standard symbol to Indodax format
-// e.g. BTCIDR -> btc_idr, ETHIDR -> eth_idr
+// convertSymbol 将标准 symbol 转换为 Indodax 格式
+// 例如 BTCIDR -> btc_idr、ETHIDR -> eth_idr
 func (t *IndodaxTrader) convertSymbol(symbol string) string {
 	s := strings.ToLower(symbol)
 
-	// Already in Indodax format (contains underscore)
+	// 已是 Indodax 格式（包含下划线）
 	if strings.Contains(s, "_") {
 		return s
 	}
 
-	// Try to split by known base currencies
+	// 尝试按已知基础币种切分
 	for _, base := range []string{"idr", "btc", "usdt"} {
 		if before, ok := strings.CutSuffix(s, base); ok {
 			traded := before
@@ -213,14 +213,14 @@ func (t *IndodaxTrader) convertSymbol(symbol string) string {
 	return s
 }
 
-// convertSymbolBack converts Indodax format back to standard
-// e.g. btc_idr -> BTCIDR
+// convertSymbolBack 将 Indodax 格式转回标准格式
+// 例如 btc_idr -> BTCIDR
 func (t *IndodaxTrader) convertSymbolBack(indodaxSymbol string) string {
 	return strings.ToUpper(strings.ReplaceAll(indodaxSymbol, "_", ""))
 }
 
-// getCoinFromSymbol extracts the traded currency from a symbol
-// e.g. btc_idr -> btc, eth_idr -> eth
+// getCoinFromSymbol 从 symbol 提取交易币种
+// 例如 btc_idr -> btc、eth_idr -> eth
 func (t *IndodaxTrader) getCoinFromSymbol(symbol string) string {
 	pair := t.convertSymbol(symbol)
 	parts := strings.Split(pair, "_")
@@ -230,7 +230,7 @@ func (t *IndodaxTrader) getCoinFromSymbol(symbol string) string {
 	return strings.ToLower(symbol)
 }
 
-// loadPairs loads trading pair information from the public API
+// loadPairs 从公开 API 加载交易对信息
 func (t *IndodaxTrader) loadPairs() error {
 	t.pairCacheMutex.RLock()
 	if len(t.pairCache) > 0 && time.Since(t.pairCacheTime) < 5*time.Minute {
@@ -256,7 +256,7 @@ func (t *IndodaxTrader) loadPairs() error {
 	for i := range pairs {
 		p := pairs[i]
 		t.pairCache[p.TickerID] = &p
-		// Also index by ID (e.g. "btcidr")
+		// 同时按 ID 建立索引（例如 "btcidr"）
 		t.pairCache[p.ID] = &p
 	}
 	t.pairCacheTime = time.Now()
@@ -265,7 +265,7 @@ func (t *IndodaxTrader) loadPairs() error {
 	return nil
 }
 
-// getPair gets pair info for a symbol
+// getPair 获取 symbol 的交易对信息
 func (t *IndodaxTrader) getPair(symbol string) (*IndodaxPair, error) {
 	if err := t.loadPairs(); err != nil {
 		return nil, err
@@ -280,7 +280,7 @@ func (t *IndodaxTrader) getPair(symbol string) (*IndodaxPair, error) {
 		return pair, nil
 	}
 
-	// Try without underscore
+	// 尝试不带下划线
 	noUnderscore := strings.ReplaceAll(pairID, "_", "")
 	if pair, ok := t.pairCache[noUnderscore]; ok {
 		return pair, nil
@@ -289,7 +289,7 @@ func (t *IndodaxTrader) getPair(symbol string) (*IndodaxPair, error) {
 	return nil, fmt.Errorf("pair not found: %s", symbol)
 }
 
-// clearCache clears cached data
+// clearCache 清除缓存数据
 func (t *IndodaxTrader) clearCache() {
 	t.cacheMutex.Lock()
 	defer t.cacheMutex.Unlock()
@@ -297,7 +297,7 @@ func (t *IndodaxTrader) clearCache() {
 	t.cachedPositions = nil
 }
 
-// parseFloat safely parses a float from interface{}
+// parseFloat 安全地从 interface{} 解析浮点数
 func parseFloat(v any) float64 {
 	if v == nil {
 		return 0

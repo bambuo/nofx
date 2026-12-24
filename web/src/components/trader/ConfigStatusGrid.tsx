@@ -97,7 +97,7 @@ export function ConfigStatusGrid({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      {/* AI Models Card */}
+      {/* AI 模型卡片 */}
       <div className="bg-nofx-bg-lighter rounded-lg border border-[rgba(26,24,19,0.14)] overflow-hidden">
         <div className="px-4 py-3 border-b border-[rgba(26,24,19,0.14)] bg-nofx-bg-deeper flex items-center gap-2">
           <Brain className="w-4 h-4 text-nofx-gold" />
@@ -169,7 +169,7 @@ export function ConfigStatusGrid({
         </div>
       </div>
 
-      {/* Exchanges Card */}
+      {/* 交易所卡片 */}
       <div className="bg-nofx-bg-lighter rounded-lg border border-[rgba(26,24,19,0.14)] overflow-hidden">
         <div className="px-4 py-3 border-b border-[rgba(26,24,19,0.14)] bg-nofx-bg-deeper flex items-center gap-2">
           <Landmark className="w-4 h-4 text-nofx-gold" />
@@ -230,7 +230,7 @@ export function ConfigStatusGrid({
                 </div>
 
                 <div className="flex flex-col items-end gap-1">
-                  {/* Wallet Address Display Logic */}
+                  {/* 钱包地址展示逻辑 */}
                   {(() => {
                     const walletAddr = exchange.hyperliquidWalletAddr || exchange.asterUser || exchange.lighterWalletAddr
                     if (exchange.type !== 'dex' || !walletAddr) return null

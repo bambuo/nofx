@@ -1,116 +1,80 @@
-# Pull Request - Backend
+# Pull Request：后端
 
-> **💡 Tip:** Recommended PR title format `type(scope): description`
-> Example: `feat(trader): add new strategy` | `fix(api): resolve auth issue`
+> **💡 提示：** 推荐标题格式为 `type(scope): description`，例如 `feat(trader): add new strategy` 或 `fix(api): resolve auth issue`。
 
----
+## 📝 描述
 
-## 📝 Description
+## 🎯 改动类型
 
+- [ ] 🐛 缺陷修复
+- [ ] ✨ 新功能
+- [ ] 💥 破坏性变更
+- [ ] ♻️ 重构
+- [ ] ⚡ 性能优化
+- [ ] 🔒 安全修复
+- [ ] 🔧 构建或配置修改
 
+## 🔗 关联 Issue
 
----
+- 关闭 #
+- 相关 #
 
-## 🎯 Type of Change
+## 📋 修改内容
 
-- [ ] 🐛 Bug fix
-- [ ] ✨ New feature
-- [ ] 💥 Breaking change
-- [ ] ♻️ Refactoring
-- [ ] ⚡ Performance improvement
-- [ ] 🔒 Security fix
-- [ ] 🔧 Build/config change
+## 🧪 测试
 
----
+### 测试环境
 
-## 🔗 Related Issues
+- **操作系统：**
+- **Go 版本：**
+- **交易所：**（如适用）
 
-- Closes #
-- Related to #
+### 手动测试
 
----
+- [ ] 已在本地测试
+- [ ] 已在测试网测试（交易所集成）
+- [ ] 单元测试通过
+- [ ] 已确认现有功能未受影响
 
-## 📋 Changes Made
+### 测试结果
 
--
--
-
----
-
-## 🧪 Testing
-
-### Test Environment
-- **OS:**
-- **Go Version:**
-- **Exchange:** [if applicable]
-
-### Manual Testing
-- [ ] Tested locally
-- [ ] Tested on testnet (for exchange integration)
-- [ ] Unit tests pass
-- [ ] Verified no existing functionality broke
-
-### Test Results
-```
-Test output here
+```text
+在此粘贴测试输出
 ```
 
----
+## 🔒 安全考虑
 
-## 🔒 Security Considerations
+- [ ] 未硬编码 API Key 或密钥
+- [ ] 已正确校验用户输入
+- [ ] 不存在 SQL 注入风险
+- [ ] 已正确处理认证与授权
+- [ ] 敏感数据已加密
+- [ ] 不涉及安全相关内容
 
-- [ ] No API keys or secrets hardcoded
-- [ ] User inputs properly validated
-- [ ] No SQL injection vulnerabilities
-- [ ] Authentication/authorization properly handled
-- [ ] Sensitive data is encrypted
-- [ ] N/A (not security-related)
+## ⚡ 性能影响
 
----
+- [ ] 无明显性能影响
+- [ ] 性能得到改善
+- [ ] 可能影响性能（请在下方说明）
 
-## ⚡ Performance Impact
+如受影响，请说明原因和评估结果。
 
-- [ ] No significant performance impact
-- [ ] Performance improved
-- [ ] Performance may be impacted (explain below)
+## ✅ 检查清单
 
-**If impacted, explain:**
+- [ ] 代码符合项目风格
+- [ ] 已完成自查
+- [ ] 复杂逻辑已添加注释
+- [ ] `go build` 编译成功
+- [ ] 已运行 `go fmt`
+- [ ] 已更新相关文档和 API 文档
+- [ ] 提交信息符合约定格式
+- [ ] 已基于最新 `dev` 分支变基
+- [ ] 不存在合并冲突
 
+## 📚 补充说明
 
----
+提交本 PR 即确认：
 
-## ✅ Checklist
-
-### Code Quality
-- [ ] Code follows project style
-- [ ] Self-review completed
-- [ ] Comments added for complex logic
-- [ ] Code compiles successfully (`go build`)
-- [ ] Ran `go fmt`
-
-### Documentation
-- [ ] Updated relevant documentation
-- [ ] Added inline comments where necessary
-- [ ] Updated API documentation (if applicable)
-
-### Git
-- [ ] Commits follow conventional format
-- [ ] Rebased on latest `dev` branch
-- [ ] No merge conflicts
-
----
-
-## 📚 Additional Notes
-
-
----
-
-**By submitting this PR, I confirm:**
-
-- [ ] I have read the [Contributing Guidelines](../../CONTRIBUTING.md)
-- [ ] I agree to the [Code of Conduct](../../CODE_OF_CONDUCT.md)
-- [ ] My contribution is licensed under AGPL-3.0
-
----
-
-🌟 **Thank you for your contribution!**
+- [ ] 已阅读[贡献指南](../../CONTRIBUTING.md)
+- [ ] 同意遵守[行为准则](../../CODE_OF_CONDUCT.md)
+- [ ] 贡献将按 AGPL-3.0 许可发布

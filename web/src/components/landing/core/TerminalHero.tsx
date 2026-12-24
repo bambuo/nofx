@@ -147,7 +147,7 @@ const heroCopy: Record<Language, {
 export default function TerminalHero({ language }: { language: Language }) {
     const copy = heroCopy[language]
 
-    // Real-time price state
+    // 实时价格状态
     const [prices, setPrices] = useState<Record<string, string>>({
         AAPL: '...',
         MSFT: '...',
@@ -163,31 +163,31 @@ export default function TerminalHero({ language }: { language: Language }) {
         const fetchPrices = async () => {
             const symbols = ['AAPL', 'MSFT', 'NVDA', 'TSLA', 'GOLD', 'EURUSD', 'SPX']
 
-            // We use Promise.all to fetch them in parallel for now, or sequentially if rate limited. 
-            // Parallel is better for UI responsiveness.
+            // 目前使用 Promise.all 并行获取，如遇限流则串行。
+            // 并行更有利于 UI 响应速度。
             try {
                 const results = await Promise.all(symbols.map(async (sym) => {
                     try {
-                        // Use native fetch to bypass global error handlers (toasts) in httpClient
+                        // 使用原生 fetch 绕过 httpClient 的全局错误处理（toast）
                         const response = await fetch(`/api/klines?symbol=xyz:${sym}&interval=1m&limit=1`)
                         if (!response.ok) return null
 
                         const res = await response.json()
-                        // Check for standard API response structure or direct array
+                        // 检查标准 API 响应结构或直接数组
                         const klineData = res.data || res
 
                         if (Array.isArray(klineData) && klineData.length > 0) {
-                            const closePrice = parseFloat(klineData[0].close || klineData[0][4]) // Handle object or array format
+                            const closePrice = parseFloat(klineData[0].close || klineData[0][4]) // 处理对象或数组格式
                             if (isNaN(closePrice)) return null
 
-                            // Format price: < 1 use 4 decimals, > 1 use 2
+                            // 格式化价格：< 1 使用 4 位小数，> 1 使用 2 位小数
                             const formatted = closePrice < 1
                                 ? closePrice.toFixed(4)
                                 : closePrice.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
                             return { symbol: sym, price: formatted }
                         }
                     } catch (err) {
-                        // Silent failure for background polling
+                        // 后台轮询失败时静默处理
                     }
                     return null
                 }))
@@ -204,46 +204,46 @@ export default function TerminalHero({ language }: { language: Language }) {
             }
         }
 
-        // Only fetch once on mount, cache the result
+        // 仅在挂载时获取一次，并缓存结果
         fetchPrices()
     }, [])
 
     return (
         <section className="relative w-full min-h-screen bg-nofx-bg text-nofx-text overflow-hidden flex flex-col pt-20">
 
-            {/* BACKGROUND LAYERS */}
-            {/* 1. Grid */}
+            {/* 背景层 */}
+            {/* 1. 网格 */}
             <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-10 mix-blend-multiply pointer-events-none"></div>
             <div className="absolute inset-x-0 bottom-0 h-[50vh] bg-[linear-gradient(to_right,#1a181310_1px,transparent_1px),linear-gradient(to_bottom,#1a181310_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] pointer-events-none md:hidden" style={{ transform: 'perspective(500px) rotateX(60deg) translateY(100px) scale(2)' }}></div>
             <div className="absolute inset-0 bg-grid-pattern opacity-[0.03] pointer-events-none"></div>
 
-            {/* 2. World Map / Data Viz Background (Abstract) */}
+            {/* 2. 世界地图 / 数据可视化背景（抽象） */}
             <div className="absolute inset-0 flex items-center justify-center opacity-10 pointer-events-none">
                 <div className="w-[80vw] h-[80vw] rounded-full border border-nofx-gold/20 animate-pulse-slow"></div>
                 <div className="absolute w-[60vw] h-[60vw] rounded-full border border-dashed border-nofx-accent/20 animate-[spin_60s_linear_infinite]"></div>
             </div>
 
-            {/* 3. Gradient Spots - Intensified for Mobile */}
+            {/* 3. 渐变光斑 —— 移动端增强 */}
             <div className="absolute top-[-10%] left-[-10%] w-[40vw] h-[40vw] bg-nofx-gold/10 rounded-full blur-[120px] pointer-events-none"></div>
             <div className="absolute bottom-[-10%] right-[-10%] w-[40vw] h-[40vw] bg-nofx-accent/10 rounded-full blur-[120px] pointer-events-none"></div>
 
-            {/* Mobile Bottom Fade */}
+            {/* 移动端底部渐隐 */}
             <div className="absolute bottom-0 left-0 w-full h-32 bg-gradient-to-t from-nofx-bg to-transparent z-20 pointer-events-none md:hidden" />
 
-            {/* Mobile Floating HUD */}
+            {/* 移动端浮动 HUD */}
             <div className="md:hidden absolute top-24 right-4 z-0 opacity-30 pointer-events-none">
                 <div className="w-20 h-20 border border-dashed border-nofx-gold/30 rounded-full animate-spin-slow flex items-center justify-center">
                     <div className="w-12 h-12 border border-nofx-accent/30 rounded-full"></div>
                 </div>
             </div>
 
-            {/* CONTENT GRID */}
+            {/* 内容网格 */}
             <div className="relative z-10 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-8 max-w-[1800px] mx-auto w-full px-6 h-full pb-20 pt-10 pointer-events-none">
 
-                {/* LEFT COLUMN: TELEMETRY & STATUS */}
+                {/* 左列：遥测与状态 */}
                 <div className="hidden lg:flex col-span-3 flex-col justify-between h-full border-r border-[rgba(26,24,19,0.14)] pr-8 py-10 pointer-events-auto">
 
-                    {/* Top: System Health */}
+                    {/* 顶部：系统健康 */}
                     <div className="space-y-6">
                         <div className="border border-[rgba(26,24,19,0.14)] rounded p-4 bg-nofx-bg-lighter">
                             <h3 className="text-xs font-mono text-nofx-gold mb-4 flex items-center gap-2">
@@ -288,7 +288,7 @@ export default function TerminalHero({ language }: { language: Language }) {
                         </div>
                     </div>
 
-                    {/* Bottom: Network Log */}
+                    {/* 底部：网络日志 */}
                     <div className="font-mono text-[10px] text-nofx-text-muted space-y-1 opacity-70">
                         {copy.logs.map((log, index) => (
                             <div key={log} className={index === copy.logs.length - 1 ? 'animate-pulse' : undefined}>{log}</div>
@@ -296,10 +296,10 @@ export default function TerminalHero({ language }: { language: Language }) {
                     </div>
                 </div>
 
-                {/* CENTER COLUMN: MAIN ACTION */}
+                {/* 中列：主要操作 */}
                 <div className="col-span-1 lg:col-span-6 flex flex-col items-center justify-center text-center relative z-20 pointer-events-auto">
 
-                    {/* Project Identity Chip */}
+                    {/* 项目标识 Chip */}
                     <motion.div
                         initial={{ opacity: 0, y: -20 }}
                         animate={{ opacity: 1, y: 0 }}
@@ -312,8 +312,8 @@ export default function TerminalHero({ language }: { language: Language }) {
                         <span className="text-xs font-mono text-nofx-gold tracking-widest">{copy.identity}</span>
                     </motion.div>
 
-                    {/* Main Title - Massive & Impactful */}
-                    {/* Main Title - Massive & Impactful */}
+                    {/* 主标题 —— 醒目有冲击力 */}
+                    {/* 主标题 —— 醒目有冲击力 */}
                     <div className="relative z-20">
                         <h1 className="text-5xl sm:text-6xl md:text-8xl lg:text-9xl font-black tracking-tighter leading-[0.9] md:leading-[0.8] mb-6 select-none text-nofx-text">
                             {copy.titleTop}<br />
@@ -325,8 +325,8 @@ export default function TerminalHero({ language }: { language: Language }) {
                         </p>
                     </div>
 
-                    {/* Market Access Strip - Prominent Display */}
-                    {/* Market Access Strip - Prominent Display */}
+                    {/* 市场入口条 —— 醒目展示 */}
+                    {/* 市场入口条 —— 醒目展示 */}
                     <div className="flex flex-col gap-4 mb-14">
                         <div className="text-nofx-gold/80 font-mono text-xs tracking-[0.3em] uppercase flex items-center gap-2 ml-1">
                             <span className="relative flex h-2 w-2">
@@ -348,7 +348,7 @@ export default function TerminalHero({ language }: { language: Language }) {
                         </div>
                     </div>
 
-                    {/* Command Line Input Simulation */}
+                    {/* 命令行输入模拟 */}
                     <div className="w-full max-w-lg h-12 bg-nofx-bg-lighter border border-[rgba(26,24,19,0.14)] rounded flex items-center px-4 mb-10 font-mono text-sm shadow-sm group hover:border-nofx-gold/50 transition-colors cursor-text" onClick={() => document.getElementById('market-scanner')?.scrollIntoView({ behavior: 'smooth' })}>
                         <span className="text-nofx-success mr-2">➜</span>
                         <span className="text-nofx-accent mr-2">~</span>
@@ -356,7 +356,7 @@ export default function TerminalHero({ language }: { language: Language }) {
                         <span className="w-2 h-4 bg-nofx-gold ml-1 animate-pulse"></span>
                     </div>
 
-                    {/* CTA Buttons */}
+                    {/* CTA 按钮 */}
                     <div className="flex flex-col sm:flex-row gap-4 w-full justify-center">
                         <button
                             onClick={() => document.getElementById('market-scanner')?.scrollIntoView({ behavior: 'smooth' })}
@@ -370,18 +370,18 @@ export default function TerminalHero({ language }: { language: Language }) {
                         </button>
                     </div>
 
-                    {/* Community Stats Row */}
+                    {/* 社区统计行 */}
                     <CommunityStats language={language} />
 
                 </div>
             </div>
 
-            {/* RIGHT COLUMN: Trader Terminal - Desktop Only */}
+            {/* 右列：交易员终端 —— 仅桌面端 */}
             <div className="absolute top-0 right-0 h-full w-[50vw] hidden lg:flex flex-col items-end justify-end pr-8 pb-20 z-10">
-                {/* Subtle gradient orb */}
+                {/* 微妙渐变光球 */}
                 <div className="absolute top-1/2 right-[10%] -translate-y-1/2 w-[400px] h-[400px] rounded-full bg-nofx-gold/8 blur-[100px] pointer-events-none"></div>
 
-                {/* Subtle grid fade */}
+                {/* 微妙网格渐隐 */}
                 <div
                     className="absolute inset-0 opacity-[0.03] pointer-events-none"
                     style={{
@@ -392,20 +392,20 @@ export default function TerminalHero({ language }: { language: Language }) {
                     }}
                 ></div>
 
-                {/* Trader Terminal Panel */}
+                {/* 交易员终端面板 */}
                 <div className="relative z-20 pointer-events-auto">
                     <AgentTerminal />
                 </div>
             </div>
 
-            {/* FLOATING TICKER FOOTER */}
+            {/* 浮动行情页脚 */}
             <div className="absolute bottom-0 w-full bg-nofx-bg-lighter border-t border-[rgba(26,24,19,0.14)] backdrop-blur-md z-30 overflow-hidden py-2 flex items-center">
                 <div className="flex animate-marquee whitespace-nowrap gap-12 text-xs font-mono text-nofx-text-muted px-4">
                     <span className="flex items-center gap-2"><Globe className="w-3 h-3 text-nofx-text-muted" /> {copy.tickerGlobal}</span>
                     <span className="flex items-center gap-2 text-nofx-gold"><Zap className="w-3 h-3" /> {copy.tickerRouting}</span>
                     <span className="flex items-center gap-2"><Wifi className="w-3 h-3 text-nofx-success" /> {copy.tickerLatency}</span>
 
-                    {/* Dynamic Coins */}
+                    {/* 动态币种 */}
                     {Object.entries(prices).map(([symbol, price]) => (
                         <span key={symbol} className="flex items-center gap-2">
                             {tickerLabels[symbol] || symbol.toUpperCase()} <span className="text-nofx-success">${price}</span>
@@ -414,7 +414,7 @@ export default function TerminalHero({ language }: { language: Language }) {
 
                     <span className="flex items-center gap-2"><CircuitBoard className="w-3 h-3 text-nofx-accent" /> {copy.aiModel}</span>
 
-                    {/* Duplicate sequence for seamless loop effect (basic set) */}
+                    {/* 复制序列以实现无缝循环效果（基础集合） */}
                     {Object.entries(prices).map(([symbol, price]) => (
                         <span key={`${symbol} -dup`} className="flex items-center gap-2 md:hidden">
                             {tickerLabels[symbol] || symbol.toUpperCase()} <span className="text-nofx-success">${price}</span>

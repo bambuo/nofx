@@ -12,47 +12,47 @@ import (
 	"time"
 )
 
-// apiCallTool executes HTTP requests against the NOFX API server.
-// This is the only tool available to the agent.
+// apiCallTool 向 NOFX API 服务器执行 HTTP 请求。
+// 这是代理可用的唯一工具。
 type apiCallTool struct {
 	baseURL string
 	token   string
 	client  *http.Client
 }
 
-// apiRequest holds the arguments decoded from the LLM's api_request tool call.
+// apiRequest 保存从 LLM 的 api_request 工具调用中解码的参数。
 type apiRequest struct {
 	Method string         `json:"method"`
 	Path   string         `json:"path"`
 	Body   map[string]any `json:"body"`
 }
 
-// allowedRoute is one entry in the LLM tool allowlist. The bot agent runs with
-// a real user JWT, so we MUST default-deny: any path not listed here is rejected
-// before the HTTP call is made. This prevents prompt-injection (via account
-// names, strategy names, etc. injected into the LLM context) from coercing the
-// bot into changing the user's password, swapping exchange credentials, or
-// pointing the LLM API key at an attacker-controlled URL.
+// allowedRoute 是 LLM 工具允许列表中的一项。机器人代理使用
+// 真实用户 JWT 运行，因此必须默认拒绝：未列出的任何路径都会在
+// 发起 HTTP 调用前被拒绝。这可防止提示词注入（通过注入 LLM 上下文的
+// 账户名、策略名等）胁迫机器人
+// 修改用户密码、替换交易所凭据，或
+// 将 LLM API 密钥指向攻击者控制的 URL。
 type allowedRoute struct {
 	method  string
 	pattern *regexp.Regexp
 }
 
-// botAPIAllowlist enumerates the endpoints the Telegram LLM agent is permitted
-// to call. Keep this LIST SHORT and DEFAULT-DENY. To grant the bot access to a
-// new endpoint, add an explicit entry here — never widen wildcards.
+// botAPIAllowlist 列出 Telegram LLM 代理允许
+// 调用的端点。此列表应保持精简并默认拒绝。如需授予机器人访问
+// 新端点的权限，请在此明确添加条目 —— 绝不要放宽通配符。
 //
-// Explicitly NOT allowed (and must never be added without a human-in-the-loop
-// confirmation flow):
-//   - PUT  /api/user/password   (password takeover)
-//   - PUT  /api/models          (LLM API key + endpoint swap → exfil)
-//   - POST/PUT/DELETE /api/exchanges*  (exchange credential swap → drain)
-//   - account recovery (password reset / account wipe) is intentionally
-//     CLI-only (`nofx reset-password` / `nofx reset-account`) and has no
-//     HTTP endpoint, so the bot cannot reach it
-//   - POST /api/telegram/* (rebind bot)
+// 明确禁止（未经人工介入确认流程，绝不可添加）：
+// （确认流程）
+//   - PUT  /api/user/password   （接管密码）
+//   - PUT  /api/models          （替换 LLM API 密钥和端点 → 数据外泄）
+//   - POST/PUT/DELETE /api/exchanges*  （替换交易所凭据 → 盗空资金）
+//   - 账户恢复（密码重置/清空账户）特意只提供
+//     CLI 入口（`nofx reset-password` / `nofx reset-account`），没有
+//     HTTP 端点，因此机器人无法访问
+//   - POST /api/telegram/*（重新绑定机器人）
 var botAPIAllowlist = []allowedRoute{
-	// Read-only endpoints that surface state to the user.
+	// 向用户展示状态的只读端点。
 	{"GET", regexp.MustCompile(`^/api/health$`)},
 	{"GET", regexp.MustCompile(`^/api/config$`)},
 	{"GET", regexp.MustCompile(`^/api/supported-models$`)},
@@ -88,12 +88,12 @@ var botAPIAllowlist = []allowedRoute{
 	{"GET", regexp.MustCompile(`^/api/ai-costs$`)},
 	{"GET", regexp.MustCompile(`^/api/ai-costs/summary$`)},
 
-	// Write endpoints — trader and strategy lifecycle. These let the bot create
-	// traders and strategies the user has asked for, and start/stop them. NOT
-	// including any endpoint that mutates credentials, passwords, or pointers
-	// to external services (LLM API URL, exchange API keys, telegram binding).
-	// Strategy configs are server-side-validated for risk caps in the API
-	// layer, so strategy create/update here cannot escape the user's risk
+	// 写端点 —— 交易员和策略生命周期。它们允许机器人按用户要求创建
+	// 交易员和策略，并启动/停止它们。但不包括
+	// 任何修改凭据、密码或指向外部服务的指针
+	// （LLM API URL、交易所 API 密钥、Telegram 绑定）的端点。
+	// 策略配置会在 API 层由服务端校验风险上限，
+	// 因此此处创建/更新策略无法绕过用户的风险
 	// boundary.
 	{"POST", regexp.MustCompile(`^/api/traders$`)},
 	{"PUT", regexp.MustCompile(`^/api/traders/[^/]+$`)},
@@ -111,8 +111,8 @@ var botAPIAllowlist = []allowedRoute{
 	{"POST", regexp.MustCompile(`^/api/strategies/[^/]+/duplicate$`)},
 }
 
-// isPathAllowed returns true when the (method, path) pair is in botAPIAllowlist.
-// The path argument should already be query-stripped.
+// 当 (method, path) 组合位于 botAPIAllowlist 中时，isPathAllowed 返回 true。
+// path 参数应已去除查询字符串。
 func isPathAllowed(method, path string) bool {
 	for _, r := range botAPIAllowlist {
 		if r.method == method && r.pattern.MatchString(path) {
@@ -130,7 +130,7 @@ func newAPICallTool(port int, token string) *apiCallTool {
 	}
 }
 
-// execute calls the API and returns the response as a string for LLM consumption.
+// execute 调用 API，并将响应作为字符串返回供 LLM 使用。
 func (t *apiCallTool) execute(req *apiRequest) string {
 	if req.Method == "" || req.Path == "" {
 		return "error: method and path are required"
@@ -139,10 +139,10 @@ func (t *apiCallTool) execute(req *apiRequest) string {
 		req.Path = "/" + req.Path
 	}
 
-	// SECURITY: default-deny allowlist enforcement. Without this, prompt
-	// injection via user-controlled fields (account_name, strategy name,
-	// trader name) could coerce the LLM into calling sensitive endpoints
-	// like PUT /api/user/password or PUT /api/exchanges with the bot's JWT.
+	// 安全：强制执行默认拒绝的允许列表。否则，经由用户可控字段
+	// （account_name、策略名、交易员名）的提示词注入
+	// 可能胁迫 LLM 使用机器人的 JWT 调用敏感端点，
+	// 例如 PUT /api/user/password 或 PUT /api/exchanges。
 	method := strings.ToUpper(req.Method)
 	pathOnly := req.Path
 	if i := strings.IndexByte(pathOnly, '?'); i >= 0 {
@@ -189,7 +189,7 @@ func (t *apiCallTool) execute(req *apiRequest) string {
 		return fmt.Sprintf("API error %d: %s", resp.StatusCode, string(body))
 	}
 
-	// Pretty-print JSON for better LLM readability
+	// 美化 JSON 输出，提升 LLM 可读性
 	var v any
 	if json.Unmarshal(body, &v) == nil {
 		if pretty, err := json.MarshalIndent(v, "", "  "); err == nil {

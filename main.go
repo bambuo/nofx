@@ -20,31 +20,31 @@ import (
 )
 
 func main() {
-	// Local admin subcommands (account recovery) run directly against the
-	// database and never start the HTTP server. Recovery therefore requires
-	// shell/file access to the host instead of a network request, which keeps
-	// it safe even when NOFX is exposed to the public internet. See cli.go.
+	// 本地管理子命令（账户恢复）直接操作
+	// 数据库，从不启动 HTTP 服务器。因此恢复需要
+	// 通过 shell/文件访问主机，而非网络请求，从而使
+	// NOFX 暴露于公网时依然安全。参见 cli.go。
 	if runCLISubcommand(os.Args[1:]) {
 		return
 	}
 
-	// Load .env environment variables
+	// 加载 .env 环境变量
 	_ = godotenv.Load()
 
-	// Initialize logger
+	// 初始化日志器
 	logger.Init(nil)
 
 	logger.Info("╔════════════════════════════════════════════════════════════╗")
 	logger.Info("║           🚀 NOFX - AI-Powered Trading System              ║")
 	logger.Info("╚════════════════════════════════════════════════════════════╝")
 
-	// Initialize global configuration (loaded from .env).
-	// MustInit refuses to start under an insecure config (e.g. missing or default JWT_SECRET).
+	// 初始化全局配置（从 .env 加载）。
+	// MustInit 在不安全配置下（例如缺失或使用默认 JWT_SECRET）拒绝启动。
 	config.MustInit()
 	cfg := config.Get()
 	logger.Info("✅ Configuration loaded")
 
-	// Initialize encryption service BEFORE database (so EncryptedString can decrypt on read)
+	// 在初始化数据库之前初始化加密服务（以便 EncryptedString 读取时能解密）
 	logger.Info("🔐 Initializing encryption service...")
 	cryptoService, err := crypto.NewCryptoService()
 	if err != nil {
@@ -53,12 +53,12 @@ func main() {
 	crypto.SetGlobalCryptoService(cryptoService)
 	logger.Info("✅ Encryption service initialized successfully")
 
-	// Initialize database from configuration
-	// For backward compatibility: command line arg overrides config (SQLite only)
+	// 从配置初始化数据库
+	// 为向后兼容：命令行参数覆盖配置（仅 SQLite）
 	if len(os.Args) > 1 {
 		cfg.DBPath = os.Args[1]
 	}
-	// Ensure data directory exists (for SQLite)
+	// 确保数据目录存在（用于 SQLite）
 	if cfg.DBType == "sqlite" {
 		if dir := filepath.Dir(cfg.DBPath); dir != "." {
 			if err := os.MkdirAll(dir, 0755); err != nil {
@@ -87,30 +87,30 @@ func main() {
 	}
 	defer st.Close()
 
-	// Initialize installation ID for experience improvement (anonymous statistics)
+	// 为体验改进初始化安装 ID（匿名统计）
 	initInstallationID(st)
 
-	// Set JWT secret
+	// 设置 JWT 密钥
 	auth.SetJWTSecret(cfg.JWTSecret)
 	logger.Info("🔑 JWT secret configured")
 
-	// WebSocket market monitor is NO LONGER USED
-	// All K-line data now comes from CoinAnk API instead of Binance WebSocket cache
-	// Commented out to reduce unnecessary connections:
-	// go market.NewWSMonitor(150).Start(nil)
-	// logger.Info("📊 WebSocket market monitor started")
-	// time.Sleep(500 * time.Millisecond)
+	// WebSocket 行情监控器已不再使用
+	// 所有 K 线数据现在来自 CoinAnk API，不再来自 Binance WebSocket 缓存
+	// 为避免不必要连接而注释掉：
+	// 旧调用（已停用）：go market.NewWSMonitor(150).Start(nil)
+	// 旧日志（已停用）：logger.Info("📊 WebSocket market monitor started")
+	// 旧等待（已停用）：time.Sleep(500 * time.Millisecond)
 	logger.Info("📊 Using CoinAnk API for all market data (WebSocket cache disabled)")
 
-	// Create TraderManager
+	// 创建 TraderManager
 	traderManager := manager.NewTraderManager()
 
-	// Load all traders from database to memory (may auto-start traders with IsRunning=true)
+	// 从数据库将所有交易员加载到内存（可能自动启动 IsRunning=true 的交易员）
 	if err := traderManager.LoadTradersFromStore(st); err != nil {
 		logger.Fatalf("❌ Failed to load traders: %v", err)
 	}
 
-	// Display loaded trader information
+	// 显示已加载的交易员信息
 	traders, err := st.Trader().List("default")
 	if err != nil {
 		logger.Fatalf("❌ Failed to get trader list: %v", err)
@@ -134,7 +134,7 @@ func main() {
 		}
 	}
 
-	// Start API server
+	// 启动 API 服务器
 	server := api.NewServer(traderManager, st, cryptoService, cfg.APIServerPort)
 
 	go func() {
@@ -143,7 +143,7 @@ func main() {
 		}
 	}()
 
-	// Wait for interrupt signal
+	// 等待中断信号
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
@@ -158,25 +158,25 @@ func main() {
 	}
 	logger.Info("✅ HTTP server stopped")
 
-	// nofxiAgent.Stop() is handled by defer above
+	// nofxiAgent.Stop() 已由上方 defer 处理
 
-	// Stop all traders
+	// 停止所有交易员
 	traderManager.StopAll()
 	logger.Info("✅ System shut down safely")
 }
 
-// initInstallationID initializes the anonymous installation ID for experience improvement
-// This ID is persisted in database and used for anonymous usage statistics
+// initInstallationID 为体验改进初始化匿名安装 ID
+// 该 ID 持久化在数据库中，用于匿名使用统计
 func initInstallationID(st *store.Store) {
 	const key = "installation_id"
 
-	// Try to load from database
+	// 尝试从数据库加载
 	installationID, err := st.GetSystemConfig(key)
 	if err != nil {
 		logger.Warnf("⚠️ Failed to load installation ID: %v", err)
 	}
 
-	// Generate new ID if not exists
+	// 如果不存在则生成新 ID
 	if installationID == "" {
 		installationID = uuid.New().String()
 		if err := st.SetSystemConfig(key, installationID); err != nil {
@@ -185,6 +185,6 @@ func initInstallationID(st *store.Store) {
 		logger.Infof("📊 Generated new installation ID: %s", installationID[:8]+"...")
 	}
 
-	// Set installation ID in experience module
+	// 在体验模块中设置安装 ID
 	telemetry.SetInstallationID(installationID)
 }

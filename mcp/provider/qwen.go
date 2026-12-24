@@ -23,14 +23,14 @@ type QwenClient struct {
 
 func (c *QwenClient) BaseClient() *mcp.Client { return c.Client }
 
-// NewQwenClient creates Qwen client (backward compatible)
+// NewQwenClient 创建 Qwen 客户端（向后兼容）
 //
-// Deprecated: Recommend using NewQwenClientWithOptions for better flexibility
+// 已弃用：推荐使用 NewQwenClientWithOptions 以获得更好的灵活性
 func NewQwenClient() mcp.AIClient {
 	return NewQwenClientWithOptions()
 }
 
-// NewQwenClientWithOptions creates Qwen client (supports options pattern)
+// NewQwenClientWithOptions 创建 Qwen 客户端（支持选项模式）
 func NewQwenClientWithOptions(opts ...mcp.ClientOption) mcp.AIClient {
 	qwenOpts := []mcp.ClientOption{
 		mcp.WithProvider(mcp.ProviderQwen),

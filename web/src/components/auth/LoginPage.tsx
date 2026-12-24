@@ -37,9 +37,9 @@ export function LoginPage() {
     }
   }, [language])
 
-  // Account wipe was removed from the public API (it was an unauthenticated
-  // destructive endpoint). It now runs as a local CLI command on the server,
-  // so we surface the instruction instead of calling an endpoint.
+  // 清空账户功能已从公开 API 移除（它曾是未认证的
+  // 破坏性端点）。现在作为服务器本地 CLI 命令运行，
+  // 因此我们展示说明，而非调用端点。
   const handleResetAccount = () => {
     toast(t('resetAccountCliIntro', language), {
       description: 'nofx reset-account',
@@ -66,15 +66,15 @@ export function LoginPage() {
     <DeepVoidBackground disableAnimation>
       <LanguageSwitcher />
 
-      {/* Self-contained centering grid — works regardless of parent flex setup */}
+      {/* 独立居中网格 —— 无论父级 flex 设置如何都能工作 */}
       <main className="flex-1 grid lg:grid-cols-2">
-        {/* ───────── LEFT: brand panel (desktop only) ───────── */}
+        {/* ───────── 左侧：品牌面板（仅桌面端） ───────── */}
         <section className="hidden lg:flex flex-col justify-between p-12 xl:p-16 relative overflow-hidden">
-          {/* Ambient vermilion halo */}
+          {/* 环境朱红光晕 */}
           <div className="absolute -left-32 top-1/3 w-[28rem] h-[28rem] bg-nofx-gold/[0.06] rounded-full blur-3xl pointer-events-none" />
           <div className="absolute -right-16 bottom-0 w-72 h-72 bg-nofx-accent/[0.04] rounded-full blur-3xl pointer-events-none" />
 
-          {/* Brand mark */}
+          {/* 品牌标志 */}
           <div className="flex items-center gap-3 relative">
             <img src="/icons/nofx.svg" alt="NOFX" className="w-9 h-9" />
             <div className="font-mono font-bold text-xl tracking-tight text-nofx-text">
@@ -123,7 +123,7 @@ export function LoginPage() {
             </p>
           </div>
 
-          {/* Stats strip */}
+          {/* 统计条 */}
           <div className="relative grid grid-cols-3 gap-8 max-w-md">
             <Stat
               value="10+"
@@ -158,10 +158,10 @@ export function LoginPage() {
           </div>
         </section>
 
-        {/* ───────── RIGHT: form panel ───────── */}
+        {/* ───────── 右侧：表单面板 ───────── */}
         <section className="flex items-center justify-center p-6 sm:p-12 relative">
           <div className="w-full max-w-sm">
-            {/* Mobile brand */}
+            {/* 移动端品牌 */}
             <div className="lg:hidden flex flex-col items-center gap-3 mb-10">
               <img src="/icons/nofx.svg" alt="NOFX" className="w-12 h-12" />
               <div className="font-mono font-bold text-lg tracking-tight text-nofx-text">
@@ -169,7 +169,7 @@ export function LoginPage() {
               </div>
             </div>
 
-            {/* Form header */}
+            {/* 表单头部 */}
             <div className="mb-7">
               <h1 className="text-[26px] sm:text-3xl font-bold tracking-tight text-nofx-text">
                 {t('signIn', language)}
@@ -237,7 +237,7 @@ export function LoginPage() {
                 </div>
               </div>
 
-              {/* Error banner */}
+              {/* 错误横幅 */}
               {error && (
                 <div className="flex items-start gap-2 rounded-lg border border-nofx-danger/25 bg-nofx-danger/[0.08] px-3 py-2.5 text-xs text-nofx-danger">
                   <span className="text-nofx-danger font-bold mt-px">!</span>

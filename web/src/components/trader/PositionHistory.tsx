@@ -16,7 +16,7 @@ interface PositionHistoryProps {
   traderId: string
 }
 
-// Format number with proper decimals (for large numbers)
+// 按适当小数位格式化数字（用于大数）
 function formatNumber(value: number, decimals: number = 2): string {
   if (Math.abs(value) >= 1000000) {
     return (value / 1000000).toFixed(2) + 'M'
@@ -27,7 +27,7 @@ function formatNumber(value: number, decimals: number = 2): string {
   return value.toFixed(decimals)
 }
 
-// Format duration from minutes
+// 将分钟数格式化为时长
 function formatDuration(minutes: number): string {
   if (!minutes || minutes <= 0) return '-'
   if (minutes < 60) return `${minutes.toFixed(0)}m`
@@ -35,7 +35,7 @@ function formatDuration(minutes: number): string {
   return `${(minutes / 1440).toFixed(1)}d`
 }
 
-// Format date
+// 格式化日期
 function formatDate(dateStr: string): string {
   if (!dateStr) return '-'
   const date = new Date(dateStr)
@@ -48,7 +48,7 @@ function formatDate(dateStr: string): string {
   })
 }
 
-// Stats Card Component with formula tooltip
+// 带公式提示的统计卡片组件
 function StatCard({
   title,
   value,
@@ -107,7 +107,7 @@ function StatCard({
   )
 }
 
-// Symbol Stats Row
+// symbol 统计行
 function SymbolStatsRow({ stat }: { stat: SymbolStats }) {
   const totalPnl = stat.total_pnl || 0
   const winRate = stat.win_rate || 0
@@ -151,7 +151,7 @@ function SymbolStatsRow({ stat }: { stat: SymbolStats }) {
   )
 }
 
-// Direction Stats Card
+// 方向统计卡片
 function DirectionStatsCard({ stat, language }: { stat: DirectionStats; language: Language }) {
   const isLong = (stat.side || '').toLowerCase() === 'long'
   const iconColor = isLong ? '#2E8B57' : '#D6433A'
@@ -228,7 +228,7 @@ function DirectionStatsCard({ stat, language }: { stat: DirectionStats; language
   )
 }
 
-// Position Row Component
+// 仓位行组件
 function PositionRow({ position }: { position: HistoricalPosition }) {
   const side = position.side || ''
   const isLong = side.toUpperCase() === 'LONG'
@@ -237,12 +237,12 @@ function PositionRow({ position }: { position: HistoricalPosition }) {
   const sideColor = isLong ? '#2E8B57' : '#D6433A'
   const pnlColor = isProfitable ? '#2E8B57' : '#D6433A'
 
-  // Calculate holding time
+  // 计算持仓时长
   const entryTime = position.entry_time ? new Date(position.entry_time).getTime() : 0
   const exitTime = position.exit_time ? new Date(position.exit_time).getTime() : 0
   const holdingMinutes = entryTime && exitTime && exitTime > entryTime ? (exitTime - entryTime) / 60000 : 0
 
-  // Calculate PnL percentage based on entry price
+  // 根据入场价计算 PnL 百分比
   const entryPrice = position.entry_price || 0
   const exitPrice = position.exit_price || 0
   let pnlPct = 0
@@ -254,7 +254,7 @@ function PositionRow({ position }: { position: HistoricalPosition }) {
     }
   }
 
-  // Use entry_quantity for display (original position size)
+  // 使用 entry_quantity 展示（原始仓位数量）
   const displayQty = position.entry_quantity || position.quantity || 0
 
   return (
@@ -281,12 +281,12 @@ function PositionRow({ position }: { position: HistoricalPosition }) {
         </div>
       </td>
 
-      {/* Entry Price */}
+      {/* 入场价 */}
       <td className="py-3 px-4 text-right font-mono" style={{ color: '#1A1813' }}>
         {formatPrice(entryPrice)}
       </td>
 
-      {/* Exit Price */}
+      {/* 平仓价 */}
       <td className="py-3 px-4 text-right font-mono" style={{ color: '#1A1813' }}>
         {formatPrice(exitPrice)}
       </td>
@@ -296,7 +296,7 @@ function PositionRow({ position }: { position: HistoricalPosition }) {
         {formatQuantity(displayQty)}
       </td>
 
-      {/* Position Value (Entry Price * Quantity) */}
+      {/* 仓位价值（入场价 * 数量） */}
       <td className="py-3 px-4 text-right font-mono" style={{ color: '#1A1813' }}>
         {formatNumber(entryPrice * displayQty)}
       </td>
@@ -313,7 +313,7 @@ function PositionRow({ position }: { position: HistoricalPosition }) {
         </div>
       </td>
 
-      {/* Fee - show more precision for small fees */}
+      {/* 手续费 —— 小额手续费显示更多精度 */}
       <td className="py-3 px-4 text-right font-mono text-xs" style={{ color: '#8A8478' }}>
         -{((position.fee || 0) < 0.01 && (position.fee || 0) > 0)
           ? (position.fee || 0).toFixed(4)
@@ -325,7 +325,7 @@ function PositionRow({ position }: { position: HistoricalPosition }) {
         {formatDuration(holdingMinutes)}
       </td>
 
-      {/* Exit Time */}
+      {/* 平仓时间 */}
       <td className="py-3 px-4 text-right text-xs" style={{ color: '#8A8478' }}>
         {formatDate(position.exit_time)}
       </td>
@@ -342,11 +342,11 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
   const [symbolStats, setSymbolStats] = useState<SymbolStats[]>([])
   const [directionStats, setDirectionStats] = useState<DirectionStats[]>([])
 
-  // Pagination state
+  // 分页状态
   const [pageSize, setPageSize] = useState<number>(20)
   const [currentPage, setCurrentPage] = useState<number>(1)
 
-  // Filter state
+  // 筛选状态
   const [filterSymbol, setFilterSymbol] = useState<string>('all')
   const [filterSide, setFilterSide] = useState<string>('all')
   const [sortBy, setSortBy] = useState<'time' | 'pnl' | 'pnl_pct'>('time')
@@ -357,7 +357,7 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
       try {
         setLoading(true)
         setError(null)
-        // Fetch more data than needed to support filtering, but respect pageSize for initial load
+        // 获取超出所需的数据以支持筛选，但首次加载遵循 pageSize
         const data = await api.getPositionHistory(
           traderId,
           Math.max(200, pageSize * 5),
@@ -379,17 +379,17 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
     }
   }, [traderId, pageSize])
 
-  // Get unique symbols for filter
+  // 获取去重 symbol 用于筛选
   const uniqueSymbols = useMemo(() => {
     const symbols = new Set(positions.map((p) => p.symbol))
     return Array.from(symbols).sort()
   }, [positions])
 
-  // Filtered and sorted positions (before pagination)
+  // 筛选并排序后的仓位（分页前）
   const filteredAndSortedPositions = useMemo(() => {
     let result = [...positions]
 
-    // Apply filters
+    // 应用筛选
     if (filterSymbol !== 'all') {
       result = result.filter((p) => p.symbol === filterSymbol)
     }
@@ -399,7 +399,7 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
       )
     }
 
-    // Apply sorting
+    // 应用排序
     result.sort((a, b) => {
       let comparison = 0
       switch (sortBy) {
@@ -425,25 +425,25 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
     return result
   }, [positions, filterSymbol, filterSide, sortBy, sortOrder])
 
-  // Pagination calculations
+  // 分页计算
   const totalFilteredCount = filteredAndSortedPositions.length
   const totalPages = Math.ceil(totalFilteredCount / pageSize)
 
-  // Reset to page 1 when filters change
+  // 筛选变化时重置到第 1 页
   useEffect(() => {
     setCurrentPage(1)
   }, [filterSymbol, filterSide, sortBy, sortOrder, pageSize])
 
-  // Paginated positions (for display)
+  // 分页后的仓位（用于展示）
   const paginatedPositions = useMemo(() => {
     const startIndex = (currentPage - 1) * pageSize
     return filteredAndSortedPositions.slice(startIndex, startIndex + pageSize)
   }, [filteredAndSortedPositions, currentPage, pageSize])
 
-  // For backwards compatibility, keep filteredPositions as the paginated result
+  // 为向后兼容，保持 filteredPositions 为分页结果
   const filteredPositions = paginatedPositions
 
-  // Calculate profit/loss ratio (avg win / avg loss)
+  // 计算盈亏比（平均盈利 / 平均亏损）
   const profitLossRatio = useMemo(() => {
     if (!stats) return 0
     const avgWin = stats.avg_win || 0
@@ -517,7 +517,7 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
 
   return (
     <div className="space-y-6">
-      {/* Overall Stats - Row 1: Core Metrics */}
+      {/* 总体统计 —— 第 1 行：核心指标 */}
       {stats && (
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
           <StatCard
@@ -572,7 +572,7 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
         </div>
       )}
 
-      {/* Overall Stats - Row 2: Advanced Metrics */}
+      {/* 总体统计 —— 第 2 行：高级指标 */}
       {stats && (
         <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
           <StatCard
@@ -619,7 +619,7 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
         </div>
       )}
 
-      {/* Direction Stats */}
+      {/* 方向统计 */}
       {directionStats.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {directionStats.map((stat) => (
@@ -628,7 +628,7 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
         </div>
       )}
 
-      {/* Symbol Performance */}
+      {/* 币种表现 */}
       {symbolStats.length > 0 && (
         <div
           className="rounded-lg p-4"
@@ -651,7 +651,7 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
         </div>
       )}
 
-      {/* Position List */}
+      {/* 仓位列表 */}
       <div
         className="rounded-lg overflow-hidden"
         style={{
@@ -801,12 +801,12 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
           </table>
         </div>
 
-        {/* Footer with Pagination */}
+        {/* 带分页的页脚 */}
         <div
           className="flex flex-wrap items-center justify-between gap-4 p-4 text-sm"
           style={{ borderTop: '1px solid rgba(26,24,19,0.14)', color: '#8A8478' }}
         >
-          {/* Left: Count info */}
+          {/* 左侧：数量信息 */}
           <div className="flex items-center gap-4">
             <span>
               {t('positionHistory.showingPositions', language, { count: totalFilteredCount, total: positions.length })}
@@ -833,9 +833,9 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
             )}
           </div>
 
-          {/* Right: Pagination controls */}
+          {/* 右侧：分页控件 */}
           <div className="flex items-center gap-3">
-            {/* Page size selector */}
+            {/* 每页数量选择器 */}
             <div className="flex items-center gap-2">
               <span className="text-xs" style={{ color: '#8A8478' }}>
                 {language === 'zh' ? 'Per page' : 'Per page'}:
@@ -857,7 +857,7 @@ export function PositionHistory({ traderId }: PositionHistoryProps) {
               />
             </div>
 
-            {/* Page navigation */}
+            {/* 页码导航 */}
             {totalPages > 1 && (
               <div className="flex items-center gap-1">
                 <button

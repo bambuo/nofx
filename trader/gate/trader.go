@@ -12,14 +12,14 @@ import (
 	"github.com/gateio/gateapi-go/v6"
 )
 
-// GateTrader implements types.Trader interface for Gate.io Futures
+// GateTrader 为 Gate.io Futures 实现 types.Trader 接口
 type GateTrader struct {
 	apiKey    string
 	secretKey string
 	client    *gateapi.APIClient
 	ctx       context.Context
 
-	// Cache fields
+	// 缓存字段
 	cachedBalance       map[string]any
 	balanceCacheTime    time.Time
 	balanceCacheMutex   sync.RWMutex
@@ -31,12 +31,12 @@ type GateTrader struct {
 	cacheDuration       time.Duration
 }
 
-// NewGateTrader creates a new Gate trader instance
+// NewGateTrader 创建新的 Gate 交易员实例
 func NewGateTrader(apiKey, secretKey string) *GateTrader {
 	config := gateapi.NewConfiguration()
 	config.AddDefaultHeader("X-Gate-Channel-Id", "nofx")
-	// The SDK default HTTP client has no timeout — a hung connection would
-	// stall the trading loop indefinitely.
+	// SDK 默认 HTTP 客户端无超时 —— 挂起的连接会
+	// 让交易循环无限阻塞。
 	config.HTTPClient = &http.Client{Timeout: 30 * time.Second}
 	client := gateapi.NewAPIClient(config)
 
@@ -58,13 +58,13 @@ func NewGateTrader(apiKey, secretKey string) *GateTrader {
 	}
 }
 
-// convertSymbol converts symbol format (e.g., BTCUSDT -> BTC_USDT)
+// convertSymbol 转换 symbol 格式（例如 BTCUSDT -> BTC_USDT）
 func (t *GateTrader) convertSymbol(symbol string) string {
-	// If already in correct format
+	// 如果已是正确格式
 	if strings.Contains(symbol, "_") {
 		return symbol
 	}
-	// Convert BTCUSDT to BTC_USDT
+	// 将 BTCUSDT 转换为 BTC_USDT
 	if before, ok := strings.CutSuffix(symbol, "USDT"); ok {
 		base := before
 		return base + "_USDT"
@@ -72,16 +72,16 @@ func (t *GateTrader) convertSymbol(symbol string) string {
 	return symbol
 }
 
-// revertSymbol converts symbol back to standard format (e.g., BTC_USDT -> BTCUSDT)
+// revertSymbol 将 symbol 转回标准格式（例如 BTC_USDT -> BTCUSDT）
 func (t *GateTrader) revertSymbol(symbol string) string {
 	return strings.ReplaceAll(symbol, "_", "")
 }
 
-// getContract fetches contract info with caching
+// getContract 带缓存获取合约信息
 func (t *GateTrader) getContract(symbol string) (*gateapi.Contract, error) {
 	symbol = t.convertSymbol(symbol)
 
-	// Check cache
+	// 检查缓存
 	t.contractsCacheMutex.RLock()
 	if contract, ok := t.contractsCache[symbol]; ok {
 		t.contractsCacheMutex.RUnlock()
@@ -89,13 +89,13 @@ func (t *GateTrader) getContract(symbol string) (*gateapi.Contract, error) {
 	}
 	t.contractsCacheMutex.RUnlock()
 
-	// Fetch from API
+	// 从 API 获取
 	contract, _, err := t.client.FuturesApi.GetFuturesContract(t.ctx, "usdt", symbol)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get contract info: %w", err)
 	}
 
-	// Update cache
+	// 更新缓存
 	t.contractsCacheMutex.Lock()
 	t.contractsCache[symbol] = &contract
 	t.contractsCacheMutex.Unlock()
@@ -103,7 +103,7 @@ func (t *GateTrader) getContract(symbol string) (*gateapi.Contract, error) {
 	return &contract, nil
 }
 
-// clearCache clears all caches
+// clearCache 清除所有缓存
 func (t *GateTrader) clearCache() {
 	t.balanceCacheMutex.Lock()
 	t.cachedBalance = nil
@@ -114,5 +114,5 @@ func (t *GateTrader) clearCache() {
 	t.positionsCacheMutex.Unlock()
 }
 
-// Ensure GateTrader implements Trader interface
+// 确保 GateTrader 实现 Trader 接口
 var _ types.Trader = (*GateTrader)(nil)

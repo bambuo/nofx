@@ -17,32 +17,32 @@ import (
 )
 
 // ============================================================
-// 1. AsterTraderTestSuite - inherits base test suite
+// 1. AsterTraderTestSuite —— 继承基础测试套件
 // ============================================================
 
-// AsterTraderTestSuite Aster trader test suite
-// Inherits TraderTestSuite and adds Aster specific mock logic
+// AsterTraderTestSuite Aster 交易员测试套件
+// 继承 TraderTestSuite，并添加 Aster 专用 mock 逻辑
 type AsterTraderTestSuite struct {
-	*testutil.TraderTestSuite // Embeds base test suite
+	*testutil.TraderTestSuite // 嵌入基础测试套件
 	mockServer                *httptest.Server
 	deletes                   *atomic.Int32
 }
 
-// NewAsterTraderTestSuite creates Aster test suite
+// NewAsterTraderTestSuite 创建 Aster 测试套件
 func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 	deletes := &atomic.Int32{}
-	// Create mock HTTP server
+	// 创建模拟 HTTP 服务器
 	mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "DELETE" {
 			deletes.Add(1)
 		}
-		// Return different mock responses based on URL path
+		// 根据 URL 路径返回不同模拟响应
 		path := r.URL.Path
 
 		var respBody any
 
 		switch {
-		// Mock GetBalance - /fapi/v3/balance (returns array)
+		// 模拟 GetBalance - /fapi/v3/balance（返回数组）
 		case path == "/fapi/v3/balance":
 			respBody = []map[string]any{
 				{
@@ -59,7 +59,7 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 				},
 			}
 
-		// Mock GetPositions - /fapi/v3/positionRisk
+		// 模拟 GetPositions - /fapi/v3/positionRisk
 		case path == "/fapi/v3/positionRisk":
 			respBody = []map[string]any{
 				{
@@ -74,19 +74,19 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 				},
 			}
 
-		// Mock GetMarketPrice - /fapi/v3/ticker/price (returns single object)
+		// 模拟 GetMarketPrice - /fapi/v3/ticker/price（返回单个对象）
 		case path == "/fapi/v3/ticker/price":
-			// Get symbol from query parameters
+			// 从查询参数获取 symbol
 			symbol := r.URL.Query().Get("symbol")
 			if symbol == "" {
 				symbol = "BTCUSDT"
 			}
-			// Return different price based on symbol
+			// 根据 symbol 返回不同价格
 			price := "50000.00"
 			if symbol == "ETHUSDT" {
 				price = "3000.00"
 			} else if symbol == "INVALIDUSDT" {
-				// Return error response
+				// 返回错误响应
 				w.WriteHeader(http.StatusBadRequest)
 				json.NewEncoder(w).Encode(map[string]any{
 					"code": -1121,
@@ -99,7 +99,7 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 				"price":  price,
 			}
 
-		// Mock ExchangeInfo - /fapi/v3/exchangeInfo
+		// 模拟 ExchangeInfo - /fapi/v3/exchangeInfo
 		case path == "/fapi/v3/exchangeInfo":
 			respBody = map[string]any{
 				"symbols": []map[string]any{
@@ -140,9 +140,9 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 				},
 			}
 
-		// Mock CreateOrder - /fapi/v1/order and /fapi/v3/order
+		// 模拟 CreateOrder - /fapi/v1/order 和 /fapi/v3/order
 		case (path == "/fapi/v1/order" || path == "/fapi/v3/order") && r.Method == "POST":
-			// Parse parameters from request to determine symbol
+			// 从请求解析参数以确定 symbol
 			bodyBytes, _ := io.ReadAll(r.Body)
 			values, _ := url.ParseQuery(string(bodyBytes))
 			orderParams := make(map[string]any, len(values))
@@ -168,7 +168,7 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 				"avgPrice":    orderParams["price"],
 			}
 
-		// Mock CancelOrder - /fapi/v1/order (DELETE)
+		// 模拟 CancelOrder - /fapi/v1/order（DELETE）
 		case path == "/fapi/v1/order" && r.Method == "DELETE":
 			respBody = map[string]any{
 				"orderId": 123456,
@@ -176,49 +176,49 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 				"status":  "CANCELED",
 			}
 
-		// Mock ListOpenOrders - /fapi/v1/openOrders and /fapi/v3/openOrders
+		// 模拟 ListOpenOrders - /fapi/v1/openOrders 和 /fapi/v3/openOrders
 		case path == "/fapi/v1/openOrders" || path == "/fapi/v3/openOrders":
 			respBody = []map[string]any{}
 
-		// Mock SetLeverage - /fapi/v1/leverage
+		// 模拟 SetLeverage - /fapi/v1/leverage
 		case path == "/fapi/v1/leverage":
 			respBody = map[string]any{
 				"leverage": 10,
 				"symbol":   "BTCUSDT",
 			}
 
-		// Mock SetMarginMode - /fapi/v1/marginType
+		// 模拟 SetMarginMode - /fapi/v1/marginType
 		case path == "/fapi/v1/marginType":
 			respBody = map[string]any{
 				"code": 200,
 				"msg":  "success",
 			}
 
-		// Default: empty response
+		// 默认返回空响应
 		default:
 			respBody = map[string]any{}
 		}
 
-		// Serialize response
+		// 序列化响应
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(respBody)
 	}))
 
-	// Generate a private key for testing
+	// 生成供测试使用的私钥
 	privateKey, _ := crypto.GenerateKey()
 
-	// Create mock trader using mock server's URL
+	// 使用模拟服务器 URL 创建 mock 交易员
 	traderInstance := &AsterTrader{
 		ctx:             context.Background(),
 		user:            "0x1234567890123456789012345678901234567890",
 		signer:          "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
 		privateKey:      privateKey,
 		client:          mockServer.Client(),
-		baseURL:         mockServer.URL, // Use mock server's URL
+		baseURL:         mockServer.URL, // 使用模拟服务器的 URL
 		symbolPrecision: make(map[string]SymbolPrecision),
 	}
 
-	// Create base suite
+	// 创建基础测试套件
 	baseSuite := testutil.NewTraderTestSuite(t, traderInstance)
 
 	return &AsterTraderTestSuite{
@@ -228,7 +228,7 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 	}
 }
 
-// Cleanup cleans up resources
+// Cleanup 清理资源
 func (s *AsterTraderTestSuite) Cleanup() {
 	if s.mockServer != nil {
 		s.mockServer.Close()
@@ -237,29 +237,29 @@ func (s *AsterTraderTestSuite) Cleanup() {
 }
 
 // ============================================================
-// 2. Run common tests using AsterTraderTestSuite
+// 2. 使用 AsterTraderTestSuite 运行通用测试
 // ============================================================
 
-// TestAsterTrader_InterfaceCompliance tests interface compliance
+// TestAsterTrader_InterfaceCompliance 测试接口合规性
 func TestAsterTrader_InterfaceCompliance(t *testing.T) {
 	var _ types.Trader = (*AsterTrader)(nil)
 }
 
-// TestAsterTrader_CommonInterface runs all common interface tests using test suite
+// TestAsterTrader_CommonInterface 使用测试套件运行所有通用接口测试
 func TestAsterTrader_CommonInterface(t *testing.T) {
-	// Create test suite
+	// 创建测试套件
 	suite := NewAsterTraderTestSuite(t)
 	defer suite.Cleanup()
 
-	// Run all common interface tests
+	// 运行所有通用接口测试
 	suite.RunAllTests()
 }
 
 // ============================================================
-// 3. Aster specific unit tests
+// 3. Aster 专用单元测试
 // ============================================================
 
-// TestNewAsterTrader tests creating Aster trader
+// TestNewAsterTrader 测试创建 Aster 交易员
 func TestNewAsterTrader(t *testing.T) {
 	tests := []struct {
 		name          string

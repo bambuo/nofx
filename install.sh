@@ -1,25 +1,25 @@
 #!/bin/bash
 #
-# NOFX One-Click Installation Script
+# NOFX 一键安装脚本
 # https://github.com/NoFxAiOS/nofx
 #
-# Usage:
-#   curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bash
+# 用法：
+#   示例命令：curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bash
 #
-# Or with custom directory:
-#   curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bash -s -- /opt/nofx
+# 或指定自定义目录：
+#   示例命令：curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bash -s -- /opt/nofx
 #
 
 set -e
 
-# Colors
+# 颜色定义
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
-NC='\033[0m' # No Color
+NC='\033[0m'  # 无颜色
 
-# Default installation directory
+# 默认安装目录
 INSTALL_DIR="${1:-$HOME/nofx}"
 COMPOSE_FILE="docker-compose.prod.yml"
 GITHUB_RAW="https://raw.githubusercontent.com/NoFxAiOS/nofx/main"
@@ -31,7 +31,7 @@ echo "║                   One-Click Installation                   ║"
 echo "╚════════════════════════════════════════════════════════════╝"
 echo -e "${NC}"
 
-# Check Docker
+# 检查 Docker
 check_docker() {
     echo -e "${YELLOW}Checking Docker...${NC}"
     if ! command -v docker &> /dev/null; then
@@ -46,7 +46,7 @@ check_docker() {
         exit 1
     fi
 
-    # Check Docker Compose
+    # 检查 Docker Compose
     if docker compose version &> /dev/null; then
         COMPOSE_CMD="docker compose"
     elif command -v docker-compose &> /dev/null; then
@@ -60,7 +60,7 @@ check_docker() {
     echo -e "${GREEN}✓ Docker is ready${NC}"
 }
 
-# Create installation directory
+# 创建安装目录
 setup_directory() {
     echo -e "${YELLOW}Setting up installation directory: ${INSTALL_DIR}${NC}"
     mkdir -p "$INSTALL_DIR"
@@ -68,7 +68,7 @@ setup_directory() {
     echo -e "${GREEN}✓ Directory ready${NC}"
 }
 
-# Download compose file
+# 下载 compose 文件
 download_files() {
     echo -e "${YELLOW}Downloading configuration files...${NC}"
 
@@ -77,62 +77,62 @@ download_files() {
     echo -e "${GREEN}✓ Files downloaded${NC}"
 }
 
-# Generate encryption keys and create .env file
+# 生成加密密钥并创建 .env 文件
 generate_env() {
     echo -e "${YELLOW}Generating encryption keys...${NC}"
 
-    # Skip if .env already exists
+    # 如果 .env 已存在则跳过
     if [ -f ".env" ]; then
         echo -e "${GREEN}✓ .env file already exists, skipping key generation${NC}"
         return
     fi
 
-    # Generate JWT secret (32 bytes, base64)
+    # 生成 JWT 密钥（32 字节，Base64）
     JWT_SECRET=$(openssl rand -base64 32)
 
-    # Generate AES data encryption key (32 bytes, base64)
+    # 生成 AES 数据加密密钥（32 字节，Base64）
     DATA_ENCRYPTION_KEY=$(openssl rand -base64 32)
 
-    # Generate RSA private key (2048 bits)
+    # 生成 RSA 私钥（2048 位）
     RSA_PRIVATE_KEY=$(openssl genrsa 2048 2>/dev/null | tr '\n' '\\' | sed 's/\\/\\n/g' | sed 's/\\n$//')
 
-    # Create .env file
+    # 创建 .env 文件
     cat > .env << EOF
-# NOFX Configuration (Auto-generated)
-# Generated at: $(date -u +"%Y-%m-%dT%H:%M:%SZ")
+# NOFX 配置（自动生成）
+# 生成时间：$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
-# Server ports
+# 服务器端口
 NOFX_BACKEND_PORT=8080
 NOFX_FRONTEND_PORT=3000
 
-# Timezone
+# 时区
 TZ=Asia/Shanghai
 
-# JWT signing secret
+# JWT 签名密钥
 JWT_SECRET=${JWT_SECRET}
 
-# AES-256 data encryption key (for encrypting API keys in database)
+# AES-256 数据加密密钥（用于加密数据库中的 API 密钥）
 DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY}
 
-# RSA private key (for client-server encryption)
+# RSA 私钥（用于客户端与服务器之间的加密）
 RSA_PRIVATE_KEY=${RSA_PRIVATE_KEY}
 EOF
 
     echo -e "${GREEN}✓ Encryption keys generated${NC}"
 }
 
-# Pull images
+# 拉取镜像
 pull_images() {
     echo -e "${YELLOW}Pulling Docker images (this may take a few minutes)...${NC}"
     $COMPOSE_CMD pull
     echo -e "${GREEN}✓ Images pulled${NC}"
 }
 
-# Ask user if they want to clear trading data
+# 询问用户是否要清空交易数据
 ask_clear_trading_data() {
     local db_file="data/data.db"
 
-    # Only ask if database file exists
+    # 仅当数据库文件存在时询问
     if [ ! -f "$db_file" ]; then
         CLEAR_TRADING_DATA="no"
         return 0
@@ -160,14 +160,14 @@ ask_clear_trading_data() {
     echo ""
 }
 
-# Start services
+# 启动服务
 start_services() {
     echo -e "${YELLOW}Starting NOFX services...${NC}"
     $COMPOSE_CMD up -d
     echo -e "${GREEN}✓ Services started${NC}"
 }
 
-# Clear trading data (called before services start)
+# 清空交易数据（在服务启动前调用）
 clear_trading_data() {
     if [ "$CLEAR_TRADING_DATA" != "yes" ]; then
         return 0
@@ -195,7 +195,7 @@ clear_trading_data() {
     fi
 }
 
-# Wait for services
+# 等待服务启动
 wait_for_services() {
     echo -e "${YELLOW}Waiting for services to be ready...${NC}"
 
@@ -217,12 +217,12 @@ wait_for_services() {
     fi
 }
 
-# Get server IP for display
+# 获取用于显示的服务器 IP
 get_server_ip() {
-    # Try to get public IP first
+    # 先尝试获取公网 IP
     local public_ip=$(curl -s --max-time 3 ifconfig.me 2>/dev/null || curl -s --max-time 3 icanhazip.com 2>/dev/null || echo "")
 
-    # If no public IP, try local IP
+    # 如果没有公网 IP，尝试本地 IP
     if [ -z "$public_ip" ]; then
         if command -v ip &> /dev/null; then
             public_ip=$(ip route get 1 2>/dev/null | awk '{print $7}' | head -1)
@@ -234,7 +234,7 @@ get_server_ip() {
     echo "${public_ip:-127.0.0.1}"
 }
 
-# Print success message
+# 输出成功消息
 print_success() {
     local SERVER_IP=$(get_server_ip)
 
@@ -277,7 +277,7 @@ print_success() {
     echo ""
 }
 
-# Main
+# 主流程
 main() {
     check_docker
     setup_directory

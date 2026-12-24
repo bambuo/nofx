@@ -7,17 +7,17 @@ import (
 	"gorm.io/gorm"
 )
 
-// TraderStore trader storage
+// TraderStore 交易员存储
 type TraderStore struct {
 	db *gorm.DB
 }
 
-// NewTraderStore creates a new trader store
+// NewTraderStore 创建新的交易员存储
 func NewTraderStore(db *gorm.DB) *TraderStore {
 	return &TraderStore{db: db}
 }
 
-// Trader trader configuration
+// Trader 交易员配置
 type Trader struct {
 	ID                  string    `gorm:"primaryKey" json:"id"`
 	UserID              string    `gorm:"column:user_id;not null;default:default;index" json:"user_id"`
@@ -33,7 +33,7 @@ type Trader struct {
 	CreatedAt           time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
 	UpdatedAt           time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
 
-	// Following fields are deprecated, kept for backward compatibility, new traders should use StrategyID
+	// 以下字段已弃用但为向后兼容而保留，新交易员应使用 StrategyID
 	BTCETHLeverage       int    `gorm:"column:btc_eth_leverage;default:5" json:"btc_eth_leverage,omitempty"`
 	AltcoinLeverage      int    `gorm:"column:altcoin_leverage;default:5" json:"altcoin_leverage,omitempty"`
 	TradingSymbols       string `gorm:"column:trading_symbols;default:''" json:"trading_symbols,omitempty"`
@@ -44,12 +44,12 @@ type Trader struct {
 	SystemPromptTemplate string `gorm:"column:system_prompt_template;default:default" json:"system_prompt_template,omitempty"`
 }
 
-// TableName returns the table name for Trader
+// TableName 返回 Trader 的表名
 func (Trader) TableName() string {
 	return "traders"
 }
 
-// TraderFullConfig trader full configuration (includes AI model, exchange and strategy)
+// TraderFullConfig 交易员完整配置（包含 AI 模型、交易所和策略）
 type TraderFullConfig struct {
 	Trader   *Trader
 	AIModel  *AIModel
@@ -58,7 +58,7 @@ type TraderFullConfig struct {
 }
 
 func (s *TraderStore) initTables() error {
-	// For PostgreSQL with existing table, skip AutoMigrate
+	// PostgreSQL 已存在表时跳过 AutoMigrate
 	if s.db.Dialector.Name() == "postgres" {
 		var tableExists int64
 		s.db.Raw(`SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'traders'`).Scan(&tableExists)
@@ -66,19 +66,19 @@ func (s *TraderStore) initTables() error {
 			return nil
 		}
 	}
-	// Use GORM AutoMigrate
+	// 使用 GORM AutoMigrate
 	if err := s.db.AutoMigrate(&Trader{}); err != nil {
 		return fmt.Errorf("failed to migrate traders table: %w", err)
 	}
 	return nil
 }
 
-// Create creates trader
+// Create 创建交易员
 func (s *TraderStore) Create(trader *Trader) error {
 	return s.db.Create(trader).Error
 }
 
-// List gets user's trader list
+// List 获取用户的交易员列表
 func (s *TraderStore) List(userID string) ([]*Trader, error) {
 	var traders []*Trader
 	err := s.db.Where("user_id = ?", userID).
@@ -90,21 +90,21 @@ func (s *TraderStore) List(userID string) ([]*Trader, error) {
 	return traders, nil
 }
 
-// UpdateStatus updates trader running status
+// UpdateStatus 更新交易员运行状态
 func (s *TraderStore) UpdateStatus(userID, id string, isRunning bool) error {
 	return s.db.Model(&Trader{}).
 		Where("id = ? AND user_id = ?", id, userID).
 		Update("is_running", isRunning).Error
 }
 
-// UpdateShowInCompetition updates trader competition visibility
+// UpdateShowInCompetition 更新交易员的竞赛可见性
 func (s *TraderStore) UpdateShowInCompetition(userID, id string, showInCompetition bool) error {
 	return s.db.Model(&Trader{}).
 		Where("id = ? AND user_id = ?", id, userID).
 		Update("show_in_competition", showInCompetition).Error
 }
 
-// Update updates trader configuration
+// Update 更新交易员配置
 func (s *TraderStore) Update(trader *Trader) error {
 	fmt.Printf("📝 TraderStore.Update: ID=%s, Name=%s, AIModelID=%s, StrategyID=%s\n",
 		trader.ID, trader.Name, trader.AIModelID, trader.StrategyID)
@@ -126,7 +126,7 @@ func (s *TraderStore) Update(trader *Trader) error {
 		"system_prompt_template": trader.SystemPromptTemplate,
 	}
 
-	// Only update these if > 0
+	// 仅在大于 0 时更新这些字段
 	if trader.InitialBalance > 0 {
 		updates["initial_balance"] = trader.InitialBalance
 	}
@@ -142,14 +142,14 @@ func (s *TraderStore) Update(trader *Trader) error {
 		Updates(updates).Error
 }
 
-// UpdateInitialBalance updates initial balance
+// UpdateInitialBalance 更新初始余额
 func (s *TraderStore) UpdateInitialBalance(userID, id string, newBalance float64) error {
 	return s.db.Model(&Trader{}).
 		Where("id = ? AND user_id = ?", id, userID).
 		Update("initial_balance", newBalance).Error
 }
 
-// UpdateCustomPrompt updates custom prompt
+// UpdateCustomPrompt 更新自定义提示词
 func (s *TraderStore) UpdateCustomPrompt(userID, id string, customPrompt string, overrideBase bool) error {
 	return s.db.Model(&Trader{}).
 		Where("id = ? AND user_id = ?", id, userID).
@@ -159,16 +159,16 @@ func (s *TraderStore) UpdateCustomPrompt(userID, id string, customPrompt string,
 		}).Error
 }
 
-// Delete deletes trader and associated data
+// Delete 删除交易员及关联数据
 func (s *TraderStore) Delete(userID, id string) error {
-	// Delete associated equity snapshots first
+	// 先删除关联的净值快照
 	s.db.Where("trader_id = ?", id).Delete(&EquitySnapshot{})
 
-	// Delete the trader
+	// 删除交易员
 	return s.db.Where("id = ? AND user_id = ?", id, userID).Delete(&Trader{}).Error
 }
 
-// GetFullConfig gets trader full configuration
+// GetFullConfig 获取交易员完整配置
 func (s *TraderStore) GetFullConfig(userID, traderID string) (*TraderFullConfig, error) {
 	var trader Trader
 	err := s.db.Where("id = ? AND user_id = ?", traderID, userID).First(&trader).Error
@@ -176,26 +176,26 @@ func (s *TraderStore) GetFullConfig(userID, traderID string) (*TraderFullConfig,
 		return nil, err
 	}
 
-	// Get AI model
+	// 获取 AI 模型
 	var aiModel AIModel
 	err = s.db.Where("id = ? AND user_id = ?", trader.AIModelID, userID).First(&aiModel).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to get AI model: %w", err)
 	}
 
-	// Get exchange
+	// 获取交易所
 	var exchange Exchange
 	err = s.db.Where("id = ? AND user_id = ?", trader.ExchangeID, userID).First(&exchange).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to get exchange: %w", err)
 	}
 
-	// Load associated strategy
+	// 加载关联策略
 	var strategy *Strategy
 	if trader.StrategyID != "" {
 		strategy, _ = s.getStrategyByID(userID, trader.StrategyID)
 	}
-	// If no associated strategy, get user's active strategy or default strategy
+	// 如果没有关联策略，则获取用户激活的策略或默认策略
 	if strategy == nil {
 		strategy, _ = s.getActiveOrDefaultStrategy(userID)
 	}
@@ -208,7 +208,7 @@ func (s *TraderStore) GetFullConfig(userID, traderID string) (*TraderFullConfig,
 	}, nil
 }
 
-// getStrategyByID internal method: gets strategy by ID
+// getStrategyByID 内部方法：按 ID 获取策略
 func (s *TraderStore) getStrategyByID(userID, strategyID string) (*Strategy, error) {
 	var strategy Strategy
 	err := s.db.Where("id = ? AND (user_id = ? OR is_default = ?)", strategyID, userID, true).
@@ -219,17 +219,17 @@ func (s *TraderStore) getStrategyByID(userID, strategyID string) (*Strategy, err
 	return &strategy, nil
 }
 
-// getActiveOrDefaultStrategy internal method: gets user's active strategy or system default strategy
+// getActiveOrDefaultStrategy 内部方法：获取用户激活的策略或系统默认策略
 func (s *TraderStore) getActiveOrDefaultStrategy(userID string) (*Strategy, error) {
 	var strategy Strategy
 
-	// First try to get user's active strategy
+	// 首先尝试获取用户激活的策略
 	err := s.db.Where("user_id = ? AND is_active = ?", userID, true).First(&strategy).Error
 	if err == nil {
 		return &strategy, nil
 	}
 
-	// Fallback to system default strategy
+	// 回退到系统默认策略
 	err = s.db.Where("is_default = ?", true).First(&strategy).Error
 	if err != nil {
 		return nil, err
@@ -237,7 +237,7 @@ func (s *TraderStore) getActiveOrDefaultStrategy(userID string) (*Strategy, erro
 	return &strategy, nil
 }
 
-// GetByID gets a trader by ID without requiring userID (for public APIs)
+// GetByID 按 ID 获取交易员，无需 userID（供公开 API 使用）
 func (s *TraderStore) GetByID(traderID string) (*Trader, error) {
 	var trader Trader
 	err := s.db.Where("id = ?", traderID).First(&trader).Error
@@ -247,7 +247,7 @@ func (s *TraderStore) GetByID(traderID string) (*Trader, error) {
 	return &trader, nil
 }
 
-// ListAll gets all traders
+// ListAll 获取所有交易员
 func (s *TraderStore) ListAll() ([]*Trader, error) {
 	var traders []*Trader
 	err := s.db.Order("created_at DESC").Find(&traders).Error
@@ -257,7 +257,7 @@ func (s *TraderStore) ListAll() ([]*Trader, error) {
 	return traders, nil
 }
 
-// ListByExchangeID gets traders that use a specific exchange
+// ListByExchangeID 获取使用指定交易所的交易员
 func (s *TraderStore) ListByExchangeID(userID, exchangeID string) ([]*Trader, error) {
 	var traders []*Trader
 	err := s.db.Where("user_id = ? AND exchange_id = ?", userID, exchangeID).Find(&traders).Error
@@ -267,7 +267,7 @@ func (s *TraderStore) ListByExchangeID(userID, exchangeID string) ([]*Trader, er
 	return traders, nil
 }
 
-// ListByAIModelID gets traders that use a specific AI model
+// ListByAIModelID 获取使用指定 AI 模型的交易员
 func (s *TraderStore) ListByAIModelID(userID, aiModelID string) ([]*Trader, error) {
 	var traders []*Trader
 	err := s.db.Where("user_id = ? AND ai_model_id = ?", userID, aiModelID).Find(&traders).Error

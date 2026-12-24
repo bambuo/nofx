@@ -18,14 +18,14 @@ type DeepSeekClient struct {
 
 func (c *DeepSeekClient) BaseClient() *mcp.Client { return c.Client }
 
-// NewDeepSeekClient creates DeepSeek client (backward compatible)
+// NewDeepSeekClient 创建 DeepSeek 客户端（向后兼容）
 //
-// Deprecated: Recommend using NewDeepSeekClientWithOptions for better flexibility
+// 已弃用：推荐使用 NewDeepSeekClientWithOptions 以获得更好的灵活性
 func NewDeepSeekClient() mcp.AIClient {
 	return NewDeepSeekClientWithOptions()
 }
 
-// NewDeepSeekClientWithOptions creates DeepSeek client (supports options pattern)
+// NewDeepSeekClientWithOptions 创建 DeepSeek 客户端（支持选项模式）
 func NewDeepSeekClientWithOptions(opts ...mcp.ClientOption) mcp.AIClient {
 	deepseekOpts := []mcp.ClientOption{
 		mcp.WithProvider(mcp.ProviderDeepSeek),

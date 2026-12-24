@@ -34,34 +34,34 @@ export const configApi = {
   },
 
   async updateModelConfigs(request: UpdateModelConfigRequest): Promise<void> {
-    // Check if transport encryption is enabled
+    // 检查是否启用了传输加密
     const config = await CryptoService.fetchCryptoConfig()
 
     if (!config.transport_encryption) {
-      // Transport encryption disabled, send plaintext
+      // 传输加密已禁用，发送明文
       const result = await httpClient.put(`${API_BASE}/models`, request)
       if (!result.success) throw new Error('Failed to update model configs')
       return
     }
 
-    // Fetch RSA public key
+    // 获取 RSA 公钥
     const publicKey = await CryptoService.fetchPublicKey()
 
-    // Initialize crypto service
+    // 初始化加密服务
     await CryptoService.initialize(publicKey)
 
-    // Get user info from localStorage
+    // 从 localStorage 获取用户信息
     const userId = localStorage.getItem('user_id') || ''
     const sessionId = sessionStorage.getItem('session_id') || ''
 
-    // Encrypt sensitive data
+    // 加密敏感数据
     const encryptedPayload = await CryptoService.encryptSensitiveData(
       JSON.stringify(request),
       userId,
       sessionId
     )
 
-    // Send encrypted data
+    // 发送加密数据
     const result = await httpClient.put(`${API_BASE}/models`, encryptedPayload)
     if (!result.success) throw new Error('Failed to update model configs')
   },
@@ -104,34 +104,34 @@ export const configApi = {
   },
 
   async createExchangeEncrypted(request: CreateExchangeRequest): Promise<{ id: string }> {
-    // Check if transport encryption is enabled
+    // 检查是否启用了传输加密
     const config = await CryptoService.fetchCryptoConfig()
 
     if (!config.transport_encryption) {
-      // Transport encryption disabled, send plaintext
+      // 传输加密已禁用，发送明文
       const result = await httpClient.post<{ id: string }>(`${API_BASE}/exchanges`, request)
       if (!result.success) throw new Error('Failed to create exchange account')
       return result.data!
     }
 
-    // Fetch RSA public key
+    // 获取 RSA 公钥
     const publicKey = await CryptoService.fetchPublicKey()
 
-    // Initialize crypto service
+    // 初始化加密服务
     await CryptoService.initialize(publicKey)
 
-    // Get user info
+    // 获取用户信息
     const userId = localStorage.getItem('user_id') || ''
     const sessionId = sessionStorage.getItem('session_id') || ''
 
-    // Encrypt sensitive data
+    // 加密敏感数据
     const encryptedPayload = await CryptoService.encryptSensitiveData(
       JSON.stringify(request),
       userId,
       sessionId
     )
 
-    // Send encrypted data
+    // 发送加密数据
     const result = await httpClient.post<{ id: string }>(
       `${API_BASE}/exchanges`,
       encryptedPayload
@@ -148,34 +148,34 @@ export const configApi = {
   async updateExchangeConfigsEncrypted(
     request: UpdateExchangeConfigRequest
   ): Promise<void> {
-    // Check if transport encryption is enabled
+    // 检查是否启用了传输加密
     const config = await CryptoService.fetchCryptoConfig()
 
     if (!config.transport_encryption) {
-      // Transport encryption disabled, send plaintext
+      // 传输加密已禁用，发送明文
       const result = await httpClient.put(`${API_BASE}/exchanges`, request)
       if (!result.success) throw new Error('Failed to update exchange configs')
       return
     }
 
-    // Fetch RSA public key
+    // 获取 RSA 公钥
     const publicKey = await CryptoService.fetchPublicKey()
 
-    // Initialize crypto service
+    // 初始化加密服务
     await CryptoService.initialize(publicKey)
 
-    // Get user info from localStorage
+    // 从 localStorage 获取用户信息
     const userId = localStorage.getItem('user_id') || ''
     const sessionId = sessionStorage.getItem('session_id') || ''
 
-    // Encrypt sensitive data
+    // 加密敏感数据
     const encryptedPayload = await CryptoService.encryptSensitiveData(
       JSON.stringify(request),
       userId,
       sessionId
     )
 
-    // Send encrypted data
+    // 发送加密数据
     const result = await httpClient.put(
       `${API_BASE}/exchanges`,
       encryptedPayload

@@ -23,12 +23,12 @@ type MiniMaxClient struct {
 
 func (c *MiniMaxClient) BaseClient() *mcp.Client { return c.Client }
 
-// NewMiniMaxClient creates MiniMax client (backward compatible)
+// NewMiniMaxClient 创建 MiniMax 客户端（向后兼容）
 func NewMiniMaxClient() mcp.AIClient {
 	return NewMiniMaxClientWithOptions()
 }
 
-// NewMiniMaxClientWithOptions creates MiniMax client (supports options pattern)
+// NewMiniMaxClientWithOptions 创建 MiniMax 客户端（支持选项模式）
 func NewMiniMaxClientWithOptions(opts ...mcp.ClientOption) mcp.AIClient {
 	minimaxOpts := []mcp.ClientOption{
 		mcp.WithProvider(mcp.ProviderMiniMax),
@@ -67,7 +67,7 @@ func (c *MiniMaxClient) SetAPIKey(apiKey string, customURL string, customModel s
 	}
 }
 
-// MiniMax uses standard OpenAI-compatible API with Bearer auth
+// MiniMax 使用标准 OpenAI 兼容 API 与 Bearer 认证
 func (c *MiniMaxClient) SetAuthHeader(reqHeaders http.Header) {
 	c.Client.SetAuthHeader(reqHeaders)
 }

@@ -15,14 +15,14 @@ func repeatStr(s string, n int) string {
 	return strings.Repeat(s, n)
 }
 
-// TestBinanceSyncVerification verifies synced data matches exchange data exactly
+// TestBinanceSyncVerification 验证同步数据与交易所数据完全一致
 func TestBinanceSyncVerification(t *testing.T) {
 	skipIfNoLiveTest(t)
 
-	// Get credentials from environment
+	// 从环境变量读取凭证
 	apiKey, secretKey := getBinanceTestCredentials(t)
 
-	// Create test database
+	// 创建测试数据库
 	testDBPath := "/tmp/test_binance_verify.db"
 	os.Remove(testDBPath)
 
@@ -38,7 +38,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 	exchangeID := "test-exchange-id"
 	exchangeType := "binance"
 
-	// Step 1: Run sync
+	// 步骤 1：运行同步
 	t.Logf("%s", repeatStr("=", 60))
 	t.Logf("STEP 1: Running order sync...")
 	t.Logf("%s", repeatStr("=", 60))
@@ -48,14 +48,14 @@ func TestBinanceSyncVerification(t *testing.T) {
 		t.Fatalf("Sync failed: %v", err)
 	}
 
-	// Step 2: Get all trades from exchange for verification
+	// 步骤 2：从交易所获取所有成交用于验证
 	t.Logf("\n%s", repeatStr("=", 60))
 	t.Logf("STEP 2: Fetching trades from exchange for verification...")
 	t.Logf("%s", repeatStr("=", 60))
 
 	startTime := time.Now().UTC().Add(-7 * 24 * time.Hour)
 
-	// Get symbols from DB
+	// 从数据库获取 symbol
 	var symbols []string
 	db.Model(&store.TraderFill{}).
 		Select("DISTINCT symbol").
@@ -64,7 +64,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 
 	t.Logf("Symbols to verify: %v", symbols)
 
-	// Fetch all trades from exchange
+	// 从交易所获取所有成交
 	type ExchangeTrade struct {
 		TradeID     string
 		Symbol      string
@@ -99,7 +99,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 
 	t.Logf("Total trades from exchange: %d", len(exchangeTrades))
 
-	// Step 3: Get all fills from DB
+	// 步骤 3：从数据库获取所有成交
 	t.Logf("\n%s", repeatStr("=", 60))
 	t.Logf("STEP 3: Comparing with local database...")
 	t.Logf("%s", repeatStr("=", 60))
@@ -109,7 +109,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 
 	t.Logf("Total fills in DB: %d", len(dbFills))
 
-	// Create maps for comparison
+	// 创建用于比较的 map
 	exchangeTradeMap := make(map[string]ExchangeTrade)
 	for _, t := range exchangeTrades {
 		exchangeTradeMap[t.TradeID] = t
@@ -120,7 +120,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 		dbFillMap[f.ExchangeTradeID] = f
 	}
 
-	// Step 4: Check for missing trades
+	// 步骤 4：检查缺失成交
 	t.Logf("\n%s", repeatStr("=", 60))
 	t.Logf("STEP 4: Checking for MISSING trades (in exchange but not in DB)...")
 	t.Logf("%s", repeatStr("=", 60))
@@ -147,7 +147,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 		t.Logf("✅ No missing trades")
 	}
 
-	// Step 5: Check for extra/duplicate trades
+	// 步骤 5：检查多余/重复成交
 	t.Logf("\n%s", repeatStr("=", 60))
 	t.Logf("STEP 5: Checking for EXTRA trades (in DB but not in exchange)...")
 	t.Logf("%s", repeatStr("=", 60))
@@ -174,15 +174,15 @@ func TestBinanceSyncVerification(t *testing.T) {
 		t.Logf("✅ No extra/duplicate trades")
 	}
 
-	// Step 6: Check for data accuracy
+	// 步骤 6：检查数据准确性
 	t.Logf("\n%s", repeatStr("=", 60))
 	t.Logf("STEP 6: Verifying data accuracy (price, qty, fee, pnl)...")
 	t.Logf("%s", repeatStr("=", 60))
 
 	type DataMismatch struct {
-		TradeID string
-		Field   string
-		DB      float64
+		TradeID  string
+		Field    string
+		DB       float64
 		Exchange float64
 	}
 
@@ -193,7 +193,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 			continue
 		}
 
-		// Compare price
+		// 比较价格
 		if !floatEqual(dbFill.Price, exchangeTrade.Price, 0.0001) {
 			mismatches = append(mismatches, DataMismatch{
 				TradeID: tradeID, Field: "Price",
@@ -201,7 +201,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 			})
 		}
 
-		// Compare quantity
+		// 比较数量
 		if !floatEqual(dbFill.Quantity, exchangeTrade.Quantity, 0.000001) {
 			mismatches = append(mismatches, DataMismatch{
 				TradeID: tradeID, Field: "Quantity",
@@ -209,7 +209,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 			})
 		}
 
-		// Compare fee
+		// 比较手续费
 		if !floatEqual(dbFill.Commission, exchangeTrade.Fee, 0.000001) {
 			mismatches = append(mismatches, DataMismatch{
 				TradeID: tradeID, Field: "Fee",
@@ -217,7 +217,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 			})
 		}
 
-		// Compare realized PnL
+		// 比较已实现 PnL
 		if !floatEqual(dbFill.RealizedPnL, exchangeTrade.RealizedPnL, 0.01) {
 			mismatches = append(mismatches, DataMismatch{
 				TradeID: tradeID, Field: "RealizedPnL",
@@ -240,18 +240,18 @@ func TestBinanceSyncVerification(t *testing.T) {
 		t.Logf("✅ All data matches exactly")
 	}
 
-	// Step 7: Summary by symbol
+	// 步骤 7：按 symbol 汇总
 	t.Logf("\n%s", repeatStr("=", 60))
 	t.Logf("STEP 7: Summary by symbol...")
 	t.Logf("%s", repeatStr("=", 60))
 
 	type SymbolSummary struct {
-		Symbol          string
-		ExchangeCount   int
-		DBCount         int
-		TotalQty        float64
-		TotalFee        float64
-		TotalPnL        float64
+		Symbol           string
+		ExchangeCount    int
+		DBCount          int
+		TotalQty         float64
+		TotalFee         float64
+		TotalPnL         float64
 		ExchangeTotalQty float64
 		ExchangeTotalFee float64
 		ExchangeTotalPnL float64
@@ -301,18 +301,18 @@ func TestBinanceSyncVerification(t *testing.T) {
 			matchStr)
 	}
 
-	// Step 8: Position verification
+	// 步骤 8：仓位验证
 	t.Logf("\n%s", repeatStr("=", 60))
 	t.Logf("STEP 8: Verifying position calculations...")
 	t.Logf("%s", repeatStr("=", 60))
 
-	// Get positions from DB
+	// 从数据库获取仓位
 	var dbPositions []store.TraderPosition
 	db.Where("exchange_id = ? AND status = ?", exchangeID, "closed").Find(&dbPositions)
 
 	t.Logf("Closed positions in DB: %d", len(dbPositions))
 
-	// Get current positions from exchange
+	// 从交易所获取当前仓位
 	exchangePositions, err := trader.GetPositions()
 	if err != nil {
 		t.Logf("⚠️ Failed to get exchange positions: %v", err)
@@ -325,7 +325,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 		}
 	}
 
-	// Calculate total PnL from trades
+	// 根据成交计算总 PnL
 	var totalRealizedPnL float64
 	var totalFees float64
 	for _, fill := range dbFills {
@@ -338,7 +338,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 	t.Logf("   Total Fees:         %.4f USDT", totalFees)
 	t.Logf("   Net PnL:            %.4f USDT", totalRealizedPnL-totalFees)
 
-	// Calculate from exchange
+	// 从交易所计算
 	var exchangeTotalPnL float64
 	var exchangeTotalFees float64
 	for _, trade := range exchangeTrades {
@@ -406,22 +406,22 @@ func TestBinanceSyncVerification(t *testing.T) {
 	os.Remove(testDBPath)
 }
 
-// floatEqual compares two floats with tolerance
+// floatEqual 带容差比较两个浮点数
 func floatEqual(a, b, tolerance float64) bool {
 	return math.Abs(a-b) <= tolerance
 }
 
-// TestBinanceDetailedTradeComparison shows detailed trade-by-trade comparison
+// TestBinanceDetailedTradeComparison 展示逐笔成交详细对比
 func TestBinanceDetailedTradeComparison(t *testing.T) {
 	skipIfNoLiveTest(t)
 
-	// Get credentials from environment
+	// 从环境变量读取凭证
 	apiKey, secretKey := getBinanceTestCredentials(t)
 	trader := NewFuturesTrader(apiKey, secretKey, "test-user")
 
 	startTime := time.Now().UTC().Add(-24 * time.Hour)
 
-	// Get all income (to find symbols with activity)
+	// 获取所有收入（以找出有活动的 symbol）
 	incomes, err := trader.client.NewGetIncomeHistoryService().
 		StartTime(startTime.UnixMilli()).
 		Limit(100).
@@ -430,7 +430,7 @@ func TestBinanceDetailedTradeComparison(t *testing.T) {
 		t.Fatalf("Failed to get income: %v", err)
 	}
 
-	// Find unique symbols
+	// 查找唯一 symbol
 	symbolMap := make(map[string]bool)
 	for _, inc := range incomes {
 		if inc.Symbol != "" {
@@ -462,7 +462,7 @@ func TestBinanceDetailedTradeComparison(t *testing.T) {
 			continue
 		}
 
-		// Sort by time
+		// 按时间排序
 		sort.Slice(trades, func(i, j int) bool {
 			return trades[i].Time.Before(trades[j].Time)
 		})

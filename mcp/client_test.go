@@ -8,7 +8,7 @@ import (
 )
 
 // ============================================================
-// Test Client Creation and Configuration
+// 测试客户端创建与配置
 // ============================================================
 
 func TestNewClient_Default(t *testing.T) {
@@ -72,7 +72,7 @@ func TestNewClient_WithOptions(t *testing.T) {
 }
 
 // ============================================================
-// Test CallWithMessages
+// 测试 CallWithMessages
 // ============================================================
 
 func TestClient_CallWithMessages_Success(t *testing.T) {
@@ -97,7 +97,7 @@ func TestClient_CallWithMessages_Success(t *testing.T) {
 		t.Errorf("expected 'AI response content', got '%s'", result)
 	}
 
-	// Verify request
+	// 验证请求
 	requests := mockHTTP.GetRequests()
 	if len(requests) != 1 {
 		t.Errorf("expected 1 request, got %d", len(requests))
@@ -147,14 +147,14 @@ func TestClient_CallWithMessages_HTTPError(t *testing.T) {
 }
 
 // ============================================================
-// Test Retry Logic
+// 测试重试逻辑
 // ============================================================
 
 func TestClient_Retry_Success(t *testing.T) {
 	mockHTTP := NewMockHTTPClient()
 	mockLogger := NewMockLogger()
 
-	// Simulate: first call fails, second call succeeds
+	// 模拟：第一次调用失败，第二次成功
 	callCount := 0
 	mockHTTP.ResponseFunc = func(req *http.Request) (*http.Response, error) {
 		callCount++
@@ -174,24 +174,24 @@ func TestClient_Retry_Success(t *testing.T) {
 		WithMaxRetries(3),
 	)
 
-	// Since our client uses Hooks.Call, need special handling
-	// Here we test that CallWithMessages will invoke retry logic
+	// 由于客户端使用 Hooks.Call，需要特殊处理
+	// 此处测试 CallWithMessages 会触发重试逻辑
 	c := client.(*Client)
 
-	// Temporarily modify retry wait time to 0 to speed up test
+	// 临时将重试等待时间改为 0 以加速测试
 	oldRetries := MaxRetryTimes
 	MaxRetryTimes = 3
 	defer func() { MaxRetryTimes = oldRetries }()
 
 	_, err := c.CallWithMessages("system", "user")
 
-	// First fails (connection reset), second succeeds, but response format is wrong, will fail
-	// But at least verify retry logic was triggered
+	// 第一次失败（连接重置），第二次成功但响应格式错误，仍会失败
+	// 但至少验证重试逻辑已被触发
 	if callCount < 2 {
 		t.Errorf("should retry, got %d calls", callCount)
 	}
 
-	// Check if there's retry information in logs
+	// 检查日志中是否有重试信息
 	logs := mockLogger.GetLogsByLevel("WARN")
 	hasRetryLog := false
 	for _, log := range logs {
@@ -202,12 +202,12 @@ func TestClient_Retry_Success(t *testing.T) {
 	}
 
 	if !hasRetryLog && callCount >= 2 {
-		// If retry was indeed attempted, there should be warning logs
-		// But due to our test setup, it may not trigger, so just check here
+		// 如果确实尝试了重试，应有警告日志
+		// 但受测试设置影响可能不会触发，因此这里仅作检查
 		t.Log("Retry was attempted")
 	}
 
-	_ = err // Ignore error, we mainly test retry logic was triggered
+	_ = err // 忽略错误，主要测试重试逻辑已触发
 }
 
 func TestClient_Retry_NonRetryableError(t *testing.T) {
@@ -227,7 +227,7 @@ func TestClient_Retry_NonRetryableError(t *testing.T) {
 		t.Error("should error")
 	}
 
-	// Verify no retry (because 400 is not a retryable error)
+	// 验证没有重试（因为 400 不是可重试错误）
 	requests := mockHTTP.GetRequests()
 	if len(requests) != 1 {
 		t.Errorf("should not retry for 400 error, got %d requests", len(requests))
@@ -235,7 +235,7 @@ func TestClient_Retry_NonRetryableError(t *testing.T) {
 }
 
 // ============================================================
-// Test Hook Methods
+// 测试 Hook 方法
 // ============================================================
 
 func TestClient_BuildMCPRequestBody(t *testing.T) {
@@ -294,7 +294,7 @@ func TestClient_BuildUrl(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			client := NewClient(
-				WithProvider("test-provider"), // Prevent default DeepSeek settings
+				WithProvider("test-provider"), // 阻止默认 DeepSeek 设置
 				WithBaseURL(tt.baseURL),
 				WithUseFullURL(tt.useFullURL),
 			)
@@ -373,7 +373,7 @@ func TestClient_IsRetryableError(t *testing.T) {
 }
 
 // ============================================================
-// Test SetTimeout
+// 测试 SetTimeout
 // ============================================================
 
 func TestClient_SetTimeout(t *testing.T) {
@@ -389,7 +389,7 @@ func TestClient_SetTimeout(t *testing.T) {
 }
 
 // ============================================================
-// Test String Method
+// 测试 String 方法
 // ============================================================
 
 func TestClient_String(t *testing.T) {
@@ -409,7 +409,7 @@ func TestClient_String(t *testing.T) {
 	}
 }
 
-// Helper function
+// 辅助函数
 func contains(s, substr string) bool {
 	return len(s) >= len(substr) && (s == substr || len(s) > len(substr) && findSubstring(s, substr))
 }

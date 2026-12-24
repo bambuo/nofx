@@ -9,21 +9,21 @@ import (
 	"strings"
 )
 
-// OpenLong opens long position
+// OpenLong 开多仓
 func (t *BitgetTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
-	// Cancel old orders first
+	// 先撤销旧订单
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
 	}
 
-	// Set leverage
+	// 设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
 		logger.Infof("  ⚠️ Failed to set leverage: %v", err)
 	}
 
-	// Format quantity
+	// 格式化数量
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
 	body := map[string]any{
@@ -53,7 +53,7 @@ func (t *BitgetTrader) OpenLong(symbol string, quantity float64, leverage int) (
 		return nil, fmt.Errorf("failed to parse order response: %w", err)
 	}
 
-	// Clear cache
+	// 清除缓存
 	t.clearCache()
 
 	logger.Infof("✓ Bitget opened long position successfully: %s", symbol)
@@ -61,21 +61,21 @@ func (t *BitgetTrader) OpenLong(symbol string, quantity float64, leverage int) (
 	return acceptedOpenResult(order.OrderId, symbol, qtyStr)
 }
 
-// OpenShort opens short position
+// OpenShort 开空仓
 func (t *BitgetTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
-	// Cancel old orders first
+	// 先撤销旧订单
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
 	}
 
-	// Set leverage
+	// 设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
 		logger.Infof("  ⚠️ Failed to set leverage: %v", err)
 	}
 
-	// Format quantity
+	// 格式化数量
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
 	body := map[string]any{
@@ -105,7 +105,7 @@ func (t *BitgetTrader) OpenShort(symbol string, quantity float64, leverage int) 
 		return nil, fmt.Errorf("failed to parse order response: %w", err)
 	}
 
-	// Clear cache
+	// 清除缓存
 	t.clearCache()
 
 	logger.Infof("✓ Bitget opened short position successfully: %s", symbol)
@@ -113,11 +113,11 @@ func (t *BitgetTrader) OpenShort(symbol string, quantity float64, leverage int) 
 	return acceptedOpenResult(order.OrderId, symbol, qtyStr)
 }
 
-// CloseLong closes long position
+// CloseLong 平多仓
 func (t *BitgetTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
-	// If quantity is 0, get current position
+	// 如果数量为 0，则获取当前仓位
 	if quantity == 0 {
 		positions, err := t.GetPositions()
 		if err != nil {
@@ -134,7 +134,7 @@ func (t *BitgetTrader) CloseLong(symbol string, quantity float64) (map[string]an
 		}
 	}
 
-	// Format quantity
+	// 格式化数量
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
 	body := map[string]any{
@@ -164,7 +164,7 @@ func (t *BitgetTrader) CloseLong(symbol string, quantity float64) (map[string]an
 		return nil, err
 	}
 
-	// Clear cache
+	// 清除缓存
 	t.clearCache()
 
 	logger.Infof("✓ Bitget closed long position successfully: %s", symbol)
@@ -176,11 +176,11 @@ func (t *BitgetTrader) CloseLong(symbol string, quantity float64) (map[string]an
 	}, nil
 }
 
-// CloseShort closes short position
+// CloseShort 平空仓
 func (t *BitgetTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
-	// If quantity is 0, get current position
+	// 如果数量为 0，则获取当前仓位
 	if quantity == 0 {
 		positions, err := t.GetPositions()
 		if err != nil {
@@ -197,12 +197,12 @@ func (t *BitgetTrader) CloseShort(symbol string, quantity float64) (map[string]a
 		}
 	}
 
-	// Ensure quantity is positive
+	// 确保数量为正数
 	if quantity < 0 {
 		quantity = -quantity
 	}
 
-	// Format quantity
+	// 格式化数量
 	qtyStr, _ := t.FormatQuantity(symbol, quantity)
 
 	body := map[string]any{
@@ -232,7 +232,7 @@ func (t *BitgetTrader) CloseShort(symbol string, quantity float64) (map[string]a
 		return nil, err
 	}
 
-	// Clear cache
+	// 清除缓存
 	t.clearCache()
 
 	logger.Infof("✓ Bitget closed short position successfully: %s", symbol)
@@ -244,9 +244,9 @@ func (t *BitgetTrader) CloseShort(symbol string, quantity float64) (map[string]a
 	}, nil
 }
 
-// SetStopLoss sets stop loss order
+// SetStopLoss 设置止损单
 func (t *BitgetTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
-	// Bitget V2 uses plan order for stop loss
+	// Bitget V2 使用计划单设置止损
 	symbol = t.convertSymbol(symbol)
 
 	side := "sell"
@@ -283,9 +283,9 @@ func (t *BitgetTrader) SetStopLoss(symbol string, positionSide string, quantity,
 	return nil
 }
 
-// SetTakeProfit sets take profit order
+// SetTakeProfit 设置止盈单
 func (t *BitgetTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
-	// Bitget V2 uses plan order for take profit
+	// Bitget V2 使用计划单设置止盈
 	symbol = t.convertSymbol(symbol)
 
 	side := "sell"
@@ -322,21 +322,21 @@ func (t *BitgetTrader) SetTakeProfit(symbol string, positionSide string, quantit
 	return nil
 }
 
-// CancelStopLossOrders cancels stop loss orders
+// CancelStopLossOrders 撤销止损单
 func (t *BitgetTrader) CancelStopLossOrders(symbol string) error {
 	return t.cancelPlanOrders(symbol, "loss_plan")
 }
 
-// CancelTakeProfitOrders cancels take profit orders
+// CancelTakeProfitOrders 撤销止盈单
 func (t *BitgetTrader) CancelTakeProfitOrders(symbol string) error {
 	return t.cancelPlanOrders(symbol, "profit_plan")
 }
 
-// cancelPlanOrders cancels plan orders
+// cancelPlanOrders 撤销计划单
 func (t *BitgetTrader) cancelPlanOrders(symbol string, planType string) error {
 	symbol = t.convertSymbol(symbol)
 
-	// Get pending plan orders
+	// 获取待处理计划单
 	params := map[string]any{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
@@ -358,7 +358,7 @@ func (t *BitgetTrader) cancelPlanOrders(symbol string, planType string) error {
 		return err
 	}
 
-	// Cancel each order
+	// 逐一撤销订单
 	for _, order := range orders.EntrustedList {
 		body := map[string]any{
 			"symbol":      symbol,
@@ -372,11 +372,11 @@ func (t *BitgetTrader) cancelPlanOrders(symbol string, planType string) error {
 	return nil
 }
 
-// CancelAllOrders cancels all pending orders
+// CancelAllOrders 撤销全部挂单
 func (t *BitgetTrader) CancelAllOrders(symbol string) error {
 	symbol = t.convertSymbol(symbol)
 
-	// Get pending orders
+	// 获取挂单
 	params := map[string]any{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
@@ -397,7 +397,7 @@ func (t *BitgetTrader) CancelAllOrders(symbol string) error {
 		return err
 	}
 
-	// Cancel each order
+	// 逐一撤销订单
 	for _, order := range orders.EntrustedList {
 		body := map[string]any{
 			"symbol":      symbol,
@@ -408,21 +408,21 @@ func (t *BitgetTrader) CancelAllOrders(symbol string) error {
 		t.doRequest("POST", bitgetCancelOrderPath, body)
 	}
 
-	// Also cancel plan orders
+	// 同时撤销计划单
 	t.cancelPlanOrders(symbol, "loss_plan")
 	t.cancelPlanOrders(symbol, "profit_plan")
 
 	return nil
 }
 
-// CancelStopOrders cancels stop loss and take profit orders
+// CancelStopOrders 撤销止损和止盈订单
 func (t *BitgetTrader) CancelStopOrders(symbol string) error {
 	t.CancelStopLossOrders(symbol)
 	t.CancelTakeProfitOrders(symbol)
 	return nil
 }
 
-// GetOrderStatus gets order status
+// GetOrderStatus 获取订单状态
 func (t *BitgetTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
 	symbol = t.convertSymbol(symbol)
 
@@ -439,9 +439,9 @@ func (t *BitgetTrader) GetOrderStatus(symbol string, orderID string) (map[string
 
 	var order struct {
 		OrderId    string `json:"orderId"`
-		State      string `json:"state"`      // filled, canceled, partially_filled, new
-		PriceAvg   string `json:"priceAvg"`   // Average fill price
-		BaseVolume string `json:"baseVolume"` // Filled quantity
+		State      string `json:"state"`      // 状态：filled、canceled、partially_filled、new
+		PriceAvg   string `json:"priceAvg"`   // 平均成交价
+		BaseVolume string `json:"baseVolume"` // 已成交数量
 		Fee        string `json:"fee"`        // Fee
 		Side       string `json:"side"`
 		OrderType  string `json:"orderType"`
@@ -459,7 +459,7 @@ func (t *BitgetTrader) GetOrderStatus(symbol string, orderID string) (map[string
 	cTime, _ := strconv.ParseInt(order.CTime, 10, 64)
 	uTime, _ := strconv.ParseInt(order.UTime, 10, 64)
 
-	// Status mapping
+	// 状态映射
 	statusMap := map[string]string{
 		"filled":           "FILLED",
 		"new":              "NEW",
@@ -486,12 +486,12 @@ func (t *BitgetTrader) GetOrderStatus(symbol string, orderID string) (map[string
 	}, nil
 }
 
-// GetOpenOrders gets all open/pending orders for a symbol
+// GetOpenOrders 获取指定交易对象的全部挂单
 func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	symbol = t.convertSymbol(symbol)
 	var result []types.OpenOrder
 
-	// 1. Get pending limit orders
+	// 1. 获取待处理限价单
 	params := map[string]any{
 		"symbol":      symbol,
 		"productType": "USDT-FUTURES",
@@ -520,7 +520,7 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 				price, _ := strconv.ParseFloat(order.Price, 64)
 				quantity, _ := strconv.ParseFloat(order.Size, 64)
 
-				// Convert side to standard format
+				// 将 side 转换为标准格式
 				side := strings.ToUpper(order.Side)
 				positionSide := strings.ToUpper(order.PosSide)
 
@@ -539,8 +539,8 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 		}
 	}
 
-	// 2. Get pending plan orders (stop-loss/take-profit)
-	// Bitget V2 API requires planType parameter: profit_loss for SL/TP orders
+	// 2. 获取待处理计划单（止损/止盈）
+	// Bitget V2 API 需要 planType 参数：SL/TP 单使用 profit_loss
 	planParams := map[string]any{
 		"productType": "USDT-FUTURES",
 		"planType":    "profit_loss",
@@ -557,7 +557,7 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 				Symbol                  string `json:"symbol"`
 				Side                    string `json:"side"`
 				PosSide                 string `json:"posSide"`
-				PlanType                string `json:"planType"` // pos_loss, pos_profit
+				PlanType                string `json:"planType"` // 取值：pos_loss、pos_profit
 				TriggerPrice            string `json:"triggerPrice"`
 				StopLossTriggerPrice    string `json:"stopLossTriggerPrice"`
 				StopSurplusTriggerPrice string `json:"stopSurplusTriggerPrice"`
@@ -567,17 +567,17 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 		}
 		if err := json.Unmarshal(planData, &planOrders); err == nil {
 			for _, order := range planOrders.EntrustedList {
-				// Filter by symbol if specified
+				// 如果指定了交易对象则进行过滤
 				if symbol != "" && order.Symbol != symbol {
 					continue
 				}
 
-				// Determine trigger price based on plan type
+				// 根据计划类型确定触发价
 				var triggerPrice float64
 				orderType := "STOP_MARKET"
 
 				if order.PlanType == "pos_profit" {
-					// Take profit order
+					// 止盈单
 					orderType = "TAKE_PROFIT_MARKET"
 					if order.StopSurplusTriggerPrice != "" {
 						triggerPrice, _ = strconv.ParseFloat(order.StopSurplusTriggerPrice, 64)
@@ -585,7 +585,7 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 						triggerPrice, _ = strconv.ParseFloat(order.TriggerPrice, 64)
 					}
 				} else {
-					// Stop loss order (pos_loss)
+					// 止损单（pos_loss）
 					if order.StopLossTriggerPrice != "" {
 						triggerPrice, _ = strconv.ParseFloat(order.StopLossTriggerPrice, 64)
 					} else {
@@ -616,22 +616,22 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	return result, nil
 }
 
-// PlaceLimitOrder places a limit order for grid trading
-// Implements GridTrader interface
+// PlaceLimitOrder 为网格交易提交限价单
+// 实现 GridTrader 接口
 func (t *BitgetTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitOrderResult, error) {
 	symbol := t.convertSymbol(req.Symbol)
 
-	// Set leverage if specified
+	// 如果指定了杠杆则进行设置
 	if req.Leverage > 0 {
 		if err := t.SetLeverage(symbol, req.Leverage); err != nil {
 			logger.Warnf("[Bitget] Failed to set leverage: %v", err)
 		}
 	}
 
-	// Format quantity
+	// 格式化数量
 	qtyStr, _ := t.FormatQuantity(symbol, req.Quantity)
 
-	// Determine side
+	// 判断方向
 	side := "buy"
 	if req.Side == "SELL" {
 		side = "sell"
@@ -646,11 +646,11 @@ func (t *BitgetTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Lim
 		"orderType":   "limit",
 		"size":        qtyStr,
 		"price":       fmt.Sprintf("%.8f", req.Price),
-		"force":       "GTC", // Good Till Cancel
+		"force":       "GTC", // 撤销前有效（Good Till Cancel）
 		"clientOid":   genBitgetClientOid(),
 	}
 
-	// Add reduce only if specified
+	// 如果指定了只减仓则添加对应标记
 	if req.ReduceOnly {
 		body["reduceOnly"] = "YES"
 	}
@@ -686,8 +686,8 @@ func (t *BitgetTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Lim
 	}, nil
 }
 
-// CancelOrder cancels a specific order by ID
-// Implements GridTrader interface
+// CancelOrder 按订单 ID 撤销指定订单
+// 实现 GridTrader 接口
 func (t *BitgetTrader) CancelOrder(symbol, orderID string) error {
 	symbol = t.convertSymbol(symbol)
 

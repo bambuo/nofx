@@ -14,9 +14,9 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// legacyVenue adapts the established map-based Trader interface to the typed
-// execution port. Provider quirks remain here while the trading core starts
-// consuming canonical snapshots and reports.
+// legacyVenue 将现有基于 map 的 Trader 接口适配为类型化
+// 执行端口。交易所差异保留在此处，交易核心开始
+// 消费规范快照和回执。
 type legacyVenue struct {
 	trader Trader
 	venue  string
@@ -109,7 +109,7 @@ func (v *legacyVenue) Positions(ctx context.Context) ([]tradingdomain.PositionSn
 		}
 		amount, ok := decimalField(item, "positionAmt")
 		if !ok || !amount.IsPositive() {
-			// Some adapters expose signed amounts. Direction still comes from side.
+			// 部分适配器返回带符号数量，方向仍由 side 决定。
 			if ok {
 				amount = amount.Abs()
 			}

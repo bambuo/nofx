@@ -196,7 +196,7 @@ func TestOKXPlaceLimitOrderUsesConfiguredMarginMode(t *testing.T) {
 
 func TestOKXCrossMarginModeUsedInLeverage(t *testing.T) {
 	rt := &recordingTransport{}
-	trader := newTestOKXTrader(rt, true) // cross margin
+	trader := newTestOKXTrader(rt, true) // 全仓保证金
 
 	if err := trader.SetLeverage("BTCUSDT", 10); err != nil {
 		t.Fatalf("SetLeverage failed: %v", err)

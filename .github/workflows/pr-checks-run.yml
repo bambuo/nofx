@@ -1,25 +1,25 @@
 name: PR Checks - Run
 
-# This workflow runs advisory PR checks with read-only permissions
-# Safe for fork PRs - results are saved as artifacts
-# Companion workflow (pr-checks-comment.yml) will post comments
+# 此工作流以只读权限运行咨询性 PR 检查
+# 对 Fork PR 安全 —— 结果保存为 artifacts
+# 配套工作流（pr-checks-comment.yml）将发布评论
 #
-# NOTE: This workflow provides ADVISORY checks (non-blocking)
-#       Main blocking checks are in pr-checks.yml
-#       PR title and size checks are handled by pr-checks.yml (no duplication)
+# 注意：此工作流提供咨询性检查（不阻塞）
+# 主要阻断性检查位于 pr-checks.yml
+# PR 标题和大小检查由 pr-checks.yml 处理（不重复）
 
 on:
   pull_request:
     types: [opened, synchronize, reopened]
     branches: [main, dev, '20260106']
 
-# Read-only permissions - safe for fork PRs
+# 只读权限 —— 对 Fork PR 安全
 permissions:
   contents: read
 
 jobs:
-  # Backend advisory checks
-  # Different from pr-checks.yml: these use continue-on-error and generate reports
+  # 后端咨询性检查
+  # 与 pr-checks.yml 不同：这些检查使用 continue-on-error 并生成报告
   backend-checks:
     name: Backend Checks
     runs-on: ubuntu-latest
@@ -102,8 +102,8 @@ jobs:
             test-output-short.txt
           retention-days: 1
 
-  # Frontend advisory checks
-  # Different from pr-checks.yml: these use continue-on-error and generate reports
+  # 前端咨询性检查
+  # 与 pr-checks.yml 不同：这些检查使用 continue-on-error 并生成报告
   frontend-checks:
     name: Frontend Checks
     runs-on: ubuntu-latest
@@ -136,7 +136,7 @@ jobs:
         working-directory: ./web
         continue-on-error: true
         run: |
-          # build script includes: tsc && vite build
+          # 构建脚本包含：tsc && vite build
           if npm run build 2>&1 | tee build-output.txt; then
             echo "status=✅ Success" >> $GITHUB_OUTPUT
           else

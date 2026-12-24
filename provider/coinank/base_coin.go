@@ -6,7 +6,7 @@ import (
 	"nofx/provider/coinank/coinank_enum"
 )
 
-// ListCoin list all support coin from coinank, response is list of coin symbol
+// ListCoin 列出 coinank 支持的所有币种，响应为币种符号列表
 func (c *CoinankClient) ListCoin(ctx context.Context, productType coinank_enum.ProductType) (*[]string, error) {
 	paramsMap := make(map[string]string, 1)
 	paramsMap["productType"] = string(productType)
@@ -29,7 +29,7 @@ func (c *CoinankClient) ListCoin(ctx context.Context, productType coinank_enum.P
 	return &result.Data, nil
 }
 
-// ListSymbols list all support symbols from coinank
+// ListSymbols 列出 coinank 支持的所有 symbol
 func (c *CoinankClient) ListSymbols(ctx context.Context, exchange coinank_enum.Exchange, productType coinank_enum.ProductType) (*[]SymbolResp, error) {
 	paramsMap := make(map[string]string, 2)
 	paramsMap["exchange"] = string(exchange)
@@ -54,9 +54,9 @@ func (c *CoinankClient) ListSymbols(ctx context.Context, exchange coinank_enum.E
 }
 
 type SymbolResp struct {
-	Symbol       string `json:"symbol"`       // symbol,such as:`BTCUSDT`
-	BaseCoin     string `json:"baseCoin"`     // baseCoin from symbol,such as `BTC`
-	ExchangeName string `json:"exchangeName"` // symbol source ,such as:`Binance`
+	Symbol       string `json:"symbol"`       // symbol，例如 `BTCUSDT`
+	BaseCoin     string `json:"baseCoin"`     // 由 symbol 得到的基础币种，例如 `BTC`
+	ExchangeName string `json:"exchangeName"` // symbol 来源，例如 `Binance`
 	ExpireAt     int    `json:"expireAt"`
 	UpdateAt     int    `json:"updateAt"`
 }

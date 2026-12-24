@@ -21,26 +21,26 @@ import {
 } from '../../utils/indicators'
 import { Settings, BarChart2 } from 'lucide-react'
 
-// Order marker interface
+// 订单标记接口
 interface OrderMarker {
   time: number
   price: number
   side: 'long' | 'short'
-  rawSide: string // Original side field (buy/sell from database)
+  rawSide: string // 原始 side 字段（数据库中的 buy/sell）
   action: 'open' | 'close'
   pnl?: number
   symbol: string
 }
 
-// Open orders interface (exchange TP/SL orders)
+// 挂单接口（交易所 TP/SL 订单）
 interface OpenOrder {
   order_id: string
   symbol: string
   side: string          // BUY/SELL
   position_side: string // LONG/SHORT
   type: string          // LIMIT/STOP_MARKET/TAKE_PROFIT_MARKET
-  price: number         // Limit order price
-  stop_price: number    // Trigger price (SL/TP)
+  price: number         // 限价单价格
+  stop_price: number    // 触发价格（SL/TP）
   quantity: number
   status: string
 }
@@ -50,11 +50,11 @@ interface AdvancedChartProps {
   interval?: string
   traderID?: string
   height?: number
-  exchange?: string // Exchange type: binance, bybit, okx, bitget, hyperliquid, aster, lighter
-  onSymbolChange?: (symbol: string) => void // Symbol change callback
+  exchange?: string // 交易所类型：binance、bybit、okx、bitget、hyperliquid、aster、lighter
+  onSymbolChange?: (symbol: string) => void // symbol 变化回调
 }
 
-// Indicator configuration
+// 指标配置
 interface IndicatorConfig {
   id: string
   name: string
@@ -63,18 +63,18 @@ interface IndicatorConfig {
   params?: any
 }
 
-// Get quote currency unit
+// 获取计价币种单位
 const getQuoteUnit = (exchange: string): string => {
   if (['alpaca'].includes(exchange)) {
     return 'USD'
   }
   if (['forex', 'metals'].includes(exchange)) {
-    return '' // Forex/metals have no real volume
+    return '' // 外汇/贵金属没有真实成交量
   }
-  return 'USDT' // Crypto defaults to USDT
+  return 'USDT' // 加密货币默认为 USDT
 }
 
-// Get base volume unit
+// 获取基础成交量单位
 const getBaseUnit = (exchange: string, symbol: string, language: string): string => {
   if (['alpaca'].includes(exchange)) {
     return t('advancedChart.shares', language as 'en' | 'zh' | 'id')
@@ -82,12 +82,12 @@ const getBaseUnit = (exchange: string, symbol: string, language: string): string
   if (['forex', 'metals'].includes(exchange)) {
     return ''
   }
-  // Crypto: extract base asset from symbol
+  // 加密货币：从 symbol 提取基础资产
   const base = symbol.replace(/USDT$|USD$|BUSD$/, '')
   return base || t('advancedChart.units', language as 'en' | 'zh' | 'id')
 }
 
-// Format large numbers
+// 格式化大数
 const formatVolume = (value: number): string => {
   if (value >= 1e9) return (value / 1e9).toFixed(2) + 'B'
   if (value >= 1e6) return (value / 1e6).toFixed(2) + 'M'
@@ -100,10 +100,10 @@ export function AdvancedChart({
   interval = '5m',
   traderID,
   height = 550,
-  exchange = 'binance', // Default to binance
-  onSymbolChange: _onSymbolChange, // Available for future use
+  exchange = 'binance', // 默认使用 binance
+  onSymbolChange: _onSymbolChange, // 预留给未来使用
 }: AdvancedChartProps) {
-  void _onSymbolChange // Prevent unused warning
+  void _onSymbolChange // 防止未使用警告
   const { language } = useLanguage()
   const quoteUnit = getQuoteUnit(exchange)
   const baseUnit = getBaseUnit(exchange, symbol, language)
@@ -112,31 +112,31 @@ export function AdvancedChart({
   const candlestickSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null)
   const indicatorSeriesRef = useRef<Map<string, ISeriesApi<any>>>(new Map())
-  const seriesMarkersRef = useRef<any>(null) // Markers primitive for v5
-  const currentMarkersDataRef = useRef<any[]>([]) // Store current marker data
-  const klineDataRef = useRef<Map<number, { volume: number; quoteVolume: number }>>(new Map()) // Store kline extra data
-  const priceLinesRef = useRef<any[]>([]) // Store open order price lines
+  const seriesMarkersRef = useRef<any>(null) // v5 markers 原语
+  const currentMarkersDataRef = useRef<any[]>([]) // 保存当前 markers 数据
+  const klineDataRef = useRef<Map<number, { volume: number; quoteVolume: number }>>(new Map()) // 保存 K 线额外数据
+  const priceLinesRef = useRef<any[]>([]) // 保存挂单价格线
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [showIndicatorPanel, setShowIndicatorPanel] = useState(false)
-  const [showOrderMarkers, setShowOrderMarkers] = useState(true) // Order marker toggle, default on
-  const isInitialLoadRef = useRef(true) // Track if this is initial load
+  const [showOrderMarkers, setShowOrderMarkers] = useState(true) // 订单标记开关，默认开启
+  const isInitialLoadRef = useRef(true) // 跟踪是否为首次加载
   const [tooltipData, setTooltipData] = useState<any>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
 
-  // Market stats (current candle)
+  // 市场统计（当前 K 线）
   const [marketStats, setMarketStats] = useState<{
     price: number
     priceChange: number
     priceChangePercent: number
     high: number
     low: number
-    volume: number      // Quantity (BTC/shares)
-    quoteVolume: number // Turnover (USDT/USD)
+    volume: number      // 数量（BTC/股）
+    quoteVolume: number // 成交额（USDT/USD）
   } | null>(null)
 
-  // Indicator configuration
+  // 指标配置
   const [indicators, setIndicators] = useState<IndicatorConfig[]>([
     { id: 'volume', name: 'Volume', enabled: true, color: '#E0483B' },
     { id: 'ma5', name: 'MA5', enabled: false, color: '#FF6B6B', params: { period: 5 } },
@@ -148,7 +148,7 @@ export function AdvancedChart({
     { id: 'bb', name: 'Bollinger Bands', enabled: false, color: '#9B59B6' },
   ])
 
-  // Fetch kline data from service
+  // 从服务获取 K 线数据
   const fetchKlineData = async (symbol: string, interval: string) => {
     try {
       const limit = 1500
@@ -159,18 +159,18 @@ export function AdvancedChart({
         throw new Error('Failed to fetch kline data')
       }
 
-      // Convert data format
+      // 转换数据格式
       const rawData = result.data.map((candle: any) => ({
         time: Math.floor(candle.openTime / 1000) as UTCTimestamp,
         open: candle.open,
         high: candle.high,
         low: candle.low,
         close: candle.close,
-        volume: candle.volume,           // Quantity (BTC/shares)
-        quoteVolume: candle.quoteVolume, // Turnover (USDT/USD)
+        volume: candle.volume,           // 数量（BTC/股）
+        quoteVolume: candle.quoteVolume, // 成交额（USDT/USD）
       }))
 
-      // Sort by time and deduplicate (lightweight-charts requires ascending, unique times)
+      // 按时间排序并去重（lightweight-charts 要求时间升序且唯一）
       const sortedData = rawData.sort((a: any, b: any) => a.time - b.time)
       const dedupedData = sortedData.filter((item: any, index: number, arr: any[]) =>
         index === 0 || item.time !== arr[index - 1].time
@@ -187,16 +187,16 @@ export function AdvancedChart({
     }
   }
 
-  // Parse time: supports Unix timestamp (number) or string format
+  // 解析时间：支持 Unix 时间戳（数字）或字符串格式
   const parseCustomTime = (time: any): number => {
     if (!time) {
       console.warn('[AdvancedChart] Empty time value')
       return 0
     }
 
-    // If already a number (Unix timestamp)
+    // 如果已经是数字（Unix 时间戳）
     if (typeof time === 'number') {
-      // Determine ms vs seconds: if > 10^12, treat as milliseconds
+      // 判断毫秒还是秒：如果 > 10^12，则按毫秒处理
       if (time > 1000000000000) {
         const seconds = Math.floor(time / 1000)
         console.log('[AdvancedChart] ✅ Unix timestamp (ms→s):', time, '→', seconds, '(', new Date(time).toISOString(), ')')
@@ -209,7 +209,7 @@ export function AdvancedChart({
     const timeStr = String(time)
     console.log('[AdvancedChart] Parsing time string:', timeStr)
 
-    // Try standard ISO format
+    // 尝试标准 ISO 格式
     const isoTime = new Date(timeStr).getTime()
     if (!isNaN(isoTime) && isoTime > 0) {
       const timestamp = Math.floor(isoTime / 1000)
@@ -217,7 +217,7 @@ export function AdvancedChart({
       return timestamp
     }
 
-    // Parse custom format "MM-DD HH:mm UTC" (for legacy data)
+    // 解析自定义格式 "MM-DD HH:mm UTC"（用于旧数据）
     const match = timeStr.match(/(\d{2})-(\d{2})\s+(\d{2}):(\d{2})\s+UTC/)
     if (match) {
       const currentYear = new Date().getFullYear()
@@ -238,11 +238,11 @@ export function AdvancedChart({
     return 0
   }
 
-  // Fetch order data
+  // 获取订单数据
   const fetchOrders = async (traderID: string, symbol: string): Promise<OrderMarker[]> => {
     try {
       console.log('[AdvancedChart] Fetching orders for trader:', traderID, 'symbol:', symbol)
-      // Fetch filled orders, up to 200 for more history
+      // 获取已成交订单，最多 200 条以提供更多历史
       const result = await httpClient.request(
         `/api/orders?trader_id=${traderID}&symbol=${symbol}&status=FILLED&limit=200`,
         { silent: true }
@@ -262,14 +262,14 @@ export function AdvancedChart({
       orders.forEach((order: any) => {
         console.log('[AdvancedChart] Processing order:', order)
 
-        // Handle field names: support PascalCase and snake_case
+        // 处理字段名：同时支持 PascalCase 和 snake_case
         const filledAt = order.filled_at || order.FilledAt || order.created_at || order.CreatedAt
         const avgPrice = order.avg_fill_price || order.AvgFillPrice || order.price || order.Price
         const orderAction = order.order_action || order.OrderAction
         const side = (order.side || order.Side)?.toLowerCase() // BUY/SELL
         const symbol = order.symbol || order.Symbol
 
-        // Skip orders without fill time or price
+        // 跳过缺少成交时间或价格的订单
         if (!filledAt || !avgPrice || avgPrice === 0) {
           console.warn('[AdvancedChart] Skipping order - missing data:', { filledAt, avgPrice })
           return
@@ -281,7 +281,7 @@ export function AdvancedChart({
           return
         }
 
-        // Determine open/close from order_action
+        // 根据 order_action 判断开仓/平仓
         let action: 'open' | 'close' = 'open'
         let positionSide: 'long' | 'short' = 'long'
 
@@ -294,7 +294,7 @@ export function AdvancedChart({
             positionSide = orderAction.includes('LONG') ? 'long' : 'short'
           }
         } else {
-          // If no order_action, infer from side
+          // 如果没有 order_action，则根据 side 推断
           positionSide = side === 'buy' ? 'long' : 'short'
         }
 
@@ -311,7 +311,7 @@ export function AdvancedChart({
           time: timeSeconds,
           price: avgPrice,
           side: positionSide,
-          rawSide: side, // Original side field (buy/sell)
+          rawSide: side, // 原始 side 字段（buy/sell）
           action: action,
           symbol,
         })
@@ -325,7 +325,7 @@ export function AdvancedChart({
     }
   }
 
-  // Fetch exchange open orders (TP/SL)
+  // 获取交易所挂单（TP/SL）
   const fetchOpenOrders = async (traderID: string, symbol: string): Promise<OpenOrder[]> => {
     try {
       console.log('[AdvancedChart] Fetching open orders for trader:', traderID, 'symbol:', symbol)
@@ -348,7 +348,7 @@ export function AdvancedChart({
     }
   }
 
-  // Initialize chart
+  // 初始化图表
   useEffect(() => {
     if (!chartContainerRef.current) return
 
@@ -431,7 +431,7 @@ export function AdvancedChart({
 
     chartRef.current = chart
 
-    // Create candlestick series
+    // 创建 K 线序列
     const candlestickSeries = chart.addSeries(CandlestickSeries, {
       upColor: '#2E8B57',
       downColor: '#D6433A',
@@ -442,7 +442,7 @@ export function AdvancedChart({
     })
     candlestickSeriesRef.current = candlestickSeries as any
 
-    // Create volume series
+    // 创建成交量序列
     const volumeSeries = chart.addSeries(HistogramSeries, {
       color: '#2E8B57',
       priceFormat: {
@@ -454,7 +454,7 @@ export function AdvancedChart({
     })
     volumeSeriesRef.current = volumeSeries as any
 
-    // Responsive resize (ResizeObserver)
+    // 响应式调整尺寸（ResizeObserver）
     const resizeObserver = new ResizeObserver((entries) => {
       if (entries.length === 0 || !entries[0].contentRect) return
       const { width, height } = entries[0].contentRect
@@ -465,7 +465,7 @@ export function AdvancedChart({
       resizeObserver.observe(chartContainerRef.current)
     }
 
-    // Listen for crosshair movement to show OHLC info
+    // 监听十字线移动以显示 OHLC 信息
     chart.subscribeCrosshairMove((param) => {
       if (!param.time || !param.point || !candlestickSeriesRef.current) {
         setTooltipData(null)
@@ -480,7 +480,7 @@ export function AdvancedChart({
 
       const candleData = data as any
 
-      // Get volume and quoteVolume from stored data
+      // 从存储数据获取 volume 和 quoteVolume
       const klineExtra = klineDataRef.current.get(param.time as number) || { volume: 0, quoteVolume: 0 }
 
       setTooltipData({
@@ -500,21 +500,21 @@ export function AdvancedChart({
       resizeObserver.disconnect()
       chart.remove()
     }
-  }, []) // Chart is created once, ResizeObserver handles dimension changes
+  }, []) // 图表只创建一次，由 ResizeObserver 处理尺寸变化
 
 
-  // Load data and indicators
+  // 加载数据和指标
   useEffect(() => {
-    // Reset initial load flag when symbol/interval changes (for auto-fit)
+    // symbol/interval 变化时重置首次加载标志（用于自动适配）
     isInitialLoadRef.current = true
 
-    // Clear old marker data to prevent stale data in new chart
+    // 清空旧 marker 数据，防止新图表显示陈旧数据
     currentMarkersDataRef.current = []
     if (seriesMarkersRef.current) {
       try {
         seriesMarkersRef.current.setMarkers([])
       } catch (e) {
-        // Ignore errors, will be recreated later
+        // 忽略错误，稍后会重新创建
       }
       seriesMarkersRef.current = null
     }
@@ -523,30 +523,30 @@ export function AdvancedChart({
       if (!candlestickSeriesRef.current) return
 
       console.log('[AdvancedChart] Loading data for', symbol, interval, isRefresh ? '(refresh)' : '')
-      // Only show loading on first load, avoid flicker on refresh
+      // 仅在首次加载时显示 loading，避免刷新闪烁
       if (!isRefresh) {
         setLoading(true)
       }
       setError(null)
 
       try {
-        // 1. Fetch kline data
+        // 1. 获取 K 线数据
         const klineData = await fetchKlineData(symbol, interval)
         console.log('[AdvancedChart] Loaded', klineData.length, 'klines')
         candlestickSeriesRef.current.setData(klineData)
 
-        // Store volume/quoteVolume data for tooltip
+        // 保存 volume/quoteVolume 数据供提示框使用
         klineDataRef.current.clear()
         klineData.forEach((k: any) => {
           klineDataRef.current.set(k.time, { volume: k.volume || 0, quoteVolume: k.quoteVolume || 0 })
         })
 
-        // 1.5 Calculate market stats
+        // 1.5 计算市场统计
         if (klineData.length > 1) {
           const latestKline = klineData[klineData.length - 1]
           const prevKline = klineData[klineData.length - 2]
 
-          // Price change: current candle close vs previous candle close
+          // 价格变化：当前 K 线收盘价对比上一根 K 线收盘价
           const priceChange = latestKline.close - prevKline.close
           const priceChangePercent = (priceChange / prevKline.close) * 100
 
@@ -572,7 +572,7 @@ export function AdvancedChart({
           })
         }
 
-        // 2. Display volume
+        // 2. 显示成交量
         if (volumeSeriesRef.current) {
           const volumeEnabled = indicators.find(i => i.id === 'volume')?.enabled
           if (volumeEnabled) {
@@ -583,15 +583,15 @@ export function AdvancedChart({
             }))
             volumeSeriesRef.current.setData(volumeData)
           } else {
-            // Clear data when volume is disabled
+            // 禁用成交量时清空数据
             volumeSeriesRef.current.setData([])
           }
         }
 
-        // 3. Add indicators
+        // 3. 添加指标
         updateIndicators(klineData)
 
-        // 4. Fetch and display order markers
+        // 4. 获取并显示订单标记
         if (traderID && candlestickSeriesRef.current) {
           console.log('[AdvancedChart] Starting to fetch orders...')
           const orders = await fetchOrders(traderID, symbol)
@@ -600,17 +600,17 @@ export function AdvancedChart({
           if (orders.length > 0) {
             console.log('[AdvancedChart] Creating markers from', orders.length, 'orders')
 
-            // Extract sorted kline time array
+            // 提取排序后的 K 线时间数组
             const klineTimes = klineData.map((k: any) => k.time as number)
             const klineMinTime = klineTimes[0] || 0
             const klineMaxTime = klineTimes[klineTimes.length - 1] || 0
             console.log('[AdvancedChart] Kline time range:', klineMinTime, '-', klineMaxTime, '(', klineTimes.length, 'candles)')
 
-            // Binary search: find the kline candle for the order time
-            // Return the largest kline time <= orderTime
+            // 二分查找：找到订单时间对应的 K 线
+            // 返回满足 kline time <= orderTime 的最大 K 线时间
             const findCandleTime = (orderTime: number): number | null => {
               if (orderTime < klineMinTime || orderTime > klineMaxTime) {
-                return null // Out of range
+                return null // 超出范围
               }
 
               let left = 0
@@ -628,11 +628,11 @@ export function AdvancedChart({
               return klineTimes[left]
             }
 
-            // Group orders by kline time
+            // 按 K 线时间分组订单
             const ordersByCandle = new Map<number, { buys: number; sells: number }>()
 
             orders.forEach(order => {
-              // Use binary search to find matching kline candle time
+              // 使用二分查找匹配 K 线时间
               const candleTime = findCandleTime(order.time)
 
               if (candleTime === null) {
@@ -650,7 +650,7 @@ export function AdvancedChart({
               ordersByCandle.set(candleTime, existing)
             })
 
-            // Create markers for each kline with orders
+            // 为每根有订单的 K 线创建 marker
             const markers: Array<{
               time: Time
               position: 'belowBar' | 'aboveBar'
@@ -661,7 +661,7 @@ export function AdvancedChart({
             }> = []
 
             ordersByCandle.forEach((counts, candleTime) => {
-              // Show buy markers (green, below bar)
+              // 显示买入标记（绿色，柱线下方）
               if (counts.buys > 0) {
                 markers.push({
                   time: candleTime as Time,
@@ -672,7 +672,7 @@ export function AdvancedChart({
                   size: 1,
                 })
               }
-              // Show sell markers (red, above bar)
+              // 显示卖出标记（红色，柱线上方）
               if (counts.sells > 0) {
                 markers.push({
                   time: candleTime as Time,
@@ -685,7 +685,7 @@ export function AdvancedChart({
               }
             })
 
-            // Sort by time (lightweight-charts requires chronological order)
+            // 按时间排序（lightweight-charts 要求时间顺序）
             markers.sort((a, b) => (a.time as number) - (b.time as number))
 
             console.log('[AdvancedChart] Valid markers:', markers.length, 'out of', orders.length)
@@ -694,17 +694,17 @@ export function AdvancedChart({
             console.log('[AdvancedChart] Markers data:', JSON.stringify(markers, null, 2))
 
             try {
-              // Store marker data for later toggle use
+              // 保存 marker 数据供后续切换开关使用
               currentMarkersDataRef.current = markers
 
-              // Using v5 API: createSeriesMarkers
+              // 使用 v5 API：createSeriesMarkers
               const markersToShow = showOrderMarkers ? markers : []
 
               if (seriesMarkersRef.current) {
-                // If already exists, update markers
+                // 如果已存在，更新 markers
                 seriesMarkersRef.current.setMarkers(markersToShow)
               } else {
-                // First time creating markers
+                // 首次创建 markers
                 seriesMarkersRef.current = createSeriesMarkers(candlestickSeriesRef.current, markersToShow)
               }
               console.log('[AdvancedChart] ✅ Markers updated! Count:', markersToShow.length, 'Visible:', showOrderMarkers)
@@ -728,7 +728,7 @@ export function AdvancedChart({
           })
         }
 
-        // Auto-fit view only on initial load, avoid jitter on refresh
+        // 仅在首次加载时自动适配视图，避免刷新抖动
         if (isInitialLoadRef.current) {
           chartRef.current?.timeScale().fitContent()
           isInitialLoadRef.current = false
@@ -741,26 +741,26 @@ export function AdvancedChart({
       }
     }
 
-    loadData(false) // Initial load
+    loadData(false) // 首次加载
 
-    // Real-time auto-refresh (every 5 seconds)
+    // 实时自动刷新（每 5 秒）
     const refreshInterval = setInterval(() => loadData(true), 5000)
     return () => clearInterval(refreshInterval)
   }, [symbol, interval, traderID, exchange])
 
-  // Refresh open order price lines separately (every 60s, avoid frequent exchange API calls)
+  // 单独刷新挂单价格线（每 60 秒，避免频繁调用交易所 API）
   useEffect(() => {
     if (!traderID || !candlestickSeriesRef.current) return
 
-    // Load open orders and display price lines
+    // 加载挂单并显示价格线
     const loadOpenOrders = async () => {
       try {
-        // Clear old price lines first
+        // 先清除旧价格线
         priceLinesRef.current.forEach(line => {
           try {
             candlestickSeriesRef.current?.removePriceLine(line)
           } catch (e) {
-            // Ignore clear error
+            // 忽略清除错误
           }
         })
         priceLinesRef.current = []
@@ -770,28 +770,28 @@ export function AdvancedChart({
 
         if (openOrders.length > 0 && candlestickSeriesRef.current) {
           openOrders.forEach(order => {
-            // Get trigger price (SL/TP use stop_price, limit orders use price)
+            // 获取触发价（SL/TP 使用 stop_price，限价单使用 price）
             const linePrice = order.stop_price > 0 ? order.stop_price : order.price
             if (linePrice <= 0) return
 
-            // Determine order type
+            // 判断订单类型
             const isStopLoss = order.type.includes('STOP') || order.type.includes('SL')
             const isTakeProfit = order.type.includes('TAKE_PROFIT') || order.type.includes('TP')
             const isLimit = order.type === 'LIMIT'
 
-            // Set price line style
-            let lineColor = '#E0483B' // Default vermilion
+            // 设置价格线样式
+            let lineColor = '#E0483B' // 默认朱红色
             const lineStyle = 2 // dashed
             let title = ''
 
             if (isStopLoss) {
-              lineColor = '#D6433A' // red - stop loss
+              lineColor = '#D6433A' // red —— 止损
               title = `SL ${order.quantity}`
             } else if (isTakeProfit) {
-              lineColor = '#2E8B57' // green - take profit
+              lineColor = '#2E8B57' // green —— 止盈
               title = `TP ${order.quantity}`
             } else if (isLimit) {
-              lineColor = '#E0483B' // vermilion - limit order
+              lineColor = '#E0483B' // vermilion —— 限价单
               title = `Limit ${order.side} ${order.quantity}`
             } else {
               title = `${order.type} ${order.quantity}`
@@ -817,10 +817,10 @@ export function AdvancedChart({
       }
     }
 
-    // Initial load (delay 1s to wait for chart initialization)
+    // 首次加载（延迟 1 秒等待图表初始化）
     const initialTimeout = setTimeout(loadOpenOrders, 1000)
 
-    // Refresh open orders every 60 seconds
+    // 每 60 秒刷新挂单
     const openOrdersInterval = setInterval(loadOpenOrders, 60000)
 
     return () => {
@@ -829,7 +829,7 @@ export function AdvancedChart({
     }
   }, [symbol, traderID])
 
-  // Handle order marker show/hide separately to avoid reloading data
+  // 单独处理订单标记显示/隐藏，避免重新加载数据
   useEffect(() => {
     if (!seriesMarkersRef.current) return
 
@@ -842,17 +842,17 @@ export function AdvancedChart({
     }
   }, [showOrderMarkers])
 
-  // Update indicators
+  // 更新指标
   const updateIndicators = (klineData: Kline[]) => {
     if (!chartRef.current) return
 
-    // Clear old indicators
+    // 清除旧指标
     indicatorSeriesRef.current.forEach(series => {
       chartRef.current?.removeSeries(series as any)
     })
     indicatorSeriesRef.current.clear()
 
-    // Add enabled indicators
+    // 添加已启用的指标
     indicators.forEach(indicator => {
       if (!indicator.enabled || !chartRef.current) return
 
@@ -907,7 +907,7 @@ export function AdvancedChart({
     })
   }
 
-  // Toggle indicator
+  // 切换指标
   const toggleIndicator = (id: string) => {
     setIndicators(prev =>
       prev.map(ind => (ind.id === id ? { ...ind, enabled: !ind.enabled } : ind))
@@ -927,14 +927,14 @@ export function AdvancedChart({
         flexDirection: 'column',
       }}
     >
-      {/* Compact Professional Header */}
+      {/* 紧凑的专业头部 */}
       <div
         className="flex items-center justify-between px-4 py-2"
         style={{ borderBottom: '1px solid rgba(26, 24, 19, 0.14)', background: '#F7F4EC', flexShrink: 0 }}
       >
-        {/* Left: Symbol Info + Price */}
+        {/* 左侧：symbol 信息 + 价格 */}
         <div className="flex items-center gap-4">
-          {/* Symbol & Interval */}
+          {/* symbol 与周期 */}
           <div className="flex items-center gap-2">
             <span className="text-sm font-bold text-nofx-text">{symbol}</span>
             <span className="text-[10px] px-1.5 py-0.5 rounded bg-nofx-bg-deeper text-nofx-text-muted">{interval}</span>
@@ -949,7 +949,7 @@ export function AdvancedChart({
             </span>
           </div>
 
-          {/* Price Display */}
+          {/* 价格显示 */}
           {marketStats && (
             <div className="flex items-center gap-3 pl-3 border-l border-[rgba(26,24,19,0.14)]">
               <span
@@ -971,7 +971,7 @@ export function AdvancedChart({
                 {marketStats.priceChange >= 0 ? '+' : ''}{marketStats.priceChangePercent.toFixed(2)}%
               </span>
 
-              {/* Compact H/L */}
+              {/* 紧凑最高/最低价 */}
               <div className="flex items-center gap-2 text-[11px] text-nofx-text-muted">
                 <span>H <span className="text-nofx-text">{marketStats.high.toFixed(2)}</span></span>
                 <span>L <span className="text-nofx-text">{marketStats.low.toFixed(2)}</span></span>
@@ -983,7 +983,7 @@ export function AdvancedChart({
           )}
         </div>
 
-        {/* Right: Controls */}
+        {/* 右侧：控制项 */}
         <div className="flex items-center gap-1.5">
           {loading && (
             <span className="text-[10px] text-nofx-gold animate-pulse mr-2">
@@ -1016,7 +1016,7 @@ export function AdvancedChart({
         </div>
       </div>
 
-      {/* Indicator panel - professional design */}
+      {/* 指标面板 —— 专业设计 */}
       {showIndicatorPanel && (
         <div
           className="absolute top-16 right-4 z-10 rounded-lg shadow-2xl backdrop-blur-sm"
@@ -1028,7 +1028,7 @@ export function AdvancedChart({
             overflowY: 'auto',
           }}
         >
-          {/* Title bar */}
+          {/* 标题栏 */}
           <div
             className="flex items-center justify-between px-4 py-3 border-b"
             style={{ borderColor: 'rgba(26, 24, 19, 0.14)' }}
@@ -1047,7 +1047,7 @@ export function AdvancedChart({
             </button>
           </div>
 
-          {/* Indicator list */}
+          {/* 指标列表 */}
           <div className="p-3 space-y-1">
             {indicators.map(indicator => (
               <label
@@ -1076,7 +1076,7 @@ export function AdvancedChart({
             ))}
           </div>
 
-          {/* Bottom hint */}
+          {/* 底部提示 */}
           <div
             className="px-4 py-2 text-xs text-nofx-text-muted border-t"
             style={{ borderColor: 'rgba(26, 24, 19, 0.14)' }}
@@ -1086,11 +1086,11 @@ export function AdvancedChart({
         </div>
       )}
 
-      {/* Chart container */}
+      {/* 图表容器 */}
       <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
         <div ref={chartContainerRef} style={{ height: '100%', width: '100%' }} />
 
-        {/* OHLC Tooltip */}
+        {/* OHLC 提示框 */}
         {tooltipData && (
           <div
             ref={tooltipRef}
@@ -1158,7 +1158,7 @@ export function AdvancedChart({
           </div>
         )}
 
-        {/* NOFX watermark */}
+        {/* NOFX 水印 */}
         <div
           style={{
             position: 'absolute',
@@ -1183,7 +1183,7 @@ export function AdvancedChart({
         </div>
       </div>
 
-      {/* Error message */}
+      {/* 错误消息 */}
       {error && (
         <div
           className="absolute inset-0 flex items-center justify-center"

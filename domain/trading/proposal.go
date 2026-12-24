@@ -1,5 +1,4 @@
-// Package trading contains canonical trading semantics that are independent of
-// LLM wire formats, exchange SDKs and persistence models.
+// trading 包包含独立于大模型协议格式、交易所 SDK 和持久化模型的规范交易语义。
 package trading
 
 import (
@@ -8,9 +7,8 @@ import (
 	"strings"
 )
 
-// Action is the stable serialized name used at prompt, API and audit
-// boundaries. Domain execution switches on concrete proposal types instead of
-// branching on these strings.
+// Action 是提示词、API 与审计边界使用的稳定序列化名称。
+// 领域执行按具体提议类型分派，不再根据这些字符串分支。
 type Action string
 
 const (
@@ -40,8 +38,7 @@ func ParseAction(value string) (Action, error) {
 	return a, nil
 }
 
-// PositionSide describes exposure direction. It is deliberately distinct from
-// order side (BUY/SELL), which belongs to an exchange order instruction.
+// PositionSide 描述仓位敞口方向，与属于交易所订单指令的 BUY/SELL 严格区分。
 type PositionSide string
 
 const (
@@ -55,8 +52,7 @@ func (s PositionSide) Valid() bool {
 
 func (s PositionSide) String() string { return string(s) }
 
-// Proposal is the sealed set of executable AI trading intents. The unexported
-// method prevents unrelated packages from adding unknown variants.
+// Proposal 是封闭的可执行 AI 交易意图集合，未导出方法可防止外部包添加未知变体。
 type Proposal interface {
 	Action() Action
 	Symbol() string
@@ -65,8 +61,7 @@ type Proposal interface {
 	proposal()
 }
 
-// OpenPositionInput is the protocol-neutral input used to construct an entry
-// proposal. Constructors reject invalid combinations before execution sees it.
+// OpenPositionInput 是构造开仓提议时使用的协议无关输入，构造器会在进入执行层前拒绝非法组合。
 type OpenPositionInput struct {
 	Symbol      string
 	Side        PositionSide
@@ -78,8 +73,7 @@ type OpenPositionInput struct {
 	Reasoning   string
 }
 
-// OpenPosition is a validated request to establish or add directional
-// exposure with an explicit risk boundary.
+// OpenPosition 是已校验的开仓或加仓请求，必须携带明确的风险边界。
 type OpenPosition struct {
 	symbol      string
 	side        PositionSide
@@ -146,8 +140,7 @@ func (p OpenPosition) WithSymbol(symbol string) OpenPosition {
 	return p
 }
 
-// WithSizing returns a policy-adjusted copy. It is intentionally the only
-// way execution sizing changes a proposal after construction.
+// WithSizing 返回经风控策略调整的副本，是构造后修改执行杠杆和名义价值的唯一受控方式。
 func (p OpenPosition) WithSizing(leverage int, notionalUSD float64) OpenPosition {
 	p.leverage = leverage
 	p.notionalUSD = notionalUSD
@@ -161,9 +154,8 @@ type ClosePositionInput struct {
 	Reasoning  string
 }
 
-// ClosePosition requests closing all exposure in one instrument and direction.
-// Quantity is deliberately absent: the authoritative position amount comes
-// from the exchange/local ledger at execution time.
+// ClosePosition 请求平掉单个交易对象和方向上的全部敞口。该类型刻意不携带数量，
+// 权威仓位数量在运行时从交易所或本地账本读取。
 type ClosePosition struct {
 	symbol     string
 	side       PositionSide
@@ -210,8 +202,7 @@ type HoldInput struct {
 	Reasoning  string
 }
 
-// Hold is a non-executable observation. Wait remains distinct in the wire/audit
-// contract, while both have no order effect.
+// Hold 是不产生订单的观察动作。Wait 在协议与审计中仍单独保留，两者均不会触发下单。
 type Hold struct {
 	symbol     string
 	wait       bool
@@ -247,8 +238,7 @@ func (p Hold) WithSymbol(symbol string) Hold {
 	return p
 }
 
-// RewriteSymbol canonicalizes a proposal symbol after strategy-universe
-// resolution without converting it back through a map or wire DTO.
+// RewriteSymbol 在解析策略候选范围后规范化提议符号，无需重新经过 map 或协议 DTO。
 func RewriteSymbol(p Proposal, symbol string) Proposal {
 	switch v := p.(type) {
 	case OpenPosition:

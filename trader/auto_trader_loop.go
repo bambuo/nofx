@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// runCycle runs one trading cycle (using AI full decision-making)
+// runCycle 运行一个交易周期（使用 AI 完整决策）
 func (at *AutoTrader) runCycle() error {
 	at.callCount++
 
@@ -22,7 +22,7 @@ func (at *AutoTrader) runCycle() error {
 	logger.Infof("⏰ %s - AI decision cycle #%d", time.Now().Format("2006-01-02 15:04:05"), at.callCount)
 	logger.Info(strings.Repeat("=", 70))
 
-	// 0. Check if trader is stopped (early exit to prevent trades after Stop() is called)
+	// 0. 检查交易员是否已停止（提前退出，防止调用 Stop() 后交易）
 	at.isRunningMutex.RLock()
 	running := at.isRunning
 	at.isRunningMutex.RUnlock()
@@ -37,13 +37,13 @@ func (at *AutoTrader) runCycle() error {
 		at.logWarnf("⚠️ Strategy refresh failed, using current in-memory config: %v", err)
 	}
 
-	// Create decision record
+	// 创建决策记录
 	record := &store.DecisionRecord{
 		ExecutionLog: []string{},
 		Success:      true,
 	}
 
-	// 1. Check if trading needs to be stopped
+	// 1. 检查是否需要停止交易
 	if time.Now().Before(at.stopUntil) {
 		remaining := at.stopUntil.Sub(time.Now())
 		at.logWarnf("⏸ Risk control: Trading paused, remaining %.0f minutes", remaining.Minutes())
@@ -55,14 +55,14 @@ func (at *AutoTrader) runCycle() error {
 		return nil
 	}
 
-	// 2. Reset daily P&L (reset every day)
+	// 2. 重置当日盈亏（每天重置）
 	if time.Since(at.lastResetTime) > 24*time.Hour {
 		at.dailyPnL = 0
 		at.lastResetTime = time.Now()
 		logger.Info("📅 Daily P&L reset")
 	}
 
-	// 4. Collect trading context
+	// 4. 收集交易上下文
 	ctx, err := at.buildTradingContext()
 	if err != nil {
 		at.logErrorf("failed to build trading context: %v", err)
@@ -74,14 +74,14 @@ func (at *AutoTrader) runCycle() error {
 		return fmt.Errorf("failed to build trading context: %w", err)
 	}
 
-	// Save equity snapshot independently (decoupled from AI decision, used for drawing profit curve)
-	// NOTE: Must be called BEFORE candidate coins check to ensure equity is always recorded
+	// 独立保存净值快照（与 AI 决策解耦，用于绘制收益曲线）
+	// 注意：必须在检查候选币种前调用，确保净值始终被记录
 	at.saveEquitySnapshot(ctx)
 
-	// If no candidate coins available, log but do not error
+	// 如果没有可用候选币种，记录日志但不报错
 	if len(ctx.CandidateCoins) == 0 {
 		at.logInfof("ℹ️ No candidate coins available, skipping this cycle")
-		record.Success = true // Not an error, just no candidate coins
+		record.Success = true // 不是错误，只是暂无候选币种
 		record.ExecutionLog = append(record.ExecutionLog, "No candidate coins available, cycle skipped")
 		record.AccountState = store.AccountSnapshot{
 			TotalBalance:          ctx.Account.TotalEquity,
@@ -104,7 +104,7 @@ func (at *AutoTrader) runCycle() error {
 	at.logInfof("📊 Account equity: %.2f USDT | Available: %.2f USDT | Positions: %d",
 		ctx.Account.TotalEquity, ctx.Account.AvailableBalance, ctx.Account.PositionCount)
 
-	// 5. Use strategy engine to call AI for decision
+	// 5. 使用策略引擎调用 AI 决策
 	at.logInfof("🤖 Requesting AI analysis and decision... [Strategy Engine]")
 	aiDecision, err := kernel.GetFullDecisionWithStrategy(ctx, at.mcpClient, at.strategyEngine, "balanced")
 
@@ -115,12 +115,12 @@ func (at *AutoTrader) runCycle() error {
 			fmt.Sprintf("AI call duration: %d ms", record.AIRequestDurationMs))
 	}
 
-	// Save chain of thought, decisions, and input prompt even if there's an error (for debugging)
+	// 即使出错也保存思维链、决策和输入提示词（用于调试）
 	if aiDecision != nil {
-		record.SystemPrompt = aiDecision.SystemPrompt // Save system prompt
+		record.SystemPrompt = aiDecision.SystemPrompt // 保存系统提示词
 		record.InputPrompt = aiDecision.UserPrompt
 		record.CoTTrace = aiDecision.CoTTrace
-		record.RawResponse = aiDecision.RawResponse // Save raw AI response for debugging
+		record.RawResponse = aiDecision.RawResponse // 保存原始 AI 响应以供调试
 		if len(aiDecision.Decisions) > 0 {
 			decisionJSON, _ := json.MarshalIndent(aiDecision.Decisions, "", "  ")
 			record.DecisionJSON = string(decisionJSON)
@@ -132,7 +132,7 @@ func (at *AutoTrader) runCycle() error {
 		record.Success = false
 		record.ErrorMessage = fmt.Sprintf("Failed to get AI decision: %v", err)
 
-		// Activate safe mode after 3 consecutive failures
+		// 连续失败 3 次后启用安全模式
 		if at.consecutiveAIFailures >= 3 && !at.safeMode {
 			at.safeMode = true
 			at.safeModeReason = fmt.Sprintf("AI failed %d consecutive times: %v", at.consecutiveAIFailures, err)
@@ -141,7 +141,7 @@ func (at *AutoTrader) runCycle() error {
 			at.logErrorf("🛡️ Action: Will keep trying AI each cycle. Safe mode auto-deactivates when AI recovers.")
 		}
 
-		// Print system prompt and AI chain of thought (output even with errors for debugging)
+		// 输出系统提示词和 AI 思维链（即使出错也输出以便调试）
 		if aiDecision != nil {
 			logger.Info("\n" + strings.Repeat("=", 70) + "\n")
 			logger.Infof("📋 System prompt (error case)")
@@ -162,7 +162,7 @@ func (at *AutoTrader) runCycle() error {
 			at.logWarnf("⚠ Failed to save decision record: %v", saveErr)
 		}
 
-		// In safe mode, don't return error — keep the loop running to retry next cycle
+		// 安全模式下不返回错误 —— 保持循环运行，下周期重试
 		if at.safeMode {
 			at.logWarnf("🛡️ Safe mode: skipping this cycle, will retry in %v", at.config.ScanInterval)
 			return nil
@@ -171,7 +171,7 @@ func (at *AutoTrader) runCycle() error {
 		return fmt.Errorf("failed to get AI decision: %w", err)
 	}
 
-	// AI succeeded — reset failure counter and deactivate safe mode
+	// AI 成功 —— 重置失败计数器并停用安全模式
 	if at.consecutiveAIFailures > 0 {
 		at.logInfof("✅ AI recovered after %d consecutive failures", at.consecutiveAIFailures)
 	}
@@ -182,39 +182,39 @@ func (at *AutoTrader) runCycle() error {
 		at.safeModeReason = ""
 	}
 
-	// // 5. Print system prompt
-	// logger.Infof("\n" + strings.Repeat("=", 70))
-	// logger.Infof("📋 System prompt [template: %s]", at.systemPromptTemplate)
-	// logger.Info(strings.Repeat("=", 70))
-	// logger.Info(decision.SystemPrompt)
-	// logger.Infof(strings.Repeat("=", 70) + "\n")
+	// // 旧停用代码：5. 输出系统提示词
+	// 旧停用代码：logger.Infof("\n" + strings.Repeat("=", 70))
+	// 旧停用代码：logger.Infof("📋 System prompt [template: %s]", at.systemPromptTemplate)
+	// 旧停用代码：logger.Info(strings.Repeat("=", 70))
+	// 旧停用代码：logger.Info(decision.SystemPrompt)
+	// 旧停用代码：logger.Infof(strings.Repeat("=", 70) + "\n")
 
-	// 6. Print AI chain of thought
-	// logger.Infof("\n" + strings.Repeat("-", 70))
-	// logger.Info("💭 AI chain of thought analysis:")
-	// logger.Info(strings.Repeat("-", 70))
-	// logger.Info(decision.CoTTrace)
-	// logger.Infof(strings.Repeat("-", 70) + "\n")
+	// 6. 输出 AI 思维链
+	// 旧停用代码：logger.Infof("\n" + strings.Repeat("-", 70))
+	// 旧停用代码：logger.Info("💭 AI chain of thought analysis:")
+	// 旧停用代码：logger.Info(strings.Repeat("-", 70))
+	// 旧停用代码：logger.Info(decision.CoTTrace)
+	// 旧停用代码：logger.Infof(strings.Repeat("-", 70) + "\n")
 
-	// 7. Print AI decisions
-	// logger.Infof("📋 AI decision list (%d items):\n", len(kernel.Decisions))
-	// for i, d := range kernel.Decisions {
-	//     logger.Infof("  [%d] %s: %s - %s", i+1, d.Symbol, d.Action, d.Reasoning)
-	//     if d.Action == "open_long" || d.Action == "open_short" {
-	//        logger.Infof("      Leverage: %dx | Position: %.2f USDT | Stop loss: %.4f | Take profit: %.4f",
-	//           d.Leverage, d.PositionSizeUSD, d.StopLoss, d.TakeProfit)
+	// 7. 输出 AI 决策
+	// 旧停用代码：logger.Infof("📋 AI decision list (%d items):\n", len(kernel.Decisions))
+	// 旧停用代码：for i, d := range kernel.Decisions {
+	//     旧停用代码：logger.Infof("  [%d] %s: %s - %s", i+1, d.Symbol, d.Action, d.Reasoning)
+	//     旧停用代码：if d.Action == "open_long" || d.Action == "open_short" {
+	//        旧停用代码：logger.Infof("      Leverage: %dx | Position: %.2f USDT | Stop loss: %.4f | Take profit: %.4f",
+	//           旧停用代码：d.Leverage, d.PositionSizeUSD, d.StopLoss, d.TakeProfit)
 	//     }
 	// }
 	logger.Info()
 	logger.Info(strings.Repeat("-", 70))
-	// 8. Sort decisions: ensure close positions first, then open positions (prevent position stacking overflow)
+	// 8. 排序决策：确保先平仓再开仓（防止仓位叠加溢出）
 	logger.Info(strings.Repeat("-", 70))
 
 	if len(aiDecision.Proposals) != len(aiDecision.Decisions) {
 		return fmt.Errorf("AI decision contained %d wire decisions but %d validated proposals", len(aiDecision.Decisions), len(aiDecision.Proposals))
 	}
 
-	// 8. Sort proposals: close first, then open, finally hold/wait.
+	// 8. 排序提议：先平仓，再开仓，最后 hold/wait。
 	sortedProposals := tradingdomain.SortProposals(aiDecision.Proposals)
 	sortedProposals = at.filterProposalsToStrategyUniverse(sortedProposals, ctx)
 
@@ -224,7 +224,7 @@ func (at *AutoTrader) runCycle() error {
 	}
 	logger.Info()
 
-	// Check if trader is stopped before executing any decisions (prevent trades after Stop())
+	// 执行任何决策前检查交易员是否已停止（防止 Stop() 后交易）
 	at.isRunningMutex.RLock()
 	running = at.isRunning
 	at.isRunningMutex.RUnlock()
@@ -233,7 +233,7 @@ func (at *AutoTrader) runCycle() error {
 		return nil
 	}
 
-	// Safe mode: filter out open positions, only allow close/hold
+	// 安全模式：过滤开仓，仅允许平仓/持有
 	if at.safeMode {
 		filtered := make([]tradingdomain.Proposal, 0, len(sortedProposals))
 		for _, proposal := range sortedProposals {
@@ -249,11 +249,11 @@ func (at *AutoTrader) runCycle() error {
 		}
 	}
 
-	// Execute decisions and record results. Trade throttle is applied here,
-	// immediately before order placement, so AI churn cannot become live orders.
+	// 执行决策并记录结果。交易节流在此处应用，
+	// 紧邻下单之前，因此 AI 频繁变更不会直接变成实盘订单。
 	opensAllowedThisCycle := 0
 	for _, proposal := range sortedProposals {
-		// Check if trader is stopped before each decision (allow immediate stop during execution)
+		// 每个决策前检查交易员是否已停止（允许执行过程中立即停止）
 		at.isRunningMutex.RLock()
 		running = at.isRunning
 		at.isRunningMutex.RUnlock()
@@ -282,14 +282,14 @@ func (at *AutoTrader) runCycle() error {
 		} else {
 			actionRecord.Success = true
 			record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("✓ %s %s succeeded", proposal.Symbol(), proposal.Action()))
-			// Brief delay after successful execution
+			// 成功执行后短暂延迟
 			time.Sleep(1 * time.Second)
 		}
 
 		record.Decisions = append(record.Decisions, actionRecord)
 	}
 
-	// 9. Save decision record
+	// 9. 保存决策记录
 	if err := at.saveDecision(record); err != nil {
 		at.logWarnf("⚠ Failed to save decision record: %v", err)
 	}
@@ -301,27 +301,27 @@ func normalizeUniverseSymbol(symbol string) string {
 	return market.Normalize(strings.TrimSpace(symbol))
 }
 
-// universeBaseKey returns the bare base ticker used for fuzzy candidate
-// matching. The AI sometimes echoes a candidate as "QNTUSDC", "QNT-USDC",
-// "QNTUSDT", or even just "QNT" instead of the canonical "xyz:QNT" we
-// supplied in the prompt. All of those resolve to the same Hyperliquid
-// instrument, so we accept any of them when the base matches an allowed
-// candidate's base.
+// universeBaseKey 返回用于模糊候选匹配的裸基础代码。
+// AI 有时会把候选项返回为 "QNTUSDC"、"QNT-USDC"、
+// "QNTUSDT"，甚至仅返回 "QNT"，而不是我们在提示词中提供的
+// 规范形式 "xyz:QNT"。它们都对应同一个 Hyperliquid
+// 标的，因此只要基础代码匹配允许候选的基础代码，
+// 我们接受任一种写法。
 func universeBaseKey(symbol string) string {
 	s := strings.ToUpper(strings.TrimSpace(symbol))
 	if s == "" {
 		return ""
 	}
-	// Drop any xyz:/XYZ: prefix.
+	// 去掉任意 xyz:/XYZ: 前缀。
 	s = strings.TrimPrefix(s, "XYZ:")
-	// Drop common quote suffixes in order of specificity.
+	// 按明确程度依次去掉常见计价后缀。
 	for _, suf := range []string{"-USDC", "-USDT", "USDC", "USDT", "USD"} {
 		if strings.HasSuffix(s, suf) && len(s) > len(suf) {
 			s = strings.TrimSuffix(s, suf)
 			break
 		}
 	}
-	// Normalize alias (TESLA -> TSLA, ROBINHOOD -> HOOD, etc.).
+	// 规范化别名（TESLA -> TSLA、ROBINHOOD -> HOOD 等）。
 	return hyperliquid.NormalizeXYZAlias(s)
 }
 
@@ -385,9 +385,9 @@ func (at *AutoTrader) filterProposalsToStrategyUniverse(proposals []tradingdomai
 			continue
 		}
 
-		// Fall back to base-level match so AI outputs like "QNTUSDC" still
-		// resolve to candidate "xyz:QNT". Rewrite the decision's symbol to
-		// the canonical form so downstream order placement works.
+		// 回退到基础代码匹配，使 "QNTUSDC" 等 AI 输出仍能
+		// 解析为候选 "xyz:QNT"。将决策的 symbol 重写为
+		// 规范形式，以便下游下单正常工作。
 		if base := universeBaseKey(proposal.Symbol()); base != "" {
 			if allowedBases[base] || positionBases[base] {
 				if canonical := canonicalUniverseSymbolForBase(ctx, base); canonical != "" {
@@ -407,9 +407,9 @@ func (at *AutoTrader) filterProposalsToStrategyUniverse(proposals []tradingdomai
 	return filtered
 }
 
-// canonicalUniverseSymbolForBase finds the canonical candidate or position
-// symbol that has the given base. Used to rewrite an AI decision's symbol
-// (e.g. "QNTUSDC") to the form our order pipeline expects ("xyz:QNT").
+// canonicalUniverseSymbolForBase 查找具有指定基础代码的规范候选或仓位
+// symbol，用于将 AI 决策的 symbol（例如 "QNTUSDC"）重写为
+// 订单管道期望的形式（"xyz:QNT"）。
 func canonicalUniverseSymbolForBase(ctx *kernel.Context, base string) string {
 	for _, coin := range ctx.CandidateCoins {
 		if universeBaseKey(coin.Symbol) == base {
@@ -424,9 +424,9 @@ func canonicalUniverseSymbolForBase(ctx *kernel.Context, base string) string {
 	return ""
 }
 
-// buildTradingContext builds trading context
+// buildTradingContext 构建交易上下文
 func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
-	// 1. Get canonical account and position snapshots from the execution port.
+	// 1. 从执行端口获取规范账户和仓位快照。
 	account, err := at.executionVenue().AccountSnapshot(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("failed to get account balance: %w", err)
@@ -498,14 +498,14 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		}
 	}
 
-	// 3. Use strategy engine to get candidate coins (must have strategy engine)
+	// 3. 使用策略引擎获取候选币种（必须有策略引擎）
 	var candidateCoins []kernel.CandidateCoin
 	if at.strategyEngine == nil {
 		at.logWarnf("⚠️ No strategy engine configured, skipping candidate coins")
 	} else {
 		coins, err := at.strategyEngine.GetCandidateCoins()
 		if err != nil {
-			// Log warning but don't fail - equity snapshot should still be saved
+			// 记录警告但不失败 —— 净值快照仍应保存
 			at.logWarnf("⚠️ Failed to get candidate coins: %v (will use empty list)", err)
 		} else {
 			candidateCoins = coins
@@ -513,7 +513,7 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		}
 	}
 
-	// 4. Calculate total P&L
+	// 4. 计算总盈亏
 	totalPnL := totalEquity - at.initialBalance
 	totalPnLPct := 0.0
 	if at.initialBalance > 0 {
@@ -525,13 +525,13 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		marginUsedPct = (totalMarginUsed / totalEquity) * 100
 	}
 
-	// 5. Get leverage from strategy config
+	// 5. 从策略配置获取杠杆
 	strategyConfig := at.strategyEngine.GetConfig()
 	btcEthLeverage := strategyConfig.RiskControl.BTCETHMaxLeverage
 	altcoinLeverage := strategyConfig.RiskControl.AltcoinMaxLeverage
 	logger.Infof("📋 [%s] Strategy leverage config: BTC/ETH=%dx, Altcoin=%dx", at.name, btcEthLeverage, altcoinLeverage)
 
-	// 6. Build context
+	// 6. 构建上下文
 	ctx := &kernel.Context{
 		CurrentTime:     time.Now().UTC().Format("2006-01-02 15:04:05 UTC"),
 		RuntimeMinutes:  int(time.Since(at.startTime).Minutes()),
@@ -552,16 +552,16 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 		CandidateCoins: candidateCoins,
 	}
 
-	// 7. Add recent closed trades (if store is available)
+	// 7. 添加近期已平仓交易（如果 store 可用）
 	if at.store != nil {
-		// Get recent 10 closed trades for AI context
+		// 获取最近 10 笔已平仓交易作为 AI 上下文
 		recentTrades, err := at.store.Position().GetRecentTrades(at.id, 10)
 		if err != nil {
 			at.logWarnf("⚠️ Failed to get recent trades: %v", err)
 		} else {
 			logger.Infof("📊 [%s] Found %d recent closed trades for AI context", at.name, len(recentTrades))
 			for _, trade := range recentTrades {
-				// Convert Unix timestamps to formatted strings for AI readability
+				// 将 Unix 时间戳转换为格式化字符串，提升 AI 可读性
 				entryTimeStr := ""
 				if trade.EntryTime > 0 {
 					entryTimeStr = time.Unix(trade.EntryTime, 0).UTC().Format("01-02 15:04 UTC")
@@ -584,7 +584,7 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 				})
 			}
 		}
-		// Get trading statistics for AI context
+		// 获取交易统计作为 AI 上下文
 		stats, err := at.store.Position().GetFullStats(at.id)
 		if err != nil {
 			at.logWarnf("⚠️ Failed to get trading stats: %v", err)

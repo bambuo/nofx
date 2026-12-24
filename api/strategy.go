@@ -16,7 +16,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// validateStrategyConfig validates strategy configuration and returns warnings
+// validateStrategyConfig 校验策略配置并返回警告
 func validateStrategyConfig(config *store.StrategyConfig) []string {
 	return nil
 }
@@ -32,7 +32,7 @@ func attachPublishConfig(config *store.StrategyConfig, strategy *store.Strategy)
 	}
 }
 
-// handleEstimateTokens estimates token usage for a strategy config (no auth required, pure computation)
+// handleEstimateTokens 估算策略配置的 token 用量（无需认证，纯计算）
 func (s *Server) handleEstimateTokens(c *gin.Context) {
 	var req struct {
 		Config store.StrategyConfig `json:"config" binding:"required"`
@@ -46,7 +46,7 @@ func (s *Server) handleEstimateTokens(c *gin.Context) {
 	c.JSON(http.StatusOK, estimate)
 }
 
-// handlePublicStrategies Get public strategies for strategy market (no auth required)
+// handlePublicStrategies 获取策略市场的公开策略（无需认证）
 func (s *Server) handlePublicStrategies(c *gin.Context) {
 	strategies, err := s.store.Strategy().ListPublic()
 	if err != nil {
@@ -54,21 +54,21 @@ func (s *Server) handlePublicStrategies(c *gin.Context) {
 		return
 	}
 
-	// Convert to frontend format with visibility control
+	// 按可见性控制转换为前端格式
 	result := make([]gin.H, 0, len(strategies))
 	for _, st := range strategies {
 		item := gin.H{
 			"id":             st.ID,
 			"name":           st.Name,
 			"description":    st.Description,
-			"author_email":   "", // Will be filled if we have user info
+			"author_email":   "", // 如果有用户信息则填充
 			"is_public":      st.IsPublic,
 			"config_visible": st.ConfigVisible,
 			"created_at":     st.CreatedAt,
 			"updated_at":     st.UpdatedAt,
 		}
 
-		// Only include config if config_visible is true
+		// 仅当 config_visible 为 true 时包含 config
 		if st.ConfigVisible {
 			var config store.StrategyConfig
 			json.Unmarshal([]byte(st.Config), &config)
@@ -84,7 +84,7 @@ func (s *Server) handlePublicStrategies(c *gin.Context) {
 	})
 }
 
-// handleGetStrategies Get strategy list
+// handleGetStrategies 获取策略列表
 func (s *Server) handleGetStrategies(c *gin.Context) {
 	userID := c.GetString("user_id")
 	if userID == "" {
@@ -106,7 +106,7 @@ func (s *Server) handleGetStrategies(c *gin.Context) {
 		return
 	}
 
-	// Convert to frontend format
+	// 转换为前端格式
 	result := make([]gin.H, 0, len(strategies))
 	for _, st := range strategies {
 		var config store.StrategyConfig
@@ -132,7 +132,7 @@ func (s *Server) handleGetStrategies(c *gin.Context) {
 	})
 }
 
-// handleGetStrategy Get single strategy
+// handleGetStrategy 获取单个策略
 func (s *Server) handleGetStrategy(c *gin.Context) {
 	userID := c.GetString("user_id")
 	strategyID := c.Param("id")
@@ -164,8 +164,8 @@ func (s *Server) handleGetStrategy(c *gin.Context) {
 	})
 }
 
-// handleCreateStrategy Create strategy.
-// If "config" is omitted from the request body, the system default config is used automatically.
+// handleCreateStrategy 创建策略。
+// 如果请求体省略 "config"，自动使用系统默认配置。
 func (s *Server) handleCreateStrategy(c *gin.Context) {
 	userID := c.GetString("user_id")
 	if userID == "" {
@@ -176,8 +176,8 @@ func (s *Server) handleCreateStrategy(c *gin.Context) {
 	var req struct {
 		Name          string                `json:"name" binding:"required"`
 		Description   string                `json:"description"`
-		Lang          string                `json:"lang"`   // "zh" or "en", used when config is omitted
-		Config        *store.StrategyConfig `json:"config"` // optional — uses default if omitted
+		Lang          string                `json:"lang"`   // "zh" 或 "en"，省略 config 时使用
+		Config        *store.StrategyConfig `json:"config"` // 可选 —— 省略时使用默认值
 		IsPublic      bool                  `json:"is_public"`
 		ConfigVisible bool                  `json:"config_visible"`
 	}
@@ -187,7 +187,7 @@ func (s *Server) handleCreateStrategy(c *gin.Context) {
 		return
 	}
 
-	// Use default config when none provided
+	// 未提供配置时使用默认配置
 	if req.Config == nil {
 		lang := req.Lang
 		if lang == "" {
@@ -214,7 +214,7 @@ func (s *Server) handleCreateStrategy(c *gin.Context) {
 		ConfigVisible: configVisible,
 	}
 
-	// Serialize configuration
+	// 序列化配置
 	configJSON, err := json.Marshal(req.Config)
 	if err != nil {
 		SafeInternalError(c, "Serialize configuration", err)
@@ -229,7 +229,7 @@ func (s *Server) handleCreateStrategy(c *gin.Context) {
 		IsActive:    false,
 		IsDefault:   false,
 		IsPublic:    isPublic,
-		// Existing default is true; keep that behavior when no explicit publish config is sent.
+		// 现有默认值为 true；未发送明确发布配置时保持该行为。
 		ConfigVisible: configVisible || !hadPublishConfig,
 		Config:        string(configJSON),
 	}
@@ -239,7 +239,7 @@ func (s *Server) handleCreateStrategy(c *gin.Context) {
 		return
 	}
 
-	// Validate configuration and collect warnings
+	// 校验配置并收集警告
 	warnings := validateStrategyConfig(req.Config)
 	warnings = append(warnings, store.StrategyClampWarnings(beforeClamp, *req.Config, req.Config.Language)...)
 
@@ -254,10 +254,10 @@ func (s *Server) handleCreateStrategy(c *gin.Context) {
 	c.JSON(http.StatusOK, response)
 }
 
-// handleUpdateStrategy Update strategy.
-// The incoming config is merged with the existing one: top-level sections present in the
-// request overwrite the corresponding existing sections; absent sections are preserved.
-// This prevents partial updates from zeroing out unmentioned fields.
+// handleUpdateStrategy 更新策略。
+// 传入配置与现有配置合并：请求中出现的顶层分区会覆盖
+// 对应的现有分区；未出现的分区保持不变。
+// 这可防止部分更新将未提及的字段清零。
 func (s *Server) handleUpdateStrategy(c *gin.Context) {
 	userID := c.GetString("user_id")
 	strategyID := c.Param("id")
@@ -267,7 +267,7 @@ func (s *Server) handleUpdateStrategy(c *gin.Context) {
 		return
 	}
 
-	// Check if it's a system default strategy
+	// 检查是否为系统默认策略
 	existing, err := s.store.Strategy().Get(userID, strategyID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Strategy not found"})
@@ -281,7 +281,7 @@ func (s *Server) handleUpdateStrategy(c *gin.Context) {
 	var req struct {
 		Name          string          `json:"name"`
 		Description   string          `json:"description"`
-		Config        json.RawMessage `json:"config"` // raw JSON so we can merge
+		Config        json.RawMessage `json:"config"` // 使用原始 JSON 以便合并
 		IsPublic      bool            `json:"is_public"`
 		ConfigVisible bool            `json:"config_visible"`
 	}
@@ -291,14 +291,14 @@ func (s *Server) handleUpdateStrategy(c *gin.Context) {
 		return
 	}
 
-	// Start with the existing config as base — preserves all unmentioned fields.
+	// 以现有配置为基础 —— 保留所有未提及字段。
 	var mergedConfig store.StrategyConfig
 	if err := json.Unmarshal([]byte(existing.Config), &mergedConfig); err != nil {
-		// If existing config is corrupt, start from zero
+		// 如果现有配置损坏，从零开始
 		mergedConfig = store.StrategyConfig{}
 	}
 
-	// Apply incoming config on top while preserving nested fields that were not sent.
+	// 在保留未发送嵌套字段的同时叠加传入配置。
 	if len(req.Config) > 0 && string(req.Config) != "null" {
 		var patch map[string]any
 		if err := json.Unmarshal(req.Config, &patch); err != nil {
@@ -318,7 +318,7 @@ func (s *Server) handleUpdateStrategy(c *gin.Context) {
 		return
 	}
 
-	// Preserve existing name/description when not supplied
+	// 未提供名称/描述时保留现有值
 	name := req.Name
 	if name == "" {
 		name = existing.Name
@@ -349,7 +349,7 @@ func (s *Server) handleUpdateStrategy(c *gin.Context) {
 		return
 	}
 
-	// Token overflow check — block save if all models exceed context limits
+	// Token 溢出检查 —— 如果所有模型都超出上下文上限则阻止保存
 	if mergedConfig.StrategyType == "" || mergedConfig.StrategyType == "ai_trading" {
 		estimate := mergedConfig.EstimateTokens()
 		allExceed := true
@@ -368,7 +368,7 @@ func (s *Server) handleUpdateStrategy(c *gin.Context) {
 		}
 	}
 
-	// Validate merged configuration and collect warnings
+	// 校验合并后的配置并收集警告
 	warnings := validateStrategyConfig(&mergedConfig)
 	warnings = append(warnings, store.StrategyClampWarnings(beforeClamp, mergedConfig, mergedConfig.Language)...)
 
@@ -380,7 +380,7 @@ func (s *Server) handleUpdateStrategy(c *gin.Context) {
 	c.JSON(http.StatusOK, response)
 }
 
-// handleDeleteStrategy Delete strategy
+// handleDeleteStrategy 删除策略
 func (s *Server) handleDeleteStrategy(c *gin.Context) {
 	userID := c.GetString("user_id")
 	strategyID := c.Param("id")
@@ -398,7 +398,7 @@ func (s *Server) handleDeleteStrategy(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Strategy deleted successfully"})
 }
 
-// handleActivateStrategy Activate strategy
+// handleActivateStrategy 激活策略
 func (s *Server) handleActivateStrategy(c *gin.Context) {
 	userID := c.GetString("user_id")
 	strategyID := c.Param("id")
@@ -416,7 +416,7 @@ func (s *Server) handleActivateStrategy(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Strategy activated successfully"})
 }
 
-// handleDuplicateStrategy Duplicate strategy
+// handleDuplicateStrategy 复制策略
 func (s *Server) handleDuplicateStrategy(c *gin.Context) {
 	userID := c.GetString("user_id")
 	sourceID := c.Param("id")
@@ -447,7 +447,7 @@ func (s *Server) handleDuplicateStrategy(c *gin.Context) {
 	})
 }
 
-// handleGetActiveStrategy Get currently active strategy
+// handleGetActiveStrategy 获取当前激活的策略
 func (s *Server) handleGetActiveStrategy(c *gin.Context) {
 	userID := c.GetString("user_id")
 
@@ -478,20 +478,20 @@ func (s *Server) handleGetActiveStrategy(c *gin.Context) {
 	})
 }
 
-// handleGetDefaultStrategyConfig Get default strategy configuration template
+// handleGetDefaultStrategyConfig 获取默认策略配置模板
 func (s *Server) handleGetDefaultStrategyConfig(c *gin.Context) {
-	// Get language from query parameter, default to "en"
+	// 从查询参数获取语言，默认 "en"
 	lang := c.Query("lang")
 	if lang != "zh" {
 		lang = "en"
 	}
 
-	// Return default configuration with i18n support
+	// 返回支持 i18n 的默认配置
 	defaultConfig := store.GetDefaultStrategyConfig(lang)
 	c.JSON(http.StatusOK, defaultConfig)
 }
 
-// handlePreviewPrompt Preview prompt generated by strategy
+// handlePreviewPrompt 预览策略生成的提示词
 func (s *Server) handlePreviewPrompt(c *gin.Context) {
 	userID := c.GetString("user_id")
 	if userID == "" {
@@ -510,18 +510,18 @@ func (s *Server) handlePreviewPrompt(c *gin.Context) {
 		return
 	}
 
-	// Use default values
+	// 使用默认值
 	if req.AccountEquity <= 0 {
-		req.AccountEquity = 1000.0 // Default simulated account equity
+		req.AccountEquity = 1000.0 // 默认模拟账户净值
 	}
 	if req.PromptVariant == "" {
 		req.PromptVariant = "balanced"
 	}
 
-	// Create strategy engine to build prompt
+	// 创建策略引擎以构建提示词
 	engine := kernel.NewStrategyEngine(&req.Config)
 
-	// Build system prompt (using built-in method from strategy engine)
+	// 构建系统提示词（使用策略引擎的内置方法）
 	systemPrompt := engine.BuildSystemPrompt(
 		req.AccountEquity,
 		req.PromptVariant,
@@ -540,7 +540,7 @@ func (s *Server) handlePreviewPrompt(c *gin.Context) {
 	})
 }
 
-// handleStrategyTestRun AI test run (does not execute trades, only returns AI analysis results)
+// handleStrategyTestRun AI 测试运行（不执行交易，只返回 AI 分析结果）
 func (s *Server) handleStrategyTestRun(c *gin.Context) {
 	userID := c.GetString("user_id")
 	if userID == "" {
@@ -564,10 +564,10 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 		req.PromptVariant = "balanced"
 	}
 
-	// Create strategy engine to build prompt
+	// 创建策略引擎以构建提示词
 	engine := kernel.NewStrategyEngine(&req.Config)
 
-	// Get candidate coins
+	// 获取候选币种
 	candidates, err := engine.GetCandidateCoins()
 	if err != nil {
 		logger.Errorf("[API Error] Failed to get candidate coins: %v", err)
@@ -578,14 +578,14 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 		return
 	}
 
-	// Get timeframe configuration
+	// 获取时间周期配置
 	timeframes := req.Config.Indicators.Klines.SelectedTimeframes
 	primaryTimeframe := req.Config.Indicators.Klines.PrimaryTimeframe
 	klineCount := req.Config.Indicators.Klines.PrimaryCount
 
-	// If no timeframes selected, use default values
+	// 如果未选择时间周期，使用默认值
 	if len(timeframes) == 0 {
-		// Backward compatibility: use primary and longer timeframes
+		// 向后兼容：使用主时间周期和较长时间周期
 		if primaryTimeframe != "" {
 			timeframes = append(timeframes, primaryTimeframe)
 		} else {
@@ -604,19 +604,19 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 
 	fmt.Printf("📊 Using timeframes: %v, primary: %s, kline count: %d\n", timeframes, primaryTimeframe, klineCount)
 
-	// Get real market data (using multiple timeframes)
+	// 获取真实市场数据（使用多个时间周期）
 	marketDataMap := make(map[string]*market.Data)
 	for _, coin := range candidates {
 		data, err := market.GetWithTimeframes(coin.Symbol, timeframes, primaryTimeframe, klineCount)
 		if err != nil {
-			// If getting data for a coin fails, log but continue
+			// 如果获取某个币种数据失败，记录日志但继续
 			fmt.Printf("⚠️  Failed to get market data for %s: %v\n", coin.Symbol, err)
 			continue
 		}
 		marketDataMap[coin.Symbol] = data
 	}
 
-	// Build real context (for generating User Prompt)
+	// 构建真实上下文（用于生成用户提示词）
 	testContext := &kernel.Context{
 		CurrentTime:    time.Now().UTC().Format("2006-01-02 15:04:05 UTC"),
 		RuntimeMinutes: 0,
@@ -637,13 +637,13 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 		MarketDataMap:  marketDataMap,
 	}
 
-	// Build System Prompt
+	// 构建系统提示词
 	systemPrompt := engine.BuildSystemPrompt(1000.0, req.PromptVariant)
 
-	// Build User Prompt (using real market data)
+	// 构建用户提示词（使用真实市场数据）
 	userPrompt := engine.BuildUserPrompt(testContext)
 
-	// If requesting real AI call
+	// 如果请求真实 AI 调用
 	if req.RunRealAI && req.AIModelID != "" {
 		aiResponse, aiErr := s.runRealAITest(userID, req.AIModelID, systemPrompt, userPrompt)
 		if aiErr != nil {
@@ -672,7 +672,7 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 		return
 	}
 
-	// Return result (without actually calling AI, only return built prompt)
+	// 返回结果（不实际调用 AI，只返回构建的提示词）
 	c.JSON(http.StatusOK, gin.H{
 		"system_prompt":   systemPrompt,
 		"user_prompt":     userPrompt,
@@ -684,9 +684,9 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 	})
 }
 
-// runRealAITest Execute real AI test call
+// runRealAITest 执行真实 AI 测试调用
 func (s *Server) runRealAITest(userID, modelID, systemPrompt, userPrompt string) (string, error) {
-	// Get AI model configuration
+	// 获取 AI 模型配置
 	model, err := s.store.AIModel().Get(userID, modelID)
 	if err != nil {
 		return "", fmt.Errorf("failed to get AI model: %w", err)
@@ -700,7 +700,7 @@ func (s *Server) runRealAITest(userID, modelID, systemPrompt, userPrompt string)
 		return "", fmt.Errorf("AI model %s is missing API Key", model.Name)
 	}
 
-	// Create AI client via registry
+	// 通过注册表创建 AI 客户端
 	provider := model.Provider
 	apiKey := string(model.APIKey)
 
@@ -711,7 +711,7 @@ func (s *Server) runRealAITest(userID, modelID, systemPrompt, userPrompt string)
 
 	aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
 
-	// Call AI API
+	// 调用 AI API
 	response, err := aiClient.CallWithMessages(systemPrompt, userPrompt)
 	if err != nil {
 		return "", fmt.Errorf("AI API call failed: %w", err)

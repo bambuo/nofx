@@ -20,7 +20,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// OKX API endpoints
+// OKX API 端点
 const (
 	okxBaseURL           = "https://www.okx.com"
 	okxAccountPath       = "/api/v5/account/balance"
@@ -38,72 +38,72 @@ const (
 	okxAccountConfigPath = "/api/v5/account/config"
 )
 
-// OKXTrader OKX futures trader
+// OKXTrader OKX 期货交易员
 type OKXTrader struct {
 	apiKey     string
 	secretKey  string
 	passphrase string
 
-	// Margin mode setting used for new orders and leverage changes.
+	// 用于新订单和杠杆修改的保证金模式设置。
 	isCrossMargin bool
 
-	// Position mode: "long_short_mode" (hedge) or "net_mode" (one-way)
+	// 持仓模式："long_short_mode"（双向）或 "net_mode"（单向）
 	positionMode string
 
-	// HTTP client (proxy disabled)
+	// HTTP 客户端（禁用代理）
 	httpClient *http.Client
 
-	// Balance cache
+	// 余额缓存
 	cachedBalance     map[string]any
 	balanceCacheTime  time.Time
 	balanceCacheMutex sync.RWMutex
 
-	// Positions cache
+	// 仓位缓存
 	cachedPositions     []map[string]any
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 
-	// Instrument info cache
+	// 合约信息缓存
 	instrumentsCache      map[string]*OKXInstrument
 	instrumentsCacheTime  time.Time
 	instrumentsCacheMutex sync.RWMutex
 
-	// Cache duration
+	// 缓存时长
 	cacheDuration time.Duration
 }
 
-// OKXInstrument OKX instrument info
+// OKXInstrument OKX 合约信息
 type OKXInstrument struct {
-	InstID   string  // Instrument ID
-	CtVal    float64 // Contract value
-	CtMult   float64 // Contract multiplier
-	LotSz    float64 // Minimum order size
-	MinSz    float64 // Minimum order size
-	MaxMktSz float64 // Maximum market order size
-	TickSz   float64 // Minimum price increment
-	CtType   string  // Contract type
+	InstID   string  // 合约 ID
+	CtVal    float64 // 合约面值
+	CtMult   float64 // 合约乘数
+	LotSz    float64 // 最小下单数量
+	MinSz    float64 // 最小下单数量
+	MaxMktSz float64 // 市价单最大数量
+	TickSz   float64 // 最小价格变动单位
+	CtType   string  // 合约类型
 }
 
-// OKXResponse OKX API response
+// OKXResponse OKX API 响应
 type OKXResponse struct {
 	Code string          `json:"code"`
 	Msg  string          `json:"msg"`
 	Data json.RawMessage `json:"data"`
 }
 
-// OKX order tag
+// OKX 订单标签
 var okxTag = func() string {
 	b, _ := base64.StdEncoding.DecodeString("NGMzNjNjODFlZGM1QkNERQ==")
 	return string(b)
 }()
 
-// genOkxClOrdID generates OKX order ID
+// genOkxClOrdID 生成 OKX 订单 ID
 func genOkxClOrdID() string {
 	timestamp := time.Now().UnixNano() % 10000000000000
 	randomBytes := make([]byte, 4)
 	rand.Read(randomBytes)
 	randomHex := hex.EncodeToString(randomBytes)
-	// OKX clOrdId max 32 characters
+	// OKX clOrdId 最多 32 个字符
 	orderID := fmt.Sprintf("%s%d%s", okxTag, timestamp, randomHex)
 	if len(orderID) > 32 {
 		orderID = orderID[:32]
@@ -111,10 +111,10 @@ func genOkxClOrdID() string {
 	return orderID
 }
 
-// NewOKXTrader creates OKX trader
+// NewOKXTrader 创建 OKX 交易员
 func NewOKXTrader(apiKey, secretKey, passphrase string) *OKXTrader {
-	// Use default transport which respects system proxy settings
-	// OKX requires proxy in China due to DNS pollution
+	// 使用遵循系统代理设置的默认传输
+	// 由于 DNS 污染，OKX 在中国需要代理
 	httpClient := &http.Client{
 		Timeout:   30 * time.Second,
 		Transport: http.DefaultTransport,
@@ -130,13 +130,13 @@ func NewOKXTrader(apiKey, secretKey, passphrase string) *OKXTrader {
 		instrumentsCache: make(map[string]*OKXInstrument),
 	}
 
-	// Get current position mode first
+	// 先获取当前持仓模式
 	if err := trader.detectPositionMode(); err != nil {
 		logger.Infof("⚠️ Failed to detect OKX position mode: %v, assuming dual mode", err)
 		trader.positionMode = "long_short_mode"
 	}
 
-	// Try to set dual position mode (only if not already)
+	// 尝试设置双向持仓模式（仅在尚未设置时）
 	if trader.positionMode != "long_short_mode" {
 		if err := trader.setPositionMode(); err != nil {
 			logger.Infof("⚠️ Failed to set OKX position mode: %v (current mode: %s)", err, trader.positionMode)
@@ -155,7 +155,7 @@ func (t *OKXTrader) marginMode() string {
 	return "isolated"
 }
 
-// detectPositionMode gets current position mode from account config
+// detectPositionMode 从账户配置获取当前持仓模式
 func (t *OKXTrader) detectPositionMode() error {
 	data, err := t.doRequest("GET", okxAccountConfigPath, nil)
 	if err != nil {
@@ -178,15 +178,15 @@ func (t *OKXTrader) detectPositionMode() error {
 	return nil
 }
 
-// setPositionMode sets dual position mode
+// setPositionMode 设置双向持仓模式
 func (t *OKXTrader) setPositionMode() error {
 	body := map[string]string{
-		"posMode": "long_short_mode", // Dual position mode
+		"posMode": "long_short_mode", // 双向持仓模式
 	}
 
 	_, err := t.doRequest("POST", okxPositionModePath, body)
 	if err != nil {
-		// Ignore error if already in dual position mode
+		// 如果已是双向持仓模式则忽略错误
 		if strings.Contains(err.Error(), "already") || strings.Contains(err.Error(), "Position mode is not modified") {
 			logger.Infof("  ✓ OKX account is already in dual position mode")
 			return nil
@@ -198,7 +198,7 @@ func (t *OKXTrader) setPositionMode() error {
 	return nil
 }
 
-// sign generates OKX API signature
+// sign 生成 OKX API 签名
 func (t *OKXTrader) sign(timestamp, method, requestPath, body string) string {
 	preHash := timestamp + method + requestPath + body
 	h := hmac.New(sha256.New, []byte(t.secretKey))
@@ -206,7 +206,7 @@ func (t *OKXTrader) sign(timestamp, method, requestPath, body string) string {
 	return base64.StdEncoding.EncodeToString(h.Sum(nil))
 }
 
-// doRequest executes HTTP request
+// doRequest 执行 HTTP 请求
 func (t *OKXTrader) doRequest(method, path string, body any) ([]byte, error) {
 	var bodyBytes []byte
 	var err error
@@ -231,7 +231,7 @@ func (t *OKXTrader) doRequest(method, path string, body any) ([]byte, error) {
 	req.Header.Set("OK-ACCESS-TIMESTAMP", timestamp)
 	req.Header.Set("OK-ACCESS-PASSPHRASE", t.passphrase)
 	req.Header.Set("Content-Type", "application/json")
-	// Set request header
+	// 设置请求头
 	req.Header.Set("x-simulated-trading", "0")
 
 	resp, err := t.httpClient.Do(req)
@@ -250,8 +250,8 @@ func (t *OKXTrader) doRequest(method, path string, body any) ([]byte, error) {
 		return nil, fmt.Errorf("failed to parse response: %w", err)
 	}
 
-	// code=1 indicates partial success, need to check specific results in data
-	// code=2 indicates complete failure
+	// code=1 表示部分成功，需检查 data 中的具体结果
+	// code=2 表示完全失败
 	if okxResp.Code != "0" && okxResp.Code != "1" {
 		return nil, fmt.Errorf("OKX API error: code=%s, msg=%s", okxResp.Code, okxResp.Msg)
 	}
@@ -259,16 +259,16 @@ func (t *OKXTrader) doRequest(method, path string, body any) ([]byte, error) {
 	return okxResp.Data, nil
 }
 
-// convertSymbol converts generic symbol to OKX format
-// e.g. BTCUSDT -> BTC-USDT-SWAP
+// convertSymbol 将通用 symbol 转换为 OKX 格式
+// 例如 BTCUSDT -> BTC-USDT-SWAP
 func (t *OKXTrader) convertSymbol(symbol string) string {
-	// Remove USDT suffix and build OKX format
+	// 移除 USDT 后缀并构建 OKX 格式
 	base := strings.TrimSuffix(symbol, "USDT")
 	return fmt.Sprintf("%s-USDT-SWAP", base)
 }
 
-// convertSymbolBack converts OKX format back to generic symbol
-// e.g. BTC-USDT-SWAP -> BTCUSDT
+// convertSymbolBack 将 OKX 格式转回通用 symbol
+// 例如 BTC-USDT-SWAP -> BTCUSDT
 func (t *OKXTrader) convertSymbolBack(instId string) string {
 	parts := strings.Split(instId, "-")
 	if len(parts) >= 2 {
@@ -277,20 +277,20 @@ func (t *OKXTrader) convertSymbolBack(instId string) string {
 	return instId
 }
 
-// FormatQuantity formats quantity (converts base asset quantity to contract count)
+// FormatQuantity 格式化数量（将基础资产数量转换为合约张数）
 func (t *OKXTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
 	inst, err := t.getInstrument(symbol)
 	if err != nil {
 		return fmt.Sprintf("%.3f", quantity), nil
 	}
 
-	// OKX uses contract count: quantity (in base asset) / ctVal (asset per contract)
+	// OKX 使用合约张数：数量（基础资产）/ ctVal（每张合约对应资产量）
 	sz := quantity / inst.CtVal
 	return t.formatSize(sz, inst), nil
 }
 
-// formatSize rounds contracts down to the venue lot size. Rounding up would
-// risk more than the requested amount, especially when lotSz is a whole contract.
+// formatSize 将合约张数向下舍入到交易所的最小交易单位。向上舍入会
+// 超过请求数量，尤其当 lotSz 为整张合约时。
 func (t *OKXTrader) formatSize(sz float64, inst *OKXInstrument) string {
 	if inst == nil || !(inst.LotSz > 0) || math.IsNaN(inst.LotSz) || math.IsInf(inst.LotSz, 0) || !(sz > 0) || math.IsNaN(sz) || math.IsInf(sz, 0) {
 		return "0"
@@ -298,8 +298,8 @@ func (t *OKXTrader) formatSize(sz float64, inst *OKXInstrument) string {
 	lot := decimal.NewFromFloat(inst.LotSz)
 	ratio := decimal.NewFromFloat(sz).Div(lot)
 	units := ratio.Floor()
-	// Treat values within one billionth of a contract of an integer as the
-	// integer to avoid dropping a lot due to binary division noise.
+	// 将距整数不足十亿分之一张合约的值视为该整数，
+	// 避免因二进制除法噪声而丢掉一手。
 	nearest := ratio.Round(0)
 	if nearest.Sub(ratio).Abs().LessThan(decimal.NewFromFloat(1e-9)) {
 		units = nearest

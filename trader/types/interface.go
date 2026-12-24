@@ -7,134 +7,134 @@ import (
 	"time"
 )
 
-// ClosedPnLRecord represents a single closed position record from exchange
+// ClosedPnLRecord 表示交易所返回的单条已平仓记录
 type ClosedPnLRecord struct {
-	Symbol      string    // Trading pair (e.g., "BTCUSDT")
-	Side        string    // "long" or "short"
-	EntryPrice  float64   // Entry price
-	ExitPrice   float64   // Exit/close price
-	Quantity    float64   // Position size
-	RealizedPnL float64   // Realized profit/loss
-	Fee         float64   // Trading fee/commission
-	Leverage    int       // Leverage used
-	EntryTime   time.Time // Position open time
-	ExitTime    time.Time // Position close time
-	OrderID     string    // Close order ID
-	CloseType   string    // "manual", "stop_loss", "take_profit", "liquidation", "unknown"
-	ExchangeID  string    // Exchange-specific position ID
+	Symbol      string    // 交易对（例如 "BTCUSDT"）
+	Side        string    // "long" 或 "short"
+	EntryPrice  float64   // 入场价
+	ExitPrice   float64   // 平仓价
+	Quantity    float64   // 仓位数量
+	RealizedPnL float64   // 已实现盈亏
+	Fee         float64   // 交易手续费/佣金
+	Leverage    int       // 使用的杠杆
+	EntryTime   time.Time // 仓位开仓时间
+	ExitTime    time.Time // 仓位平仓时间
+	OrderID     string    // 平仓订单 ID
+	CloseType   string    // 平仓原因："manual"、"stop_loss"、"take_profit"、"liquidation"、"unknown"
+	ExchangeID  string    // 交易所专用仓位 ID
 }
 
-// TradeRecord represents a single trade/fill from exchange
-// Used for reconstructing position history with unified algorithm
+// TradeRecord 表示交易所返回的单条成交记录
+// 用于通过统一算法重建仓位历史
 type TradeRecord struct {
-	TradeID      string    // Unique trade ID from exchange
-	Symbol       string    // Trading pair (e.g., "BTCUSDT")
-	Side         string    // "BUY" or "SELL"
-	PositionSide string    // "LONG", "SHORT", or "BOTH" (for one-way mode)
-	OrderAction  string    // "open_long", "open_short", "close_long", "close_short" (from exchange Dir field)
-	Price        float64   // Execution price
-	Quantity     float64   // Executed quantity
-	RealizedPnL  float64   // Realized PnL (non-zero for closing trades)
-	Fee          float64   // Trading fee/commission
-	Time         time.Time // Trade execution time
+	TradeID      string    // 交易所提供的唯一成交 ID
+	Symbol       string    // 交易对（例如 "BTCUSDT"）
+	Side         string    // "BUY" 或 "SELL"
+	PositionSide string    // "LONG"、"SHORT" 或 "BOTH"（单向模式）
+	OrderAction  string    // "open_long"、"open_short"、"close_long"、"close_short"（来自交易所 Dir 字段）
+	Price        float64   // 执行价格
+	Quantity     float64   // 成交数量
+	RealizedPnL  float64   // 已实现 PnL（平仓成交非零）
+	Fee          float64   // 交易手续费/佣金
+	Time         time.Time // 成交执行时间
 }
 
-// ErrProtectionUnsupported marks exchanges that cannot place exchange-side stop orders.
+// ErrProtectionUnsupported 标记不支持在交易所侧提交止损单的交易所。
 var ErrProtectionUnsupported = errors.New("exchange does not support protective orders")
 
-// Trader Unified trader interface
-// Supports multiple trading platforms (Binance, Hyperliquid, etc.)
+// Trader 统一交易接口
+// 支持多个交易平台（Binance、Hyperliquid 等）
 type Trader interface {
-	// GetBalance Get account balance
+	// GetBalance 获取账户余额
 	GetBalance() (map[string]any, error)
 
-	// GetPositions Get all positions
+	// GetPositions 获取全部仓位
 	GetPositions() ([]map[string]any, error)
 
-	// OpenLong Open long position
+	// OpenLong 开多仓
 	OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error)
 
-	// OpenShort Open short position
+	// OpenShort 开空仓
 	OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error)
 
-	// CloseLong Close long position (quantity=0 means close all)
+	// CloseLong 平多仓（quantity=0 表示全部平仓）
 	CloseLong(symbol string, quantity float64) (map[string]any, error)
 
-	// CloseShort Close short position (quantity=0 means close all)
+	// CloseShort 平空仓（quantity=0 表示全部平仓）
 	CloseShort(symbol string, quantity float64) (map[string]any, error)
 
-	// SetLeverage Set leverage
+	// SetLeverage 设置杠杆
 	SetLeverage(symbol string, leverage int) error
 
-	// SetMarginMode Set position mode (true=cross margin, false=isolated margin)
+	// SetMarginMode 设置仓位模式（true 为全仓，false 为逐仓）
 	SetMarginMode(symbol string, isCrossMargin bool) error
 
-	// GetMarketPrice Get market price
+	// GetMarketPrice 获取市场价格
 	GetMarketPrice(symbol string) (float64, error)
 
-	// SetStopLoss Set stop-loss order
+	// SetStopLoss 设置止损单
 	SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error
 
-	// SetTakeProfit Set take-profit order
+	// SetTakeProfit 设置止盈单
 	SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error
 
-	// CancelStopLossOrders Cancel only stop-loss orders (BUG fix: don't delete take-profit when adjusting stop-loss)
+	// CancelStopLossOrders 仅撤销止损单（修复调整止损时误删止盈单的问题）
 	CancelStopLossOrders(symbol string) error
 
-	// CancelTakeProfitOrders Cancel only take-profit orders (BUG fix: don't delete stop-loss when adjusting take-profit)
+	// CancelTakeProfitOrders 仅撤销止盈单（修复调整止盈时误删止损单的问题）
 	CancelTakeProfitOrders(symbol string) error
 
-	// CancelAllOrders Cancel all pending orders for this symbol
+	// CancelAllOrders 撤销该交易对象的全部挂单
 	CancelAllOrders(symbol string) error
 
-	// CancelStopOrders Cancel stop-loss/take-profit orders for this symbol (for adjusting stop-loss/take-profit positions)
+	// CancelStopOrders 撤销该交易对象的止损和止盈单（用于调整保护价位）
 	CancelStopOrders(symbol string) error
 
-	// FormatQuantity Format quantity to correct precision
+	// FormatQuantity 按交易所精度格式化数量
 	FormatQuantity(symbol string, quantity float64) (string, error)
 
-	// GetOrderStatus Get order status
-	// Returns: status(FILLED/NEW/CANCELED), avgPrice, executedQty, commission
+	// GetOrderStatus 获取订单状态
+	// 返回 status（FILLED/NEW/CANCELED）、avgPrice、executedQty 和 commission
 	GetOrderStatus(symbol string, orderID string) (map[string]any, error)
 
-	// GetClosedPnL Get closed position PnL records from exchange
-	// startTime: start time for query (usually last sync time)
-	// limit: max number of records to return
-	// Returns accurate exit price, fees, and close reason for positions closed externally
+	// GetClosedPnL 获取交易所的已平仓盈亏记录
+	// startTime：查询起始时间（通常为上次同步时间）
+	// limit：最多返回的记录数
+	// 返回外部平仓仓位的准确平仓价、手续费和原因
 	GetClosedPnL(startTime time.Time, limit int) ([]ClosedPnLRecord, error)
 
-	// GetOpenOrders Get open/pending orders from exchange
-	// Returns stop-loss, take-profit, and limit orders that haven't been filled
+	// GetOpenOrders 获取交易所的未成交挂单
+	// 返回尚未成交的止损单、止盈单和限价单
 	GetOpenOrders(symbol string) ([]OpenOrder, error)
 }
 
-// OpenOrder represents a pending order on the exchange
+// OpenOrder 表示交易所中的挂单
 type OpenOrder struct {
 	OrderID      string  `json:"order_id"`
 	Symbol       string  `json:"symbol"`
 	Side         string  `json:"side"`          // BUY/SELL
 	PositionSide string  `json:"position_side"` // LONG/SHORT
 	Type         string  `json:"type"`          // LIMIT/STOP_MARKET/TAKE_PROFIT_MARKET
-	Price        float64 `json:"price"`         // Order price (for limit orders)
-	StopPrice    float64 `json:"stop_price"`    // Trigger price (for stop orders)
+	Price        float64 `json:"price"`         // 订单价格（用于限价单）
+	StopPrice    float64 `json:"stop_price"`    // 触发价格（用于条件单）
 	Quantity     float64 `json:"quantity"`
 	Status       string  `json:"status"` // NEW
 }
 
-// LimitOrderRequest represents a limit order request for grid trading
+// LimitOrderRequest 表示网格交易限价单请求
 type LimitOrderRequest struct {
 	Symbol       string  `json:"symbol"`
 	Side         string  `json:"side"`          // BUY/SELL
-	PositionSide string  `json:"position_side"` // LONG/SHORT (for hedge mode)
-	Price        float64 `json:"price"`         // Limit price
+	PositionSide string  `json:"position_side"` // LONG/SHORT（对冲模式）
+	Price        float64 `json:"price"`         // 限价
 	Quantity     float64 `json:"quantity"`
 	Leverage     int     `json:"leverage"`
-	PostOnly     bool    `json:"post_only"`   // Maker only order
-	ReduceOnly   bool    `json:"reduce_only"` // Reduce position only
-	ClientID     string  `json:"client_id"`   // Client order ID for tracking
+	PostOnly     bool    `json:"post_only"`   // 仅 maker 订单
+	ReduceOnly   bool    `json:"reduce_only"` // 仅减少仓位
+	ClientID     string  `json:"client_id"`   // 用于跟踪的客户端订单 ID
 }
 
-// LimitOrderResult represents the result of placing a limit order
+// LimitOrderResult 表示提交限价单后的结果
 type LimitOrderResult struct {
 	ClientOrderIndex int64   `json:"client_order_index,omitempty"`
 	ExecutedQty      float64 `json:"executed_qty,omitempty"`
@@ -146,51 +146,51 @@ type LimitOrderResult struct {
 	PositionSide     string  `json:"position_side"`
 	Price            float64 `json:"price"`
 	Quantity         float64 `json:"quantity"`
-	Status           string  `json:"status"` // NEW, PARTIALLY_FILLED, FILLED, CANCELED
+	Status           string  `json:"status"` // 状态：NEW、PARTIALLY_FILLED、FILLED、CANCELED
 }
 
-// GridTrader extends Trader interface with limit order support for grid trading
-// Exchanges that support grid trading should implement this interface
+// GridTrader 在 Trader 接口上增加网格交易所需的限价单能力
+// 支持网格交易的交易所应实现该接口
 type GridTrader interface {
 	Trader
 
-	// PlaceLimitOrder places a limit order at specified price
-	// Returns order ID and status
+	// PlaceLimitOrder 按指定价格提交限价单
+	// 返回订单 ID 和状态
 	PlaceLimitOrder(req *LimitOrderRequest) (*LimitOrderResult, error)
 
-	// CancelOrder cancels a specific order by ID
+	// CancelOrder 按订单 ID 撤销指定订单
 	CancelOrder(symbol, orderID string) error
 
-	// GetOrderBook gets current order book (for price validation)
-	// Returns best bid/ask prices
+	// GetOrderBook 获取当前订单簿（用于价格校验）
+	// 返回最优买价和卖价
 	GetOrderBook(symbol string, depth int) (bids, asks [][]float64, err error)
 }
 
-// GridTraderAdapter wraps a basic Trader to provide GridTrader interface
-// Uses stop orders as a fallback when limit orders aren't directly available
+// GridTraderAdapter 包装基础 Trader，使其提供 GridTrader 接口
+// 当交易所不直接支持限价单时，使用条件单作为回退方案
 type GridTraderAdapter struct {
 	Trader
 }
 
-// NewGridTraderAdapter creates an adapter for basic Trader
+// NewGridTraderAdapter 为基础 Trader 创建适配器
 func NewGridTraderAdapter(t Trader) *GridTraderAdapter {
 	return &GridTraderAdapter{Trader: t}
 }
 
-// PlaceLimitOrder implements limit order using available methods
-// For exchanges without native limit order support, this uses conditional orders
+// PlaceLimitOrder 使用现有方法模拟限价单
+// 交易所不支持原生限价单时，使用条件单模拟
 func (a *GridTraderAdapter) PlaceLimitOrder(req *LimitOrderRequest) (*LimitOrderResult, error) {
-	// CRITICAL FIX: Set leverage before placing order
+	// 关键修复：下单前设置杠杆
 	if req.Leverage > 0 {
 		if err := a.Trader.SetLeverage(req.Symbol, req.Leverage); err != nil {
 			logger.Warnf("[Grid] Failed to set leverage %dx: %v", req.Leverage, err)
-			// Continue anyway - some exchanges don't require explicit leverage setting
+			// 即使失败也继续，部分交易所不要求显式设置杠杆
 		}
 	}
 
-	// Use SetStopLoss/SetTakeProfit as conditional limit orders
-	// For buy orders below current price, use stop-loss mechanism
-	// For sell orders above current price, use take-profit mechanism
+	// 使用 SetStopLoss/SetTakeProfit 作为条件限价单
+	// 低于现价的买单使用止损机制实现
+	// 高于现价的卖单使用止盈机制实现
 	var err error
 	if req.Side == "BUY" {
 		err = a.Trader.SetStopLoss(req.Symbol, "SHORT", req.Quantity, req.Price)
@@ -212,26 +212,26 @@ func (a *GridTraderAdapter) PlaceLimitOrder(req *LimitOrderRequest) (*LimitOrder
 	}, nil
 }
 
-// CancelOrder cancels a specific order
+// CancelOrder 撤销指定订单
 func (a *GridTraderAdapter) CancelOrder(symbol, orderID string) error {
-	// Try to use CancelOrder if trader supports it directly
+	// 如果 Trader 直接支持 CancelOrder，则优先调用
 	if canceler, ok := a.Trader.(interface {
 		CancelOrder(symbol, orderID string) error
 	}); ok {
 		return canceler.CancelOrder(symbol, orderID)
 	}
 
-	// For traders that only support CancelAllOrders, log a warning
-	// This is a limitation - we cannot cancel individual orders
+	// 对于仅支持 CancelAllOrders 的交易所，记录警告日志
+	// 这是功能限制：当前无法撤销单笔订单
 	logger.Warnf("[Grid] Trader does not support individual order cancellation, "+
 		"cannot cancel order %s. Consider using exchange-specific GridTrader implementation.", orderID)
 
-	// Return error instead of canceling all orders
+	// 返回错误，避免误撤全部订单
 	return fmt.Errorf("individual order cancellation not supported for this exchange")
 }
 
-// GetOrderBook returns empty order book (not supported in basic Trader)
+// GetOrderBook 返回空订单簿（基础 Trader 不支持该能力）
 func (a *GridTraderAdapter) GetOrderBook(symbol string, depth int) (bids, asks [][]float64, err error) {
-	// Not supported, return empty
+	// 不支持该能力，返回空结果
 	return nil, nil, nil
 }

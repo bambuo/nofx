@@ -5,7 +5,7 @@ import (
 	"strconv"
 )
 
-// SafeFloat64 Safely extract float64 value from map
+// SafeFloat64 从 map 中安全提取 float64 值
 func SafeFloat64(data map[string]any, key string) (float64, error) {
 	value, ok := data[key]
 	if !ok {
@@ -22,7 +22,7 @@ func SafeFloat64(data map[string]any, key string) (float64, error) {
 	case int64:
 		return float64(v), nil
 	case string:
-		// Try to parse string as float64
+		// 尝试将字符串解析为 float64
 		parsed, err := strconv.ParseFloat(v, 64)
 		if err != nil {
 			return 0, fmt.Errorf("cannot parse string '%s' as float64: %w", v, err)
@@ -33,7 +33,7 @@ func SafeFloat64(data map[string]any, key string) (float64, error) {
 	}
 }
 
-// SafeString Safely extract string value from map
+// SafeString 从 map 中安全提取字符串值
 func SafeString(data map[string]any, key string) (string, error) {
 	value, ok := data[key]
 	if !ok {
@@ -50,7 +50,7 @@ func SafeString(data map[string]any, key string) (string, error) {
 	}
 }
 
-// SafeInt Safely extract int value from map
+// SafeInt 从 map 中安全提取 int 值
 func SafeInt(data map[string]any, key string) (int, error) {
 	value, ok := data[key]
 	if !ok {

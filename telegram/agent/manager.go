@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// Manager holds one Agent per Telegram chat ID.
-// Messages for the same chat are serialized (OpenClaw Lane Queue pattern).
+// Manager 为每个 Telegram chat ID 保存一个 Agent。
+// 同一聊天的消息按顺序处理（OpenClaw Lane Queue 模式）。
 type Manager struct {
 	mu           sync.Mutex
 	agents       map[int64]*Agent
@@ -20,9 +20,9 @@ type Manager struct {
 	systemPrompt string
 }
 
-// NewManager creates a Manager. Call api.GetAPIDocs() before this and pass the result as apiDocs.
-// userEmail is the registered email shown to the user when they ask "who am I".
-// userID is the internal DB UUID used for API authentication.
+// NewManager 创建 Manager。此前调用 api.GetAPIDocs()，并将其结果作为 apiDocs 传入。
+// userEmail 是用户询问 "who am I" 时显示的注册邮箱。
+// userID 是用于 API 身份验证的内部数据库 UUID。
 func NewManager(apiPort int, botToken, userEmail, userID string, getLLM func() mcp.AIClient, apiDocs string) *Manager {
 	return &Manager{
 		agents:       make(map[int64]*Agent),
@@ -35,10 +35,10 @@ func NewManager(apiPort int, botToken, userEmail, userID string, getLLM func() m
 	}
 }
 
-// Run processes a message for the given chat ID.
-// If the same chat is already processing a message, this call blocks until it completes
-// or the lane wait times out (60 s), whichever comes first.
-// onChunk is optional — when set, LLM reply chunks are forwarded progressively (SSE streaming).
+// Run 处理指定 chat ID 的消息。
+// 如果同一聊天正在处理消息，此调用会阻塞直到处理完成
+// 或等待通道超时（60 秒），以先发生者为准。
+// onChunk 可选 —— 设置后会逐步转发 LLM 回复分块（SSE 流式传输）。
 func (m *Manager) Run(chatID int64, userMessage string, onChunk func(string)) string {
 	a, lane := m.getOrCreate(chatID)
 	select {
@@ -51,7 +51,7 @@ func (m *Manager) Run(chatID int64, userMessage string, onChunk func(string)) st
 	return a.Run(userMessage, onChunk)
 }
 
-// Reset clears memory for the given chat (called on /start).
+// Reset 清空指定聊天的记忆（在 /start 时调用）。
 func (m *Manager) Reset(chatID int64) {
 	m.mu.Lock()
 	a, ok := m.agents[chatID]
@@ -72,7 +72,7 @@ func (m *Manager) getOrCreate(chatID int64) (*Agent, chan struct{}) {
 	}
 	lane, ok := m.lanes[chatID]
 	if !ok {
-		lane = make(chan struct{}, 1) // binary semaphore: one message at a time per chat
+		lane = make(chan struct{}, 1) // 二元信号量：每个聊天同一时间只处理一条消息
 		m.lanes[chatID] = lane
 	}
 	return a, lane

@@ -1,14 +1,14 @@
 <h1 align="center">NOFX</h1>
 
 <p align="center">
-  <strong>AI-термінал для глобальних ринків.</strong><br/>
-  <strong>Дослідження, генерація стратегій, виконання та моніторинг для акцій США, сировинних товарів, FX і криптоактивів.</strong>
+  <strong>面向全球市场的 AI 交易终端。</strong><br/>
+  <strong>覆盖美股、大宗商品、外汇与加密市场的研究、策略生成、执行与监控。</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/NoFxAiOS/nofx/stargazers"><img src="https://img.shields.io/github/stars/NoFxAiOS/nofx?style=for-the-badge" alt="Stars"></a>
-  <a href="https://github.com/NoFxAiOS/nofx/releases"><img src="https://img.shields.io/github/v/release/NoFxAiOS/nofx?style=for-the-badge" alt="Release"></a>
-  <a href="https://github.com/NoFxAiOS/nofx/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg?style=for-the-badge" alt="License"></a>
+  <a href="https://github.com/NoFxAiOS/nofx/stargazers"><img src="https://img.shields.io/github/stars/NoFxAiOS/nofx?style=for-the-badge" alt="星标"></a>
+  <a href="https://github.com/NoFxAiOS/nofx/releases"><img src="https://img.shields.io/github/v/release/NoFxAiOS/nofx?style=for-the-badge" alt="发布版本"></a>
+  <a href="https://github.com/NoFxAiOS/nofx/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg?style=for-the-badge" alt="许可证"></a>
   <a href="https://t.me/nofx_dev_community"><img src="https://img.shields.io/badge/Telegram-Community-blue?style=for-the-badge&logo=telegram" alt="Telegram"></a>
 </p>
 
@@ -17,67 +17,61 @@
   <a href="https://reactjs.org/"><img src="https://img.shields.io/badge/React-18+-61DAFB?style=flat&logo=react" alt="React"></a>
 </p>
 
-<p align="center">
-  <a href="../../../README.md">English</a> ·
-  <a href="../zh-CN/README.md">中文</a> ·
-  <a href="../ja/README.md">日本語</a> ·
-  <a href="../ko/README.md">한국어</a> ·
-  <a href="../ru/README.md">Русский</a> ·
-  <a href="README.md">Українська</a> ·
-  <a href="../vi/README.md">Tiếng Việt</a>
-</p>
+<p align="center"><strong>中文</strong></p>
+
+> **语言声明：** 本中文版本文档仅为方便海外华人社区阅读而提供，不代表本软件面向中国大陆、香港、澳门或台湾地区用户开放。如您位于上述地区，请勿使用本软件。
 
 ---
 
-NOFX — open-source AI-термінал для активних трейдерів, яким потрібен єдиний робочий простір для аналізу ринків, розробки стратегій, виконання угод і моніторингу портфеля.
+NOFX 是一个开源 AI 交易终端，面向需要统一工作区完成市场研究、策略开发、交易执行与组合监控的活跃交易者。
 
-Продукт орієнтований на ліквідні глобальні ринки: акції США, товарні контракти, валютні пари й цифрові активи. AI-шар перетворює торговий намір на watchlists, сигнали, логіку стратегії, ризик-контроль і робочі процеси виконання.
+产品围绕全球高流动性市场设计：美股、大宗商品合约、外汇货币对与数字资产。AI 层将交易意图转化为观察列表、信号、策略逻辑、风控约束与执行工作流。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bash
 ```
 
-**http://127.0.0.1:3000** 을 엽니다.
+打开 **http://127.0.0.1:3000**。
 
 ---
 
-## Реєстрація на біржах
+## 注册交易所
 
-Скористайтеся посиланнями нижче, щоб відкрити торгові акаунти для крипторинків і підтримуваних деривативів на акції США, FX та сировинні товари. Ці маршрути належать до партнерських програм NOFX і можуть містити знижки на комісії або реферальні переваги.
+通过以下链接开通交易账户，可交易加密资产以及平台支持的美股、外汇和大宗商品衍生品市场。这些链接来自 NOFX 合作伙伴计划，可能包含手续费折扣或推荐权益。
 
-| Біржа | Статус | Реєстрація зі знижкою |
+| 交易所 | 状态 | 享手续费折扣注册 |
 | :--- | :---: | :--- |
-| <img src="../../../web/public/exchange-icons/binance.jpg" width="20" height="20" style="vertical-align: middle;"/> **Binance** | ✅ | [Реєстрація](https://www.binance.com/join?ref=NOFXENG) |
-| <img src="../../../web/public/exchange-icons/bybit.png" width="20" height="20" style="vertical-align: middle;"/> **Bybit** | ✅ | [Реєстрація](https://partner.bybit.com/b/83856) |
-| <img src="../../../web/public/exchange-icons/okx.svg" width="20" height="20" style="vertical-align: middle;"/> **OKX** | ✅ | [Реєстрація](https://www.okx.com/join/1865360) |
-| <img src="../../../web/public/exchange-icons/hyperliquid.png" width="20" height="20" style="vertical-align: middle;"/> **Hyperliquid** | ✅ | [Реєстрація](https://app.hyperliquid.xyz/join/AITRADING) |
-| <img src="../../../web/public/exchange-icons/bitget.svg" width="20" height="20" style="vertical-align: middle;"/> **Bitget** | ✅ | [Реєстрація](https://www.bitget.com/referral/register?from=referral&clacCode=c8a43172) |
-| <img src="../../../web/public/exchange-icons/kucoin.svg" width="20" height="20" style="vertical-align: middle;"/> **KuCoin** | ✅ | [Реєстрація](https://www.kucoin.com/r/broker/CXEV7XKK) |
-| <img src="../../../web/public/exchange-icons/gate.svg" width="20" height="20" style="vertical-align: middle;"/> **Gate** | ✅ | [Реєстрація](https://www.gatenode.xyz/share/VQBGUAxY) |
-| <img src="../../../web/public/exchange-icons/aster.svg" width="20" height="20" style="vertical-align: middle;"/> **Aster** | ✅ | [Реєстрація](https://www.asterdex.com/en/referral/fdfc0e) |
-| <img src="../../../web/public/exchange-icons/lighter.png" width="20" height="20" style="vertical-align: middle;"/> **Lighter** | ✅ | [Реєстрація](https://app.lighter.xyz/?referral=68151432) |
+| <img src="../../../web/public/exchange-icons/binance.jpg" width="20" height="20" style="vertical-align: middle;"/> **Binance** | ✅ | [注册](https://www.binance.com/join?ref=NOFXENG) |
+| <img src="../../../web/public/exchange-icons/bybit.png" width="20" height="20" style="vertical-align: middle;"/> **Bybit** | ✅ | [注册](https://partner.bybit.com/b/83856) |
+| <img src="../../../web/public/exchange-icons/okx.svg" width="20" height="20" style="vertical-align: middle;"/> **OKX** | ✅ | [注册](https://www.okx.com/join/1865360) |
+| <img src="../../../web/public/exchange-icons/hyperliquid.png" width="20" height="20" style="vertical-align: middle;"/> **Hyperliquid** | ✅ | [注册](https://app.hyperliquid.xyz/join/AITRADING) |
+| <img src="../../../web/public/exchange-icons/bitget.svg" width="20" height="20" style="vertical-align: middle;"/> **Bitget** | ✅ | [注册](https://www.bitget.com/referral/register?from=referral&clacCode=c8a43172) |
+| <img src="../../../web/public/exchange-icons/kucoin.svg" width="20" height="20" style="vertical-align: middle;"/> **KuCoin** | ✅ | [注册](https://www.kucoin.com/r/broker/CXEV7XKK) |
+| <img src="../../../web/public/exchange-icons/gate.svg" width="20" height="20" style="vertical-align: middle;"/> **Gate** | ✅ | [注册](https://www.gatenode.xyz/share/VQBGUAxY) |
+| <img src="../../../web/public/exchange-icons/aster.svg" width="20" height="20" style="vertical-align: middle;"/> **Aster** | ✅ | [注册](https://www.asterdex.com/en/referral/fdfc0e) |
+| <img src="../../../web/public/exchange-icons/lighter.png" width="20" height="20" style="vertical-align: middle;"/> **Lighter** | ✅ | [注册](https://app.lighter.xyz/?referral=68151432) |
 
 ---
 
-## Коротка демонстрація
+## 快速演示
 
 https://github.com/user-attachments/assets/3310f495-14c5-4586-a1cc-3d32e44aa505
 
 ---
 
-## Ринки
+## 市场
 
-**Акції США · Сировинні товари · FX · Криптоактиви**
+**美股 · 大宗商品 · 外汇 · 加密资产**
 
-NOFX организует исследования, построение стратегий, исполнение и мониторинг вокруг мультиактивных рабочих процессов, а не вокруг одного торгового экрана.
+NOFX 按多资产工作流组织研究、策略构建、执行与监控，而不是停留在单一交易所界面。
 
 ---
 
-## Доступ до AI-моделей
+## AI 模型接入
 
-NOFX використовує API-ключі ваших власних провайдерів моделей. Налаштуйте будь-якого підтримуваного провайдера в терміналі та призначте його трейдеру — сторонні шлюзи та акаунти не потрібні.
+NOFX 使用你自己的模型供应商 API Key。在终端中配置任一支持的供应商并分配给交易员，无需第三方网关或账户。
 
-| Провайдер | API-ключ |
+| 提供商 | API Key |
 | :--- | :--- |
 | **DeepSeek** | [platform.deepseek.com](https://platform.deepseek.com/api_keys) |
 | **OpenAI** | [platform.openai.com](https://platform.openai.com/api-keys) |
@@ -90,61 +84,61 @@ NOFX використовує API-ключі ваших власних пров�
 
 ---
 
-## Можливості
+## 能力
 
-| Возможность | Описание |
+| 能力 | 描述 |
 | :--- | :--- |
-| **AI trading terminal** | Единое рабочее пространство для акций США, сырья, FX и криптоактивов |
-| **Доступ к AI-моделям** | Власні API-ключі — DeepSeek, OpenAI, Claude, Qwen, Gemini, Grok, Kimi, MiniMax |
-| **Подключение бирж** | Binance, Bybit, OKX, Hyperliquid, Bitget, KuCoin, Gate, Aster, Lighter |
-| **Strategy Studio** | Рыночные универсумы, индикаторы, риск-контроль и логика стратегий |
-| **Соревнование моделей** | Сравнение AI-трейдеров по live-результатам и таблице лидеров |
-| **Telegram Agent** | Управление и мониторинг ассистента через чат |
-| **Портфельный дашборд** | Позиции, P/L, история исполнения и логи решений модели |
+| **AI 交易终端** | 面向美股、大宗商品、外汇与加密资产的一体化工作区 |
+| **AI 模型接入** | 自带 API Key — DeepSeek、OpenAI、Claude、Qwen、Gemini、Grok、Kimi、MiniMax |
+| **交易所连接** | Binance、Bybit、OKX、Hyperliquid、Bitget、KuCoin、Gate、Aster、Lighter |
+| **策略工作室** | 市场范围、指标、风控与策略逻辑 |
+| **模型竞赛** | 比较 AI 交易员的实时表现与排行榜 |
+| **Telegram Agent** | 通过聊天控制和监控交易助手 |
+| **组合仪表板** | 持仓、盈亏、执行历史与模型决策日志 |
 
 ---
 
-## Скріншоти
+## 截图
 
 <details>
-<summary><b>Сторінка налаштувань</b></summary>
+<summary><b>配置页</b></summary>
 
-|                         Конфігурація                         |                         Список трейдерів                         |
-| :----------------------------------------------------------: | :----------------------------------------------------------: |
+|                         配置                         |                         交易员列表                         |
+| :----------------------------------------------------: | :----------------------------------------------------------: |
 | <img src="../../../screenshots/config-ai-exchanges.png" width="400"/> | <img src="../../../screenshots/config-traders-list.png" width="400"/> |
 
 </details>
 
 <details>
-<summary><b>Дашборд</b></summary>
+<summary><b>仪表板</b></summary>
 
-|                        Огляд                         |                          Графік ринку                           |
+|                        概览                         |                          行情图表                           |
 | :-----------------------------------------------------: | :-------------------------------------------------------------: |
 | <img src="../../../screenshots/dashboard-page.png" width="400"/> | <img src="../../../screenshots/dashboard-market-chart.png" width="400"/> |
 
-|                          Статистика торгів                           |                          Історія позицій                           |
+|                          交易统计                           |                          持仓历史                           |
 | :--------------------------------------------------------------: | :-----------------------------------------------------------------: |
 | <img src="../../../screenshots/dashboard-trading-stats.png" width="400"/> | <img src="../../../screenshots/dashboard-position-history.png" width="400"/> |
 
-|                          Позиції                           |                    Деталі трейдера                     |
+|                          持仓                           |                    交易员详情                     |
 | :----------------------------------------------------------: | :---------------------------------------------------: |
 | <img src="../../../screenshots/dashboard-positions.png" width="400"/> | <img src="../../../screenshots/details-page.png" width="400"/> |
 
 </details>
 
 <details>
-<summary><b>Strategy Studio</b></summary>
+<summary><b>策略工作室</b></summary>
 
-|                     Редактор стратегій                      |                      Налаштування індикаторів                       |
+|                     策略编辑器                      |                      指标配置                       |
 | :------------------------------------------------------: | :----------------------------------------------------------: |
 | <img src="../../../screenshots/strategy-studio.png" width="400"/> | <img src="../../../screenshots/strategy-indicators.png" width="400"/> |
 
 </details>
 
 <details>
-<summary><b>Змагання</b></summary>
+<summary><b>竞赛</b></summary>
 
-|                     Режим змагання                      |
+|                     竞赛模式                      |
 | :-------------------------------------------------------: |
 | <img src="../../../screenshots/competition-page.png" width="400"/> |
 
@@ -152,7 +146,7 @@ NOFX використовує API-ключі ваших власних пров�
 
 ---
 
-## Установка
+## 安装
 
 ### Linux / macOS
 
@@ -160,9 +154,9 @@ NOFX використовує API-ключі ваших власних пров�
 curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bash
 ```
 
-### Railway (облако)
+### Railway（云部署）
 
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/nofx?referralCode=nofx)
+[![部署到 Railway](https://railway.com/button.svg)](https://railway.com/deploy/nofx?referralCode=nofx)
 
 ### Docker
 
@@ -173,26 +167,26 @@ docker compose -f docker-compose.prod.yml up -d
 
 ### Windows
 
-Установите [Docker Desktop](https://www.docker.com/products/docker-desktop/), затем:
+安装 [Docker Desktop](https://www.docker.com/products/docker-desktop/)，然后：
 
 ```powershell
 curl -o docker-compose.prod.yml https://raw.githubusercontent.com/NoFxAiOS/nofx/main/docker-compose.prod.yml
 docker compose -f docker-compose.prod.yml up -d
 ```
 
-### Сборка из исходников
+### 从源码构建
 
 ```bash
-# Prerequisites: Go 1.21+, Node.js 18+, TA-Lib
-# macOS: brew install ta-lib
-# Ubuntu: sudo apt-get install libta-lib0-dev
+# 前置条件：Go 1.21+、Node.js 18+、TA-Lib
+# macOS 系统：brew install ta-lib
+# Ubuntu 系统：sudo apt-get install libta-lib0-dev
 
 git clone https://github.com/NoFxAiOS/nofx.git && cd nofx
 go build -o nofx && ./nofx
 cd web && npm install && npm run dev
 ```
 
-### Обновление
+### 更新
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bash
@@ -200,41 +194,41 @@ curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bas
 
 ---
 
-## Настройка
+## 配置
 
-**Режим для новичков**: пошаговый onboarding проводит через доступ к моделям, подключение биржи, настройку стратегии и первый запуск.
+**新手模式**：引导式 onboarding 帮助新用户完成模型访问、交易所连接、策略配置与首次部署。
 
-**Продвинутый режим**:
+**进阶模式**：
 
-1. Настройте доступ к AI-моделям
-2. Подключите учетные данные биржи
-3. Создайте или импортируйте стратегию
-4. Создайте профиль AI-трейдера
-5. Запустите, мониторьте и улучшайте через дашборд
+1. 配置 AI 模型访问
+2. 连接交易所凭证
+3. 构建或导入策略
+4. 创建 AI 交易员配置
+5. 在仪表板启动、监控并迭代
 
-Все настройки доступны в Web UI по адресу **http://127.0.0.1:3000**.
+所有配置均可在 Web UI **http://127.0.0.1:3000** 完成。
 
 ---
 
-## Розгортання на сервері
+## 部署到服务器
 
-**HTTP-розгортання:**
+**HTTP 部署：**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bash
-# Доступ через http://YOUR_IP:3000
+# 通过 http://YOUR_IP:3000 访问
 ```
 
-**HTTPS через Cloudflare:**
+**通过 Cloudflare 启用 HTTPS：**
 
-1. Додайте домен у [Cloudflare](https://dash.cloudflare.com) (безкоштовний план)
-2. A-запис → IP вашого сервера (Proxied)
-3. SSL/TLS → Flexible
-4. Встановіть `TRANSPORT_ENCRYPTION=true` у `.env`
+1. 在 [Cloudflare](https://dash.cloudflare.com)（免费套餐）添加域名
+2. A 记录指向你的服务器 IP（开启代理）
+3. SSL/TLS 选择 Flexible
+4. 在 `.env` 中设置 `TRANSPORT_ENCRYPTION=true`
 
 ---
 
-## Архітектура
+## 架构
 
 ```
                               NOFX
@@ -260,48 +254,48 @@ curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bas
 
 ---
 
-## Документация
+## 文档
 
 | | |
 | :--- | :--- |
-| [Архитектура](../../architecture/README.md) | Дизайн системы и индекс модулей |
-| [Модуль стратегий](../../architecture/STRATEGY_MODULE.md) | Выбор инструментов, AI-промпты, исполнение |
-| [FAQ](../../faq/README.md) | Частые вопросы |
-| [Начало работы](../../getting-started/README.md) | Гайд по деплою |
+| [架构概览](../../architecture/README.md) | 系统设计和模块索引 |
+| [策略模块](../../architecture/STRATEGY_MODULE.md) | 币种选择、AI 提示词、执行 |
+| [常见问题](../../faq/README.md) | FAQ |
+| [快速开始](../../getting-started/README.md) | 部署指南 |
 
 ---
 
-## Участие
+## 贡献
 
-См. [Contributing Guide](../../../CONTRIBUTING.md), [Code of Conduct](../../../CODE_OF_CONDUCT.md) и [Security Policy](../../../SECURITY.md).
+查看 [贡献指南](../../../CONTRIBUTING.md)、[行为准则](../../../CODE_OF_CONDUCT.md) 与 [安全政策](../../../SECURITY.md)。
 
-### Программа для контрибьюторов
+### 贡献者计划
 
-NOFX отслеживает значимые вклады и планирует вознаграждать контрибьюторов по мере роста экосистемы. Приоритетные issues имеют более высокий вес награды.
+NOFX 会记录有价值的贡献，并计划在生态增长后回馈贡献者。优先级 Issue 拥有更高奖励权重。
 
-| Contribution | Weight |
+| 贡献 | 权重 |
 | :--- | :---: |
-| Pinned Issue PRs | ★★★★★★ |
-| Code (Merged PRs) | ★★★★★ |
-| Bug Fixes | ★★★★ |
-| Feature Ideas | ★★★ |
-| Bug Reports | ★★ |
-| Documentation | ★★ |
+| 置顶 Issue PR | ★★★★★★ |
+| 代码（已合并 PR） | ★★★★★ |
+| 缺陷修复 | ★★★★ |
+| 功能创意 | ★★★ |
+| 缺陷报告 | ★★ |
+| 文档 | ★★ |
 
 ---
 
-## Посилання
+## 链接
 
 | | |
 | :--- | :--- |
 | Telegram | [nofx_dev_community](https://t.me/nofx_dev_community) |
 | Twitter | [@nofx_official](https://x.com/nofx_official) |
 
-> **Попередження про ризики**: автоматизована торгівля має значний ризик. Контролюйте розмір позиції, розумійте механіку кожного майданчика і не торгуйте коштами, втрату яких не можете собі дозволити.
+> **风险提示**：自动化交易存在重大风险。请控制仓位，理解每个交易场所的机制，不要投入无法承受损失的资金。
 
 ---
 
-## Спонсори
+## 赞助者
 
 <a href="https://github.com/pjl914335852-ux"><img src="https://github.com/pjl914335852-ux.png" width="50" height="50" style="border-radius:50%"/></a>
 <a href="https://github.com/cat9999aaa"><img src="https://github.com/cat9999aaa.png" width="50" height="50" style="border-radius:50%"/></a>
@@ -315,10 +309,10 @@ NOFX отслеживает значимые вклады и планирует 
 <a href="https://github.com/leiwuhen1715"><img src="https://github.com/leiwuhen1715.png" width="50" height="50" style="border-radius:50%"/></a>
 <a href="https://github.com/SHAOXIA1991"><img src="https://github.com/SHAOXIA1991.png" width="50" height="50" style="border-radius:50%"/></a>
 
-[Стати спонсором](https://github.com/sponsors/NoFxAiOS)
+[成为赞助者](https://github.com/sponsors/NoFxAiOS)
 
-## License
+## 许可证
 
 [AGPL-3.0](../../../LICENSE)
 
-[![Star History Chart](https://api.star-history.com/svg?repos=NoFxAiOS/nofx&type=Date)](https://star-history.com/#NoFxAiOS/nofx&Date)
+[![星标历史图表](https://api.star-history.com/svg?repos=NoFxAiOS/nofx&type=Date)](https://star-history.com/#NoFxAiOS/nofx&Date)

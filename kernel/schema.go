@@ -1,10 +1,10 @@
 package kernel
 
 // ============================================================================
-// Trading Data Schema
+// 交易数据 Schema
 // ============================================================================
-// Bilingual data dictionary supporting Chinese and English.
-// Ensures AI can fully understand data formats regardless of language.
+// 支持中英文的双语数据字典。
+// 确保 AI 无论使用何种语言都能充分理解数据格式。
 // ============================================================================
 
 import "strings"
@@ -13,7 +13,7 @@ const (
 	SchemaVersion = "1.0.0"
 )
 
-// Language represents the language type
+// Language 表示语言类型
 type Language string
 
 const (
@@ -21,20 +21,20 @@ const (
 	LangEnglish Language = "en-US"
 )
 
-// ========== Bilingual Field Definitions ==========
+// ========== 双语字段定义 ==========
 
-// BilingualFieldDef defines a field with bilingual name, formula, and description
+// BilingualFieldDef 定义带双语名称、公式和描述的字段
 type BilingualFieldDef struct {
-	NameZH    string // Chinese name
-	NameEN    string // English name
-	Unit      string // unit of measurement
-	FormulaZH string // Chinese formula
-	FormulaEN string // English formula
-	DescZH    string // Chinese description
-	DescEN    string // English description
+	NameZH    string // 中文名称
+	NameEN    string // 英文名称
+	Unit      string // 计量单位
+	FormulaZH string // 中文公式
+	FormulaEN string // 英文公式
+	DescZH    string // 中文描述
+	DescEN    string // 英文描述
 }
 
-// GetName returns the field name based on language
+// GetName 根据语言返回字段名称
 func (d BilingualFieldDef) GetName(lang Language) string {
 	if lang == LangChinese {
 		return d.NameZH
@@ -42,7 +42,7 @@ func (d BilingualFieldDef) GetName(lang Language) string {
 	return d.NameEN
 }
 
-// GetFormula returns the formula based on language
+// GetFormula 根据语言返回公式
 func (d BilingualFieldDef) GetFormula(lang Language) string {
 	if lang == LangChinese {
 		return d.FormulaZH
@@ -50,7 +50,7 @@ func (d BilingualFieldDef) GetFormula(lang Language) string {
 	return d.FormulaEN
 }
 
-// GetDesc returns the description based on language
+// GetDesc 根据语言返回描述
 func (d BilingualFieldDef) GetDesc(lang Language) string {
 	if lang == LangChinese {
 		return d.DescZH
@@ -58,9 +58,9 @@ func (d BilingualFieldDef) GetDesc(lang Language) string {
 	return d.DescEN
 }
 
-// ========== Data Dictionary ==========
+// ========== 数据字典 ==========
 
-// DataDictionary defines the meaning of all fields
+// DataDictionary 定义所有字段的含义
 var DataDictionary = map[string]map[string]BilingualFieldDef{
 	"AccountMetrics": {
 		"Equity": {
@@ -219,18 +219,18 @@ var DataDictionary = map[string]map[string]BilingualFieldDef{
 	},
 }
 
-// ========== Bilingual Rule Definitions ==========
+// ========== 双语规则定义 ==========
 
-// BilingualRuleDef defines a trading rule with bilingual description and reason
+// BilingualRuleDef 定义带双语描述和理由的交易规则
 type BilingualRuleDef struct {
-	Value    any    // rule value
-	DescZH   string // Chinese description
-	DescEN   string // English description
-	ReasonZH string // Chinese reason
-	ReasonEN string // English reason
+	Value    any    // 规则值
+	DescZH   string // 中文描述
+	DescEN   string // 英文描述
+	ReasonZH string // 中文理由
+	ReasonEN string // 英文理由
 }
 
-// GetDesc returns the description based on language
+// GetDesc 根据语言返回描述
 func (d BilingualRuleDef) GetDesc(lang Language) string {
 	if lang == LangChinese {
 		return d.DescZH
@@ -238,7 +238,7 @@ func (d BilingualRuleDef) GetDesc(lang Language) string {
 	return d.DescEN
 }
 
-// GetReason returns the reason based on language
+// GetReason 根据语言返回理由
 func (d BilingualRuleDef) GetReason(lang Language) string {
 	if lang == LangChinese {
 		return d.ReasonZH
@@ -246,9 +246,9 @@ func (d BilingualRuleDef) GetReason(lang Language) string {
 	return d.ReasonEN
 }
 
-// ========== Trading Rules ==========
+// ========== 交易规则 ==========
 
-// TradingRules defines the trading rules
+// TradingRules 定义交易规则
 var TradingRules = struct {
 	RiskManagement  map[string]BilingualRuleDef
 	EntrySignals    map[string]BilingualRuleDef
@@ -342,9 +342,9 @@ var TradingRules = struct {
 	},
 }
 
-// ========== OI Interpretation ==========
+// ========== OI 解读 ==========
 
-// OIInterpretation defines bilingual market interpretations for OI changes
+// OIInterpretation 定义 OI 变化的中英双语市场解读
 type OIInterpretationType struct {
 	OIUp_PriceUp struct {
 		ZH string
@@ -395,9 +395,9 @@ var OIInterpretation = OIInterpretationType{
 	},
 }
 
-// ========== Common Mistakes ==========
+// ========== 常见错误 ==========
 
-// CommonMistake defines a common mistake with bilingual fields
+// CommonMistake 定义带双语字段的常见错误
 type CommonMistake struct {
 	ErrorZH   string
 	ErrorEN   string
@@ -442,9 +442,9 @@ var CommonMistakes = []CommonMistake{
 	},
 }
 
-// ========== Prompt Generation Functions ==========
+// ========== 提示词生成函数 ==========
 
-// GetSchemaPrompt generates schema description text for AI prompts
+// GetSchemaPrompt 生成用于 AI 提示词的 schema 描述文本
 func GetSchemaPrompt(lang Language) string {
 	if lang == LangChinese {
 		return getSchemaPromptZH()
@@ -452,37 +452,37 @@ func GetSchemaPrompt(lang Language) string {
 	return getSchemaPromptEN()
 }
 
-// getSchemaPromptZH generates the Chinese prompt
+// getSchemaPromptZH 生成中文提示词
 func getSchemaPromptZH() string {
 	var prompt strings.Builder
 	prompt.WriteString("# 📖 Data Dictionary & Trading Rules\n\n")
 	prompt.WriteString("## 📊 Field Definitions\n\n")
 
-	// Account metrics
+	// 账户指标
 	prompt.WriteString("### Account Metrics\n")
 	for key, field := range DataDictionary["AccountMetrics"] {
 		prompt.WriteString(formatFieldDefZH(key, field))
 	}
 
-	// Trade metrics
+	// 交易指标
 	prompt.WriteString("\n### Trade Metrics\n")
 	for key, field := range DataDictionary["TradeMetrics"] {
 		prompt.WriteString(formatFieldDefZH(key, field))
 	}
 
-	// Position metrics
+	// 仓位指标
 	prompt.WriteString("\n### Position Metrics\n")
 	for key, field := range DataDictionary["PositionMetrics"] {
 		prompt.WriteString(formatFieldDefZH(key, field))
 	}
 
-	// Market data
+	// 行情数据
 	prompt.WriteString("\n### Market Data\n")
 	for key, field := range DataDictionary["MarketData"] {
 		prompt.WriteString(formatFieldDefZH(key, field))
 	}
 
-	// OI interpretation
+	// OI 解读
 	prompt.WriteString("\n## 💹 Open Interest (OI) Change Interpretation\n\n")
 	prompt.WriteString("- **OI Up + Price Up**: " + OIInterpretation.OIUp_PriceUp.ZH + "\n")
 	prompt.WriteString("- **OI Up + Price Down**: " + OIInterpretation.OIUp_PriceDown.ZH + "\n")
@@ -492,37 +492,37 @@ func getSchemaPromptZH() string {
 	return prompt.String()
 }
 
-// getSchemaPromptEN generates the English prompt
+// getSchemaPromptEN 生成英文提示词
 func getSchemaPromptEN() string {
 	var prompt strings.Builder
 	prompt.WriteString("# 📖 Data Dictionary & Trading Rules\n\n")
 	prompt.WriteString("## 📊 Field Definitions\n\n")
 
-	// Account Metrics
+	// 账户指标
 	prompt.WriteString("### Account Metrics\n")
 	for key, field := range DataDictionary["AccountMetrics"] {
 		prompt.WriteString(formatFieldDefEN(key, field))
 	}
 
-	// Trade Metrics
+	// 交易指标
 	prompt.WriteString("\n### Trade Metrics\n")
 	for key, field := range DataDictionary["TradeMetrics"] {
 		prompt.WriteString(formatFieldDefEN(key, field))
 	}
 
-	// Position Metrics
+	// 仓位指标
 	prompt.WriteString("\n### Position Metrics\n")
 	for key, field := range DataDictionary["PositionMetrics"] {
 		prompt.WriteString(formatFieldDefEN(key, field))
 	}
 
-	// Market Data
+	// 市场数据
 	prompt.WriteString("\n### Market Data\n")
 	for key, field := range DataDictionary["MarketData"] {
 		prompt.WriteString(formatFieldDefEN(key, field))
 	}
 
-	// OI Interpretation
+	// OI 解读
 	prompt.WriteString("\n## 💹 Open Interest (OI) Change Interpretation\n\n")
 	prompt.WriteString("- **OI Up + Price Up**: " + OIInterpretation.OIUp_PriceUp.EN + "\n")
 	prompt.WriteString("- **OI Up + Price Down**: " + OIInterpretation.OIUp_PriceDown.EN + "\n")
@@ -532,7 +532,7 @@ func getSchemaPromptEN() string {
 	return prompt.String()
 }
 
-// formatFieldDefZH formats a field definition in Chinese
+// formatFieldDefZH 格式化中文字段定义
 func formatFieldDefZH(key string, field BilingualFieldDef) string {
 	result := "- **" + key + "** (" + field.NameZH + "): " + field.DescZH
 	if field.FormulaZH != "" {
@@ -545,7 +545,7 @@ func formatFieldDefZH(key string, field BilingualFieldDef) string {
 	return result
 }
 
-// formatFieldDefEN formats a field definition in English
+// formatFieldDefEN 格式化英文字段定义
 func formatFieldDefEN(key string, field BilingualFieldDef) string {
 	result := "- **" + key + "** (" + field.NameEN + "): " + field.DescEN
 	if field.FormulaEN != "" {

@@ -3,7 +3,7 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import { t } from '../../i18n/translations'
 import { ChevronDown, TrendingUp, X } from 'lucide-react'
 
-// Supported exchanges list (futures format)
+// 支持的交易所列表（期货格式）
 const EXCHANGES = [
   { id: 'BINANCE', name: 'Binance', prefix: 'BINANCE:', suffix: '.P' },
   { id: 'BYBIT', name: 'Bybit', prefix: 'BYBIT:', suffix: '.P' },
@@ -13,7 +13,7 @@ const EXCHANGES = [
   { id: 'GATEIO', name: 'Gate.io', prefix: 'GATEIO:', suffix: '.P' },
 ] as const
 
-// Popular trading pairs
+// 热门交易对
 const POPULAR_SYMBOLS = [
   'BTCUSDT',
   'ETHUSDT',
@@ -29,7 +29,7 @@ const POPULAR_SYMBOLS = [
   'LTCUSDT',
 ]
 
-// Time interval options
+// 时间周期选项
 const INTERVALS = [
   { id: '1', label: '1m' },
   { id: '5', label: '5m' },
@@ -46,7 +46,7 @@ interface TradingViewChartProps {
   defaultExchange?: string
   height?: number
   showToolbar?: boolean
-  embedded?: boolean // Embedded mode (does not show the outer card)
+  embedded?: boolean // 嵌入模式（不显示外层卡片）
 }
 
 function TradingViewChartComponent({
@@ -66,26 +66,26 @@ function TradingViewChartComponent({
   const [showSymbolDropdown, setShowSymbolDropdown] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
 
-  // Update the internal symbol when the external defaultSymbol changes
+  // 外部 defaultSymbol 变化时更新内部 symbol
   useEffect(() => {
     if (defaultSymbol && defaultSymbol !== symbol) {
-      // console.log('[TradingViewChart] Updating symbol:', defaultSymbol)
+      // 调试日志：console.log('[TradingViewChart] Updating symbol:', defaultSymbol)
       setSymbol(defaultSymbol)
     }
   }, [defaultSymbol])
 
-  // Update the internal exchange when the external defaultExchange changes
+  // 外部 defaultExchange 变化时更新内部 exchange
   useEffect(() => {
     if (defaultExchange && defaultExchange !== exchange) {
       const normalizedExchange = defaultExchange.toUpperCase()
-      // console.log('[TradingViewChart] Updating exchange:', normalizedExchange)
+      // 调试日志：console.log('[TradingViewChart] Updating exchange:', normalizedExchange)
       if (EXCHANGES.some(e => e.id === normalizedExchange)) {
         setExchange(normalizedExchange)
       }
     }
   }, [defaultExchange])
 
-  // Get the full trading pair symbol (futures format: BINANCE:BTCUSDT.P)
+  // 获取完整交易对 symbol（期货格式：BINANCE:BTCUSDT.P）
   const getFullSymbol = () => {
     const exchangeInfo = EXCHANGES.find((e) => e.id === exchange)
     const prefix = exchangeInfo?.prefix || 'BINANCE:'
@@ -93,14 +93,14 @@ function TradingViewChartComponent({
     return `${prefix}${symbol}${suffix}`
   }
 
-  // Load the TradingView Widget
+  // 加载 TradingView Widget
   useEffect(() => {
     if (!containerRef.current) return
 
-    // Clear the container
+    // 清空容器
     containerRef.current.innerHTML = ''
 
-    // Create the widget container
+    // 创建 widget 容器
     const widgetContainer = document.createElement('div')
     widgetContainer.className = 'tradingview-widget-container'
     widgetContainer.style.height = '100%'
@@ -114,7 +114,7 @@ function TradingViewChartComponent({
     widgetContainer.appendChild(widgetDiv)
     containerRef.current.appendChild(widgetContainer)
 
-    // Load the TradingView script
+    // 加载 TradingView 脚本
     const script = document.createElement('script')
     script.src =
       'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js'
@@ -149,11 +149,11 @@ function TradingViewChartComponent({
     }
   }, [exchange, symbol, timeInterval, language, showToolbar])
 
-  // Handle custom trading pair input
+  // 处理自定义交易对输入
   const handleCustomSymbolSubmit = () => {
     if (customSymbol.trim()) {
       let sym = customSymbol.trim().toUpperCase()
-      // If there is no USDT suffix, add it automatically
+      // 如果没有 USDT 后缀，自动添加
       if (!sym.endsWith('USDT')) {
         sym = sym + 'USDT'
       }
@@ -190,7 +190,7 @@ function TradingViewChartComponent({
 
         {/* Controls */}
         <div className={`flex flex-wrap items-center gap-2 ${embedded ? '' : 'ml-auto'}`}>
-          {/* Exchange Selector */}
+          {/* 交易所选择器 */}
           <div className="relative">
             <button
               onClick={() => {
@@ -239,7 +239,7 @@ function TradingViewChartComponent({
             )}
           </div>
 
-          {/* Symbol Selector */}
+          {/* symbol 选择器 */}
           <div className="relative">
             <button
               onClick={() => {
@@ -265,7 +265,7 @@ function TradingViewChartComponent({
                   border: '1px solid rgba(26, 24, 19, 0.14)',
                 }}
               >
-                {/* Custom Input */}
+                {/* 自定义输入 */}
                 <div className="px-3 pb-2" style={{ borderBottom: '1px solid rgba(26, 24, 19, 0.14)' }}>
                   <div className="flex gap-2">
                     <input
@@ -294,7 +294,7 @@ function TradingViewChartComponent({
                   </div>
                 </div>
 
-                {/* Popular Symbols */}
+                {/* 热门 symbol */}
                 <div className="px-2 pt-2">
                   <div
                     className="text-xs px-2 py-1 mb-1"
@@ -328,7 +328,7 @@ function TradingViewChartComponent({
             )}
           </div>
 
-          {/* Interval Selector */}
+          {/* 周期选择器 */}
           <div
             className="flex gap-0.5 p-0.5 rounded"
             style={{ background: '#E8E2D5', border: '1px solid rgba(26, 24, 19, 0.14)' }}
@@ -348,7 +348,7 @@ function TradingViewChartComponent({
             ))}
           </div>
 
-          {/* Fullscreen Toggle */}
+          {/* 全屏切换 */}
           <button
             onClick={() => setIsFullscreen(!isFullscreen)}
             className="p-1.5 rounded transition-all"
@@ -370,7 +370,7 @@ function TradingViewChartComponent({
         </div>
       </div>
 
-      {/* Chart Container */}
+      {/* 图表容器 */}
       <div
         ref={containerRef}
         style={{
@@ -380,7 +380,7 @@ function TradingViewChartComponent({
         }}
       />
 
-      {/* Click outside to close dropdowns */}
+      {/* 点击外部关闭下拉菜单 */}
       {(showExchangeDropdown || showSymbolDropdown) && (
         <div
           className="fixed inset-0 z-10"
@@ -394,5 +394,5 @@ function TradingViewChartComponent({
   )
 }
 
-// Use memo to avoid unnecessary re-renders
+// 使用 memo 避免不必要的重新渲染
 export const TradingViewChart = memo(TradingViewChartComponent)

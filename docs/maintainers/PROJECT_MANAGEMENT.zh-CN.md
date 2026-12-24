@@ -8,7 +8,7 @@
 
 ## 🎯 项目结构
 
-### GitHub Projects
+### GitHub Projects（项目）
 
 我们使用 **GitHub Projects (Beta)** 和以下看板：
 
@@ -386,7 +386,7 @@ Available → Claimed → In Progress → Under Review → Paid
 
 ### 外部资源
 - [GitHub 项目管理](https://docs.github.com/en/issues/planning-and-tracking-with-projects)
-- [Conventional Commits](https://www.conventionalcommits.org/)
+- [Conventional Commits（约定式提交规范）](https://www.conventionalcommits.org/)
 - [语义化版本](https://semver.org/)
 
 ---

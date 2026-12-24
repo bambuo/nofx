@@ -49,7 +49,7 @@ export function LoginRequiredOverlay({
               className="relative max-w-md w-full overflow-hidden bg-nofx-bg-lighter border border-nofx-gold/30 shadow-lg rounded-sm group font-mono"
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Terminal Window Header */}
+              {/* 终端窗口头部 */}
               <div className="flex items-center justify-between px-3 py-2 bg-nofx-bg-deeper border-b border-nofx-gold/20">
                 <div className="flex items-center gap-2">
                   <Terminal size={12} className="text-nofx-gold" />
@@ -65,13 +65,13 @@ export function LoginRequiredOverlay({
                 </button>
               </div>
 
-              {/* Main Content */}
+              {/* 主要内容 */}
               <div className="p-8 relative">
-                {/* Background Grid */}
+                {/* 背景网格 */}
                 <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808008_1px,transparent_1px),linear-gradient(to_bottom,#80808008_1px,transparent_1px)] bg-[size:14px_14px] pointer-events-none"></div>
 
                 <div className="relative z-10">
-                  {/* Flashing Access Denied */}
+                  {/* 闪烁的访问被拒绝 */}
                   <div className="flex justify-center mb-6">
                     <div className="relative">
                       <div className="bg-nofx-bg-lighter border border-nofx-danger/50 text-nofx-danger px-4 py-2 flex items-center gap-3">
@@ -83,7 +83,7 @@ export function LoginRequiredOverlay({
                     </div>
                   </div>
 
-                  {/* Terminal Text */}
+                  {/* 终端文本 */}
                   <div className="space-y-4 mb-8">
                     <div className="text-center">
                       <h2 className="text-xl font-bold text-nofx-text uppercase tracking-wider mb-2">
@@ -113,7 +113,7 @@ export function LoginRequiredOverlay({
                     </div>
                   </div>
 
-                  {/* Action Buttons */}
+                  {/* 操作按钮 */}
                   <div className="space-y-3">
                     <Link
                       to="/login"
@@ -146,7 +146,7 @@ export function LoginRequiredOverlay({
                 </div>
               </div>
 
-              {/* Corner Accents */}
+              {/* 角落装饰 */}
               <div className="absolute top-0 right-0 w-2 h-2 border-t border-r border-nofx-gold"></div>
               <div className="absolute bottom-0 left-0 w-2 h-2 border-b border-l border-nofx-gold"></div>
             </motion.div>

@@ -47,25 +47,25 @@ export default [
       ...react.configs.recommended.rules,
       ...reactHooks.configs.recommended.rules,
 
-      // Prettier integration
+      // Prettier 集成
       'prettier/prettier': 'error',
 
-      // React rules
+      // React 规则
       'react/react-in-jsx-scope': 'off',
       'react/prop-types': 'off',
       // 该规则在 TS 项目中经常与 TS 的类型检查重复，关闭以避免误报
       'no-undef': 'off',
 
-      // TypeScript rules
+      // TypeScript 规则
       // 放宽以下规则以避免在不改变功能的情况下大面积改动代码
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/explicit-module-boundary-types': 'off',
       '@typescript-eslint/no-unused-vars': 'off',
 
-      // React Refresh
+      // React Refresh 规则
       'react-refresh/only-export-components': 'off',
 
-      // General rules
+      // 通用规则
       'no-console': 'off',
       'no-debugger': 'off',
 

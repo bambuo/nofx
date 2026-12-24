@@ -142,9 +142,7 @@ history = append(history, map[string]interface{}{
 
 **AGPL-3.0 第 0 条**：
 
-> "To 'modify' a work means to copy from or adapt all or part of the work in a fashion requiring copyright permission, other than the making of an exact copy."
->
-> "修改"作品是指以需要版权许可的方式复制或改编全部或部分作品，而不是制作精确副本。
+> “修改”作品是指以需要版权许可的方式复制或改编全部或部分作品，而不是制作精确副本。
 
 **关键点**：用另一种语言重写（Go → Python）属于"改编"(adapt)，仍受 AGPL 约束。
 
@@ -152,15 +150,11 @@ history = append(history, map[string]interface{}{
 
 **AGPL-3.0 第 0 条**：
 
-> A "covered work" means either the unmodified Program or a work based on the Program.
->
-> "受保护作品"是指未修改的程序或基于程序的作品。
+> “受保护作品”是指未修改的程序或基于该程序的作品。
 
 **美国版权法 17 U.S.C. § 101**：
 
-> A "derivative work" is a work based upon one or more preexisting works, such as a translation... in which a work may be recast, transformed, or adapted.
->
-> "派生作品"是基于一个或多个既有作品的作品，例如翻译...其中作品可能被重铸、转换或改编。
+> “派生作品”是基于一个或多个既有作品的作品，例如翻译……其中作品可能被重新表达、转换或改编。
 
 **关键点**：将 Go 代码"翻译"为 Python 代码，属于法律定义的"派生作品"。
 
@@ -226,10 +220,6 @@ git show 5af5c0b51773737f166eacea646e3960cee29f59:api/server.go | grep -A 50 "ha
 ### 7.1 AGPL-3.0 关键条款
 
 **第 13 条 - 远程网络交互**：
-
-> Notwithstanding any other provision of this License, if you modify the Program, your modified version must prominently offer all users interacting with it remotely through a computer network... an opportunity to receive the Corresponding Source of your version.
-
-**中文翻译**：
 
 > 尽管本许可证有任何其他规定，如果您修改了程序，您的修改版本必须显著地向所有通过计算机网络远程与其交互的用户提供接收您版本的相应源代码的机会。
 
@@ -316,7 +306,7 @@ ChainOpera 网站 `trading-test.chainopera.ai` 的 Login 页面 HTML 中包含 *
 如有任何问题，请联系：
 
 - **GitHub Issues**: https://github.com/NoFxAiOS/nofx/issues
-- **Email**: contact@vergex.trade
+- **邮箱**：contact@vergex.trade
 
 ---
 

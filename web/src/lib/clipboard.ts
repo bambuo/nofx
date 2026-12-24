@@ -1,14 +1,14 @@
 import { notify } from './notify'
 
 /**
- * Copy text to clipboard and show a toast notification.
+ * 复制文本到剪贴板并显示 toast 通知。
  */
 export async function copyWithToast(text: string, successMsg = 'Copied') {
   try {
     if (navigator?.clipboard?.writeText) {
       await navigator.clipboard.writeText(text)
     } else {
-      // Fallback: create temporary textarea for copy
+      // 回退：创建临时 textarea 进行复制
       const el = document.createElement('textarea')
       el.value = text
       el.style.position = 'fixed'

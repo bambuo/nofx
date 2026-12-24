@@ -1,22 +1,22 @@
-# Telegram Bot Agent Redesign (OpenClaw-Inspired)
+# Telegram 机器人代理重构（受 OpenClaw 启发）
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task.
+> **致 Claude：** 必需子技能：使用 superpowers:subagent-driven-development 逐项实施本计划。
 
-**Goal:** Replace the NLU intent-classification architecture with a true AI Agent that handles any user request — including scenarios never explicitly programmed. All code, comments, prompts, and bot responses in English.
+**目标：** 用真正的 AI Agent 替换 NLU 意图分类架构，处理任意用户请求 —— 包括从未显式编程的场景。所有代码、注释、提示词和机器人回复均使用英文。
 
-**Architecture:** One generic tool (`api_call`) + dynamically generated API docs + unbounded LLM loop. The LLM reads auto-generated API docs and decides which endpoints to call. New features added to the web UI automatically become available via bot — zero code changes required.
+**架构：** 一个通用工具（`api_call`）+ 动态生成的 API 文档 + 无界 LLM 循环。LLM 阅读自动生成的 API 文档并决定调用哪些端点。Web UI 新增的功能会自动通过机器人开放 —— 无需修改代码。
 
-**Tech Stack:** Go, `mcp.CallWithRequest` + `RequestBuilder`, `tgbotapi`, `auth.GenerateJWT`
+**技术栈：** Go、`mcp.CallWithRequest` + `RequestBuilder`、`tgbotapi`、`auth.GenerateJWT`
 
 ---
 
-## Core Design
+## 核心设计
 
-OpenClaw gives LLM a `bash` tool — one generic primitive, unlimited capability.
-We give LLM an `api_call(method, path, body)` tool — one generic primitive for 74+ REST endpoints.
+OpenClaw 为 LLM 提供 `bash` 工具 —— 一个通用原语，能力不受限。
+我们为 LLM 提供 `api_call(method, path, body)` 工具 —— 一个通用原语覆盖 74+ REST 端点。
 
-**Auto-discovery:** Routes are registered via `s.route(group, method, path, description, handler)`.
-`api.GetAPIDocs()` returns live documentation at startup — add a route and it's automatically in the bot's context.
+**自动发现：** 路由通过 `s.route(group, method, path, description, handler)` 注册。
+`api.GetAPIDocs()` 在启动时返回实时文档 —— 添加一条路由，它就会自动进入机器人上下文。
 
 ```
 User: "show positions and stop the trader if loss > 5%"
@@ -27,37 +27,37 @@ Iteration 3: [sees -8% loss] api_call POST /api/traders/xxx/stop
 Reply: "Detected -8% loss. Trader stopped."
 ```
 
-No special code for this scenario. LLM figured it out from the API docs.
+此场景无需特殊代码。LLM 从 API 文档中自行得出方案。
 
 ---
 
-## What changes
+## 变更内容
 
-| File | Action |
+| 文件 | 操作 |
 |------|--------|
-| `api/route_registry.go` | **CREATE** — route registration + doc generation |
-| `api/server.go` | Migrate all routes from `group.METHOD(path, handler)` to `s.route(group, method, path, desc, handler)` |
-| `telegram/intent/parser.go` | **DELETE** |
-| `telegram/handler/handler.go` | **DELETE** |
-| `telegram/handler/handler_test.go` | **DELETE** |
-| `telegram/session/session.go` | Simplify (remove Intent, Params) |
-| `telegram/bot.go` | Use `agent.Manager`, pass `api.GetAPIDocs()` |
-| `telegram/agent/prompt.go` | **CREATE** — system prompt template (API docs injected at runtime) |
-| `telegram/agent/apicall.go` | **CREATE** — the single generic tool |
-| `telegram/agent/agent.go` | **CREATE** — agent loop |
-| `telegram/agent/manager.go` | **CREATE** — per-chat serialization |
-| `telegram/agent/agent_test.go` | **CREATE** — tests |
+| `api/route_registry.go` | **新建** —— 路由注册 + 文档生成 |
+| `api/server.go` | 将所有路由从 `group.METHOD(path, handler)` 迁移为 `s.route(group, method, path, desc, handler)` |
+| `telegram/intent/parser.go` | **删除** |
+| `telegram/handler/handler.go` | **删除** |
+| `telegram/handler/handler_test.go` | **删除** |
+| `telegram/session/session.go` | 简化（移除 Intent、Params） |
+| `telegram/bot.go` | 使用 `agent.Manager`，传入 `api.GetAPIDocs()` |
+| `telegram/agent/prompt.go` | **新建** —— 系统提示词模板（运行时注入 API 文档） |
+| `telegram/agent/apicall.go` | **新建** —— 单一通用工具 |
+| `telegram/agent/agent.go` | **新建** —— 代理循环 |
+| `telegram/agent/manager.go` | **新建** —— 按聊天串行化 |
+| `telegram/agent/agent_test.go` | **新建** —— 测试 |
 
-`telegram/service/nofx.go` and `telegram/session/memory.go` are **unchanged**.
+`telegram/service/nofx.go` 和 `telegram/session/memory.go` **保持不变**。
 
 ---
 
-## Task 1: Create `api/route_registry.go`
+## 任务 1：新建 `api/route_registry.go`
 
-**Files:**
-- Create: `api/route_registry.go`
+**涉及文件：**
+- 新建：`api/route_registry.go`
 
-This is the single source of truth for API documentation. Routes registered here are automatically available to the bot.
+这是 API 文档的唯一事实来源。在此注册的路由会自动提供给机器人使用。
 
 ```go
 package api
@@ -69,21 +69,21 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RouteDoc holds documentation for a single API route.
+// RouteDoc 保存单个 API 路由的文档。
 type RouteDoc struct {
 	Method      string
 	Path        string
 	Description string
 }
 
-// routeRegistry stores all documented routes. Populated via s.route() calls in setupRoutes.
+// routeRegistry 存储所有已记录路由，通过 setupRoutes 中的 s.route() 调用填充。
 var routeRegistry []RouteDoc
 
-// route registers an HTTP route on the given group and records its documentation.
-// This is the single registration point — add a route here and it is automatically
-// included in GetAPIDocs(), making it available to the Telegram bot agent.
+// route 在给定分组上注册 HTTP 路由并记录其文档。
+// 这是唯一注册点 —— 在此添加路由，它就会自动
+// 纳入 GetAPIDocs()，供 Telegram 机器人代理使用。
 func (s *Server) route(g *gin.RouterGroup, method, path, description string, h gin.HandlerFunc) {
-	// Derive the full path: group prefix + local path
+	// 推导完整路径：分组前缀 + 局部路径
 	fullPath := strings.TrimSuffix(g.BasePath(), "/") + "/" + strings.TrimPrefix(path, "/")
 	routeRegistry = append(routeRegistry, RouteDoc{
 		Method:      method,
@@ -102,8 +102,8 @@ func (s *Server) route(g *gin.RouterGroup, method, path, description string, h g
 	}
 }
 
-// GetAPIDocs returns formatted API documentation for injection into the LLM system prompt.
-// Called once at bot startup — reflects the live set of registered routes.
+// GetAPIDocs 返回格式化 API 文档，供注入 LLM 系统提示词。
+// 机器人启动时调用一次 —— 反映当前已注册路由的实时集合。
 func GetAPIDocs() string {
 	var sb strings.Builder
 	for _, r := range routeRegistry {
@@ -113,17 +113,17 @@ func GetAPIDocs() string {
 }
 ```
 
-**Step 1: Create the file**
+**步骤 1：创建文件**
 
-**Step 2: Build**
+**步骤 2：构建**
 
 ```bash
 cd /Users/yida/gopro/open-nofx && go build ./api/...
 ```
 
-Expected: clean build.
+预期：构建成功，无错误。
 
-**Step 3: Commit**
+**步骤 3：提交**
 
 ```bash
 git add api/route_registry.go
@@ -132,25 +132,25 @@ git commit -m "feat(api): add route registry for auto-generated API documentatio
 
 ---
 
-## Task 2: Migrate routes in `api/server.go`
+## 任务 2：迁移 `api/server.go` 中的路由
 
-**Files:**
-- Modify: `api/server.go` (the `setupRoutes` / route registration block, lines ~109–230)
+**涉及文件：**
+- 修改：`api/server.go`（`setupRoutes` / 路由注册代码块，约第 109–230 行）
 
-Replace every direct `group.METHOD(path, handler)` call with `s.route(group, method, path, description, handler)`.
+将每个直接调用 `group.METHOD(path, handler)` 的地方替换为 `s.route(group, method, path, description, handler)`。
 
-**Step 1: Read the current route registration block**
+**步骤 1：阅读当前路由注册代码块**
 
 ```bash
 sed -n '109,230p' api/server.go
 ```
 
-**Step 2: Replace all route registrations**
+**步骤 2：替换所有路由注册**
 
-The full replacement (covers all routes found in lines 117–223):
+完整替换内容（覆盖第 117–223 行的所有路由）：
 
 ```go
-// Public routes
+// 公开路由
 s.route(api, "GET",  "/supported-models",          "List supported AI model providers",           s.handleGetSupportedModels)
 s.route(api, "GET",  "/supported-exchanges",        "List supported exchange types",                s.handleGetSupportedExchanges)
 s.route(api, "GET",  "/config",                     "Get system configuration",                     s.handleGetSystemConfig)
@@ -166,11 +166,11 @@ s.route(api, "GET",  "/strategies/public",          "Public strategy market",   
 s.route(api, "POST", "/register",                   "Register new user",                            s.handleRegister)
 s.route(api, "POST", "/login",                      "User login, returns JWT token",                s.handleLogin)
 
-// Protected routes (JWT required)
+// 受保护路由（需要 JWT）
 s.route(protected, "POST",   "/logout",                       "Logout (blacklist token)",                        s.handleLogout)
 s.route(protected, "GET",    "/server-ip",                    "Get server public IP (for exchange whitelist)",   s.handleGetServerIP)
 
-// Trader management
+// 交易员管理
 s.route(protected, "GET",    "/my-traders",                   "List user's traders",                             s.handleTraderList)
 s.route(protected, "GET",    "/traders/:id/config",           "Get full trader configuration",                   s.handleGetTraderConfig)
 s.route(protected, "POST",   "/traders",                      "Create trader (body: name, strategy_id, exchange_id, model_id)", s.handleCreateTrader)
@@ -184,23 +184,23 @@ s.route(protected, "POST",   "/traders/:id/close-position",   "Close position (b
 s.route(protected, "PUT",    "/traders/:id/competition",      "Toggle competition visibility",                   s.handleToggleCompetition)
 s.route(protected, "GET",    "/traders/:id/grid-risk",        "Get grid risk info",                              s.handleGetGridRiskInfo)
 
-// AI model configuration
+// AI 模型配置
 s.route(protected, "GET", "/models", "List AI model configurations",   s.handleGetModelConfigs)
 s.route(protected, "PUT", "/models", "Update AI model configurations", s.handleUpdateModelConfigs)
 
-// Exchange configuration
+// 交易所配置
 s.route(protected, "GET",    "/exchanges",     "List exchange configurations",                                      s.handleGetExchangeConfigs)
 s.route(protected, "POST",   "/exchanges",     "Create exchange (body: exchange_type, api_key, secret_key, account_name)", s.handleCreateExchange)
 s.route(protected, "PUT",    "/exchanges",     "Update exchange configurations",                                    s.handleUpdateExchangeConfigs)
 s.route(protected, "DELETE", "/exchanges/:id", "Delete exchange",                                                   s.handleDeleteExchange)
 
-// Telegram configuration
+// Telegram 配置
 s.route(protected, "GET",    "/telegram",         "Get Telegram bot configuration",       s.handleGetTelegramConfig)
 s.route(protected, "POST",   "/telegram",         "Update Telegram bot token/model",      s.handleUpdateTelegramConfig)
 s.route(protected, "POST",   "/telegram/model",   "Update Telegram bot AI model only",   s.handleUpdateTelegramModel)
 s.route(protected, "DELETE", "/telegram/binding", "Unbind Telegram account",             s.handleUnbindTelegram)
 
-// Strategy management
+// 策略管理
 s.route(protected, "GET",    "/strategies",                  "List user's strategies",                            s.handleGetStrategies)
 s.route(protected, "GET",    "/strategies/active",           "Get active strategy",                               s.handleGetActiveStrategy)
 s.route(protected, "GET",    "/strategies/default-config",   "Get default strategy config template",             s.handleGetDefaultStrategyConfig)
@@ -213,7 +213,7 @@ s.route(protected, "DELETE", "/strategies/:id",              "Delete strategy", 
 s.route(protected, "POST",   "/strategies/:id/activate",     "Activate strategy",                                s.handleActivateStrategy)
 s.route(protected, "POST",   "/strategies/:id/duplicate",    "Duplicate strategy",                               s.handleDuplicateStrategy)
 
-// Debate arena
+// 辩论场
 s.route(protected, "GET",    "/debates",                   "List debates",                    s.debateHandler.HandleListDebates)
 s.route(protected, "GET",    "/debates/personalities",     "Available AI personalities",      s.debateHandler.HandleGetPersonalities)
 s.route(protected, "GET",    "/debates/:id",               "Get debate details",              s.debateHandler.HandleGetDebate)
@@ -226,7 +226,7 @@ s.route(protected, "GET",    "/debates/:id/messages",      "Get debate messages"
 s.route(protected, "GET",    "/debates/:id/votes",         "Get debate votes",                s.debateHandler.HandleGetVotes)
 s.route(protected, "GET",    "/debates/:id/stream",        "SSE stream for live debate",      s.debateHandler.HandleDebateStream)
 
-// Account and trading data (use ?trader_id=xxx query param)
+// 账户与交易数据（使用 ?trader_id=xxx 查询参数）
 s.route(protected, "GET", "/status",             "Trader running status (?trader_id=)",      s.handleStatus)
 s.route(protected, "GET", "/account",            "Account balance and equity (?trader_id=)", s.handleAccount)
 s.route(protected, "GET", "/positions",          "Current open positions (?trader_id=)",     s.handlePositions)
@@ -240,27 +240,27 @@ s.route(protected, "GET", "/decisions/latest",   "Latest AI decisions (?trader_i
 s.route(protected, "GET", "/statistics",         "Trading statistics (?trader_id=)",         s.handleStatistics)
 ```
 
-Note: keep the existing special-case handlers that don't use `s.route` unchanged:
-- `api.Any("/health", ...)` — health check, no need to document
-- `api.GET("/crypto/...")` — crypto/encryption routes, bot doesn't need these
+注意：不使用 `s.route` 的现有特殊处理器保持不变：
+- `api.Any("/health", ...)` —— 健康检查，无需写入文档
+- `api.GET("/crypto/...")` —— 加密相关路由，机器人不需要这些
 
-**Step 3: Build**
+**步骤 3：构建**
 
 ```bash
 go build ./api/...
 ```
 
-Expected: clean build. Fix any compilation errors (method signature mismatches).
+预期：构建成功，无错误。修复任何编译错误（方法签名不匹配）。
 
-**Step 4: Verify docs are generated**
+**步骤 4：验证文档已生成**
 
 ```bash
 go test ./api/... -run TestGetAPIDocs -v
 ```
 
-(Write a quick inline test or just print in main to verify)
+（编写一个快速的内联测试，或在 main 中打印以验证）
 
-**Step 5: Commit**
+**步骤 5：提交**
 
 ```bash
 git add api/route_registry.go api/server.go
@@ -269,20 +269,20 @@ git commit -m "feat(api): migrate routes to self-documenting s.route() registrat
 
 ---
 
-## Task 3: Create `telegram/agent/prompt.go`
+## 任务 3：新建 `telegram/agent/prompt.go`
 
-**Files:**
-- Create: `telegram/agent/prompt.go`
+**涉及文件：**
+- 新建：`telegram/agent/prompt.go`
 
-The system prompt template. API docs are injected at runtime via `BuildAgentPrompt(apiDocs)`.
+系统提示词模板。API 文档在运行时通过 `BuildAgentPrompt(apiDocs)` 注入。
 
 ```go
 package agent
 
 import "fmt"
 
-// BuildAgentPrompt constructs the full system prompt with live API documentation injected.
-// apiDocs is the output of api.GetAPIDocs() — reflects all currently registered routes.
+// BuildAgentPrompt 构建完整系统提示词，并注入实时 API 文档。
+// apiDocs 是 api.GetAPIDocs() 的输出 —— 反映当前所有已注册路由。
 func BuildAgentPrompt(apiDocs string) string {
 	return fmt.Sprintf(`You are the NOFX quantitative trading system AI assistant.
 You can have natural conversations with the user and call the API to operate the system.
@@ -314,15 +314,15 @@ All requests are pre-authenticated. Focus on paths and parameters.
 }
 ```
 
-**Step 1: Create the file**
+**步骤 1：创建文件**
 
-**Step 2: Build**
+**步骤 2：构建**
 
 ```bash
 go build ./telegram/agent/...
 ```
 
-**Step 3: Commit**
+**步骤 3：提交**
 
 ```bash
 git add telegram/agent/prompt.go
@@ -331,10 +331,10 @@ git commit -m "feat(telegram/agent): add dynamic system prompt builder"
 
 ---
 
-## Task 4: Create `telegram/agent/apicall.go`
+## 任务 4：新建 `telegram/agent/apicall.go`
 
-**Files:**
-- Create: `telegram/agent/apicall.go`
+**涉及文件：**
+- 新建：`telegram/agent/apicall.go`
 
 ```go
 package agent
@@ -350,15 +350,15 @@ import (
 	"time"
 )
 
-// apiCallTool executes HTTP requests against the NOFX API server.
-// This is the only tool available to the agent.
+// apiCallTool 向 NOFX API 服务器执行 HTTP 请求。
+// 这是代理可用的唯一工具。
 type apiCallTool struct {
 	baseURL string
 	token   string
 	client  *http.Client
 }
 
-// apiRequest is the parsed structure from the LLM's <api_call> tag.
+// apiRequest 是从 LLM 的 <api_call> 标签解析出的结构。
 type apiRequest struct {
 	Method string         `json:"method"`
 	Path   string         `json:"path"`
@@ -373,7 +373,7 @@ func newAPICallTool(port int, token string) *apiCallTool {
 	}
 }
 
-// execute calls the API and returns the response as a string for LLM consumption.
+// execute 调用 API，并将响应作为字符串返回供 LLM 使用。
 func (t *apiCallTool) execute(req *apiRequest) string {
 	if req.Method == "" || req.Path == "" {
 		return "error: method and path are required"
@@ -415,7 +415,7 @@ func (t *apiCallTool) execute(req *apiRequest) string {
 		return fmt.Sprintf("API error %d: %s", resp.StatusCode, string(body))
 	}
 
-	// Pretty-print JSON for better LLM readability
+	// 美化 JSON 输出，提升 LLM 可读性
 	var v any
 	if json.Unmarshal(body, &v) == nil {
 		if pretty, err := json.MarshalIndent(v, "", "  "); err == nil {
@@ -425,8 +425,8 @@ func (t *apiCallTool) execute(req *apiRequest) string {
 	return string(body)
 }
 
-// parseAPICall extracts <api_call>...</api_call> from LLM response.
-// Returns (nil, original) if not found or malformed JSON.
+// parseAPICall 从 LLM 响应中提取 <api_call>...</api_call>。
+// 如果未找到或 JSON 格式错误，返回 (nil, original)。
 func parseAPICall(resp string) (*apiRequest, string) {
 	const openTag = "<api_call>"
 	const closeTag = "</api_call>"
@@ -448,9 +448,9 @@ func parseAPICall(resp string) (*apiRequest, string) {
 }
 ```
 
-**Step 1: Create the file**
+**步骤 1：创建文件**
 
-**Step 2: Commit**
+**步骤 2：提交**
 
 ```bash
 git add telegram/agent/apicall.go
@@ -459,10 +459,10 @@ git commit -m "feat(telegram/agent): add generic api_call tool"
 
 ---
 
-## Task 5: Create `telegram/agent/agent.go`
+## 任务 5：新建 `telegram/agent/agent.go`
 
-**Files:**
-- Create: `telegram/agent/agent.go`
+**涉及文件：**
+- 新建：`telegram/agent/agent.go`
 
 ```go
 package agent
@@ -478,8 +478,8 @@ import (
 
 const maxIterations = 10
 
-// Agent is a stateful AI agent for one Telegram chat.
-// It has a single tool (api_call) and an unbounded decision loop.
+// Agent 是面向单个 Telegram 聊天的有状态 AI 代理。
+// 它拥有单一工具（api_call）和无界决策循环。
 type Agent struct {
 	apiTool    *apiCallTool
 	getLLM     func() mcp.AIClient
@@ -487,7 +487,7 @@ type Agent struct {
 	systemPrompt string
 }
 
-// New creates an Agent for one chat session.
+// New 为单次聊天会话创建 Agent。
 func New(apiPort int, botToken string, getLLM func() mcp.AIClient, systemPrompt string) *Agent {
 	return &Agent{
 		apiTool:      newAPICallTool(apiPort, botToken),
@@ -497,21 +497,21 @@ func New(apiPort int, botToken string, getLLM func() mcp.AIClient, systemPrompt 
 	}
 }
 
-// GenerateBotToken creates a long-lived JWT for the bot's internal API calls.
-// Call once at bot startup before creating any Agent or Manager.
+// GenerateBotToken 为机器人内部 API 调用创建长期有效的 JWT。
+// 创建任何 Agent 或 Manager 前，在机器人启动时调用一次。
 func GenerateBotToken() (string, error) {
 	return auth.GenerateJWT("default", "bot@internal")
 }
 
-// Run processes one user message through the agent loop.
-// Loop: LLM decides -> if <api_call>: execute, append result, loop -> if no tag: return reply.
+// Run 通过代理循环处理一条用户消息。
+// 循环：LLM 决策 -> 若有 <api_call>：执行、追加结果、继续循环 -> 若无标签：返回回复。
 func (a *Agent) Run(userMessage string) string {
 	llm := a.getLLM()
 	if llm == nil {
 		return "AI assistant unavailable. Please configure an AI model in the Web UI."
 	}
 
-	// Build turn messages: history context prefix + current user message
+	// 构建本轮消息：历史上下文前缀 + 当前用户消息
 	histCtx := a.memory.BuildContext()
 	firstMsg := userMessage
 	if histCtx != "" {
@@ -540,7 +540,7 @@ func (a *Agent) Run(userMessage string) string {
 
 		apiReq, textBefore := parseAPICall(resp)
 		if apiReq == nil {
-			// No api_call tag — LLM gave a final answer
+			// 没有 api_call 标签 —— LLM 给出了最终答案
 			reply := strings.TrimSpace(resp)
 			a.memory.Add("user", userMessage)
 			a.memory.Add("assistant", reply)
@@ -558,7 +558,7 @@ func (a *Agent) Run(userMessage string) string {
 		))
 	}
 
-	// Safety: max iterations reached — ask LLM for a final summary
+	// 安全：达到最大迭代次数 —— 请求 LLM 给出最终摘要
 	logger.Warnf("Agent: max iterations (%d) reached", maxIterations)
 	turnMsgs = append(turnMsgs, mcp.NewUserMessage("Please summarize the results and give the user a final reply."))
 	if finalReq, err := mcp.NewRequestBuilder().
@@ -576,21 +576,21 @@ func (a *Agent) Run(userMessage string) string {
 	return reply
 }
 
-// ResetMemory clears conversation history (called on /start).
+// ResetMemory 清空对话历史（在 /start 时调用）。
 func (a *Agent) ResetMemory() {
 	a.memory.ResetFull()
 }
 ```
 
-**Step 1: Create the file**
+**步骤 1：创建文件**
 
-**Step 2: Build**
+**步骤 2：构建**
 
 ```bash
 go build ./telegram/agent/...
 ```
 
-**Step 3: Commit**
+**步骤 3：提交**
 
 ```bash
 git add telegram/agent/agent.go
@@ -599,10 +599,10 @@ git commit -m "feat(telegram/agent): add OpenClaw-style agent loop"
 
 ---
 
-## Task 6: Create `telegram/agent/manager.go`
+## 任务 6：新建 `telegram/agent/manager.go`
 
-**Files:**
-- Create: `telegram/agent/manager.go`
+**涉及文件：**
+- 新建：`telegram/agent/manager.go`
 
 ```go
 package agent
@@ -612,8 +612,8 @@ import (
 	"sync"
 )
 
-// Manager holds one Agent per Telegram chat ID.
-// Messages for the same chat are serialized (OpenClaw Lane Queue pattern).
+// Manager 为每个 Telegram chat ID 保存一个 Agent。
+// 同一聊天的消息按顺序处理（OpenClaw Lane Queue 模式）。
 type Manager struct {
 	mu           sync.Mutex
 	agents       map[int64]*Agent
@@ -624,7 +624,7 @@ type Manager struct {
 	systemPrompt string
 }
 
-// NewManager creates a Manager. Call api.GetAPIDocs() before this and pass the result as apiDocs.
+// NewManager 创建 Manager。此前调用 api.GetAPIDocs()，并将其结果作为 apiDocs 传入。
 func NewManager(apiPort int, botToken string, getLLM func() mcp.AIClient, apiDocs string) *Manager {
 	return &Manager{
 		agents:       make(map[int64]*Agent),
@@ -636,8 +636,8 @@ func NewManager(apiPort int, botToken string, getLLM func() mcp.AIClient, apiDoc
 	}
 }
 
-// Run processes a message for the given chat ID.
-// If the same chat is already processing a message, this call blocks until it completes.
+// Run 处理指定 chat ID 的消息。
+// 如果同一聊天正在处理消息，此调用会阻塞直到处理完成。
 func (m *Manager) Run(chatID int64, userMessage string) string {
 	a, lane := m.getOrCreate(chatID)
 	lane <- struct{}{}
@@ -645,7 +645,7 @@ func (m *Manager) Run(chatID int64, userMessage string) string {
 	return a.Run(userMessage)
 }
 
-// Reset clears memory for the given chat (called on /start).
+// Reset 清空指定聊天的记忆（在 /start 时调用）。
 func (m *Manager) Reset(chatID int64) {
 	m.mu.Lock()
 	a, ok := m.agents[chatID]
@@ -673,15 +673,15 @@ func (m *Manager) getOrCreate(chatID int64) (*Agent, chan struct{}) {
 }
 ```
 
-**Step 1: Create the file**
+**步骤 1：创建文件**
 
-**Step 2: Build**
+**步骤 2：构建**
 
 ```bash
 go build ./telegram/agent/...
 ```
 
-**Step 3: Commit**
+**步骤 3：提交**
 
 ```bash
 git add telegram/agent/manager.go
@@ -690,10 +690,10 @@ git commit -m "feat(telegram/agent): add per-chat agent manager with lane serial
 
 ---
 
-## Task 7: Write tests
+## 任务 7：编写测试
 
-**Files:**
-- Create: `telegram/agent/agent_test.go`
+**涉及文件：**
+- 新建：`telegram/agent/agent_test.go`
 
 ```go
 package agent
@@ -737,7 +737,7 @@ func mockGetLLM(llm *mockLLM) func() mcp.AIClient {
 
 const testPrompt = "You are a test assistant."
 
-// TestAgentDirectReply: LLM replies without api_call — one call, direct reply.
+// TestAgentDirectReply：LLM 不带 api_call 直接回复 —— 一次调用，直接回复。
 func TestAgentDirectReply(t *testing.T) {
 	llm := &mockLLM{responses: []string{"Hello! How can I help you?"}}
 	a := New(8080, "tok", mockGetLLM(llm), testPrompt)
@@ -752,7 +752,7 @@ func TestAgentDirectReply(t *testing.T) {
 	}
 }
 
-// TestAgentAPICall: LLM calls API, gets result, gives final reply — two LLM calls.
+// TestAgentAPICall：LLM 调用 API、获得结果并给出最终回复 —— 两次 LLM 调用。
 func TestAgentAPICall(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/my-traders" {
@@ -782,7 +782,7 @@ func TestAgentAPICall(t *testing.T) {
 	}
 }
 
-// TestAgentMultiStep: LLM chains two API calls before final reply — three LLM calls.
+// TestAgentMultiStep：LLM 在最终回复前串行调用两次 API —— 三次 LLM 调用。
 func TestAgentMultiStep(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"ok":true}`))
@@ -809,7 +809,7 @@ func TestAgentMultiStep(t *testing.T) {
 	}
 }
 
-// TestAgentAPIResultInContext: API result must appear in next LLM message.
+// TestAgentAPIResultInContext：API 结果必须出现在下一条 LLM 消息中。
 func TestAgentAPIResultInContext(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"balance":1234.56}`))
@@ -838,7 +838,7 @@ func TestAgentAPIResultInContext(t *testing.T) {
 	}
 }
 
-// TestParseAPICall: unit tests for the XML tag parser.
+// TestParseAPICall：XML 标签解析器单元测试。
 func TestParseAPICall(t *testing.T) {
 	t.Run("valid call", func(t *testing.T) {
 		resp := `Stopping trader.<api_call>{"method":"POST","path":"/api/traders/t1/stop","body":{}}</api_call>`
@@ -873,17 +873,17 @@ func TestParseAPICall(t *testing.T) {
 }
 ```
 
-**Step 1: Create the test file**
+**步骤 1：创建测试文件**
 
-**Step 2: Run tests**
+**步骤 2：运行测试**
 
 ```bash
 go test ./telegram/agent/... -v
 ```
 
-Expected: all PASS.
+预期：全部通过。
 
-**Step 3: Commit**
+**步骤 3：提交**
 
 ```bash
 git add telegram/agent/agent_test.go
@@ -892,9 +892,9 @@ git commit -m "test(telegram/agent): add agent tests with mock HTTP server"
 
 ---
 
-## Task 8: Simplify `telegram/session/session.go`
+## 任务 8：简化 `telegram/session/session.go`
 
-Replace file content:
+替换文件内容：
 
 ```go
 package session
@@ -905,7 +905,7 @@ import (
 	"time"
 )
 
-// Session holds conversation memory for a single Telegram chat.
+// Session 保存单个 Telegram 聊天的对话记忆。
 type Session struct {
 	ChatID    int64
 	Memory    *Memory
@@ -914,7 +914,7 @@ type Session struct {
 
 func (s *Session) ResetFull() { s.Memory.ResetFull() }
 
-// Manager manages sessions by chat ID.
+// Manager 按 chat ID 管理 Session。
 type Manager struct {
 	mu       sync.RWMutex
 	sessions map[int64]*Session
@@ -946,9 +946,9 @@ git commit -m "refactor(telegram/session): remove intent/params fields"
 
 ---
 
-## Task 9: Wire `telegram/bot.go`
+## 任务 9：接入 `telegram/bot.go`
 
-**Step 1: In `runBot`, replace old wiring with:**
+**步骤 1：在 `runBot` 中，将旧接线替换为：**
 
 ```go
 botToken, err := agent.GenerateBotToken()
@@ -962,13 +962,13 @@ agents := agent.NewManager(cfg.APIServerPort, botToken,
 )
 ```
 
-**Step 2: Replace `/start` reset:**
+**步骤 2：替换 `/start` 重置：**
 ```go
-// old: sessions.Get(chatID).ResetFull()
+// 旧代码：sessions.Get(chatID).ResetFull()
 agents.Reset(chatID)
 ```
 
-**Step 3: Replace message processing:**
+**步骤 3：替换消息处理：**
 ```go
 go func(chatID int64, text string) {
     bot.Send(tgbotapi.NewChatAction(chatID, tgbotapi.ChatTyping)) //nolint:errcheck
@@ -982,7 +982,7 @@ go func(chatID int64, text string) {
 }(chatID, text)
 ```
 
-**Step 4: Update imports** — remove `service`, `handler`, `intent`, `session`; add `agent`, `api`:
+**步骤 4：更新导入** —— 移除 `service`、`handler`、`intent`、`session`；添加 `agent`、`api`：
 
 ```go
 import (
@@ -998,7 +998,7 @@ import (
 )
 ```
 
-**Step 5: Full build**
+**步骤 5：完整构建**
 
 ```bash
 go build ./...
@@ -1008,7 +1008,7 @@ git commit -m "feat(telegram): wire agent.Manager with auto-generated API docs"
 
 ---
 
-## Task 10: Delete old files
+## 任务 10：删除旧文件
 
 ```bash
 git rm telegram/intent/parser.go telegram/handler/handler.go telegram/handler/handler_test.go
@@ -1019,20 +1019,20 @@ git commit -m "refactor(telegram): delete old intent/handler packages"
 
 ---
 
-## Task 11: End-to-end verification
+## 任务 11：端到端验证
 
 ```bash
 go test ./telegram/... ./api/... -v -count=1
 go build ./...
 ```
 
-Manual verification — none of these scenarios need any special code:
-- [ ] "hello" → natural conversation reply
-- [ ] "list my traders" → GET /api/my-traders, formatted reply
-- [ ] "show positions" → GET /api/positions
-- [ ] "check balance then stop trader if loss > 5%" → multi-step: GET /api/account → POST /api/traders/:id/stop
-- [ ] "create a BTC strategy with 5% stop loss" → GET /api/strategies/default-config → POST /api/strategies
-- [ ] "show latest trading decisions" → GET /api/decisions/latest
-- [ ] "what's the BTC 1h chart looking like" → GET /api/klines?symbol=BTCUSDT&interval=1h
-- [ ] "delete trader xxx" → DELETE /api/traders/:id
-- [ ] Any unrecognized input → LLM replies naturally, no error
+手动验证 —— 这些场景都不需要任何特殊代码：
+- [ ] "hello" → 自然对话回复
+- [ ] "list my traders" → GET /api/my-traders，格式化回复
+- [ ] "show positions" → 调用 GET /api/positions
+- [ ] "check balance then stop trader if loss > 5%" → 多步：GET /api/account → POST /api/traders/:id/stop
+- [ ] "create a BTC strategy with 5% stop loss" → 先调用 GET /api/strategies/default-config → 再调用 POST /api/strategies
+- [ ] "show latest trading decisions" → 调用 GET /api/decisions/latest
+- [ ] "what's the BTC 1h chart looking like" → 调用 GET /api/klines?symbol=BTCUSDT&interval=1h
+- [ ] "delete trader xxx" → 调用 DELETE /api/traders/:id
+- [ ] 任何无法识别的输入 → LLM 自然回复，不报错

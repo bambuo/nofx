@@ -20,9 +20,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// Service owns the ADK runtime and its persistent conversation store. The
-// trading domain remains authoritative: tools call existing store/manager
-// services and sensitive actions are executed only from Confirmed endpoints.
+// Service 持有 ADK 运行时和持久化会话存储。交易领域仍是唯一事实来源：
+// 工具调用现有 store/manager 服务，敏感操作只能由已确认的接口执行。
 type Service struct {
 	store         *store.Store
 	traderManager *manager.TraderManager
@@ -249,8 +248,7 @@ func (s *Service) ListPendingActions(userID, sessionID string) []PendingActionVi
 	return out
 }
 
-// ListSessionActions returns recent action previews and their execution state
-// so the UI can restore confirmation cards across page reloads.
+// ListSessionActions 返回近期操作预览及执行状态，供界面在重新加载后恢复确认卡片。
 func (s *Service) ListSessionActions(userID, sessionID string) []PendingActionView {
 	var rows []pendingAction
 	_ = s.store.GormDB().Where("user_id = ? AND session_id = ?", userID, sessionID).
@@ -344,8 +342,8 @@ func (s *Service) executeStopTrader(ctx context.Context, userID, traderID string
 	}
 	trader, err := s.traderManager.GetTrader(traderID)
 	if err != nil {
-		// A database flag can be stale after a restart or crash. Normalize it so
-		// the action completes idempotently without pretending a live trader ran.
+		// 数据库状态可能在重启或崩溃后过期。此处将其归一化，使操作可幂等完成，
+		// 同时不会伪造实盘交易员仍在运行。
 		if full.Trader.IsRunning {
 			return s.store.Trader().UpdateStatus(userID, traderID, false)
 		}

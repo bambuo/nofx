@@ -40,18 +40,18 @@ export function SettingsPage() {
   const { language } = useLanguage()
   const [activeTab, setActiveTab] = useState<Tab>('account')
 
-  // Account state
+  // 账户状态
   const [newPassword, setNewPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [changingPassword, setChangingPassword] = useState(false)
 
-  // AI Models state
+  // AI 模型状态
   const [configuredModels, setConfiguredModels] = useState<AIModel[]>([])
   const [supportedModels, setSupportedModels] = useState<AIModel[]>([])
   const [showModelModal, setShowModelModal] = useState(false)
   const [editingModel, setEditingModel] = useState<string | null>(null)
 
-  // Exchanges state
+  // 交易所状态
   const [exchanges, setExchanges] = useState<Exchange[]>([])
   const [exchangeStates, setExchangeStates] = useState<
     Record<string, ExchangeAccountState>
@@ -60,7 +60,7 @@ export function SettingsPage() {
   const [showExchangeModal, setShowExchangeModal] = useState(false)
   const [editingExchange, setEditingExchange] = useState<string | null>(null)
 
-  // Telegram state
+  // Telegram 状态
   const [showTelegramModal, setShowTelegramModal] = useState(false)
 
   const refreshModelConfigs = async () => {
@@ -93,7 +93,7 @@ export function SettingsPage() {
     }
   }
 
-  // Fetch data when tabs are visited
+  // 访问标签页时获取数据
   useEffect(() => {
     if (activeTab === 'models') {
       refreshModelConfigs().catch(() => toast.error('Failed to load AI models'))
@@ -353,9 +353,9 @@ export function SettingsPage() {
           ))}
         </div>
 
-        {/* Tab Content */}
+        {/* 标签页内容 */}
         <div className="bg-nofx-bg-lighter backdrop-blur-xl border border-[rgba(26,24,19,0.14)] rounded-2xl p-6">
-          {/* Account Tab */}
+          {/* 账户标签页 */}
           {activeTab === 'account' && (
             <div className="space-y-6">
               <div>
@@ -406,7 +406,7 @@ export function SettingsPage() {
             </div>
           )}
 
-          {/* AI Models Tab */}
+          {/* AI 模型标签页 */}
           {activeTab === 'models' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
@@ -481,7 +481,7 @@ export function SettingsPage() {
             </div>
           )}
 
-          {/* Exchanges Tab */}
+          {/* 交易所标签页 */}
           {activeTab === 'exchanges' && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
@@ -598,7 +598,7 @@ export function SettingsPage() {
             </div>
           )}
 
-          {/* Telegram Tab */}
+          {/* Telegram 标签页 */}
           {activeTab === 'telegram' && (
             <div className="space-y-4">
               <p className="text-sm text-nofx-text-muted">
@@ -627,7 +627,7 @@ export function SettingsPage() {
         </div>
       </div>
 
-      {/* AI Model Modal */}
+      {/* AI 模型弹窗 */}
       {showModelModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4">
           <ModelConfigModal
@@ -645,7 +645,7 @@ export function SettingsPage() {
         </div>
       )}
 
-      {/* Exchange Modal */}
+      {/* 交易所弹窗 */}
       {showExchangeModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4">
           <ExchangeConfigModal
@@ -662,7 +662,7 @@ export function SettingsPage() {
         </div>
       )}
 
-      {/* Telegram Modal */}
+      {/* Telegram 弹窗 */}
       {showTelegramModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4">
           <TelegramConfigModal

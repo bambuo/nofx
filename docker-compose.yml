@@ -1,20 +1,20 @@
 services:
-  # Backend service (API and core logic)
+  # 后端服务（API 与核心逻辑）
   nofx:
     build:
       context: .
       dockerfile: ./docker/Dockerfile.backend
     container_name: nofx-trading
     restart: unless-stopped
-    stop_grace_period: 30s  # Allow the app 30 seconds for graceful shutdown
+    stop_grace_period: 30s  # 为应用预留 30 秒优雅关闭时间
     ports:
       - "${NOFX_BACKEND_PORT:-8080}:8080"
-      # pprof profiling is bound to host loopback only; uncomment for local debug.
+      # pprof 性能分析仅绑定主机回环地址；本地调试时取消注释。
       # - "127.0.0.1:6060:6060"
     volumes:
-      # NOTE: .env is bind-mounted for local configuration overrides. For
-      # threat models where the .env file should not be readable via container
-      # RCE, deploy via env vars only and remove this mount.
+      # 注意：.env 以绑定挂载方式提供本地配置覆盖。对于
+      # 不应允许通过容器 RCE 读取 .env 文件的威胁模型，
+      # 请仅通过环境变量部署并移除此挂载。
       - ./.env:/app/.env
       - ./data:/app/data
       - /etc/localtime:/etc/localtime:ro
@@ -32,7 +32,7 @@ services:
       retries: 3
       start_period: 60s
 
-  # Frontend service (static serving and proxy)
+  # 前端服务（静态资源服务与代理）
   nofx-frontend:
     build:
       context: .

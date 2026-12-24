@@ -10,11 +10,11 @@ import (
 )
 
 // ============================================================
-// Example 1: Basic Usage (Backward Compatible)
+// 示例 1：基本用法（向后兼容）
 // ============================================================
 
 func Example_backward_compatible() {
-	// Old code continues to work without modification
+	// 旧代码无需修改即可继续工作
 	client := mcp.New()
 	client.SetAPIKey("sk-xxx", "https://api.custom.com", "gpt-4")
 
@@ -24,7 +24,7 @@ func Example_backward_compatible() {
 }
 
 func Example_deepseek_backward_compatible() {
-	// DeepSeek old code continues to work
+	// DeepSeek 旧代码继续工作
 	client := provider.NewDeepSeekClient()
 	client.SetAPIKey("sk-xxx", "", "")
 
@@ -33,19 +33,19 @@ func Example_deepseek_backward_compatible() {
 }
 
 // ============================================================
-// Example 2: New Recommended Usage (Options Pattern)
+// 示例 2：推荐的新用法（选项模式）
 // ============================================================
 
 func Example_new_client_basic() {
-	// Use default configuration
+	// 使用默认配置
 	client := mcp.NewClient()
 
-	// Use DeepSeek
+	// 使用 DeepSeek
 	client = mcp.NewClient(
 		mcp.WithDeepSeekConfig("sk-xxx"),
 	)
 
-	// Use Qwen
+	// 使用 Qwen
 	client = mcp.NewClient(
 		mcp.WithQwenConfig("sk-xxx"),
 	)
@@ -54,7 +54,7 @@ func Example_new_client_basic() {
 }
 
 func Example_new_client_with_options() {
-	// Combine multiple options
+	// 组合多个选项
 	client := mcp.NewClient(
 		mcp.WithDeepSeekConfig("sk-xxx"),
 		mcp.WithTimeout(60*time.Second),
@@ -68,10 +68,10 @@ func Example_new_client_with_options() {
 }
 
 // ============================================================
-// Example 3: Custom Logger
+// 示例 3：自定义日志器
 // ============================================================
 
-// CustomLogger custom logger example
+// CustomLogger 自定义日志器示例
 type CustomLogger struct{}
 
 func (l *CustomLogger) Debugf(format string, args ...any) {
@@ -91,7 +91,7 @@ func (l *CustomLogger) Errorf(format string, args ...any) {
 }
 
 func Example_custom_logger() {
-	// Use custom logger
+	// 使用自定义日志器
 	customLogger := &CustomLogger{}
 
 	client := mcp.NewClient(
@@ -104,7 +104,7 @@ func Example_custom_logger() {
 }
 
 func Example_no_logger_for_testing() {
-	// Disable logging during testing
+	// 测试期间禁用日志
 	client := mcp.NewClient(
 		mcp.WithLogger(mcp.NewNoopLogger()),
 	)
@@ -114,16 +114,16 @@ func Example_no_logger_for_testing() {
 }
 
 // ============================================================
-// Example 4: Custom HTTP Client
+// 示例 4：自定义 HTTP 客户端
 // ============================================================
 
 func Example_custom_http_client() {
-	// Custom HTTP client (add proxy, TLS, etc.)
+	// 自定义 HTTP 客户端（添加代理、TLS 等）
 	customHTTP := &http.Client{
 		Timeout: 30 * time.Second,
 		Transport: &http.Transport{
 			Proxy: http.ProxyFromEnvironment,
-			// Custom TLS, connection pool, etc.
+			// 自定义 TLS、连接池等
 		},
 	}
 
@@ -137,16 +137,16 @@ func Example_custom_http_client() {
 }
 
 // ============================================================
-// Example 5: DeepSeek Client (New API)
+// 示例 5：DeepSeek 客户端（新 API）
 // ============================================================
 
 func Example_deepseek_new_api() {
-	// Basic usage
+	// 基本用法
 	client := provider.NewDeepSeekClientWithOptions(
 		mcp.WithAPIKey("sk-xxx"),
 	)
 
-	// Advanced usage
+	// 高级用法
 	client = provider.NewDeepSeekClientWithOptions(
 		mcp.WithAPIKey("sk-xxx"),
 		mcp.WithLogger(&CustomLogger{}),
@@ -159,16 +159,16 @@ func Example_deepseek_new_api() {
 }
 
 // ============================================================
-// Example 6: Qwen Client (New API)
+// 示例 6：Qwen 客户端（新 API）
 // ============================================================
 
 func Example_qwen_new_api() {
-	// Basic usage
+	// 基本用法
 	client := provider.NewQwenClientWithOptions(
 		mcp.WithAPIKey("sk-xxx"),
 	)
 
-	// Advanced usage
+	// 高级用法
 	client = provider.NewQwenClientWithOptions(
 		mcp.WithAPIKey("sk-xxx"),
 		mcp.WithLogger(&CustomLogger{}),
@@ -180,18 +180,18 @@ func Example_qwen_new_api() {
 }
 
 // ============================================================
-// Example 7: Migration Example in trader/auto_trader.go
+// 示例 7：trader/auto_trader.go 中的迁移示例
 // ============================================================
 
 func Example_trader_migration() {
-	// Old code (continues to work)
+	// 旧代码（仍可工作）
 	oldStyleClient := func(apiKey, customURL, customModel string) mcp.AIClient {
 		client := provider.NewDeepSeekClient()
 		client.SetAPIKey(apiKey, customURL, customModel)
 		return client
 	}
 
-	// New code (recommended)
+	// 新代码（推荐）
 	newStyleClient := func(apiKey, customURL, customModel string) mcp.AIClient {
 		opts := []mcp.ClientOption{
 			mcp.WithAPIKey(apiKey),
@@ -208,31 +208,31 @@ func Example_trader_migration() {
 		return provider.NewDeepSeekClientWithOptions(opts...)
 	}
 
-	// Both approaches work
+	// 两种方式均可工作
 	_ = oldStyleClient("sk-xxx", "", "")
 	_ = newStyleClient("sk-xxx", "", "")
 }
 
 // ============================================================
-// Example 8: Testing Scenarios
+// 示例 8：测试场景
 // ============================================================
 
-// MockHTTPClient Mock HTTP client
+// MockHTTPClient 模拟 HTTP 客户端
 type MockHTTPClient struct {
 	Response string
 }
 
 func (m *MockHTTPClient) Do(req *http.Request) (*http.Response, error) {
-	// Return preset response
+	// 返回预设响应
 	return &http.Response{
 		StatusCode: 200,
-		Body:       nil, // Need to implement in actual tests
+		Body:       nil, // 需在实际测试中实现
 	}, nil
 }
 
 func Example_testing_with_mock() {
 	client := mcp.NewClient(
-		mcp.WithLogger(mcp.NewNoopLogger()), // Disable logging
+		mcp.WithLogger(mcp.NewNoopLogger()), // 禁用日志
 	)
 
 	result, _ := client.CallWithMessages("system", "user")
@@ -240,17 +240,17 @@ func Example_testing_with_mock() {
 }
 
 // ============================================================
-// Example 9: Environment-Specific Configuration
+// 示例 9：特定环境配置
 // ============================================================
 
 func Example_environment_specific() {
-	// Development environment: detailed logging
+	// 开发环境：详细日志
 	devClient := mcp.NewClient(
 		mcp.WithDeepSeekConfig("sk-xxx"),
-		mcp.WithLogger(&CustomLogger{}), // Detailed logging
+		mcp.WithLogger(&CustomLogger{}), // 详细日志
 	)
 
-	// Production environment: structured logging + timeout protection
+	// 生产环境：结构化日志 + 超时保护
 	prodClient := mcp.NewClient(
 		mcp.WithDeepSeekConfig("sk-xxx"),
 		mcp.WithTimeout(30*time.Second),
@@ -262,11 +262,11 @@ func Example_environment_specific() {
 }
 
 // ============================================================
-// Example 10: Complete Real-World Example
+// 示例 10：完整真实场景示例
 // ============================================================
 
 func Example_real_world_usage() {
-	// Create client with complete configuration
+	// 使用完整配置创建客户端
 	client := provider.NewDeepSeekClientWithOptions(
 		mcp.WithAPIKey("sk-xxxxxxxxxx"),
 		mcp.WithTimeout(60*time.Second),
@@ -276,7 +276,7 @@ func Example_real_world_usage() {
 		mcp.WithLogger(&CustomLogger{}),
 	)
 
-	// Use client
+	// 使用客户端
 	systemPrompt := "You are a professional quantitative trading advisor"
 	userPrompt := "Analyze current BTC trend"
 

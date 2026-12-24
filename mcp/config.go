@@ -10,51 +10,51 @@ import (
 	"nofx/security"
 )
 
-// Config client configuration (centralized management of all configurations)
+// Config 客户端配置（集中管理所有配置）
 type Config struct {
-	// Provider configuration
+	// Provider 配置
 	Provider string
 	APIKey   string
 	BaseURL  string
 	Model    string
 
-	// Behavior configuration
+	// 行为配置
 	MaxTokens   int
-	MaxContext  int     // Model's max context window in tokens (0 = no limit)
+	MaxContext  int // 模型最大上下文窗口，以 token 计（0 = 不限制）
 	Temperature float64
 	UseFullURL  bool
 
-	// Retry configuration
-	MaxRetries     int
-	RetryWaitBase  time.Duration
+	// 重试配置
+	MaxRetries      int
+	RetryWaitBase   time.Duration
 	RetryableErrors []string
 
-	// Timeout configuration
+	// 超时配置
 	Timeout time.Duration
 
-	// Dependency injection
+	// 依赖注入
 	Logger     Logger
 	HTTPClient *http.Client
 }
 
-// DefaultConfig returns default configuration
+// DefaultConfig 返回默认配置
 func DefaultConfig() *Config {
 	return &Config{
-		// Default values
-		MaxTokens:      getEnvInt("AI_MAX_TOKENS", 2000),
-		Temperature:    MCPClientTemperature,
-		MaxRetries:     MaxRetryTimes,
-		RetryWaitBase:  2 * time.Second,
-		Timeout:        DefaultTimeout,
+		// 默认值
+		MaxTokens:       getEnvInt("AI_MAX_TOKENS", 2000),
+		Temperature:     MCPClientTemperature,
+		MaxRetries:      MaxRetryTimes,
+		RetryWaitBase:   2 * time.Second,
+		Timeout:         DefaultTimeout,
 		RetryableErrors: retryableErrors,
 
-		// Default dependencies (use global logger)
+		// 默认依赖（使用全局日志器）
 		Logger:     logger.NewMCPLogger(),
 		HTTPClient: security.SafeHTTPClient(DefaultTimeout),
 	}
 }
 
-// getEnvInt reads integer from environment variable, returns default value if failed
+// getEnvInt 从环境变量读取整数，失败时返回默认值
 func getEnvInt(key string, defaultValue int) int {
 	if val := os.Getenv(key); val != "" {
 		if parsed, err := strconv.Atoi(val); err == nil && parsed > 0 {
@@ -64,7 +64,7 @@ func getEnvInt(key string, defaultValue int) int {
 	return defaultValue
 }
 
-// getEnvString reads string from environment variable, returns default value if empty
+// getEnvString 从环境变量读取字符串，为空时返回默认值
 func getEnvString(key string, defaultValue string) string {
 	if val := os.Getenv(key); val != "" {
 		return val

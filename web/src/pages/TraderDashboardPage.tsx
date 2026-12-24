@@ -22,9 +22,9 @@ import type {
     Exchange,
 } from '../types'
 
-// --- Helper Functions ---
+// --- 辅助函数 ---
 
-// Get friendly AI model display name
+// 获取友好的 AI 模型显示名称
 function getModelDisplayName(modelId: string): string {
     switch (modelId.toLowerCase()) {
         case 'deepseek':
@@ -38,7 +38,7 @@ function getModelDisplayName(modelId: string): string {
     }
 }
 
-// Helper function to get exchange display name from exchange ID (UUID)
+// 根据交易所 ID（UUID）获取交易所显示名称的辅助函数
 function getExchangeDisplayNameFromList(
     exchangeId: string | undefined,
     exchanges: Exchange[] | undefined
@@ -52,25 +52,25 @@ function getExchangeDisplayNameFromList(
         : typeName
 }
 
-// Helper function to get exchange type from exchange ID (UUID) - for kline charts
+// 根据交易所 ID（UUID）获取交易所类型的辅助函数 —— 用于 K 线图
 function getExchangeTypeFromList(
     exchangeId: string | undefined,
     exchanges: Exchange[] | undefined
 ): string {
     if (!exchangeId) return 'binance'
     const exchange = exchanges?.find((e) => e.id === exchangeId)
-    if (!exchange) return 'binance' // Default to binance for charts
+    if (!exchange) return 'binance' // 图表默认使用 binance
     return exchange.exchange_type?.toLowerCase() || 'binance'
 }
 
-// Helper function to check if exchange is a perp-dex type (wallet-based)
+// 检查交易所是否为 perp-dex 类型（基于钱包）的辅助函数
 function isPerpDexExchange(exchangeType: string | undefined): boolean {
     if (!exchangeType) return false
     const perpDexTypes = ['hyperliquid', 'lighter', 'aster']
     return perpDexTypes.includes(exchangeType.toLowerCase())
 }
 
-// Helper function to get wallet address for perp-dex exchanges
+// 获取 perp-dex 交易所钱包地址的辅助函数
 function getWalletAddress(exchange: Exchange | undefined): string | undefined {
     if (!exchange) return undefined
     const type = exchange.exchange_type?.toLowerCase()
@@ -86,13 +86,13 @@ function getWalletAddress(exchange: Exchange | undefined): string | undefined {
     }
 }
 
-// Helper function to truncate wallet address for display
+// 截断钱包地址以供展示的辅助函数
 function truncateAddress(address: string, startLen = 6, endLen = 4): string {
     if (address.length <= startLen + endLen + 3) return address
     return `${address.slice(0, startLen)}...${address.slice(-endLen)}`
 }
 
-// --- Components ---
+// --- 组件 ---
 
 interface TraderDashboardPageProps {
     selectedTrader?: TraderInfo
@@ -143,11 +143,11 @@ export function TraderDashboardPage({
     const [showWalletAddress, setShowWalletAddress] = useState<boolean>(false)
     const [copiedAddress, setCopiedAddress] = useState<boolean>(false)
 
-    // Current positions pagination
+    // 当前仓位分页
     const [positionsPageSize, setPositionsPageSize] = useState<number>(20)
     const [positionsCurrentPage, setPositionsCurrentPage] = useState<number>(1)
 
-    // Calculate paginated positions
+    // 计算分页后的仓位
     const totalPositions = positions?.length || 0
     const totalPositionPages = Math.ceil(totalPositions / positionsPageSize)
     const paginatedPositions = positions?.slice(
@@ -155,26 +155,26 @@ export function TraderDashboardPage({
         positionsCurrentPage * positionsPageSize
     ) || []
 
-    // Reset page when positions change
+    // 仓位变化时重置页码
     useEffect(() => {
         setPositionsCurrentPage(1)
     }, [selectedTraderId, positionsPageSize])
 
-    // Auto-set chart symbol for grid trading
+    // 为网格交易自动设置图表 symbol
     useEffect(() => {
         if (status?.strategy_type === 'grid_trading' && status?.grid_symbol) {
             setSelectedChartSymbol(status.grid_symbol)
         }
     }, [status?.strategy_type, status?.grid_symbol])
 
-    // Get current exchange info for perp-dex wallet display
+    // 获取当前交易所信息以展示 perp-dex 钱包
     const currentExchange = exchanges?.find(
         (e) => e.id === selectedTrader?.exchange_id
     )
     const walletAddress = getWalletAddress(currentExchange)
     const isPerpDex = isPerpDexExchange(currentExchange?.exchange_type)
 
-    // Copy wallet address to clipboard
+    // 复制钱包地址到剪贴板
     const handleCopyAddress = async () => {
         if (!walletAddress) return
         try {
@@ -186,17 +186,17 @@ export function TraderDashboardPage({
         }
     }
 
-    // Handle symbol click from Decision Card
+    // 处理 Decision Card 的 symbol 点击
     const handleSymbolClick = (symbol: string) => {
-        // Set the selected symbol
+        // 设置选中的 symbol
         setSelectedChartSymbol(symbol)
-        // Scroll to chart section
+        // 滚动到图表区域
         setTimeout(() => {
             chartSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         }, 100)
     }
 
-    // Close position handler
+    // 平仓处理器
     const handleClosePosition = async (symbol: string, side: string) => {
         if (!selectedTraderId) return
 
@@ -215,7 +215,7 @@ export function TraderDashboardPage({
         try {
             await api.closePosition(selectedTraderId, symbol, side)
             notify.success(t('traderDashboard.positionClosed', language))
-            // Use SWR mutate to refresh data instead of reloading page
+            // 使用 SWR mutate 刷新数据，而非重新加载页面
             await Promise.all([
                 mutate(`positions-${selectedTraderId}`),
                 mutate(`account-${selectedTraderId}`),
@@ -231,7 +231,7 @@ export function TraderDashboardPage({
         }
     }
 
-    // If API failed with error, show empty state (likely backend not running)
+    // 如果 API 返回错误，显示空状态（可能是后端未运行）
     if (tradersError) {
         return (
             <div className="flex items-center justify-center min-h-[60vh] relative z-10">
@@ -274,7 +274,7 @@ export function TraderDashboardPage({
         )
     }
 
-    // If traders is loaded and empty, show empty state
+    // 如果 traders 已加载但为空，显示空状态
     if (traders && traders.length === 0) {
         return (
             <div className="flex items-center justify-center min-h-[60vh] relative z-10">
@@ -317,7 +317,7 @@ export function TraderDashboardPage({
         )
     }
 
-    // If traders is still loading or selectedTrader is not ready, show skeleton
+    // 如果 traders 仍在加载或 selectedTrader 未就绪，显示骨架屏
     if (!selectedTrader) {
         return (
             <div className="space-y-6 relative z-10">
@@ -348,7 +348,7 @@ export function TraderDashboardPage({
     return (
         <DeepVoidBackground className="min-h-screen pb-12" disableAnimation>
             <div className="w-full px-4 md:px-8 relative z-10 pt-6">
-                {/* Trader Header */}
+                {/* 交易员头部 */}
                 <div
                     className="mb-6 rounded-lg p-6 animate-scale-in nofx-glass group"
                     style={{
@@ -380,7 +380,7 @@ export function TraderDashboardPage({
                         </h2>
 
                         <div className="flex items-center gap-4">
-                            {/* Trader Selector */}
+                            {/* 交易员选择器 */}
                             {traders && traders.length > 0 && (
                                 <div className="flex items-center gap-2 nofx-glass px-1 py-1 rounded-lg border border-[rgba(26,24,19,0.14)]">
                                     <NofxSelect
@@ -392,7 +392,7 @@ export function TraderDashboardPage({
                                 </div>
                             )}
 
-                            {/* Wallet Address Display for Perp-DEX */}
+                            {/* Perp-DEX 钱包地址展示 */}
                             {exchanges && isPerpDex && (
                                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg nofx-glass border border-nofx-gold/20">
                                     {walletAddress ? (
@@ -485,7 +485,7 @@ export function TraderDashboardPage({
                     </div>
                 </div>
 
-                {/* Debug Info */}
+                {/* 调试信息 */}
                 <div className="mb-4 px-3 py-1.5 rounded bg-nofx-bg-deeper border border-[rgba(26,24,19,0.14)] text-[10px] font-mono text-nofx-text-muted flex justify-between items-center opacity-60 hover:opacity-100 transition-opacity">
                     <span style={{ color: '#2E8B57' }}>SYSTEM_STATUS::ONLINE</span>
                     {account ? (
@@ -505,7 +505,7 @@ export function TraderDashboardPage({
                     )}
                 </div>
 
-                {/* Account Overview */}
+                {/* 账户概览 */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
                     <StatCard
                         title={t('totalEquity', language)}
@@ -543,7 +543,7 @@ export function TraderDashboardPage({
                     />
                 </div>
 
-                {/* Grid Risk Panel - Only show for grid trading strategy */}
+                {/* 网格风险面板 —— 仅网格交易策略显示 */}
                 {status?.strategy_type === 'grid_trading' && selectedTraderId && (
                     <div className="mb-8 animate-slide-in" style={{ animationDelay: '0.05s' }}>
                         <GridRiskPanel
@@ -554,11 +554,11 @@ export function TraderDashboardPage({
                     </div>
                 )}
 
-                {/* Main Content Area */}
+                {/* 主内容区域 */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-                    {/* Left Column: Charts + Positions */}
+                    {/* 左栏：图表 + 仓位 */}
                     <div className="space-y-6">
-                        {/* Chart Tabs (Equity / K-line) */}
+                        {/* 图表标签（净值 / K 线） */}
                         <div
                             ref={chartSectionRef}
                             className="chart-container animate-slide-in scroll-mt-32 backdrop-blur-sm"
@@ -575,7 +575,7 @@ export function TraderDashboardPage({
                             />
                         </div>
 
-                        {/* Current Positions */}
+                        {/* 当前仓位 */}
                         <div
                             className="nofx-glass p-6 animate-slide-in relative overflow-hidden group"
                             style={{ animationDelay: '0.15s' }}
@@ -675,7 +675,7 @@ export function TraderDashboardPage({
                                             </tbody>
                                         </table>
                                     </div>
-                                    {/* Pagination footer */}
+                                    {/* 分页页脚 */}
                                     {totalPositions > 10 && (
                                         <div className="flex flex-wrap items-center justify-between gap-3 pt-4 mt-4 text-xs border-t border-[rgba(26,24,19,0.14)] text-nofx-text-muted">
                                             <span>
@@ -741,7 +741,7 @@ export function TraderDashboardPage({
                         </div>
                     </div>
 
-                    {/* Right Column: Recent Decisions */}
+                    {/* 右栏：最近决策 */}
                     <div
                         className="nofx-glass p-6 animate-slide-in h-fit lg:sticky lg:top-24 lg:max-h-[calc(100vh-120px)] flex flex-col"
                         style={{ animationDelay: '0.2s' }}
@@ -766,7 +766,7 @@ export function TraderDashboardPage({
                                     </div>
                                 )}
                             </div>
-                            {/* Limit Selector */}
+                            {/* 数量限制选择器 */}
                             <NofxSelect
                                 value={decisionsLimit}
                                 onChange={(val) => onDecisionsLimitChange(Number(val))}
@@ -775,7 +775,7 @@ export function TraderDashboardPage({
                             />
                         </div>
 
-                        {/* Decisions List - Scrollable */}
+                        {/* 决策列表 —— 可滚动 */}
                         <div
                             className="space-y-4 overflow-y-auto pr-2 custom-scrollbar"
                             style={{ maxHeight: 'calc(100vh - 280px)' }}
@@ -804,7 +804,7 @@ export function TraderDashboardPage({
                     </div>
                 </div>
 
-                {/* Position History Section */}
+                {/* 仓位历史区域 */}
                 {selectedTraderId && (
                     <div
                         className="nofx-glass p-6 animate-slide-in"
@@ -824,7 +824,7 @@ export function TraderDashboardPage({
     )
 }
 
-// Stat Card Component - Deep Void Style
+// 统计卡片组件 —— Deep Void 风格
 function StatCard({
     title,
     value,

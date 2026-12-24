@@ -1,10 +1,10 @@
 export interface EncryptedPayload {
-  wrappedKey: string // RSA-OAEP(K)
-  iv: string // 12 bytes
-  ciphertext: string // AES-GCM output (includes tag)
-  aad?: string // optional: additional authenticated data
-  kid?: string // optional: server public key identifier
-  ts?: number // optional: unix seconds, used for replay protection
+  wrappedKey: string // RSA-OAEP(K) 加密结果
+  iv: string // 12 字节
+  ciphertext: string // AES-GCM 输出（含认证标签）
+  aad?: string // 可选：附加认证数据
+  kid?: string // 可选：服务器公钥标识
+  ts?: number // 可选：Unix 秒级时间戳，用于防重放
 }
 
 export interface CryptoConfig {
@@ -64,7 +64,7 @@ export class CryptoService {
 
     const pemContents = pem
       .substring(headerIndex + pemHeader.length, footerIndex)
-      .replace(/\s+/g, '') // Remove all whitespace (including newlines, spaces, etc.)
+      .replace(/\s+/g, '') // 移除所有空白（包括换行、空格等）
 
     const binaryDerString = atob(pemContents)
     const binaryDer = new Uint8Array(binaryDerString.length)
@@ -95,7 +95,7 @@ export class CryptoService {
       )
     }
 
-    // 1. Generate a 256-bit AES key
+    // 1. 生成 256 位 AES 密钥
     const aesKey = await crypto.subtle.generateKey(
       {
         name: 'AES-GCM',
@@ -105,10 +105,10 @@ export class CryptoService {
       ['encrypt']
     )
 
-    // 2. Generate a random 12-byte IV
+    // 2. 生成随机 12 字节 IV
     const iv = crypto.getRandomValues(new Uint8Array(12))
 
-    // 3. Prepare AAD (additional authenticated data)
+    // 3. 准备 AAD（附加认证数据）
     const ts = Math.floor(Date.now() / 1000)
     const aadObject = {
       userId: userId || '',
@@ -119,23 +119,23 @@ export class CryptoService {
     const aadString = JSON.stringify(aadObject)
     const aadBytes = new TextEncoder().encode(aadString)
 
-    // 4. Encrypt the data with AES-GCM
+    // 4. 使用 AES-GCM 加密数据
     const plaintextBytes = new TextEncoder().encode(plaintext)
     const ciphertext = await crypto.subtle.encrypt(
       {
         name: 'AES-GCM',
         iv: iv,
         additionalData: aadBytes,
-        tagLength: 128, // 16 bytes tag
+        tagLength: 128, // 16 字节认证标签
       },
       aesKey,
       plaintextBytes
     )
 
-    // 5. Export the AES key
+    // 5. 导出 AES 密钥
     const rawAesKey = await crypto.subtle.exportKey('raw', aesKey)
 
-    // 6. Encrypt the AES key with RSA-OAEP
+    // 6. 使用 RSA-OAEP 加密 AES 密钥
     const wrappedKey = await crypto.subtle.encrypt(
       {
         name: 'RSA-OAEP',
@@ -144,7 +144,7 @@ export class CryptoService {
       rawAesKey
     )
 
-    // 7. Encode as base64url
+    // 7. 编码为 base64url
     return {
       wrappedKey: this.arrayBufferToBase64Url(wrappedKey),
       iv: this.arrayBufferToBase64Url(iv.buffer),
@@ -172,22 +172,22 @@ export class CryptoService {
       throw new Error(`Failed to fetch public key: ${response.statusText}`)
     }
     const data = await response.json()
-    // Update transport encryption flag from server response
+    // 根据服务器响应更新传输加密标志
     if (typeof data.transport_encryption === 'boolean') {
       this._transportEncryption = data.transport_encryption
     }
     return data.public_key || ''
   }
 
-  // NOTE: there is intentionally no decryptSensitiveData() here. Transport
-  // encryption is one-directional: the client encrypts sensitive fields to the
-  // server's public key and the server decrypts them internally on the
-  // authenticated config endpoints. The server exposes no public decrypt route,
-  // so a client-side decrypt helper would be both useless and a security
-  // anti-pattern (it implied an unauthenticated decryption oracle existed).
+  // 注意：此处特意不提供 decryptSensitiveData()。传输
+  // 加密是单向的：客户端用服务器公钥加密敏感字段，
+  // 服务器在已认证的配置端点内部解密。
+  // 服务器不暴露公开解密路由，
+  // 因此客户端解密辅助函数既无用又是安全
+  // 反模式（它暗示存在未认证的解密预言机）。
 }
 
-// Generate an obfuscation string (used for clipboard obfuscation)
+// 生成混淆字符串（用于剪贴板混淆）
 export function generateObfuscation(): string {
   const bytes = new Uint8Array(32)
   crypto.getRandomValues(bytes)
@@ -196,7 +196,7 @@ export function generateObfuscation(): string {
   )
 }
 
-// Validate private key format
+// 校验私钥格式
 export function validatePrivateKeyFormat(
   value: string,
   expectedLength: number = 64

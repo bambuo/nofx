@@ -1,64 +1,63 @@
-# Binance API Setup Guide
+# 币安 API 配置指南
 
-This guide explains how to create and configure Binance API keys for use with NOFX.
+本文介绍如何创建并配置用于 NOFX 的币安 API 密钥。
 
-## Create API Key
+## 创建 API 密钥
 
-1. Log in to your [Binance account](https://www.binance.com)
-2. Go to **Account** → **API Management**
-3. Click **Create API**
-4. Select **System Generated** API key type
-5. Complete 2FA verification
-6. Name your API key (e.g., "NOFX Trading")
+1. 登录[币安账户](https://www.binance.com)。
+2. 进入 **账户** → **API 管理**。
+3. 点击 **创建 API**。
+4. 选择 **系统生成** 的 API 密钥类型。
+5. 完成双重验证。
+6. 为密钥命名，例如“NOFX Trading”。
 
-## Configure API Permissions
+## 配置 API 权限
 
-Enable the following permissions:
+启用以下权限：
 
-- ✅ **Enable Reading** - Required
-- ✅ **Enable Futures** - Required for trading
-- ❌ **Enable Withdrawals** - Keep disabled for security
+- ✅ **允许读取**：必需。
+- ✅ **允许合约交易**：交易必需。
+- ❌ **允许提现**：出于安全考虑应保持关闭。
 
-## IP Whitelist (Recommended)
+## IP 白名单（推荐）
 
-For enhanced security:
+为提高安全性：
 
-1. Click **Edit restrictions**
-2. Select **Restrict access to trusted IPs only**
-3. Add your server's IP address
-4. Save changes
+1. 点击 **编辑限制**。
+2. 选择 **仅允许受信任 IP 访问**。
+3. 添加运行 NOFX 的服务器 IP 地址。
+4. 保存修改。
 
-## Save Your Keys
+## 保存密钥
 
-After creation, you'll see:
-- **API Key**: `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
-- **Secret Key**: `xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
+创建完成后会显示：
 
-⚠️ **Important**: Save the Secret Key immediately - it's only shown once!
+- **API Key**：`xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
+- **Secret Key**：`xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`
 
-## Configure in NOFX
+⚠️ **重要：** Secret Key 只会显示一次，请立即安全保存。
 
-Add your API credentials through the NOFX web interface:
+## 在 NOFX 中配置
 
-1. Open NOFX dashboard (http://localhost:3000)
-2. Go to **Exchange Configuration**
-3. Enable **Binance**
-4. Enter your API Key and Secret Key
-5. Save configuration
+1. 打开 NOFX 管理界面（http://localhost:3000）。
+2. 进入 **交易所配置**。
+3. 启用 **Binance**。
+4. 填写 API Key 和 Secret Key。
+5. 保存配置。
 
-## Troubleshooting
+## 故障排查
 
-| Error | Solution |
-|-------|----------|
-| `Invalid API-key` | Check if API key is correct |
-| `Signature verification failed` | Check if Secret key is correct |
-| `IP not whitelisted` | Add your IP to whitelist or disable IP restriction |
-| `Futures not enabled` | Enable Futures permission in API settings |
+| 错误 | 解决方法 |
+| --- | --- |
+| `Invalid API-key` | 检查 API Key 是否正确 |
+| `Signature verification failed` | 检查 Secret Key 是否正确 |
+| `IP not whitelisted` | 将服务器 IP 加入白名单，或关闭 IP 限制 |
+| `Futures not enabled` | 在 API 权限中启用合约交易 |
 
-## Security Best Practices
+## 安全建议
 
-- Never share your API keys
-- Use IP whitelisting
-- Don't enable withdrawal permissions
-- Create separate API keys for different applications
-- Regularly rotate your API keys
+- 不要向任何人泄露 API 密钥。
+- 使用 IP 白名单。
+- 不要启用提现权限。
+- 为不同应用创建独立 API 密钥。
+- 定期轮换 API 密钥。

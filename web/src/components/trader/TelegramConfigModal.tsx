@@ -6,7 +6,7 @@ import type { TelegramConfig, AIModel } from '../../types'
 import { t, type Language } from '../../i18n/translations'
 import { NofxSelect } from '../ui/select'
 
-// Step indicator (reused pattern from ExchangeConfigModal)
+// 步骤指示器（复用 ExchangeConfigModal 的模式）
 function StepIndicator({ currentStep, labels }: { currentStep: number; labels: string[] }) {
   return (
     <div className="flex items-center justify-center gap-2 mb-6">
@@ -56,7 +56,7 @@ export function TelegramConfigModal({ onClose, language }: TelegramConfigModalPr
   const [isLoading, setIsLoading] = useState(true)
   const [isUnbinding, setIsUnbinding] = useState(false)
 
-  // Load current config and available models
+  // 加载当前配置和可用模型
   useEffect(() => {
     Promise.all([
       api.getTelegramConfig().catch(() => null),
@@ -81,7 +81,7 @@ export function TelegramConfigModal({ onClose, language }: TelegramConfigModalPr
     if (!token.trim()) return
     if (isSaving) return
 
-    // Basic format validation: looks like "123456789:ABCdef..."
+    // 基本格式校验：形如 "123456789:ABCdef..."
     if (!/^\d+:[A-Za-z0-9_-]{35,}$/.test(token.trim())) {
       toast.error(t('telegram.invalidTokenFormat', language))
       return
@@ -120,7 +120,7 @@ export function TelegramConfigModal({ onClose, language }: TelegramConfigModalPr
 
   const stepLabels = [t('telegram.createBot', language), t('telegram.bindAccount', language), t('telegram.done', language)]
 
-  // Model selector shared between steps
+  // 步骤间共享的模型选择器
   const ModelSelector = () => (
     <div className="space-y-2">
       <label className="text-sm font-semibold" style={{ color: '#1A1813' }}>
@@ -190,7 +190,7 @@ export function TelegramConfigModal({ onClose, language }: TelegramConfigModalPr
           </button>
         </div>
 
-        {/* Step Indicator */}
+        {/* 步骤指示器 */}
         <div className="px-6 pt-4">
           <StepIndicator currentStep={step} labels={stepLabels} />
         </div>
@@ -203,7 +203,7 @@ export function TelegramConfigModal({ onClose, language }: TelegramConfigModalPr
             </div>
           ) : (
             <>
-              {/* Step 0: Create bot via BotFather */}
+              {/* 步骤 0：通过 BotFather 创建机器人 */}
               {step === 0 && (
                 <div className="space-y-5">
                   <div
@@ -270,7 +270,7 @@ export function TelegramConfigModal({ onClose, language }: TelegramConfigModalPr
                 </div>
               )}
 
-              {/* Step 1: Send /start to activate */}
+              {/* 步骤 1：发送 /start 激活 */}
               {step === 1 && (
                 <div className="space-y-5">
                   <div
@@ -351,7 +351,7 @@ export function TelegramConfigModal({ onClose, language }: TelegramConfigModalPr
                 </div>
               )}
 
-              {/* Step 2: Bound & active */}
+              {/* 步骤 2：已绑定且激活 */}
               {step === 2 && (
                 <div className="space-y-5">
                   <div
@@ -384,7 +384,7 @@ export function TelegramConfigModal({ onClose, language }: TelegramConfigModalPr
                     </div>
                   )}
 
-                  {/* AI Model selector — works on active bot */}
+                  {/* AI 模型选择器 —— 对已激活机器人可用 */}
                   <BoundModelSelector
                     language={language}
                     models={models}
@@ -394,7 +394,7 @@ export function TelegramConfigModal({ onClose, language }: TelegramConfigModalPr
                     }}
                   />
 
-                  {/* What you can do */}
+                  {/* 你可以做什么 */}
                   <div
                     className="p-4 rounded-xl space-y-2"
                     style={{ background: '#F1ECE2', border: '1px solid rgba(26,24,19,0.14)' }}
@@ -446,8 +446,8 @@ export function TelegramConfigModal({ onClose, language }: TelegramConfigModalPr
   )
 }
 
-// BoundModelSelector — lets the user change the AI model when the bot is already active.
-// It updates the model_id without requiring re-entry of the bot token.
+// BoundModelSelector —— 允许用户在机器人已激活时更改 AI 模型。
+// 它更新 model_id，无需重新输入机器人令牌。
 function BoundModelSelector({
   language,
   models,
@@ -462,13 +462,13 @@ function BoundModelSelector({
   const [modelId, setModelId] = useState(currentModelId)
   const [isSaving, setIsSaving] = useState(false)
 
-  // Keep in sync if parent updates
+  // 父组件更新时保持同步
   useEffect(() => { setModelId(currentModelId) }, [currentModelId])
 
   const handleSave = async () => {
     setIsSaving(true)
     try {
-      // POST /api/telegram/model — lightweight endpoint for model-only update
+      // POST /api/telegram/model —— 仅更新模型的轻量端点
       await api.updateTelegramModel(modelId)
       onSaved(modelId)
       toast.success(t('telegram.modelUpdated', language))

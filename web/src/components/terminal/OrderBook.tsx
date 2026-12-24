@@ -5,19 +5,19 @@ function td(lang: string, zh: string, id: string, en: string) {
 }
 
 /**
- * OrderBook renders a live L2 depth ladder for a single instrument, streamed
- * directly from Hyperliquid's public WebSocket (`l2Book`). The app trades a
- * Hyperliquid builder-deployed perp DEX named "xyz" for synthetic / equity
- * markets (xyz:SP500, xyz:SKHX, …) and the main dex for crypto majors
- * (BTC, ETH, …). We resolve which one a symbol belongs to from the xyz dex's
- * `allMids` coin set, then subscribe to the matching `l2Book` feed.
+ * OrderBook 为单个交易标的渲染实时 L2 深度阶梯，数据直接来自
+ * Hyperliquid 公开 WebSocket（`l2Book`）。应用交易的是
+ * 名为 "xyz" 的 Hyperliquid 构建者部署永续 DEX，用于合成/股票
+ * 市场（xyz:SP500、xyz:SKHX 等），主流加密货币则使用主 DEX
+ * （BTC、ETH 等）。我们通过 xyz dex 的 `allMids` 币种集合解析
+ * symbol 属于哪个 DEX，然后订阅对应的 `l2Book` 数据流。
  *
- * Real data only — no synthetic depth.
+ * 仅使用真实数据 —— 不使用合成深度。
  */
 
 const HL_INFO = 'https://api.hyperliquid.xyz/info'
 const HL_WS = 'wss://api.hyperliquid.xyz/ws'
-const DEPTH = 11 // levels per side
+const DEPTH = 11 // 每侧档位数
 
 interface Level {
   px: number
@@ -36,8 +36,8 @@ function baseSymbol(raw: string): string {
     .replace(/(USDT|USDC|USD)$/, '')
 }
 
-// Resolve a base symbol to the Hyperliquid coin id. Members of the xyz dex get
-// the "xyz:" prefix; everything else is treated as a main-dex coin.
+// 将基础 symbol 解析为 Hyperliquid coin id。xyz dex 成员带
+// "xyz:" 前缀；其他均视为主 DEX 币种。
 function resolveCoin(base: string, xyzSet: Set<string>): string {
   if (!base) return ''
   return xyzSet.has(base) ? `xyz:${base}` : base
@@ -55,9 +55,9 @@ function fmtSz(sz: number): string {
 }
 
 interface OrderBookProps {
-  /** raw business symbol (e.g. position symbol or candidate coin) */
+  /* * 原始业务 symbol（例如仓位 symbol 或候选币种） */
   symbol: string
-  /** optional entry price to mark the user's position level on the ladder */
+  /* * 可选入场价，用于在深度阶梯上标出用户持仓价位 */
   markPrice?: number
   language?: string
 }
@@ -68,7 +68,7 @@ export function OrderBook({ symbol, markPrice, language = 'en' }: OrderBookProps
   const [book, setBook] = useState<BookState | null>(null)
   const [status, setStatus] = useState<'connecting' | 'live' | 'down'>('connecting')
 
-  // one-time: fetch the xyz dex coin universe so we can resolve symbols
+  // 一次性：获取 xyz dex 币种集合以便解析 symbol
   useEffect(() => {
     let alive = true
     fetch(HL_INFO, {
@@ -84,7 +84,7 @@ export function OrderBook({ symbol, markPrice, language = 'en' }: OrderBookProps
         setXyzSet(set)
       })
       .catch(() => {
-        /* CORS / offline — fall back to main-dex resolution (empty set) */
+        /* CORS/离线 —— 回退到主 DEX 解析（空集合） */
       })
     return () => {
       alive = false
@@ -93,7 +93,7 @@ export function OrderBook({ symbol, markPrice, language = 'en' }: OrderBookProps
 
   const coin = useMemo(() => resolveCoin(base, xyzSet), [base, xyzSet])
 
-  // live L2 stream
+  // 实时 L2 数据流
   const pending = useRef<BookState | null>(null)
   useEffect(() => {
     if (!coin) return
@@ -119,7 +119,7 @@ export function OrderBook({ symbol, markPrice, language = 'en' }: OrderBookProps
           pending.current = { coin: msg.data.coin, bids: toLevels(lv[0]), asks: toLevels(lv[1]) }
           setStatus('live')
         } catch {
-          /* ignore malformed frame */
+          /* 忽略格式错误的帧 */
         }
       }
       ws.onclose = () => {
@@ -131,8 +131,8 @@ export function OrderBook({ symbol, markPrice, language = 'en' }: OrderBookProps
     }
 
     connect()
-    // flush on every animation frame (~16ms) so individual rows tick the instant
-    // the venue pushes a change — millisecond-level, not a batched interval
+    // 每个动画帧（约 16ms）刷新，使单行在交易所推送变化的瞬间
+    // 更新 —— 毫秒级，而非批量间隔
     const loop = () => {
       if (pending.current) {
         setBook(pending.current)
@@ -149,7 +149,7 @@ export function OrderBook({ symbol, markPrice, language = 'en' }: OrderBookProps
       try {
         ws?.send(JSON.stringify({ method: 'unsubscribe', subscription: { type: 'l2Book', coin } }))
       } catch {
-        /* socket already gone */
+        /* socket 已关闭 */
       }
       ws?.close()
     }
@@ -159,7 +159,7 @@ export function OrderBook({ symbol, markPrice, language = 'en' }: OrderBookProps
     if (!book) return null
     const asks = book.asks.slice(0, DEPTH)
     const bids = book.bids.slice(0, DEPTH)
-    // cumulative depth for background bars
+    // 用于背景条的累计深度
     let ca = 0
     const askRows = asks.map((l) => ({ ...l, cum: (ca += l.sz) }))
     let cb = 0
@@ -170,11 +170,11 @@ export function OrderBook({ symbol, markPrice, language = 'en' }: OrderBookProps
     const mid = bestAsk && bestBid ? (bestAsk + bestBid) / 2 : 0
     const spread = bestAsk && bestBid ? bestAsk - bestBid : 0
     const spreadBps = mid ? (spread / mid) * 10000 : 0
-    // buy/sell pressure across the visible book (by notional)
+    // 可见订单簿的买卖压力（按名义价值）
     const bidVol = bidRows.reduce((s, l) => s + l.sz * l.px, 0)
     const askVol = askRows.reduce((s, l) => s + l.sz * l.px, 0)
     const bidPct = bidVol + askVol > 0 ? (bidVol / (bidVol + askVol)) * 100 : 50
-    // the single visible level nearest the user's entry — marked with ▸
+    // 最接近用户入场价的可见档位 —— 用 ▸ 标记
     let markLevel: number | undefined
     if (markPrice) {
       let bd = Infinity
@@ -208,20 +208,20 @@ export function OrderBook({ symbol, markPrice, language = 'en' }: OrderBookProps
         <div className="tm-sc" style={{ padding: '16px 0' }}>{td(language, '正在连接 Hyperliquid…', 'Menghubungkan ke Hyperliquid…', 'Connecting to Hyperliquid…')}</div>
       ) : (
         <div style={{ fontSize: 11 }}>
-          {/* column header */}
+          {/* 列标题 */}
           <div className="tm-sc" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4, marginBottom: 2 }}>
             <span>{td(language, '价格', 'harga', 'price')}</span>
             <span style={{ textAlign: 'right' }}>{td(language, '数量', 'ukuran', 'size')}</span>
             <span style={{ textAlign: 'right' }}>{td(language, '累计 $', 'kum $', 'cum $')}</span>
           </div>
 
-          {/* asks (red), best ask nearest the mid — keyed by PRICE so each level
-              keeps its identity and flashes independently when its size changes */}
+          {/* 卖盘（红色），最优卖价最接近中间价 —— 以 PRICE 为键，使每个档位
+              保持自身标识，数量变化时独立闪烁 */}
           {view.askRows.map((l) => (
             <Row key={`a-${l.px}`} px={l.px} sz={l.sz} cum={l.cum} maxCum={view.maxCum} side="ask" h={rowH} mark={view.markLevel} />
           ))}
 
-          {/* mid / spread */}
+          {/* 中间价 / 价差 */}
           <div
             className="tm-mono"
             style={{
@@ -238,12 +238,12 @@ export function OrderBook({ symbol, markPrice, language = 'en' }: OrderBookProps
             <span className="tm-sc" style={{ marginLeft: 'auto' }}>{td(language, '价差', 'selisih', 'spread')} {fmtPx(view.spread)} · {view.spreadBps.toFixed(1)}bps</span>
           </div>
 
-          {/* bids (green) — keyed by price, same independent-flash behavior */}
+          {/* 买盘（绿色）—— 以价格为键，同样独立闪烁 */}
           {view.bidRows.map((l) => (
             <Row key={`b-${l.px}`} px={l.px} sz={l.sz} cum={l.cum} maxCum={view.maxCum} side="bid" h={rowH} mark={view.markLevel} />
           ))}
 
-          {/* buy/sell pressure across the visible book */}
+          {/* 可见订单簿的买卖压力 */}
           <div style={{ marginTop: 7 }}>
             <div style={{ display: 'flex', height: 6 }}>
               <div style={{ width: `${view.bidPct}%`, background: 'var(--tm-up)', transition: 'width 0.2s ease-out' }} />
@@ -278,17 +278,17 @@ function fmtNotional(n: number): string {
 function Row({ px, sz, cum, maxCum, side, h, mark }: RowProps) {
   const pct = Math.min(100, (cum / maxCum) * 100)
   const color = side === 'ask' ? 'var(--tm-dn)' : 'var(--tm-up)'
-  // bold cumulative-depth bar, saturated toward the edge, that animates its
-  // width as the book updates (the live "growing ladder" effect)
+  // 加粗的累计深度条，靠近边缘更饱和，并随订单簿更新
+  // 动画调整宽度（实时“增长阶梯”效果）
   const bar = side === 'ask'
     ? 'linear-gradient(to left, rgba(214,67,58,0.36), rgba(214,67,58,0.05))'
     : 'linear-gradient(to left, rgba(46,139,87,0.36), rgba(46,139,87,0.05))'
   const isMark = mark != null && px === mark
 
-  // this Row instance is keyed by price, so these refs persist across updates —
-  // we flash green/red only when THIS level's size actually changes, and keep
-  // the direction class fixed until the next change so the animation isn't cut
-  // short by the 60fps re-renders.
+  // 此 Row 实例以价格为键，因此这些 ref 跨更新保留 ——
+  // 仅当该档位数量实际变化时闪烁绿色/红色，并保持
+  // 方向类名直到下次变化才更新，避免动画被 60fps 重渲染
+  // 截断。
   const prevSz = useRef(sz)
   const dirRef = useRef('')
   if (sz !== prevSz.current) {
@@ -298,8 +298,8 @@ function Row({ px, sz, cum, maxCum, side, h, mark }: RowProps) {
 
   return (
     <div style={{ position: 'relative', height: h, display: 'flex', alignItems: 'center' }}>
-      {/* per-row flash overlay — keyed by size so it remounts (replays the
-          animation) exactly when this level's size changes */}
+      {/* 逐行闪烁覆盖层 —— 以数量为键，使它在当前档位数量变化时
+          恰好重新挂载（重播动画） */}
       <div key={sz} className={dirRef.current} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: `${pct}%`, background: bar, transition: 'width 0.16s ease-out' }} />
       <div style={{ position: 'relative', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4, width: '100%', alignItems: 'center' }}>

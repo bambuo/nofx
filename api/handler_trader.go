@@ -19,38 +19,38 @@ const (
 	maxManualAltLeverage    = 20
 )
 
-// AI trader management related structures
+// AI 交易员管理相关结构
 type CreateTraderRequest struct {
 	Name                string  `json:"name" binding:"required"`
 	AIModelID           string  `json:"ai_model_id" binding:"required"`
 	ExchangeID          string  `json:"exchange_id" binding:"required"`
-	StrategyID          string  `json:"strategy_id"` // Strategy ID (new version)
+	StrategyID          string  `json:"strategy_id"` // 策略 ID（新版本）
 	InitialBalance      float64 `json:"initial_balance"`
 	ScanIntervalMinutes int     `json:"scan_interval_minutes"`
-	IsCrossMargin       *bool   `json:"is_cross_margin"`     // Pointer type, nil means use default value true
-	ShowInCompetition   *bool   `json:"show_in_competition"` // Pointer type, nil means use default value true
-	// The following fields are kept for backward compatibility, new version uses strategy config
+	IsCrossMargin       *bool   `json:"is_cross_margin"`     // 指针类型，nil 表示使用默认值 true
+	ShowInCompetition   *bool   `json:"show_in_competition"` // 指针类型，nil 表示使用默认值 true
+	// 以下字段为向后兼容而保留，新版本使用策略配置
 	BTCETHLeverage       int    `json:"btc_eth_leverage"`
 	AltcoinLeverage      int    `json:"altcoin_leverage"`
 	TradingSymbols       string `json:"trading_symbols"`
 	CustomPrompt         string `json:"custom_prompt"`
 	OverrideBasePrompt   bool   `json:"override_base_prompt"`
-	SystemPromptTemplate string `json:"system_prompt_template"` // System prompt template name
+	SystemPromptTemplate string `json:"system_prompt_template"` // 系统提示词模板名称
 	UseAI500             bool   `json:"use_ai500"`
 	UseOITop             bool   `json:"use_oi_top"`
 }
 
-// UpdateTraderRequest Update trader request
+// UpdateTraderRequest 更新交易员请求
 type UpdateTraderRequest struct {
 	Name                string  `json:"name" binding:"required"`
 	AIModelID           string  `json:"ai_model_id" binding:"required"`
 	ExchangeID          string  `json:"exchange_id" binding:"required"`
-	StrategyID          string  `json:"strategy_id"` // Strategy ID (new version)
+	StrategyID          string  `json:"strategy_id"` // 策略 ID（新版本）
 	InitialBalance      float64 `json:"initial_balance"`
 	ScanIntervalMinutes int     `json:"scan_interval_minutes"`
 	IsCrossMargin       *bool   `json:"is_cross_margin"`
 	ShowInCompetition   *bool   `json:"show_in_competition"`
-	// The following fields are kept for backward compatibility, new version uses strategy config
+	// 以下字段为向后兼容而保留，新版本使用策略配置
 	BTCETHLeverage       int    `json:"btc_eth_leverage"`
 	AltcoinLeverage      int    `json:"altcoin_leverage"`
 	TradingSymbols       string `json:"trading_symbols"`
@@ -320,7 +320,7 @@ func formatTraderStartError(reason, nextStep string) string {
 	return fmt.Sprintf("Failed to start the bot this time: %s. %s.", reason, nextStep)
 }
 
-// handleCreateTrader Create new AI trader
+// handleCreateTrader 创建新的 AI 交易员
 func (s *Server) handleCreateTrader(c *gin.Context) {
 	userID := c.GetString("user_id")
 	var req CreateTraderRequest
@@ -329,15 +329,15 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		return
 	}
 
-	// Validate leverage values against the same limits exposed by manual user config.
+	// 按手动用户配置公开的相同上限校验杠杆值。
 	if errMsg, errCode := validateTraderLeverageRange(req.BTCETHLeverage, req.AltcoinLeverage); errMsg != "" {
 		SafeBadRequestWithDetails(c, errMsg, errCode, nil)
 		return
 	}
 
-	// Validate trading symbol format. Hyperliquid xyz dex markets (stocks,
-	// commodities, indices, FX, Pre-IPO) are user-facing SYMBOL-USDC pairs,
-	// while standard crypto/perp markets keep the legacy USDT suffix format.
+	// 校验交易 symbol 格式。Hyperliquid xyz dex 市场（股票、
+	// 商品、指数、外汇、Pre-IPO）使用面向用户的 SYMBOL-USDC 交易对，
+	// 而标准加密货币/永续合约市场保留旧的 USDT 后缀格式。
 	if req.TradingSymbols != "" {
 		symbols := strings.SplitSeq(req.TradingSymbols, ",")
 		for symbol := range symbols {
@@ -398,27 +398,27 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		}
 	}
 
-	// Generate trader ID (use short UUID prefix for readability)
+	// 生成交易员 ID（使用短 UUID 前缀提升可读性）
 	exchangeIDShort := req.ExchangeID
 	if len(exchangeIDShort) > 8 {
 		exchangeIDShort = exchangeIDShort[:8]
 	}
 	traderID := fmt.Sprintf("%s_%s_%d", exchangeIDShort, req.AIModelID, time.Now().Unix())
 
-	// Set default values
-	isCrossMargin := true // Default to cross margin mode
+	// 设置默认值
+	isCrossMargin := true // 默认使用全仓保证金模式
 	if req.IsCrossMargin != nil {
 		isCrossMargin = *req.IsCrossMargin
 	}
 
-	showInCompetition := true // Default to show in competition
+	showInCompetition := true // 默认在竞赛中展示
 	if req.ShowInCompetition != nil {
 		showInCompetition = *req.ShowInCompetition
 	}
 
-	// Set leverage default values
-	btcEthLeverage := 10 // Default value
-	altcoinLeverage := 5 // Default value
+	// 设置杠杆默认值
+	btcEthLeverage := 10 // 默认值
+	altcoinLeverage := 5 // 默认值
 	if req.BTCETHLeverage > 0 {
 		btcEthLeverage = req.BTCETHLeverage
 	}
@@ -426,22 +426,22 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		altcoinLeverage = req.AltcoinLeverage
 	}
 
-	// Set system prompt template default value
+	// 设置系统提示词模板默认值
 	systemPromptTemplate := "default"
 	if req.SystemPromptTemplate != "" {
 		systemPromptTemplate = req.SystemPromptTemplate
 	}
 
-	// Set scan interval default value
+	// 设置扫描间隔默认值
 	scanIntervalMinutes := req.ScanIntervalMinutes
 	if scanIntervalMinutes <= 0 {
 		scanIntervalMinutes = 15
 	} else if scanIntervalMinutes < 3 {
-		scanIntervalMinutes = 3 // Explicit values below 3 minutes are clamped to the minimum.
+		scanIntervalMinutes = 3 // 显式指定低于 3 分钟的值会被截断到最小值。
 	}
 
-	// Query exchange actual balance, override user input
-	actualBalance := req.InitialBalance // Default to use user input
+	// 查询交易所实际余额，覆盖用户输入
+	actualBalance := req.InitialBalance // 默认使用用户输入
 	exchanges, err := s.store.Exchange().List(userID)
 	if err != nil {
 		SafeError(c, http.StatusInternalServerError,
@@ -451,7 +451,7 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		return
 	}
 
-	// Find matching exchange configuration
+	// 查找匹配的交易所配置
 	var exchangeCfg *store.Exchange
 	for _, ex := range exchanges {
 		if ex.ID == req.ExchangeID {
@@ -476,7 +476,7 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 			))
 			return
 		} else if tempTrader != nil {
-			// Query actual balance
+			// 查询实际余额
 			balanceInfo, balanceErr := tempTrader.GetBalance()
 			if balanceErr != nil {
 				logger.Infof("⚠️ Failed to query exchange balance, using user input for initial balance: %v", balanceErr)
@@ -492,7 +492,7 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		}
 	}
 
-	// Create trader configuration (database entity)
+	// 创建交易员配置（数据库实体）
 	logger.Infof("🔧 DEBUG: Starting to create trader config, ID=%s, Name=%s, AIModel=%s, Exchange=%s, StrategyID=%s", traderID, req.Name, req.AIModelID, req.ExchangeID, req.StrategyID)
 	traderRecord := &store.Trader{
 		ID:                   traderID,
@@ -500,8 +500,8 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		Name:                 req.Name,
 		AIModelID:            req.AIModelID,
 		ExchangeID:           req.ExchangeID,
-		StrategyID:           req.StrategyID, // Associated strategy ID (new version)
-		InitialBalance:       actualBalance,  // Use actual queried balance
+		StrategyID:           req.StrategyID, // 关联的策略 ID（新版本）
+		InitialBalance:       actualBalance,  // 使用实际查询到的余额
 		BTCETHLeverage:       btcEthLeverage,
 		AltcoinLeverage:      altcoinLeverage,
 		TradingSymbols:       req.TradingSymbols,
@@ -516,7 +516,7 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		IsRunning:            false,
 	}
 
-	// Save to database
+	// 保存到数据库
 	logger.Infof("🔧 DEBUG: Preparing to call CreateTrader")
 	err = s.store.Trader().Create(traderRecord)
 	if err != nil {
@@ -531,7 +531,7 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 	}
 	logger.Infof("🔧 DEBUG: CreateTrader succeeded")
 
-	// Immediately load new trader into TraderManager
+	// 立即将新交易员加载到 TraderManager
 	logger.Infof("🔧 DEBUG: Preparing to call LoadUserTraders")
 	startupWarning := ""
 	err = s.traderManager.LoadUserTradersFromStore(s.store, userID)
@@ -566,7 +566,7 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 	})
 }
 
-// handleUpdateTrader Update trader configuration
+// handleUpdateTrader 更新交易员配置
 func (s *Server) handleUpdateTrader(c *gin.Context) {
 	userID := c.GetString("user_id")
 	traderID := c.Param("id")
@@ -577,7 +577,7 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 		return
 	}
 
-	// Check if trader exists and belongs to current user
+	// 检查交易员是否存在且属于当前用户
 	traders, err := s.store.Trader().List(userID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get trader list"})
@@ -602,44 +602,44 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 		return
 	}
 
-	// Set default values
-	isCrossMargin := existingTrader.IsCrossMargin // Keep original value
+	// 设置默认值
+	isCrossMargin := existingTrader.IsCrossMargin // 保留原值
 	if req.IsCrossMargin != nil {
 		isCrossMargin = *req.IsCrossMargin
 	}
 
-	showInCompetition := existingTrader.ShowInCompetition // Keep original value
+	showInCompetition := existingTrader.ShowInCompetition // 保留原值
 	if req.ShowInCompetition != nil {
 		showInCompetition = *req.ShowInCompetition
 	}
 
-	// Set leverage default values
+	// 设置杠杆默认值
 	btcEthLeverage := req.BTCETHLeverage
 	altcoinLeverage := req.AltcoinLeverage
 	if btcEthLeverage <= 0 {
-		btcEthLeverage = existingTrader.BTCETHLeverage // Keep original value
+		btcEthLeverage = existingTrader.BTCETHLeverage // 保留原值
 	}
 	if altcoinLeverage <= 0 {
-		altcoinLeverage = existingTrader.AltcoinLeverage // Keep original value
+		altcoinLeverage = existingTrader.AltcoinLeverage // 保留原值
 	}
 
-	// Set scan interval, allow updates
+	// 设置扫描间隔，允许更新
 	scanIntervalMinutes := req.ScanIntervalMinutes
 	logger.Infof("📊 Update trader scan_interval: req=%d, existing=%d", req.ScanIntervalMinutes, existingTrader.ScanIntervalMinutes)
 	if scanIntervalMinutes <= 0 {
-		scanIntervalMinutes = existingTrader.ScanIntervalMinutes // Keep original value
+		scanIntervalMinutes = existingTrader.ScanIntervalMinutes // 保留原值
 	} else if scanIntervalMinutes < 3 {
 		scanIntervalMinutes = 3
 	}
 	logger.Infof("📊 Final scan_interval_minutes: %d", scanIntervalMinutes)
 
-	// Set system prompt template
+	// 设置系统提示词模板
 	systemPromptTemplate := req.SystemPromptTemplate
 	if systemPromptTemplate == "" {
-		systemPromptTemplate = existingTrader.SystemPromptTemplate // Keep original value
+		systemPromptTemplate = existingTrader.SystemPromptTemplate // 保留原值
 	}
 
-	// Handle strategy ID (if not provided, keep original value)
+	// 处理策略 ID（未提供时保留原值）
 	strategyID := req.StrategyID
 	if strategyID == "" {
 		strategyID = existingTrader.StrategyID
@@ -656,14 +656,14 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 		initialBalance = 0
 	}
 
-	// Update trader configuration
+	// 更新交易员配置
 	traderRecord := &store.Trader{
 		ID:                   traderID,
 		UserID:               userID,
 		Name:                 req.Name,
 		AIModelID:            req.AIModelID,
 		ExchangeID:           req.ExchangeID,
-		StrategyID:           strategyID, // Associated strategy ID
+		StrategyID:           strategyID, // 关联的策略 ID
 		InitialBalance:       initialBalance,
 		BTCETHLeverage:       btcEthLeverage,
 		AltcoinLeverage:      altcoinLeverage,
@@ -674,10 +674,10 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 		IsCrossMargin:        isCrossMargin,
 		ShowInCompetition:    showInCompetition,
 		ScanIntervalMinutes:  scanIntervalMinutes,
-		IsRunning:            existingTrader.IsRunning, // Keep original value
+		IsRunning:            existingTrader.IsRunning, // 保留原值
 	}
 
-	// Check if trader was running before update (we'll restart it after)
+	// 检查更新前交易员是否正在运行（更新后将其重启）
 	wasRunning := false
 	if existingMemTrader, memErr := s.traderManager.GetTrader(traderID); memErr == nil {
 		status := existingMemTrader.GetStatus()
@@ -687,7 +687,7 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 		}
 	}
 
-	// Update database
+	// 更新数据库
 	logger.Infof("🔄 Updating trader: ID=%s, Name=%s, AIModelID=%s, StrategyID=%s, ScanInterval=%d min",
 		traderRecord.ID, traderRecord.Name, traderRecord.AIModelID, traderRecord.StrategyID, scanIntervalMinutes)
 	err = s.store.Trader().Update(traderRecord)
@@ -704,16 +704,16 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 		}
 	}
 
-	// Remove old trader from memory first (this also stops if running)
+	// 先从内存移除旧交易员（运行中也会停止）
 	s.traderManager.RemoveTrader(traderID)
 
-	// Reload traders into memory with fresh config
+	// 使用新配置重新将交易员加载到内存
 	err = s.traderManager.LoadUserTradersFromStore(s.store, userID)
 	if err != nil {
 		logger.Infof("⚠️ Failed to reload user traders into memory: %v", err)
 	}
 
-	// If trader was running before, restart it with new config
+	// 如果交易员更新前正在运行，使用新配置重启
 	if wasRunning {
 		if reloadedTrader, getErr := s.traderManager.GetTrader(traderID); getErr == nil {
 			go func() {
@@ -735,19 +735,19 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 	})
 }
 
-// handleDeleteTrader Delete trader
+// handleDeleteTrader 删除交易员
 func (s *Server) handleDeleteTrader(c *gin.Context) {
 	userID := c.GetString("user_id")
 	traderID := c.Param("id")
 
-	// Delete from database
+	// 从数据库删除
 	err := s.store.Trader().Delete(userID, traderID)
 	if err != nil {
 		SafeInternalError(c, "Failed to delete trader", err)
 		return
 	}
 
-	// If trader is running, stop it first
+	// 如果交易员正在运行，先停止它
 	if trader, err := s.traderManager.GetTrader(traderID); err == nil {
 		status := trader.GetStatus()
 		if isRunning, ok := status["is_running"].(bool); ok && isRunning {
@@ -756,19 +756,19 @@ func (s *Server) handleDeleteTrader(c *gin.Context) {
 		}
 	}
 
-	// Remove trader from memory
+	// 从内存移除交易员
 	s.traderManager.RemoveTrader(traderID)
 
 	logger.Infof("✓ Trader deleted: %s", traderID)
 	c.JSON(http.StatusOK, gin.H{"message": "Trader deleted"})
 }
 
-// handleStartTrader Start trader
+// handleStartTrader 启动交易员
 func (s *Server) handleStartTrader(c *gin.Context) {
 	userID := c.GetString("user_id")
 	traderID := c.Param("id")
 
-	// Verify trader belongs to current user
+	// 验证交易员属于当前用户
 	fullCfg, err := s.store.Trader().GetFullConfig(userID, traderID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Trader does not exist or no access permission"})
@@ -779,7 +779,7 @@ func (s *Server) handleStartTrader(c *gin.Context) {
 		traderName = fullCfg.Trader.Name
 	}
 
-	// Check if trader exists in memory and if it's running
+	// 检查交易员是否在内存中以及是否正在运行
 	existingTrader, _ := s.traderManager.GetTrader(traderID)
 	if existingTrader != nil {
 		status := existingTrader.GetStatus()
@@ -787,12 +787,12 @@ func (s *Server) handleStartTrader(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Trader is already running"})
 			return
 		}
-		// Trader exists but is stopped - remove from memory to reload fresh config
+		// 交易员存在但已停止 —— 从内存移除以重新加载最新配置
 		logger.Infof("🔄 Removing stopped trader %s from memory to reload config...", traderID)
 		s.traderManager.RemoveTrader(traderID)
 	}
 
-	// Load trader from database (always reload to get latest config)
+	// 从数据库加载交易员（始终重新加载以获取最新配置）
 	logger.Infof("🔄 Loading trader %s from database...", traderID)
 	if loadErr := s.traderManager.LoadUserTradersFromStore(s.store, userID); loadErr != nil {
 		logger.Infof("❌ Failed to load user traders: %v", loadErr)
@@ -803,12 +803,12 @@ func (s *Server) handleStartTrader(c *gin.Context) {
 	trader, err := s.traderManager.GetTrader(traderID)
 	if err != nil {
 		if fullCfg != nil && fullCfg.Trader != nil {
-			// Check strategy
+			// 检查策略
 			if fullCfg.Strategy == nil {
 				SafeBadRequestWithDetails(c, describeTraderStartError(traderName, fmt.Errorf("trader has no strategy configured")), "trader.start.strategy_missing", mapStringPairs("trader_name", traderName))
 				return
 			}
-			// Check AI model
+			// 检查 AI 模型
 			if fullCfg.AIModel == nil {
 				SafeBadRequestWithDetails(c, formatTraderStartError("The AI model associated with this bot does not exist", "Please go to \"Settings > Model Config\" to check, then click start again"), "trader.start.model_not_found", mapStringPairs("trader_name", traderName))
 				return
@@ -820,7 +820,7 @@ func (s *Server) handleStartTrader(c *gin.Context) {
 				), "trader.start.model_disabled", mapStringPairs("trader_name", traderName, "model_name", fullCfg.AIModel.Name))
 				return
 			}
-			// Check exchange
+			// 检查交易所
 			if fullCfg.Exchange == nil {
 				SafeBadRequestWithDetails(c, formatTraderStartError("The exchange account associated with this bot does not exist", "Please go to \"Settings > Exchange Config\" to check, then click start again"), "trader.start.exchange_not_found", mapStringPairs("trader_name", traderName))
 				return
@@ -833,7 +833,7 @@ func (s *Server) handleStartTrader(c *gin.Context) {
 				return
 			}
 		}
-		// Check if there's a specific load error
+		// 检查是否有特定加载错误
 		if loadErr := s.traderManager.GetLoadError(traderID); loadErr != nil {
 			SafeBadRequestWithDetails(c, describeTraderStartError(traderName, loadErr), "trader.start.load_failed", traderSetupReasonParams(loadErr, "", "trader_name", traderName))
 			return
@@ -842,7 +842,7 @@ func (s *Server) handleStartTrader(c *gin.Context) {
 		return
 	}
 
-	// Start trader
+	// 启动交易员
 	go func() {
 		logger.Infof("▶️  Starting trader %s (%s)", traderID, trader.GetName())
 		if err := trader.Run(); err != nil {
@@ -850,7 +850,7 @@ func (s *Server) handleStartTrader(c *gin.Context) {
 		}
 	}()
 
-	// Update running status in database
+	// 更新数据库中的运行状态
 	err = s.store.Trader().UpdateStatus(userID, traderID, true)
 	if err != nil {
 		logger.Infof("⚠️  Failed to update trader status: %v", err)
@@ -860,12 +860,12 @@ func (s *Server) handleStartTrader(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Trader started"})
 }
 
-// handleStopTrader Stop trader
+// handleStopTrader 停止交易员
 func (s *Server) handleStopTrader(c *gin.Context) {
 	userID := c.GetString("user_id")
 	traderID := c.Param("id")
 
-	// Verify trader belongs to current user
+	// 验证交易员属于当前用户
 	_, err := s.store.Trader().GetFullConfig(userID, traderID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Trader does not exist or no access permission"})
@@ -878,17 +878,17 @@ func (s *Server) handleStopTrader(c *gin.Context) {
 		return
 	}
 
-	// Check if trader is running
+	// 检查交易员是否正在运行
 	status := trader.GetStatus()
 	if isRunning, ok := status["is_running"].(bool); ok && !isRunning {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Trader is already stopped"})
 		return
 	}
 
-	// Stop trader
+	// 停止交易员
 	trader.Stop()
 
-	// Update running status in database
+	// 更新数据库中的运行状态
 	err = s.store.Trader().UpdateStatus(userID, traderID, false)
 	if err != nil {
 		logger.Infof("⚠️  Failed to update trader status: %v", err)

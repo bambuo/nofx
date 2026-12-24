@@ -18,7 +18,7 @@ export interface SystemStatus {
 export interface AccountInfo {
   total_equity: number
   wallet_balance: number
-  unrealized_profit: number // Unrealized PnL (official value from the exchange API)
+  unrealized_profit: number // 未实现 PnL（交易所 API 提供的官方值）
   available_balance: number
   total_pnl: number
   total_pnl_pct: number
@@ -48,10 +48,10 @@ export interface DecisionAction {
   quantity: number
   leverage: number
   price: number
-  stop_loss?: number      // Stop loss price
-  take_profit?: number    // Take profit price
-  confidence?: number     // AI confidence (0-100)
-  reasoning?: string      // Brief reasoning
+  stop_loss?: number      // 止损价格
+  take_profit?: number    // 止盈价格
+  confidence?: number     // AI 置信度（0-100）
+  reasoning?: string      // 简要理由
   order_id: number
   timestamp: string
   success: boolean
@@ -90,13 +90,13 @@ export interface Statistics {
   total_close_positions: number
 }
 
-// Full trade-quality metrics from GET /api/statistics/full (store.TraderStats).
-// Derived from CLOSED positions — the same numbers the AI sees each cycle.
+// 来自 GET /api/statistics/full 的完整交易质量指标（store.TraderStats）。
+// 由 CLOSED 仓位计算得出 —— 与 AI 每个周期看到的数值相同。
 export interface TraderFullStats {
   total_trades: number
   win_trades: number
   loss_trades: number
-  win_rate: number // percentage, 0-100
+  win_rate: number // 百分比，0-100
   profit_factor: number
   sharpe_ratio: number
   total_pnl: number
@@ -106,7 +106,7 @@ export interface TraderFullStats {
   max_drawdown_pct: number
 }
 
-// AI Trading related types
+// AI 交易相关类型
 export interface TraderInfo {
   trader_id: string
   trader_name: string
@@ -123,7 +123,7 @@ export interface TraderInfo {
   system_prompt_template?: string
 }
 
-// Competition related types
+// 竞赛相关类型
 export interface CompetitionTraderData {
   trader_id: string
   trader_name: string
@@ -142,20 +142,20 @@ export interface CompetitionData {
   count: number
 }
 
-// Trader Configuration Data for View Modal
+// 查看弹窗使用的交易员配置数据
 export interface TraderConfigData {
   trader_id?: string
   trader_name: string
   ai_model: string
   exchange_id: string
-  strategy_id?: string  // Strategy ID
-  strategy_name?: string  // Strategy name
+  strategy_id?: string  // 策略 ID
+  strategy_name?: string  // 策略名称
   is_cross_margin: boolean
-  show_in_competition: boolean  // Whether to show in the competition arena
+  show_in_competition: boolean  // 是否在竞赛场展示
   scan_interval_minutes: number
   initial_balance: number
   is_running: boolean
-  // Legacy fields below (kept for backward compatibility)
+  // 以下为旧字段（为向后兼容而保留）
   btc_eth_leverage?: number
   altcoin_leverage?: number
   trading_symbols?: string
@@ -166,7 +166,7 @@ export interface TraderConfigData {
   use_oi_top?: boolean
 }
 
-// Position History Types
+// 仓位历史类型
 export interface HistoricalPosition {
   id: number
   trader_id: string
@@ -191,7 +191,7 @@ export interface HistoricalPosition {
   updated_at: string
 }
 
-// Matches Go TraderStats struct exactly
+// 与 Go TraderStats 结构体完全一致
 export interface TraderStats {
   total_trades: number
   win_trades: number
@@ -206,7 +206,7 @@ export interface TraderStats {
   max_drawdown_pct: number
 }
 
-// Matches Go SymbolStats struct exactly
+// 与 Go SymbolStats 结构体完全一致
 export interface SymbolStats {
   symbol: string
   total_trades: number
@@ -217,7 +217,7 @@ export interface SymbolStats {
   avg_hold_mins: number
 }
 
-// Matches Go DirectionStats struct exactly
+// 与 Go DirectionStats 结构体完全一致
 export interface DirectionStats {
   side: string
   trade_count: number
@@ -233,26 +233,26 @@ export interface PositionHistoryResponse {
   direction_stats: DirectionStats[]
 }
 
-// Grid Risk Information for frontend display
+// 供前端展示的网格风险信息
 export interface GridRiskInfo {
-  // Leverage info
+  // 杠杆信息
   current_leverage: number
   effective_leverage: number
   recommended_leverage: number
 
-  // Position info
+  // 仓位信息
   current_position: number
   max_position: number
   position_percent: number
 
-  // Liquidation info
+  // 强平信息
   liquidation_price: number
   liquidation_distance: number
 
-  // Market state
+  // 市场状态
   regime_level: string
 
-  // Box state
+  // 箱体状态
   short_box_upper: number
   short_box_lower: number
   mid_box_upper: number
@@ -261,7 +261,7 @@ export interface GridRiskInfo {
   long_box_lower: number
   current_price: number
 
-  // Breakout state
+  // 突破状态
   breakout_level: string
   breakout_direction: string
 }

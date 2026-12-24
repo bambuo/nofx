@@ -1,5 +1,5 @@
-// Package store provides unified database storage layer
-// All database operations should go through this package
+// store 包提供统一的数据库存储层
+// 所有数据库操作都应经过此包
 package store
 
 import (
@@ -11,13 +11,13 @@ import (
 	"gorm.io/gorm"
 )
 
-// Store unified data storage interface
+// Store 统一的数据存储接口
 type Store struct {
-	gdb    *gorm.DB  // GORM database connection
-	db     *sql.DB   // Legacy sql.DB for backward compatibility
-	driver *DBDriver // Database driver for abstraction (legacy)
+	gdb    *gorm.DB  // GORM 数据库连接
+	db     *sql.DB   // 用于向后兼容的旧版 sql.DB
+	driver *DBDriver // 用于抽象的数据库驱动（旧版）
 
-	// Sub-stores (lazy initialization)
+	// 子存储（延迟初始化）
 	user           *UserStore
 	aiModel        *AIModelStore
 	exchange       *ExchangeStore
@@ -33,14 +33,14 @@ type Store struct {
 	mu sync.RWMutex
 }
 
-// New creates new Store instance (SQLite mode for backward compatibility)
+// New 创建新的 Store 实例（SQLite 模式以保持向后兼容）
 func New(dbPath string) (*Store, error) {
 	gdb, err := InitGorm(dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
 
-	// Get underlying sql.DB for legacy compatibility
+	// 获取底层 sql.DB 以兼容旧代码
 	sqlDB, err := gdb.DB()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get sql.DB: %w", err)
@@ -48,13 +48,13 @@ func New(dbPath string) (*Store, error) {
 
 	s := &Store{gdb: gdb, db: sqlDB}
 
-	// Initialize all table structures
+	// 初始化所有表结构
 	if err := s.initTables(); err != nil {
 		sqlDB.Close()
 		return nil, fmt.Errorf("failed to initialize table structure: %w", err)
 	}
 
-	// Initialize default data
+	// 初始化默认数据
 	if err := s.initDefaultData(); err != nil {
 		sqlDB.Close()
 		return nil, fmt.Errorf("failed to initialize default data: %w", err)
@@ -64,14 +64,14 @@ func New(dbPath string) (*Store, error) {
 	return s, nil
 }
 
-// NewWithConfig creates new Store instance with provided database configuration
+// NewWithConfig 使用提供的数据库配置创建新的 Store 实例
 func NewWithConfig(cfg DBConfig) (*Store, error) {
 	gdb, err := InitGormWithConfig(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
 
-	// Get underlying sql.DB for legacy compatibility
+	// 获取底层 sql.DB 以兼容旧代码
 	sqlDB, err := gdb.DB()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get sql.DB: %w", err)
@@ -79,13 +79,13 @@ func NewWithConfig(cfg DBConfig) (*Store, error) {
 
 	s := &Store{gdb: gdb, db: sqlDB}
 
-	// Initialize all table structures
+	// 初始化所有表结构
 	if err := s.initTables(); err != nil {
 		sqlDB.Close()
 		return nil, fmt.Errorf("failed to initialize table structure: %w", err)
 	}
 
-	// Initialize default data
+	// 初始化默认数据
 	if err := s.initDefaultData(); err != nil {
 		sqlDB.Close()
 		return nil, fmt.Errorf("failed to initialize default data: %w", err)
@@ -99,7 +99,7 @@ func NewWithConfig(cfg DBConfig) (*Store, error) {
 	return s, nil
 }
 
-// NewFromGorm creates Store from existing GORM connection
+// NewFromGorm 从现有 GORM 连接创建 Store
 func NewFromGorm(gdb *gorm.DB) (*Store, error) {
 	sqlDB, err := gdb.DB()
 	if err != nil {
@@ -108,15 +108,15 @@ func NewFromGorm(gdb *gorm.DB) (*Store, error) {
 	return &Store{gdb: gdb, db: sqlDB}, nil
 }
 
-// NewFromDB creates Store from existing database connection (legacy)
-// Deprecated: Use NewFromGorm instead
+// NewFromDB 从现有数据库连接创建 Store（旧版）
+// 已弃用：请改用 NewFromGorm
 func NewFromDB(db *sql.DB) *Store {
 	return &Store{db: db}
 }
 
-// initTables initializes all database tables using GORM AutoMigrate
+// initTables 使用 GORM AutoMigrate 初始化所有数据库表
 func (s *Store) initTables() error {
-	// Create system_config table (GORM handles this via raw SQL for simplicity)
+	// 创建 system_config 表（为简化起见，GORM 通过原生 SQL 处理）
 	if err := s.gdb.Exec(`
 		CREATE TABLE IF NOT EXISTS system_config (
 			key TEXT PRIMARY KEY,
@@ -126,7 +126,7 @@ func (s *Store) initTables() error {
 		return fmt.Errorf("failed to create system_config table: %w", err)
 	}
 
-	// Initialize sub-store tables
+	// 初始化子存储的表
 	if err := s.User().initTables(); err != nil {
 		return fmt.Errorf("failed to initialize user tables: %w", err)
 	}
@@ -163,7 +163,7 @@ func (s *Store) initTables() error {
 	return nil
 }
 
-// initDefaultData initializes default data
+// initDefaultData 初始化默认数据
 func (s *Store) initDefaultData() error {
 	if err := s.AIModel().initDefaultData(); err != nil {
 		return err
@@ -174,7 +174,7 @@ func (s *Store) initDefaultData() error {
 	if err := s.Strategy().initDefaultData(); err != nil {
 		return err
 	}
-	// Migrate old decision_account_snapshots data to new trader_equity_snapshots table
+	// 将旧的 decision_account_snapshots 数据迁移到新的 trader_equity_snapshots 表
 	if migrated, err := s.Equity().MigrateFromDecision(); err != nil {
 		logger.Warnf("failed to migrate equity data: %v", err)
 	} else if migrated > 0 {
@@ -183,7 +183,7 @@ func (s *Store) initDefaultData() error {
 	return nil
 }
 
-// User gets user storage
+// User 获取用户存储
 func (s *Store) User() *UserStore {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -193,7 +193,7 @@ func (s *Store) User() *UserStore {
 	return s.user
 }
 
-// AIModel gets AI model storage
+// AIModel 获取 AI 模型存储
 func (s *Store) AIModel() *AIModelStore {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -203,7 +203,7 @@ func (s *Store) AIModel() *AIModelStore {
 	return s.aiModel
 }
 
-// Exchange gets exchange storage
+// Exchange 获取交易所存储
 func (s *Store) Exchange() *ExchangeStore {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -213,7 +213,7 @@ func (s *Store) Exchange() *ExchangeStore {
 	return s.exchange
 }
 
-// Trader gets trader storage
+// Trader 获取交易员存储
 func (s *Store) Trader() *TraderStore {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -223,7 +223,7 @@ func (s *Store) Trader() *TraderStore {
 	return s.trader
 }
 
-// Decision gets decision log storage
+// Decision 获取决策日志存储
 func (s *Store) Decision() *DecisionStore {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -233,7 +233,7 @@ func (s *Store) Decision() *DecisionStore {
 	return s.decision
 }
 
-// Position gets position storage
+// Position 获取仓位存储
 func (s *Store) Position() *PositionStore {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -243,7 +243,7 @@ func (s *Store) Position() *PositionStore {
 	return s.position
 }
 
-// Strategy gets strategy storage
+// Strategy 获取策略存储
 func (s *Store) Strategy() *StrategyStore {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -253,7 +253,7 @@ func (s *Store) Strategy() *StrategyStore {
 	return s.strategy
 }
 
-// Equity gets equity storage
+// Equity 获取净值存储
 func (s *Store) Equity() *EquityStore {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -263,7 +263,7 @@ func (s *Store) Equity() *EquityStore {
 	return s.equity
 }
 
-// Order gets order storage
+// Order 获取订单存储
 func (s *Store) Order() *OrderStore {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -273,7 +273,7 @@ func (s *Store) Order() *OrderStore {
 	return s.order
 }
 
-// Grid gets grid trading storage
+// Grid 获取网格交易存储
 func (s *Store) Grid() *GridStore {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -283,7 +283,7 @@ func (s *Store) Grid() *GridStore {
 	return s.grid
 }
 
-// TelegramConfig gets Telegram bot configuration storage
+// TelegramConfig 获取 Telegram 机器人配置存储
 func (s *Store) TelegramConfig() TelegramConfigStore {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -293,7 +293,7 @@ func (s *Store) TelegramConfig() TelegramConfigStore {
 	return s.telegramConfig
 }
 
-// Close closes database connection
+// Close 关闭数据库连接
 func (s *Store) Close() error {
 	if s.driver != nil {
 		return s.driver.Close()
@@ -304,22 +304,22 @@ func (s *Store) Close() error {
 	return nil
 }
 
-// GormDB returns the GORM database connection
+// GormDB 返回 GORM 数据库连接
 func (s *Store) GormDB() *gorm.DB {
 	return s.gdb
 }
 
-// Driver returns database driver for abstraction (legacy)
+// Driver 返回用于抽象的数据库驱动（旧版）
 func (s *Store) Driver() *DBDriver {
 	return s.driver
 }
 
-// DBType returns current database type
+// DBType 返回当前数据库类型
 func (s *Store) DBType() DBType {
 	if s.driver != nil {
 		return s.driver.Type
 	}
-	// Detect from GORM dialector
+	// 从 GORM dialector 检测
 	if s.gdb != nil {
 		switch s.gdb.Dialector.Name() {
 		case "postgres":
@@ -331,18 +331,18 @@ func (s *Store) DBType() DBType {
 	return DBTypeSQLite
 }
 
-// q converts query placeholders for current database type (legacy helper)
+// q 转换当前数据库类型的查询占位符（旧版辅助函数）
 func (s *Store) q(query string) string {
 	return convertQuery(query, s.DBType())
 }
 
-// DB gets underlying database connection (for legacy code compatibility)
-// Deprecated: use GormDB() instead
+// DB 获取底层数据库连接（用于兼容旧代码）
+// 已弃用：请改用 GormDB()
 func (s *Store) DB() *sql.DB {
 	return s.db
 }
 
-// GetSystemConfig gets a system configuration value by key
+// GetSystemConfig 按键获取系统配置值
 func (s *Store) GetSystemConfig(key string) (string, error) {
 	var value string
 	result := s.gdb.Raw("SELECT value FROM system_config WHERE key = ?", key).Scan(&value)
@@ -358,22 +358,22 @@ func (s *Store) GetSystemConfig(key string) (string, error) {
 	return value, nil
 }
 
-// SetSystemConfig sets a system configuration value
+// SetSystemConfig 设置系统配置值
 func (s *Store) SetSystemConfig(key, value string) error {
-	// Use GORM-compatible upsert
+	// 使用 GORM 兼容的 upsert
 	return s.gdb.Exec(`
 		INSERT INTO system_config (key, value) VALUES (?, ?)
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value
 	`, key, value).Error
 }
 
-// Transaction executes transaction with GORM
+// Transaction 使用 GORM 执行事务
 func (s *Store) Transaction(fn func(tx *gorm.DB) error) error {
 	return s.gdb.Transaction(fn)
 }
 
-// TransactionSQL executes transaction with sql.Tx (legacy)
-// Deprecated: Use Transaction() instead
+// TransactionSQL 使用 sql.Tx 执行事务（旧版）
+// 已弃用：请改用 Transaction()
 func (s *Store) TransactionSQL(fn func(tx *sql.Tx) error) error {
 	tx, err := s.db.Begin()
 	if err != nil {

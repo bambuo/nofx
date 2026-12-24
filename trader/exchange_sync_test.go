@@ -10,17 +10,17 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// TestScenario represents a trading scenario to test
+// TestScenario 表示待测试的交易场景
 type TestScenario struct {
 	Name        string
 	Trades      []TestTrade
 	ExpectedPos []ExpectedPosition
 }
 
-// TestTrade represents a single trade in a test scenario
+// TestTrade 表示测试场景中的单笔成交
 type TestTrade struct {
-	Action      string // open_long, close_short, etc.
-	Side        string // LONG or SHORT
+	Action      string // open_long、close_short 等
+	Side        string // LONG 或 SHORT
 	Symbol      string
 	Quantity    float64
 	Price       float64
@@ -28,15 +28,15 @@ type TestTrade struct {
 	RealizedPnL float64
 }
 
-// ExpectedPosition represents expected position state
+// ExpectedPosition 表示预期仓位状态
 type ExpectedPosition struct {
 	Symbol   string
 	Side     string
 	Quantity float64
-	Status   string // OPEN or CLOSED
+	Status   string // OPEN 或 CLOSED
 }
 
-// Standard test scenarios that all exchanges should pass
+// 所有交易所都应通过的标准测试场景
 func getStandardTestScenarios() []TestScenario {
 	return []TestScenario{
 		{
@@ -45,7 +45,7 @@ func getStandardTestScenarios() []TestScenario {
 				{Action: "open_long", Side: "LONG", Symbol: "ETHUSDT", Quantity: 0.1, Price: 3500, Fee: 0.5, RealizedPnL: 0},
 				{Action: "close_long", Side: "LONG", Symbol: "ETHUSDT", Quantity: 0.1, Price: 3600, Fee: 0.5, RealizedPnL: 10},
 			},
-			ExpectedPos: []ExpectedPosition{}, // Should be fully closed
+			ExpectedPos: []ExpectedPosition{}, // 应完全平仓
 		},
 		{
 			Name: "Simple Open and Close Short",
@@ -88,11 +88,11 @@ func getStandardTestScenarios() []TestScenario {
 		{
 			Name: "Bug Scenario - Short then BUY to Close",
 			Trades: []TestTrade{
-				// This tests the exact bug we fixed
+				// 测试我们修复的那个具体缺陷
 				{Action: "open_short", Side: "SHORT", Symbol: "ETHUSDT", Quantity: 0.0472, Price: 3500, Fee: 0.2, RealizedPnL: 0},
 				{Action: "close_short", Side: "SHORT", Symbol: "ETHUSDT", Quantity: 0.0472, Price: 3400, Fee: 0.2, RealizedPnL: 4.72},
 			},
-			ExpectedPos: []ExpectedPosition{}, // Must be fully closed!
+			ExpectedPos: []ExpectedPosition{}, // 必须完全平仓！
 		},
 		{
 			Name: "Multiple Opens and Closes",
@@ -110,13 +110,13 @@ func getStandardTestScenarios() []TestScenario {
 	}
 }
 
-// runStandardTests runs all standard test scenarios
+// runStandardTests 运行所有标准测试场景
 func runStandardTests(t *testing.T, exchangeName string) {
 	scenarios := getStandardTestScenarios()
 
 	for _, scenario := range scenarios {
 		t.Run(scenario.Name, func(t *testing.T) {
-			// Setup database
+			// 设置数据库
 			db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
 				Logger: logger.Default.LogMode(logger.Silent),
 			})
@@ -135,7 +135,7 @@ func runStandardTests(t *testing.T, exchangeName string) {
 			exchangeID := "test-exchange-" + exchangeName
 			exchangeType := exchangeName
 
-			// Process all trades
+			// 处理所有成交
 			for i, trade := range scenario.Trades {
 				err := posBuilder.ProcessTrade(
 					traderID, exchangeID, exchangeType,
@@ -149,7 +149,7 @@ func runStandardTests(t *testing.T, exchangeName string) {
 				}
 			}
 
-			// Verify expected positions
+			// 验证预期仓位
 			positions, err := positionStore.GetOpenPositions(traderID)
 			if err != nil {
 				t.Fatalf("Failed to get positions: %v", err)
@@ -163,7 +163,7 @@ func runStandardTests(t *testing.T, exchangeName string) {
 				return
 			}
 
-			// Verify each expected position
+			// 验证每个预期仓位
 			for _, expected := range scenario.ExpectedPos {
 				found := false
 				for _, actual := range positions {
@@ -188,7 +188,7 @@ func runStandardTests(t *testing.T, exchangeName string) {
 	}
 }
 
-// TestAllExchangesStandardScenarios runs standard scenarios for all exchanges
+// TestAllExchangesStandardScenarios 为所有交易所运行标准场景
 func TestAllExchangesStandardScenarios(t *testing.T) {
 	exchanges := []string{"hyperliquid", "binance", "bybit", "okx", "bitget", "aster", "lighter"}
 
@@ -199,7 +199,7 @@ func TestAllExchangesStandardScenarios(t *testing.T) {
 	}
 }
 
-// TestPositionAccumulationBug tests that positions don't accumulate incorrectly
+// TestPositionAccumulationBug 测试仓位不会错误累积
 func TestPositionAccumulationBug(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
@@ -219,10 +219,10 @@ func TestPositionAccumulationBug(t *testing.T) {
 	exchangeID := "test-exchange"
 	exchangeType := "hyperliquid"
 
-	// Simulate many trades that should cancel out
-	// This tests that we don't accumulate positions incorrectly
+	// 模拟许多应相互抵消的成交
+	// 测试我们不会错误累积仓位
 	for i := range 10 {
-		// Open Long
+		// 开多
 		err := posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,
 			"ETHUSDT", "LONG", "open_long",
@@ -234,7 +234,7 @@ func TestPositionAccumulationBug(t *testing.T) {
 			t.Fatalf("Failed to open long %d: %v", i, err)
 		}
 
-		// Close Long
+		// 平多
 		err = posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,
 			"ETHUSDT", "LONG", "close_long",
@@ -247,7 +247,7 @@ func TestPositionAccumulationBug(t *testing.T) {
 		}
 	}
 
-	// Should have 0 open positions
+	// 应有 0 个未平仓仓位
 	positions, err := positionStore.GetOpenPositions(traderID)
 	if err != nil {
 		t.Fatalf("Failed to get positions: %v", err)
@@ -260,7 +260,7 @@ func TestPositionAccumulationBug(t *testing.T) {
 		}
 	}
 
-	// Should have 10 closed positions with positive PnL
+	// 应有 10 个正 PnL 的已平仓仓位
 	allPositions, err := positionStore.GetClosedPositions(traderID, 100)
 	if err != nil {
 		t.Fatalf("Failed to get closed positions: %v", err)
@@ -284,7 +284,7 @@ func TestPositionAccumulationBug(t *testing.T) {
 	}
 }
 
-// TestQuantityPrecision tests handling of quantity precision issues
+// TestQuantityPrecision 测试数量精度问题处理
 func TestQuantityPrecision(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
@@ -304,7 +304,7 @@ func TestQuantityPrecision(t *testing.T) {
 	exchangeID := "test-exchange"
 	exchangeType := "test"
 
-	// Open position
+	// 开仓
 	err = posBuilder.ProcessTrade(
 		traderID, exchangeID, exchangeType,
 		"BTCUSDT", "LONG", "open_long",
@@ -316,8 +316,8 @@ func TestQuantityPrecision(t *testing.T) {
 		t.Fatalf("Failed to open: %v", err)
 	}
 
-	// Close with slightly different quantity due to precision (0.00999999 vs 0.01)
-	// Should still close fully within tolerance
+	// 以因精度略有不同的数量平仓（0.00999999 对比 0.01）
+	// 仍应在容差内完全平仓
 	err = posBuilder.ProcessTrade(
 		traderID, exchangeID, exchangeType,
 		"BTCUSDT", "LONG", "close_long",
@@ -329,7 +329,7 @@ func TestQuantityPrecision(t *testing.T) {
 		t.Fatalf("Failed to close: %v", err)
 	}
 
-	// Should have 0 open positions (within tolerance)
+	// 应有 0 个未平仓仓位（在容差内）
 	positions, err := positionStore.GetOpenPositions(traderID)
 	if err != nil {
 		t.Fatalf("Failed to get positions: %v", err)

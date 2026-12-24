@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// supportedTimeframes defines supported timeframes and their corresponding durations.
+// supportedTimeframes 定义支持的时间周期及其对应的时长。
 var supportedTimeframes = map[string]time.Duration{
 	"1m":  time.Minute,
 	"3m":  3 * time.Minute,
@@ -22,7 +22,7 @@ var supportedTimeframes = map[string]time.Duration{
 	"1d":  24 * time.Hour,
 }
 
-// NormalizeTimeframe normalizes the incoming timeframe string (case-insensitive, no spaces), and validates if it's supported.
+// NormalizeTimeframe 规范化传入的时间周期字符串（不区分大小写、去除空格），并校验其是否受支持。
 func NormalizeTimeframe(tf string) (string, error) {
 	trimmed := strings.TrimSpace(strings.ToLower(tf))
 	if trimmed == "" {
@@ -34,7 +34,7 @@ func NormalizeTimeframe(tf string) (string, error) {
 	return trimmed, nil
 }
 
-// TFDuration returns the time duration corresponding to the given timeframe.
+// TFDuration 返回给定时间周期对应的时长。
 func TFDuration(tf string) (time.Duration, error) {
 	norm, err := NormalizeTimeframe(tf)
 	if err != nil {
@@ -43,7 +43,7 @@ func TFDuration(tf string) (time.Duration, error) {
 	return supportedTimeframes[norm], nil
 }
 
-// SupportedTimeframes returns all supported timeframes (sorted slice).
+// SupportedTimeframes 返回所有支持的时间周期（已排序切片）。
 func SupportedTimeframes() []string {
 	keys := make([]string, 0, len(supportedTimeframes))
 	for k := range supportedTimeframes {

@@ -33,7 +33,7 @@ export function ResetPasswordPage() {
         style={{ minHeight: 'calc(100vh - 80px)' }}
       >
         <div className="w-full max-w-md">
-          {/* Back to Login */}
+          {/* 返回登录 */}
           <button
             onClick={() => navigate('/login')}
             className="flex items-center gap-2 mb-6 text-sm hover:text-[#E0483B] transition-colors"
@@ -56,7 +56,7 @@ export function ResetPasswordPage() {
             </h1>
           </div>
 
-          {/* CLI recovery instructions */}
+          {/* CLI 恢复说明 */}
           <div
             className="rounded-lg p-6"
             style={{ background: '#F7F4EC', border: '1px solid rgba(26,24,19,0.14)' }}

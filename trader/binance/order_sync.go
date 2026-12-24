@@ -13,15 +13,15 @@ import (
 	"time"
 )
 
-// syncState stores the last sync time (Unix ms) for incremental sync
+// syncState 保存上次同步时间（Unix 毫秒）用于增量同步
 var (
-	binanceSyncState      = make(map[string]int64) // exchangeID -> lastSyncTimeMs (Unix ms)
+	binanceSyncState      = make(map[string]int64) // exchangeID -> lastSyncTimeMs（Unix 毫秒）
 	binanceSyncStateMutex sync.RWMutex
 )
 
-// SyncOrdersFromBinance syncs Binance Futures trade history to local database
-// Uses COMMISSION detection + fromId for efficient incremental sync
-// Also creates/updates position records to ensure orders/fills/positions data consistency
+// SyncOrdersFromBinance 将 Binance Futures 成交历史同步到本地数据库
+// 使用 COMMISSION 检测和 fromId 实现高效增量同步
+// 同时创建或更新仓位记录，确保订单、成交和仓位数据一致
 func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string, exchangeType string, st *store.Store) error {
 	if st == nil {
 		return fmt.Errorf("store is nil")
@@ -29,29 +29,29 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 
 	orderStore := st.Order()
 
-	// Get last sync time (Unix ms) - first try memory, then database, then default
+	// 获取上次同步时间（Unix 毫秒）—— 先查内存，再查数据库，最后用默认值
 	binanceSyncStateMutex.RLock()
 	lastSyncTimeMs, exists := binanceSyncState[exchangeID]
 	binanceSyncStateMutex.RUnlock()
 
 	nowMs := time.Now().UTC().UnixMilli()
 	if !exists {
-		// Try to get last fill time from database (persist across restarts)
+		// 尝试从数据库获取上次成交时间（跨重启持久化）
 		lastFillTimeMs, err := orderStore.GetLastFillTimeByExchange(exchangeID)
 		if err == nil && lastFillTimeMs > 0 {
-			// If recovered time is in the future, it's clearly wrong - use default
+			// 如果恢复的时间在未来，显然有误 —— 使用默认值
 			if lastFillTimeMs > nowMs {
 				logger.Infof("⚠️ DB sync time %d is in the future (now: %d), using default",
 					lastFillTimeMs, nowMs)
-				lastSyncTimeMs = nowMs - 24*60*60*1000 // 24 hours ago
+				lastSyncTimeMs = nowMs - 24*60*60*1000 // 24 小时前
 			} else {
-				// Add 1 second buffer to avoid re-fetching the same fill
+				// 增加 1 秒缓冲，避免重复获取同一笔成交
 				lastSyncTimeMs = lastFillTimeMs + 1000
 				logger.Infof("📅 Recovered last sync time from DB: %s (UTC)",
 					time.UnixMilli(lastSyncTimeMs).UTC().Format("2006-01-02 15:04:05"))
 			}
 		} else {
-			// First sync: go back 24 hours
+			// 首次同步：回溯 24 小时
 			lastSyncTimeMs = nowMs - 24*60*60*1000
 			logger.Infof("📅 First sync, starting from 24 hours ago: %s (UTC)",
 				time.UnixMilli(lastSyncTimeMs).UTC().Format("2006-01-02 15:04:05"))
@@ -61,19 +61,19 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 	logger.Infof("🔄 Syncing Binance trades from: %s (UTC) [ms: %d, now: %d]",
 		time.UnixMilli(lastSyncTimeMs).UTC().Format("2006-01-02 15:04:05"), lastSyncTimeMs, nowMs)
 
-	// Step 1: Get max trade IDs from local DB for incremental sync
+	// 步骤 1：从本地数据库获取最大成交 ID，用于增量同步
 	maxTradeIDs, err := orderStore.GetMaxTradeIDsByExchange(exchangeID)
 	if err != nil {
 		logger.Infof("  ⚠️ Failed to get max trade IDs: %v, will use time-based query", err)
 		maxTradeIDs = make(map[string]int64)
 	}
 
-	// Step 2: Detect symbols to sync using multiple methods
-	// COMMISSION detection may miss trades (VIP users, BNB discount, 0-fee trades)
+	// 步骤 2：使用多种方法检测要同步的 symbol
+	// COMMISSION 检测可能漏掉成交（VIP 用户、BNB 折扣、零手续费成交）
 	symbolMap := make(map[string]bool)
-	lastSyncTime := time.UnixMilli(lastSyncTimeMs) // Convert to time.Time for API calls
+	lastSyncTime := time.UnixMilli(lastSyncTimeMs) // 转换为 time.Time 用于 API 调用
 
-	// Method 1: COMMISSION income detection
+	// 方法 1：COMMISSION 收入检测
 	commissionSymbols, err := t.GetCommissionSymbols(lastSyncTime)
 	if err != nil {
 		logger.Infof("  ⚠️ Failed to get commission symbols: %v", err)
@@ -84,24 +84,24 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 		}
 	}
 
-	// Method 2: Always include active positions (catches trades that COMMISSION missed)
+	// 方法 2：始终包含活跃仓位（捕获 COMMISSION 漏掉的成交）
 	positionSymbols := t.getPositionSymbols()
 	logger.Infof("  📋 Position symbols found: %d - %v", len(positionSymbols), positionSymbols)
 	for _, s := range positionSymbols {
 		symbolMap[s] = true
 	}
 
-	// Method 3: Include symbols from recent fills in DB (in case some were partially synced)
+	// 方法 3：包含数据库近期成交中的 symbol（以防部分同步不完整）
 	recentSymbols, _ := orderStore.GetRecentFillSymbolsByExchange(exchangeID, lastSyncTimeMs)
 	logger.Infof("  📋 Recent fill symbols found: %d - %v", len(recentSymbols), recentSymbols)
 	for _, s := range recentSymbols {
 		symbolMap[s] = true
 	}
 
-	// Method 4: ALWAYS query REALIZED_PNL income to find symbols with closed trades
-	// This catches trades that COMMISSION missed (VIP users, BNB fee discount)
-	// IMPORTANT: Must run always, not just when symbolMap is empty,
-	// because a position might be fully closed (no active position) but have PnL
+	// 方法 4：始终查询 REALIZED_PNL 收入以找出有已平仓成交的 symbol
+	// 这可捕获 COMMISSION 漏掉的成交（VIP 用户、BNB 手续费折扣）
+	// 重要：必须始终运行，而不仅在 symbolMap 为空时运行，
+	// 因为仓位可能已完全平仓（无活跃仓位）但存在 PnL
 	pnlSymbols, err := t.GetPnLSymbols(lastSyncTime)
 	if err != nil {
 		logger.Infof("  ⚠️ Failed to get PnL symbols: %v", err)
@@ -119,15 +119,15 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 
 	if len(changedSymbols) == 0 {
 		logger.Infof("📭 No symbols with new trades to sync")
-		// DON'T update lastSyncTime to current time here!
-		// Keep using the last actual trade time from DB to avoid creating gaps
-		// The lastSyncTimeMs from DB already has +1000ms buffer added
+		// 不要在此将 lastSyncTime 更新为当前时间！
+		// 持续使用数据库中上次实际成交时间，避免产生缺口
+		// 数据库中的 lastSyncTimeMs 已增加 +1000ms 缓冲
 		return nil
 	}
 
 	logger.Infof("📊 Found %d symbols with new trades: %v", len(changedSymbols), changedSymbols)
 
-	// Step 3: Query trades for changed symbols using fromId (incremental) or time-based (new symbols)
+	// 步骤 3：对变化的 symbol 使用 fromId 查询成交（增量），对新 symbol 按时间查询
 	var allTrades []types.TradeRecord
 	var failedSymbols []string
 	apiCalls := 0
@@ -136,10 +136,10 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 		var queryErr error
 
 		if lastID, ok := maxTradeIDs[symbol]; ok && lastID > 0 {
-			// Incremental sync: query from last known trade ID
+			// 增量同步：从上次已知成交 ID 开始查询
 			trades, queryErr = t.GetTradesForSymbolFromID(symbol, lastID+1, 500)
 		} else {
-			// New symbol or first sync: query by time
+			// 新 symbol 或首次同步：按时间查询
 			trades, queryErr = t.GetTradesForSymbol(symbol, lastSyncTime, 500)
 		}
 		apiCalls++
@@ -155,43 +155,43 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 	logger.Infof("📥 Received %d trades from Binance (%d API calls)", len(allTrades), apiCalls)
 
 	if len(allTrades) == 0 {
-		// No trades returned, but symbols were detected - might be false positive from COMMISSION/PnL detection
-		// Don't update lastSyncTime, keep using DB value
+		// 未返回成交，但检测到了 symbol —— 可能是 COMMISSION/PnL 检测的误报
+		// 不要更新 lastSyncTime，继续使用数据库中的值
 		if len(failedSymbols) > 0 {
 			logger.Infof("  ⚠️ %d symbols failed: %v", len(failedSymbols), failedSymbols)
 		}
 		return nil
 	}
 
-	// Sort trades by time ASC (oldest first) for proper position building
+	// 按时间升序排列成交记录（最早优先），以便正确重建仓位
 	sort.Slice(allTrades, func(i, j int) bool {
 		return allTrades[i].Time.UnixMilli() < allTrades[j].Time.UnixMilli()
 	})
 
-	// Process trades one by one
+	// 逐笔处理成交
 	positionStore := st.Position()
 	posBuilder := store.NewPositionBuilder(positionStore)
 	syncedCount := 0
 
 	skippedCount := 0
 	for _, trade := range allTrades {
-		// Check if trade already exists
+		// 检查成交是否已存在
 		existing, err := orderStore.GetOrderByExchangeID(exchangeID, trade.TradeID)
 		if err == nil && existing != nil {
 			skippedCount++
-			continue // Trade already exists, skip
+			continue // 成交已存在，跳过
 		}
 
-		// Normalize symbol
+		// 规范化交易符号
 		symbol := market.Normalize(trade.Symbol)
 
-		// Determine order action based on side and position side
+		// 根据买卖方向与仓位方向确定订单动作
 		orderAction := t.determineOrderAction(trade.Side, trade.PositionSide, trade.RealizedPnL)
 
-		// Determine position side for position builder
+		// 为仓位构建器确定仓位方向
 		positionSide := trade.PositionSide
 		if positionSide == "" || positionSide == "BOTH" {
-			// Infer from order action
+			// 根据订单动作推断
 			if strings.Contains(orderAction, "long") {
 				positionSide = "LONG"
 			} else {
@@ -199,10 +199,10 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 			}
 		}
 
-		// Normalize side
+		// 规范化方向
 		side := strings.ToUpper(trade.Side)
 
-		// Create order record - use Unix milliseconds UTC
+		// 创建订单记录，使用 UTC Unix 毫秒时间戳
 		tradeTimeMs := trade.Time.UTC().UnixMilli()
 		orderRecord := &store.TraderOrder{
 			TraderID:        traderID,
@@ -225,13 +225,13 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 			UpdatedAt:       tradeTimeMs,
 		}
 
-		// Insert order record
+		// 插入订单记录
 		if err := orderStore.CreateOrder(orderRecord); err != nil {
 			logger.Infof("  ⚠️ Failed to sync trade %s: %v", trade.TradeID, err)
 			continue
 		}
 
-		// Create fill record - use Unix milliseconds UTC
+		// 创建成交记录，使用 UTC Unix 毫秒时间戳
 		fillRecord := &store.TraderFill{
 			TraderID:        traderID,
 			ExchangeID:      exchangeID,
@@ -255,7 +255,7 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 			logger.Infof("  ⚠️ Failed to sync fill for trade %s: %v", trade.TradeID, err)
 		}
 
-		// Create/update position record using PositionBuilder
+		// 使用 PositionBuilder 创建或更新仓位记录
 		if err := posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,
 			symbol, positionSide, orderAction,
@@ -273,9 +273,9 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 			trade.Time.UTC().Format("01-02 15:04:05"))
 	}
 
-	// Update lastSyncTime to the LATEST trade time (not current time!)
-	// This ensures next sync starts from where we left off, not from "now"
-	// allTrades is already sorted by time ASC, so last element is the latest
+	// 将 lastSyncTime 更新为最新成交时间（而非当前时间！）
+	// 确保下次同步从上次中断处开始，而不是从“现在”开始
+	// allTrades 已按时间升序排序，因此最后一个元素最新
 	if len(allTrades) > 0 && len(failedSymbols) == 0 {
 		latestTradeTimeMs := allTrades[len(allTrades)-1].Time.UTC().UnixMilli()
 		binanceSyncStateMutex.Lock()
@@ -291,8 +291,8 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 	return nil
 }
 
-// getPositionSymbols returns list of symbols that have active positions
-// Used as fallback when COMMISSION detection fails
+// getPositionSymbols 返回具有活跃仓位的 symbol 列表
+// 在 COMMISSION 检测失败时作为回退
 func (t *FuturesTrader) getPositionSymbols() []string {
 	positions, err := t.GetPositions()
 	if err != nil {
@@ -308,23 +308,23 @@ func (t *FuturesTrader) getPositionSymbols() []string {
 	return symbols
 }
 
-// determineOrderAction determines the order action based on trade data
+// determineOrderAction 根据成交数据确定订单动作
 func (t *FuturesTrader) determineOrderAction(side, positionSide string, realizedPnL float64) string {
 	side = strings.ToUpper(side)
 	positionSide = strings.ToUpper(positionSide)
 
-	// If there's realized PnL, it's likely a close trade
+	// 如果存在已实现 PnL，很可能是平仓成交
 	isClose := realizedPnL != 0
 
 	if positionSide == "LONG" || positionSide == "" {
 		if side == "BUY" {
 			if isClose {
-				return "close_short" // Buying to close short
+				return "close_short" // 买入平空
 			}
 			return "open_long"
 		} else {
 			if isClose {
-				return "close_long" // Selling to close long
+				return "close_long" // 卖出平多
 			}
 			return "open_short"
 		}
@@ -342,16 +342,16 @@ func (t *FuturesTrader) determineOrderAction(side, positionSide string, realized
 		}
 	}
 
-	// Default fallback
+	// 默认回退
 	if side == "BUY" {
 		return "open_long"
 	}
 	return "open_short"
 }
 
-// StartOrderSync starts background order sync task for Binance
+// StartOrderSync 为 Binance 启动后台订单同步任务
 func (t *FuturesTrader) StartOrderSync(traderID string, exchangeID string, exchangeType string, st *store.Store, interval time.Duration, stop <-chan struct{}) {
-	// Run first sync immediately
+	// 立即运行首次同步
 	go func() {
 		logger.Infof("🔄 Running initial Binance order sync...")
 		if err := t.SyncOrdersFromBinance(traderID, exchangeID, exchangeType, st); err != nil {
@@ -359,7 +359,7 @@ func (t *FuturesTrader) StartOrderSync(traderID string, exchangeID string, excha
 		}
 	}()
 
-	// Then run periodically
+	// 随后定期运行
 	syncloop.Run(stop, interval, "Binance", func() error {
 		return t.SyncOrdersFromBinance(traderID, exchangeID, exchangeType, st)
 	})

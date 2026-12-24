@@ -254,7 +254,7 @@ client := mcp.NewClient(
 
 重构后，mcp 模块可以独立发布：
 
-### go.mod
+### go.mod 文件
 ```go
 module github.com/yourorg/mcp
 
@@ -304,7 +304,7 @@ func (m *MockHTTPClient) Do(req *http.Request) (*http.Response, error) {
 }
 
 func TestAIIntegration(t *testing.T) {
-    // Arrange
+    // 准备（Arrange）
     mockHTTP := &MockHTTPClient{
         Response: `{"choices":[{"message":{"content":"success"}}]}`,
     }
@@ -314,10 +314,10 @@ func TestAIIntegration(t *testing.T) {
         mcp.WithLogger(mcp.NewNoopLogger()),
     )
 
-    // Act
+    // 执行（Act）
     result, err := client.CallWithMessages("system", "user")
 
-    // Assert
+    // 断言（Assert）
     assert.NoError(t, err)
     assert.Equal(t, "success", result)
 }

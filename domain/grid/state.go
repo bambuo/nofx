@@ -1,5 +1,5 @@
-// Package grid defines the deterministic lifecycle of a grid level and its
-// mapping from canonical order reports. It has no exchange/network dependencies.
+// grid 包定义网格层级的确定性生命周期，以及规范订单回执到层级状态的映射。
+// 本包不依赖交易所或网络。
 package grid
 
 import (
@@ -66,12 +66,11 @@ const (
 	EventReset                Event = "reset"
 )
 
-// Transition is the only allowed level lifecycle:
+// Transition 定义唯一允许的层级生命周期：
 //
-//	empty/stopped -> submitting -> pending_confirmation -> pending -> filled -> stopped -> empty
+//	状态流转：empty/stopped -> submitting -> pending_confirmation -> pending -> filled -> stopped -> empty
 //
-// A rejected submission restores empty; a canceled order returns to empty unless
-// it already produced a fill, in which case it becomes filled.
+// 提交被拒绝时恢复为空；订单撤销时恢复为空，但已经产生成交时转为已成交。
 func Transition(current LevelState, event Event) (LevelState, error) {
 	if current == "" {
 		current = LevelEmpty
@@ -122,9 +121,8 @@ func Transition(current LevelState, event Event) (LevelState, error) {
 	return "", fmt.Errorf("invalid grid transition %s --%s--> ?", current, event)
 }
 
-// ApplyOrderReport reduces a cumulative order snapshot into a level state while
-// preserving reservation on unknown acknowledgements and recording partial
-// terminal fills as filled exposure.
+// ApplyOrderReport 将累计订单快照归约为层级状态：确认结果未知时保持已预留状态，
+// 终态订单已有部分成交时将对应仓位记为已成交敞口。
 func ApplyOrderReport(current LevelState, report tradingdomain.OrderReport) (LevelState, error) {
 	if current == "" {
 		current = LevelEmpty

@@ -247,7 +247,7 @@ function TraderRow({
       </div>
 
       <div className="flex items-center gap-3 md:gap-4 flex-wrap md:flex-nowrap">
-        {/* Wallet Address for Perp-DEX */}
+        {/* Perp-DEX 钱包地址 */}
         {isPerpDex && walletAddr && (
           <div
             className="flex items-center gap-1 px-2 py-1 rounded"

@@ -6,20 +6,20 @@ function td(lang: string, zh: string, id: string, en: string) {
 }
 
 /**
- * ExecutionLog renders the AI trading agent's real decisions and order results
- * as a high-density, newest-first terminal stream — Bloomberg-style log on the
- * cream paper theme. Each cycle is a clearly-delimited block: a header bar
- * (cycle no · time · action count), one badge line per AI action, and one
- * indented sub-line per execution-log entry, color-coded by
- * success / throttle / risk.
+ * ExecutionLog 将 AI 交易代理的真实决策和订单结果渲染为
+ * 高密度、最新在前的终端流 —— 奶油纸主题上的 Bloomberg 风格日志。
+ * 每个周期是清晰分隔的块：一个头部栏
+ * （周期编号 · 时间 · 动作数）、每个 AI 动作一行徽标，以及
+ * 每条执行日志一个缩进子行，按
+ * 成功 / 节流 / 风险着色。
  *
- * Real data only — renders verbatim what's present on each DecisionRecord;
- * verbose throttle strings are tidied for the gist but never invented.
+ * 仅使用真实数据 —— 原样渲染每个 DecisionRecord 的内容；
+ * 冗长的节流字符串会精炼为摘要，但绝不编造。
  */
 
-const C_AMBER = '#c8860b' // throttle / block warnings
+const C_AMBER = '#c8860b' // 节流/阻止警告
 
-// Strip dex prefix + quote suffix to the bare base ticker.
+// 去掉 dex 前缀和计价后缀，得到裸基础代码。
 function baseSymbol(raw: string): string {
   return raw
     .toUpperCase()
@@ -27,7 +27,7 @@ function baseSymbol(raw: string): string {
     .replace(/(USDT|USDC|USD)$/, '')
 }
 
-// HH:MM:SS from an ISO timestamp; guards against invalid input.
+// 从 ISO 时间戳提取 HH:MM:SS；防止无效输入。
 function fmtTime(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return '--:--:--'
@@ -37,7 +37,7 @@ function fmtTime(iso: string): string {
 
 type Side = 'long' | 'short' | 'flat'
 
-// Trade side of an action token — drives badge color.
+// 动作 token 的交易方向 —— 决定徽标颜色。
 function actionSide(action: string): Side {
   const a = action.toLowerCase()
   if (a === 'open_long' || a === 'close_short') return 'long'
@@ -53,7 +53,7 @@ function sideColor(side: Side): string {
 
 type LogTone = 'ok' | 'warn' | 'risk' | 'info'
 
-// Classify an execution-log line into a tone for color-coding.
+// 将执行日志行分类为色调用于着色。
 function logTone(line: string): LogTone {
   const s = line.toLowerCase()
   if (s.includes('succeed') || s.includes('success') || line.includes('✓')) return 'ok'
@@ -81,10 +81,10 @@ const TONE_COLOR: Record<LogTone, string> = {
 const TONE_GLYPH: Record<LogTone, string> = { ok: '✓', warn: '⚠', risk: '❌', info: '·' }
 
 /**
- * Tidy a verbose execution-log string to its gist without fabricating data.
- * Strips a leading "└"/glyph the backend may already include (we render our
- * own), the symbol (already shown), and collapses the wordy throttle phrasing
- * to "throttle · closed 28m ago, wait 2m". Falls back to the original line.
+ * 将冗长执行日志字符串整理为摘要，不编造数据。
+ * 去掉后端可能已包含的开头 "└"/符号（我们自行渲染），
+ * 去掉已展示的 symbol，并将冗长的节流措辞压缩为
+ * "throttle · closed 28m ago, wait 2m"。失败则回退到原始行。
  */
 function cleanLog(raw: string): string {
   let s = raw.replace(/^[\s└>•·]*[✓✗⚠❌]?\s*/, '').trim()
@@ -95,7 +95,7 @@ function cleanLog(raw: string): string {
     const wait = throttle[2].replace(/(\d)0s$/, '$1').replace(/0s$/, '')
     return `throttle · closed ${ago} ago, wait ${wait}`
   }
-  // drop a redundant leading "SYMBOL action" prefix when present
+  // 存在冗余的开头 "SYMBOL action" 前缀时去掉
   s = s.replace(/^[A-Z0-9:_-]{2,12}\s+(open_long|open_short|close_long|close_short)\s+/i, '')
   return s
 }
@@ -107,7 +107,7 @@ interface ExecutionLogProps {
 }
 
 export function ExecutionLog({ decisions, height = 440, language = 'en' }: ExecutionLogProps) {
-  // Newest cycle first.
+  // 最新周期在前。
   const cycles = useMemo(() => {
     const list = decisions ?? []
     return [...list].sort((a, b) => b.cycle_number - a.cycle_number)
@@ -184,7 +184,7 @@ function Cycle({ record, language = 'en' }: CycleProps) {
 
   return (
     <div style={{ borderBottom: '1px solid var(--tm-hair)', padding: '5px 0' }}>
-      {/* cycle header bar */}
+      {/* 周期头部栏 */}
       <div
         className="tm-sc"
         style={{
@@ -210,7 +210,7 @@ function Cycle({ record, language = 'en' }: CycleProps) {
         ) : null}
       </div>
 
-      {/* AI action lines */}
+      {/* AI 动作行 */}
       {actions.map((a, i) => {
         const side = actionSide(a.action)
         const aTime = fmtTime(a.timestamp)
@@ -241,12 +241,12 @@ function Cycle({ record, language = 'en' }: CycleProps) {
         )
       })}
 
-      {/* execution-log result sub-lines */}
+      {/* 执行日志结果子行 */}
       {logs.map((line, i) => (
         <SubLine key={`log-${i}`} tone={logTone(line)} text={cleanLog(line)} />
       ))}
 
-      {/* fault message */}
+      {/* 故障消息 */}
       {record.error_message ? (
         <SubLine tone="risk" text={cleanLog(record.error_message)} />
       ) : null}

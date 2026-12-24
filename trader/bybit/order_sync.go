@@ -18,53 +18,53 @@ import (
 	"time"
 )
 
-// BybitTrade represents a trade record from Bybit execution list
+// BybitTrade 表示 Bybit 执行列表中的成交记录
 type BybitTrade struct {
 	Symbol      string
 	OrderID     string
 	ExecID      string
-	Side        string // Buy or Sell
+	Side        string // Buy 或 Sell
 	ExecPrice   float64
 	ExecQty     float64
 	ExecFee     float64
 	ExecTime    time.Time
 	IsMaker     bool
 	OrderType   string
-	ClosedSize  float64 // For close orders
+	ClosedSize  float64 // 用于平仓订单
 	ClosedPnL   float64
-	OrderAction string // open_long, open_short, close_long, close_short
+	OrderAction string // 动作取值：open_long、open_short、close_long、close_short
 }
 
-// GetTrades retrieves trade/execution records from Bybit
+// GetTrades 从 Bybit 获取交易/执行记录
 func (t *BybitTrader) GetTrades(startTime time.Time, limit int) ([]BybitTrade, error) {
 	return t.getTradesViaHTTP(startTime, limit)
 }
 
-// getTradesViaHTTP makes direct HTTP call to Bybit API for execution list
+// getTradesViaHTTP 直接通过 HTTP 调用 Bybit API 获取执行列表
 func (t *BybitTrader) getTradesViaHTTP(startTime time.Time, limit int) ([]BybitTrade, error) {
-	// Build query string
+	// 构建查询字符串
 	queryParams := fmt.Sprintf("category=linear&startTime=%d&limit=%d", startTime.UnixMilli(), limit)
 	url := "https://api.bybit.com/v5/execution/list?" + queryParams
 
-	// Generate timestamp
+	// 生成时间戳
 	timestamp := fmt.Sprintf("%d", time.Now().UnixMilli())
 	recvWindow := "5000"
 
-	// Build signature payload: timestamp + api_key + recv_window + queryString
+	// 构建签名载荷：timestamp + api_key + recv_window + queryString
 	signPayload := timestamp + t.apiKey + recvWindow + queryParams
 
-	// Generate HMAC-SHA256 signature
+	// 生成 HMAC-SHA256 签名
 	h := hmac.New(sha256.New, []byte(t.secretKey))
 	h.Write([]byte(signPayload))
 	signature := hex.EncodeToString(h.Sum(nil))
 
-	// Create request
+	// 创建请求
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	// Add Bybit V5 API headers
+	// 添加 Bybit V5 API 请求头
 	req.Header.Set("X-BAPI-API-KEY", t.apiKey)
 	req.Header.Set("X-BAPI-SIGN", signature)
 	req.Header.Set("X-BAPI-SIGN-TYPE", "2")
@@ -72,7 +72,7 @@ func (t *BybitTrader) getTradesViaHTTP(startTime time.Time, limit int) ([]BybitT
 	req.Header.Set("X-BAPI-RECV-WINDOW", recvWindow)
 	req.Header.Set("Content-Type", "application/json")
 
-	// Use http.DefaultClient for the request
+	// 使用 http.DefaultClient 发起请求
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call Bybit API: %w", err)
@@ -103,7 +103,7 @@ func (t *BybitTrader) getTradesViaHTTP(startTime time.Time, limit int) ([]BybitT
 	return t.parseTradesResult(result.Result.List)
 }
 
-// parseTradesResult parses the execution list result from Bybit API
+// parseTradesResult 解析 Bybit API 的执行列表结果
 func (t *BybitTrader) parseTradesResult(list []map[string]any) ([]BybitTrade, error) {
 	var trades []BybitTrade
 
@@ -130,19 +130,19 @@ func (t *BybitTrader) parseTradesResult(list []map[string]any) ([]BybitTrade, er
 		execTimeMs, _ := strconv.ParseInt(execTimeStr, 10, 64)
 		execTime := time.UnixMilli(execTimeMs).UTC()
 
-		// Determine order action based on side and closedSize
-		// If closedSize > 0, it's a close trade
-		// Side: Buy = long direction, Sell = short direction
+		// 根据 side 和 closedSize 确定订单动作
+		// 如果 closedSize > 0，则为平仓成交
+		// Side：Buy = 多头方向，Sell = 空头方向
 		orderAction := "open_long"
 		if closedSize > 0 {
-			// This is a close trade
+			// 这是平仓成交
 			if strings.ToLower(side) == "sell" {
-				orderAction = "close_long" // Selling to close a long
+				orderAction = "close_long" // 卖出平多
 			} else {
-				orderAction = "close_short" // Buying to close a short
+				orderAction = "close_short" // 买入平空
 			}
 		} else {
-			// This is an open trade
+			// 这是开仓成交
 			if strings.ToLower(side) == "buy" {
 				orderAction = "open_long"
 			} else {
@@ -172,21 +172,21 @@ func (t *BybitTrader) parseTradesResult(list []map[string]any) ([]BybitTrade, er
 	return trades, nil
 }
 
-// SyncOrdersFromBybit syncs Bybit exchange order history to local database
-// Also creates/updates position records to ensure orders/fills/positions data consistency
-// exchangeID: Exchange account UUID (from exchanges.id)
-// exchangeType: Exchange type ("bybit")
+// SyncOrdersFromBybit 将 Bybit 交易所订单历史同步到本地数据库
+// 同时创建或更新仓位记录，确保订单、成交和仓位数据一致
+// exchangeID：交易所账户 UUID（来自 exchanges.id）
+// exchangeType：交易所类型（"bybit"）
 func (t *BybitTrader) SyncOrdersFromBybit(traderID string, exchangeID string, exchangeType string, st *store.Store) error {
 	if st == nil {
 		return fmt.Errorf("store is nil")
 	}
 
-	// Get recent trades (last 24 hours)
+	// 获取最近 24 小时的成交记录
 	startTime := time.Now().Add(-24 * time.Hour)
 
 	logger.Infof("🔄 Syncing Bybit trades from: %s", startTime.Format(time.RFC3339))
 
-	// Use GetTrades method to fetch trade records
+	// 使用 GetTrades 方法获取成交记录
 	trades, err := t.GetTrades(startTime, 1000)
 	if err != nil {
 		return fmt.Errorf("failed to get trades: %w", err)
@@ -194,46 +194,46 @@ func (t *BybitTrader) SyncOrdersFromBybit(traderID string, exchangeID string, ex
 
 	logger.Infof("📥 Received %d trades from Bybit", len(trades))
 
-	// Sort trades by time ASC (oldest first) for proper position building
+	// 按时间升序排列成交记录（最早优先），以便正确重建仓位
 	sort.Slice(trades, func(i, j int) bool {
 		return trades[i].ExecTime.UnixMilli() < trades[j].ExecTime.UnixMilli()
 	})
 
-	// Process trades one by one (no transaction to avoid deadlock)
+	// 逐笔处理成交（不使用长事务，避免死锁）
 	orderStore := st.Order()
 	positionStore := st.Position()
 	posBuilder := store.NewPositionBuilder(positionStore)
 	syncedCount := 0
 
 	for _, trade := range trades {
-		// Check if trade already exists (use exchangeID which is UUID, not exchange type)
+		// 检查成交是否已存在（使用 UUID 形式的 exchangeID，而非交易所类型）
 		existing, err := orderStore.GetOrderByExchangeID(exchangeID, trade.ExecID)
 		if err == nil && existing != nil {
-			continue // Order already exists, skip
+			continue // 订单已存在，跳过
 		}
 
-		// Normalize symbol
+		// 规范化交易符号
 		symbol := market.Normalize(trade.Symbol)
 
-		// Determine position side from order action
+		// 根据订单动作判断仓位方向
 		positionSide := "LONG"
 		if strings.Contains(trade.OrderAction, "short") {
 			positionSide = "SHORT"
 		}
 
-		// Normalize side for storage
+		// 规范化方向后持久化
 		side := strings.ToUpper(trade.Side)
 
-		// Create order record - use UTC time in milliseconds to avoid timezone issues
+		// 创建订单记录，使用 UTC 毫秒时间戳避免时区问题
 		execTimeMs := trade.ExecTime.UTC().UnixMilli()
 		orderRecord := &store.TraderOrder{
 			TraderID:        traderID,
 			ExchangeID:      exchangeID,   // UUID
-			ExchangeType:    exchangeType, // Exchange type
-			ExchangeOrderID: trade.ExecID, // Use ExecID as unique identifier
+			ExchangeType:    exchangeType, // 交易所类型
+			ExchangeOrderID: trade.ExecID, // 使用 ExecID 作为唯一标识
 			Symbol:          symbol,
 			Side:            side,
-			PositionSide:    "BOTH", // Bybit uses one-way position mode
+			PositionSide:    "BOTH", // Bybit 使用单向持仓模式
 			Type:            trade.OrderType,
 			OrderAction:     trade.OrderAction,
 			Quantity:        trade.ExecQty,
@@ -247,17 +247,17 @@ func (t *BybitTrader) SyncOrdersFromBybit(traderID string, exchangeID string, ex
 			UpdatedAt:       execTimeMs,
 		}
 
-		// Insert order record
+		// 插入订单记录
 		if err := orderStore.CreateOrder(orderRecord); err != nil {
 			logger.Infof("  ⚠️ Failed to sync trade %s: %v", trade.ExecID, err)
 			continue
 		}
 
-		// Create fill record - use UTC time
+		// 创建成交记录 —— 使用 UTC 时间
 		fillRecord := &store.TraderFill{
 			TraderID:        traderID,
 			ExchangeID:      exchangeID,   // UUID
-			ExchangeType:    exchangeType, // Exchange type
+			ExchangeType:    exchangeType, // 交易所类型
 			OrderID:         orderRecord.ID,
 			ExchangeOrderID: trade.OrderID,
 			ExchangeTradeID: trade.ExecID,
@@ -277,7 +277,7 @@ func (t *BybitTrader) SyncOrdersFromBybit(traderID string, exchangeID string, ex
 			logger.Infof("  ⚠️ Failed to sync fill for trade %s: %v", trade.ExecID, err)
 		}
 
-		// Create/update position record using PositionBuilder
+		// 使用 PositionBuilder 创建或更新仓位记录
 		if err := posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,
 			symbol, positionSide, trade.OrderAction,
@@ -298,7 +298,7 @@ func (t *BybitTrader) SyncOrdersFromBybit(traderID string, exchangeID string, ex
 	return nil
 }
 
-// StartOrderSync starts background order sync task for Bybit
+// StartOrderSync 为 Bybit 启动后台订单同步任务
 func (t *BybitTrader) StartOrderSync(traderID string, exchangeID string, exchangeType string, st *store.Store, interval time.Duration, stop <-chan struct{}) {
 	syncloop.Run(stop, interval, "Bybit", func() error {
 		return t.SyncOrdersFromBybit(traderID, exchangeID, exchangeType, st)

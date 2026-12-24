@@ -11,21 +11,21 @@ import (
 	"time"
 )
 
-// OpenLong opens long position
+// OpenLong 开多仓
 func (t *KuCoinTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	// Cancel old orders
+	// 撤销旧订单
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
 	}
 
-	// Set leverage
+	// 设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
 		logger.Infof("⚠️ Failed to set leverage: %v", err)
 	}
 
 	kcSymbol := t.convertSymbol(symbol)
 
-	// Convert quantity to lots
+	// 将数量转换为合约张数
 	lots, err := t.quantityToLots(symbol, quantity)
 	if err != nil {
 		return nil, fmt.Errorf("failed to calculate lots: %w", err)
@@ -43,7 +43,7 @@ func (t *KuCoinTrader) OpenLong(symbol string, quantity float64, leverage int) (
 		"size":       lots,
 		"leverage":   fmt.Sprintf("%d", leverage),
 		"reduceOnly": false,
-		"marginMode": "CROSS", // Use cross margin mode
+		"marginMode": "CROSS", // 使用全仓保证金模式
 	}
 
 	data, err := t.doRequest("POST", kucoinOrderPath, body)
@@ -64,21 +64,21 @@ func (t *KuCoinTrader) OpenLong(symbol string, quantity float64, leverage int) (
 	return t.openOrderResult(symbol, result.OrderId, lots, contract.Multiplier)
 }
 
-// OpenShort opens short position
+// OpenShort 开空仓
 func (t *KuCoinTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	// Cancel old orders
+	// 撤销旧订单
 	if err := t.CancelAllOrders(symbol); err != nil {
 		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
 	}
 
-	// Set leverage
+	// 设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
 		logger.Infof("⚠️ Failed to set leverage: %v", err)
 	}
 
 	kcSymbol := t.convertSymbol(symbol)
 
-	// Convert quantity to lots
+	// 将数量转换为合约张数
 	lots, err := t.quantityToLots(symbol, quantity)
 	if err != nil {
 		return nil, fmt.Errorf("failed to calculate lots: %w", err)
@@ -96,7 +96,7 @@ func (t *KuCoinTrader) OpenShort(symbol string, quantity float64, leverage int) 
 		"size":       lots,
 		"leverage":   fmt.Sprintf("%d", leverage),
 		"reduceOnly": false,
-		"marginMode": "CROSS", // Use cross margin mode
+		"marginMode": "CROSS", // 使用全仓保证金模式
 	}
 
 	data, err := t.doRequest("POST", kucoinOrderPath, body)
@@ -117,26 +117,26 @@ func (t *KuCoinTrader) OpenShort(symbol string, quantity float64, leverage int) 
 	return t.openOrderResult(symbol, result.OrderId, lots, contract.Multiplier)
 }
 
-// queryOrderFillPrice queries order status and returns fill price
+// queryOrderFillPrice 查询订单状态并返回成交价
 
-// CloseLong closes long position
+// CloseLong 平多仓
 func (t *KuCoinTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
-	// Invalidate position cache and get fresh positions
+	// 使仓位缓存失效并获取最新仓位
 	t.InvalidatePositionCache()
 	positions, err := t.GetPositions()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
 
-	// Find actual position and get margin mode
+	// 查找实际仓位并获取保证金模式
 	var actualQty float64
 	var posFound bool
-	var marginMode string = "CROSS" // Default to CROSS
+	var marginMode string = "CROSS" // 默认使用 CROSS
 	for _, pos := range positions {
 		if pos["symbol"] == symbol && pos["side"] == "long" {
 			actualQty = pos["positionAmt"].(float64)
 			posFound = true
-			// Get margin mode from position
+			// 从仓位获取保证金模式
 			if mgnMode, ok := pos["mgnMode"].(string); ok {
 				marginMode = strings.ToUpper(mgnMode)
 			}
@@ -151,14 +151,14 @@ func (t *KuCoinTrader) CloseLong(symbol string, quantity float64) (map[string]an
 		}, nil
 	}
 
-	// Use actual quantity from exchange
+	// 使用交易所返回的实际数量
 	if quantity == 0 || quantity > actualQty {
 		quantity = actualQty
 	}
 
 	kcSymbol := t.convertSymbol(symbol)
 
-	// Convert quantity to lots
+	// 将数量转换为合约张数
 	lots, err := t.quantityToLots(symbol, quantity)
 	if err != nil {
 		return nil, fmt.Errorf("failed to calculate lots: %w", err)
@@ -176,7 +176,7 @@ func (t *KuCoinTrader) CloseLong(symbol string, quantity float64) (map[string]an
 		"size":       lots,
 		"reduceOnly": true,
 		"closeOrder": true,
-		"marginMode": marginMode, // Use position's margin mode
+		"marginMode": marginMode, // 使用仓位的保证金模式
 	}
 
 	data, err := t.doRequest("POST", kucoinOrderPath, body)
@@ -196,24 +196,24 @@ func (t *KuCoinTrader) CloseLong(symbol string, quantity float64) (map[string]an
 	return t.openOrderResult(symbol, result.OrderId, lots, contract.Multiplier)
 }
 
-// CloseShort closes short position
+// CloseShort 平空仓
 func (t *KuCoinTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
-	// Invalidate position cache and get fresh positions
+	// 使仓位缓存失效并获取最新仓位
 	t.InvalidatePositionCache()
 	positions, err := t.GetPositions()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
 
-	// Find actual position and get margin mode
+	// 查找实际仓位并获取保证金模式
 	var actualQty float64
 	var posFound bool
-	var marginMode string = "CROSS" // Default to CROSS
+	var marginMode string = "CROSS" // 默认使用 CROSS
 	for _, pos := range positions {
 		if pos["symbol"] == symbol && pos["side"] == "short" {
 			actualQty = pos["positionAmt"].(float64)
 			posFound = true
-			// Get margin mode from position
+			// 从仓位获取保证金模式
 			if mgnMode, ok := pos["mgnMode"].(string); ok {
 				marginMode = strings.ToUpper(mgnMode)
 			}
@@ -228,14 +228,14 @@ func (t *KuCoinTrader) CloseShort(symbol string, quantity float64) (map[string]a
 		}, nil
 	}
 
-	// Use actual quantity from exchange
+	// 使用交易所返回的实际数量
 	if quantity == 0 || quantity > actualQty {
 		quantity = actualQty
 	}
 
 	kcSymbol := t.convertSymbol(symbol)
 
-	// Convert quantity to lots
+	// 将数量转换为合约张数
 	lots, err := t.quantityToLots(symbol, quantity)
 	if err != nil {
 		return nil, fmt.Errorf("failed to calculate lots: %w", err)
@@ -253,7 +253,7 @@ func (t *KuCoinTrader) CloseShort(symbol string, quantity float64) (map[string]a
 		"size":       lots,
 		"reduceOnly": true,
 		"closeOrder": true,
-		"marginMode": marginMode, // Use position's margin mode
+		"marginMode": marginMode, // 使用仓位的保证金模式
 	}
 
 	data, err := t.doRequest("POST", kucoinOrderPath, body)
@@ -273,7 +273,7 @@ func (t *KuCoinTrader) CloseShort(symbol string, quantity float64) (map[string]a
 	return t.openOrderResult(symbol, result.OrderId, lots, contract.Multiplier)
 }
 
-// GetMarketPrice gets market price
+// GetMarketPrice 获取市场价格
 func (t *KuCoinTrader) GetMarketPrice(symbol string) (float64, error) {
 	kcSymbol := t.convertSymbol(symbol)
 	path := fmt.Sprintf("%s?symbol=%s", kucoinTickerPath, kcSymbol)
@@ -295,22 +295,22 @@ func (t *KuCoinTrader) GetMarketPrice(symbol string) (float64, error) {
 	return price, nil
 }
 
-// SetStopLoss sets stop loss order
+// SetStopLoss 设置止损单
 func (t *KuCoinTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
 	kcSymbol := t.convertSymbol(symbol)
 
-	// Convert quantity to lots
+	// 将数量转换为合约张数
 	lots, err := t.quantityToLots(symbol, quantity)
 	if err != nil {
 		return fmt.Errorf("failed to calculate lots: %w", err)
 	}
 
-	// Determine side: close long = sell, close short = buy
+	// 确定方向：平多 = 卖出，平空 = 买入
 	side := "sell"
-	stop := "down" // Long position: stop loss triggers when price goes down
+	stop := "down" // 多头仓位：价格下跌时触发止损
 	if strings.ToUpper(positionSide) == "SHORT" {
 		side = "buy"
-		stop = "up" // Short position: stop loss triggers when price goes up
+		stop = "up" // 空头仓位：价格上涨时触发止损
 	}
 
 	body := map[string]any{
@@ -320,7 +320,7 @@ func (t *KuCoinTrader) SetStopLoss(symbol string, positionSide string, quantity,
 		"type":          "market",
 		"size":          lots,
 		"stop":          stop,
-		"stopPriceType": "MP", // Mark Price
+		"stopPriceType": "MP", // 标记价格
 		"stopPrice":     fmt.Sprintf("%.8f", stopPrice),
 		"reduceOnly":    true,
 		"closeOrder":    true,
@@ -335,22 +335,22 @@ func (t *KuCoinTrader) SetStopLoss(symbol string, positionSide string, quantity,
 	return nil
 }
 
-// SetTakeProfit sets take profit order
+// SetTakeProfit 设置止盈单
 func (t *KuCoinTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
 	kcSymbol := t.convertSymbol(symbol)
 
-	// Convert quantity to lots
+	// 将数量转换为合约张数
 	lots, err := t.quantityToLots(symbol, quantity)
 	if err != nil {
 		return fmt.Errorf("failed to calculate lots: %w", err)
 	}
 
-	// Determine side: close long = sell, close short = buy
+	// 确定方向：平多 = 卖出，平空 = 买入
 	side := "sell"
-	stop := "up" // Long position: take profit triggers when price goes up
+	stop := "up" // 多头仓位：价格上涨时触发止盈
 	if strings.ToUpper(positionSide) == "SHORT" {
 		side = "buy"
-		stop = "down" // Short position: take profit triggers when price goes down
+		stop = "down" // 空头仓位：价格下跌时触发止盈
 	}
 
 	body := map[string]any{
@@ -360,7 +360,7 @@ func (t *KuCoinTrader) SetTakeProfit(symbol string, positionSide string, quantit
 		"type":          "market",
 		"size":          lots,
 		"stop":          stop,
-		"stopPriceType": "MP", // Mark Price
+		"stopPriceType": "MP", // 标记价格
 		"stopPrice":     fmt.Sprintf("%.8f", takeProfitPrice),
 		"reduceOnly":    true,
 		"closeOrder":    true,
@@ -375,21 +375,21 @@ func (t *KuCoinTrader) SetTakeProfit(symbol string, positionSide string, quantit
 	return nil
 }
 
-// CancelStopLossOrders cancels stop loss orders
+// CancelStopLossOrders 撤销止损单
 func (t *KuCoinTrader) CancelStopLossOrders(symbol string) error {
 	return t.cancelStopOrdersByType(symbol, "sl")
 }
 
-// CancelTakeProfitOrders cancels take profit orders
+// CancelTakeProfitOrders 撤销止盈单
 func (t *KuCoinTrader) CancelTakeProfitOrders(symbol string) error {
 	return t.cancelStopOrdersByType(symbol, "tp")
 }
 
-// cancelStopOrdersByType cancels stop orders by type
+// cancelStopOrdersByType 按类型撤销条件单
 func (t *KuCoinTrader) cancelStopOrdersByType(symbol string, orderType string) error {
 	kcSymbol := t.convertSymbol(symbol)
 
-	// Get pending stop orders
+	// 获取待处理条件单
 	path := fmt.Sprintf("%s?symbol=%s", kucoinStopOrderPath, kcSymbol)
 	data, err := t.doRequest("GET", path, nil)
 	if err != nil {
@@ -405,7 +405,7 @@ func (t *KuCoinTrader) cancelStopOrdersByType(symbol string, orderType string) e
 	}
 
 	if err := json.Unmarshal(data, &response); err != nil {
-		// Try alternate format (direct array)
+		// 尝试备用格式（直接数组）
 		var items []struct {
 			Id        string `json:"id"`
 			ClientOid string `json:"clientOid"`
@@ -417,9 +417,9 @@ func (t *KuCoinTrader) cancelStopOrdersByType(symbol string, orderType string) e
 		response.Items = items
 	}
 
-	// Cancel matching orders
+	// 撤销匹配的订单
 	for _, order := range response.Items {
-		// Check if order matches type based on clientOid prefix
+		// 根据 clientOid 前缀检查订单是否匹配类型
 		if orderType == "sl" && !strings.Contains(order.ClientOid, "sl") {
 			continue
 		}
@@ -437,14 +437,14 @@ func (t *KuCoinTrader) cancelStopOrdersByType(symbol string, orderType string) e
 	return nil
 }
 
-// CancelStopOrders cancels all stop orders for symbol
+// CancelStopOrders 撤销 symbol 的所有条件单
 func (t *KuCoinTrader) CancelStopOrders(symbol string) error {
 	kcSymbol := t.convertSymbol(symbol)
 
 	path := fmt.Sprintf("%s?symbol=%s", kucoinCancelStopPath, kcSymbol)
 	_, err := t.doRequest("DELETE", path, nil)
 	if err != nil {
-		// Ignore if no orders to cancel
+		// 如果没有可撤销订单则忽略
 		if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "400100") {
 			return nil
 		}
@@ -455,31 +455,31 @@ func (t *KuCoinTrader) CancelStopOrders(symbol string) error {
 	return nil
 }
 
-// CancelAllOrders cancels all pending orders for symbol
+// CancelAllOrders 撤销 symbol 的所有挂单
 func (t *KuCoinTrader) CancelAllOrders(symbol string) error {
 	kcSymbol := t.convertSymbol(symbol)
 
-	// Cancel regular orders
+	// 撤销普通订单
 	path := fmt.Sprintf("%s?symbol=%s", kucoinCancelOrderPath, kcSymbol)
 	_, err := t.doRequest("DELETE", path, nil)
 	if err != nil && !strings.Contains(err.Error(), "not found") {
 		logger.Warnf("Failed to cancel regular orders: %v", err)
 	}
 
-	// Cancel stop orders
+	// 撤销条件单
 	t.CancelStopOrders(symbol)
 
 	return nil
 }
 
-// SetMarginMode sets margin mode
+// SetMarginMode 设置保证金模式
 func (t *KuCoinTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
-	// KuCoin sets margin mode per position, handled automatically
+	// KuCoin 按仓位设置保证金模式，自动处理
 	logger.Infof("✓ KuCoin margin mode: %v (handled per position)", isCrossMargin)
 	return nil
 }
 
-// SetLeverage sets leverage for a symbol
+// SetLeverage 设置 symbol 杠杆
 func (t *KuCoinTrader) SetLeverage(symbol string, leverage int) error {
 	kcSymbol := t.convertSymbol(symbol)
 
@@ -490,7 +490,7 @@ func (t *KuCoinTrader) SetLeverage(symbol string, leverage int) error {
 
 	_, err := t.doRequest("POST", kucoinLeveragePath, body)
 	if err != nil {
-		// Ignore if already at target leverage
+		// 如果已是目标杠杆则忽略
 		if strings.Contains(err.Error(), "same") || strings.Contains(err.Error(), "already") {
 			logger.Infof("✓ %s leverage is already %dx", symbol, leverage)
 			return nil
@@ -502,7 +502,7 @@ func (t *KuCoinTrader) SetLeverage(symbol string, leverage int) error {
 	return nil
 }
 
-// FormatQuantity formats quantity to correct precision
+// FormatQuantity 按正确精度格式化数量
 func (t *KuCoinTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
 	contract, err := t.getContract(symbol)
 	if err != nil {
@@ -516,7 +516,7 @@ func (t *KuCoinTrader) FormatQuantity(symbol string, quantity float64) (string, 
 	return strconv.FormatInt(lotsInt, 10), nil
 }
 
-// GetOrderStatus gets order status
+// GetOrderStatus 获取订单状态
 func (t *KuCoinTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
 	path := fmt.Sprintf("%s/%s", kucoinOrderPath, orderID)
 	data, err := t.doRequest("GET", path, nil)
@@ -538,7 +538,7 @@ func (t *KuCoinTrader) GetOrderStatus(symbol string, orderID string) (map[string
 		return nil, err
 	}
 
-	// Convert status
+	// 转换状态
 	status := "NEW"
 	if order.Status == "done" {
 		status = "FILLED"
@@ -564,7 +564,7 @@ func (t *KuCoinTrader) GetOrderStatus(symbol string, orderID string) (map[string
 	}, nil
 }
 
-// GetClosedPnL gets closed position PnL records
+// GetClosedPnL 获取已平仓仓位的 PnL 记录
 func (t *KuCoinTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.ClosedPnLRecord, error) {
 	if limit <= 0 {
 		limit = 100
@@ -573,7 +573,7 @@ func (t *KuCoinTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.Clo
 		limit = 100
 	}
 
-	// KuCoin closed positions API
+	// KuCoin 已平仓仓位 API
 	path := fmt.Sprintf("/api/v1/history-positions?status=CLOSE&limit=%d", limit)
 	if !startTime.IsZero() {
 		path += fmt.Sprintf("&from=%d", startTime.UnixMilli())
@@ -614,7 +614,7 @@ func (t *KuCoinTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.Clo
 			qty = -qty
 		}
 
-		// Map close type
+		// 映射平仓类型
 		closeType := "unknown"
 		switch strings.ToUpper(item.CloseType) {
 		case "CLOSE", "MANUAL":
@@ -645,11 +645,11 @@ func (t *KuCoinTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.Clo
 	return records, nil
 }
 
-// GetOpenOrders gets open/pending orders
+// GetOpenOrders 获取未成交挂单
 func (t *KuCoinTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	kcSymbol := t.convertSymbol(symbol)
 
-	// Get regular orders
+	// 获取普通订单
 	path := fmt.Sprintf("%s?symbol=%s&status=active", kucoinOrderPath, kcSymbol)
 	data, err := t.doRequest("GET", path, nil)
 	if err != nil {
@@ -669,7 +669,7 @@ func (t *KuCoinTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	}
 
 	if err := json.Unmarshal(data, &response); err != nil {
-		// Try alternate format
+		// 尝试备用格式
 		var items []struct {
 			Id       string `json:"id"`
 			Symbol   string `json:"symbol"`
@@ -687,7 +687,7 @@ func (t *KuCoinTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 
 	var orders []types.OpenOrder
 	for _, item := range response.Items {
-		// Determine position side based on order side
+		// 根据订单方向确定仓位方向
 		positionSide := "LONG"
 		if item.Side == "sell" {
 			positionSide = "SHORT"
@@ -707,7 +707,7 @@ func (t *KuCoinTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 		})
 	}
 
-	// Get stop orders
+	// 获取条件单
 	stopPath := fmt.Sprintf("%s?symbol=%s", kucoinStopOrderPath, kcSymbol)
 	stopData, err := t.doRequest("GET", stopPath, nil)
 	if err == nil {
@@ -747,8 +747,8 @@ func (t *KuCoinTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	return orders, nil
 }
 
-// Probe once after acceptance. Non-terminal orders stay pending and are
-// reconciled by order ID before any protection is attached.
+// 受理后探测一次。非终态订单保持待处理，并在附加任何保护单前
+// 按订单 ID 对账。
 func (t *KuCoinTrader) openOrderResult(symbol, orderID string, lots int64, multiplier float64) (map[string]any, error) {
 	if orderID == "" || lots <= 0 || !(multiplier > 0) {
 		return nil, fmt.Errorf("invalid KuCoin order acknowledgement")

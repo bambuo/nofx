@@ -24,10 +24,10 @@ const (
 	storageDelimiter = ":"
 )
 
-// Environment variable names
+// 环境变量名
 const (
-	EnvDataEncryptionKey = "DATA_ENCRYPTION_KEY" // AES data encryption key (Base64)
-	EnvRSAPrivateKey     = "RSA_PRIVATE_KEY"     // RSA private key (PEM format, use \n for newlines)
+	EnvDataEncryptionKey = "DATA_ENCRYPTION_KEY" // AES 数据加密密钥（Base64）
+	EnvRSAPrivateKey     = "RSA_PRIVATE_KEY"     // RSA 私钥（PEM 格式，换行使用 \n 表示）
 )
 
 type EncryptedPayload struct {
@@ -52,15 +52,15 @@ type CryptoService struct {
 	dataKey    []byte
 }
 
-// NewCryptoService creates crypto service (loads keys from environment variables)
+// NewCryptoService 创建加密服务（从环境变量加载密钥）
 func NewCryptoService() (*CryptoService, error) {
-	// 1. Load RSA private key
+	// 1. 加载 RSA 私钥
 	privateKey, err := loadRSAPrivateKeyFromEnv()
 	if err != nil {
 		return nil, fmt.Errorf("failed to load RSA private key: %w", err)
 	}
 
-	// 2. Load AES data encryption key
+	// 2. 加载 AES 数据加密密钥
 	dataKey, err := loadDataKeyFromEnv()
 	if err != nil {
 		return nil, fmt.Errorf("failed to load data encryption key: %w", err)
@@ -73,39 +73,39 @@ func NewCryptoService() (*CryptoService, error) {
 	}, nil
 }
 
-// loadRSAPrivateKeyFromEnv loads RSA private key from environment variable
+// loadRSAPrivateKeyFromEnv 从环境变量加载 RSA 私钥
 func loadRSAPrivateKeyFromEnv() (*rsa.PrivateKey, error) {
 	keyPEM := os.Getenv(EnvRSAPrivateKey)
 	if keyPEM == "" {
 		return nil, fmt.Errorf("environment variable %s not set, please configure RSA private key in .env", EnvRSAPrivateKey)
 	}
 
-	// Handle newlines in environment variable (\n -> actual newline)
+	// 处理环境变量中的换行（\n -> 实际换行）
 	keyPEM = strings.ReplaceAll(keyPEM, "\\n", "\n")
 
 	return ParseRSAPrivateKeyFromPEM([]byte(keyPEM))
 }
 
-// loadDataKeyFromEnv loads AES data encryption key from environment variable
+// loadDataKeyFromEnv 从环境变量加载 AES 数据加密密钥
 func loadDataKeyFromEnv() ([]byte, error) {
 	keyStr := strings.TrimSpace(os.Getenv(EnvDataEncryptionKey))
 	if keyStr == "" {
 		return nil, fmt.Errorf("environment variable %s not set, please configure data encryption key in .env", EnvDataEncryptionKey)
 	}
 
-	// Try to decode
+	// 尝试解码
 	if key, ok := decodePossibleKey(keyStr); ok {
 		return key, nil
 	}
 
-	// If decoding fails, use SHA256 hash as key
+	// 解码失败时使用 SHA256 哈希作为密钥
 	sum := sha256.Sum256([]byte(keyStr))
 	key := make([]byte, len(sum))
 	copy(key, sum[:])
 	return key, nil
 }
 
-// ParseRSAPrivateKeyFromPEM parses RSA private key from PEM format
+// ParseRSAPrivateKeyFromPEM 从 PEM 格式解析 RSA 私钥
 func ParseRSAPrivateKeyFromPEM(pemBytes []byte) (*rsa.PrivateKey, error) {
 	block, _ := pem.Decode(pemBytes)
 	if block == nil {
@@ -130,7 +130,7 @@ func ParseRSAPrivateKeyFromPEM(pemBytes []byte) (*rsa.PrivateKey, error) {
 	}
 }
 
-// decodePossibleKey tries to decode key using multiple encoding methods
+// decodePossibleKey 尝试使用多种编码方式解码密钥
 func decodePossibleKey(value string) ([]byte, bool) {
 	decoders := []func(string) ([]byte, error){
 		base64.StdEncoding.DecodeString,
@@ -149,7 +149,7 @@ func decodePossibleKey(value string) ([]byte, bool) {
 	return nil, false
 }
 
-// normalizeAESKey normalizes AES key length
+// normalizeAESKey 规范化 AES 密钥长度
 func normalizeAESKey(raw []byte) ([]byte, bool) {
 	switch len(raw) {
 	case 16, 24, 32:
@@ -282,10 +282,10 @@ func isEncryptedStorageValue(value string) bool {
 }
 
 func (cs *CryptoService) DecryptPayload(payload *EncryptedPayload) ([]byte, error) {
-	// 1. Validate timestamp (prevent replay attacks).
-	// The timestamp is mandatory: a missing/zero ts previously skipped this check
-	// entirely, which let a captured ciphertext be replayed indefinitely. The
-	// client (web/src/lib/crypto.ts) always stamps ts, so requiring it is safe.
+	// 1. 校验时间戳（防止重放攻击）。
+	// 时间戳为必填项：此前缺失或为零的 ts 会完全跳过此检查，
+	// 导致截获的密文可被无限重放。
+	// 客户端（web/src/lib/crypto.ts）始终会写入 ts，因此强制要求它是安全的。
 	if payload.TS == 0 {
 		return nil, errors.New("missing timestamp")
 	}
@@ -294,7 +294,7 @@ func (cs *CryptoService) DecryptPayload(payload *EncryptedPayload) ([]byte, erro
 		return nil, errors.New("timestamp invalid or expired")
 	}
 
-	// 2. Decode base64url
+	// 2. 解码 base64url
 	wrappedKey, err := base64.RawURLEncoding.DecodeString(payload.WrappedKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode wrapped key: %w", err)
@@ -319,17 +319,17 @@ func (cs *CryptoService) DecryptPayload(payload *EncryptedPayload) ([]byte, erro
 
 		var aadData AADData
 		if err := json.Unmarshal(aad, &aadData); err == nil {
-			// Additional validation logic can be added here
+			// 可在此添加额外校验逻辑
 		}
 	}
 
-	// 3. Decrypt AES key using RSA-OAEP
+	// 3. 使用 RSA-OAEP 解密 AES 密钥
 	aesKey, err := rsa.DecryptOAEP(sha256.New(), rand.Reader, cs.privateKey, wrappedKey, nil)
 	if err != nil {
 		return nil, fmt.Errorf("RSA decryption failed: %w", err)
 	}
 
-	// 4. Decrypt data using AES-GCM
+	// 4. 使用 AES-GCM 解密数据
 	block, err := aes.NewCipher(aesKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create AES cipher: %w", err)
@@ -360,21 +360,21 @@ func (cs *CryptoService) DecryptSensitiveData(payload *EncryptedPayload) (string
 	return string(plaintext), nil
 }
 
-// GenerateKeyPair generates RSA key pair (for key generation during initialization)
-// Returns PEM format private key and public key
+// GenerateKeyPair 生成 RSA 密钥对（用于初始化期间生成密钥）
+// 返回 PEM 格式的私钥和公钥
 func GenerateKeyPair() (privateKeyPEM, publicKeyPEM string, err error) {
 	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		return "", "", err
 	}
 
-	// Encode private key
+	// 编码私钥
 	privPEM := pem.EncodeToMemory(&pem.Block{
 		Type:  "RSA PRIVATE KEY",
 		Bytes: x509.MarshalPKCS1PrivateKey(privateKey),
 	})
 
-	// Encode public key
+	// 编码公钥
 	publicKeyDER, err := x509.MarshalPKIXPublicKey(&privateKey.PublicKey)
 	if err != nil {
 		return "", "", err
@@ -388,8 +388,8 @@ func GenerateKeyPair() (privateKeyPEM, publicKeyPEM string, err error) {
 	return string(privPEM), string(pubPEM), nil
 }
 
-// GenerateDataKey generates AES data encryption key
-// Returns Base64 encoded 32-byte key
+// GenerateDataKey 生成 AES 数据加密密钥
+// 返回 Base64 编码的 32 字节密钥
 func GenerateDataKey() (string, error) {
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
@@ -399,23 +399,23 @@ func GenerateDataKey() (string, error) {
 }
 
 // ============================================================================
-// EncryptedString - GORM custom type for automatic encryption/decryption
+// EncryptedString —— 用于自动加密/解密的 GORM 自定义类型
 // ============================================================================
 
-// Global crypto service for EncryptedString
+// EncryptedString 使用的全局加密服务
 var globalCryptoService *CryptoService
 
-// SetGlobalCryptoService sets the global crypto service for EncryptedString
+// SetGlobalCryptoService 设置 EncryptedString 使用的全局加密服务
 func SetGlobalCryptoService(cs *CryptoService) {
 	globalCryptoService = cs
 }
 
-// EncryptedString is a custom type that automatically encrypts on save and decrypts on load
-// Usage: Use EncryptedString instead of string for sensitive fields in GORM models
+// EncryptedString 是在保存时自动加密、加载时自动解密的自定义类型
+// 用法：GORM 模型中的敏感字段应使用 EncryptedString 代替 string
 type EncryptedString string
 
-// Scan implements sql.Scanner - called when reading from database
-// Automatically decrypts the value
+// Scan 实现 sql.Scanner —— 从数据库读取时调用
+// 自动解密该值
 func (es *EncryptedString) Scan(value any) error {
 	if value == nil {
 		*es = ""
@@ -433,11 +433,11 @@ func (es *EncryptedString) Scan(value any) error {
 		return nil
 	}
 
-	// Decrypt if crypto service is set
+	// 已设置加密服务时进行解密
 	if globalCryptoService != nil && str != "" && globalCryptoService.IsEncryptedStorageValue(str) {
 		decrypted, err := globalCryptoService.DecryptFromStorage(str)
 		if err != nil {
-			// If decryption fails, return the original value
+			// 解密失败时返回原值
 			*es = EncryptedString(str)
 		} else {
 			*es = EncryptedString(decrypted)
@@ -448,21 +448,20 @@ func (es *EncryptedString) Scan(value any) error {
 	return nil
 }
 
-// Value implements driver.Valuer - called when writing to database
-// Automatically encrypts the value
+// Value 实现 driver.Valuer —— 写入数据库时调用
+// 自动加密该值
 func (es EncryptedString) Value() (driver.Value, error) {
 	if es == "" {
 		return "", nil
 	}
 
-	// Encrypt if crypto service is set
+	// 已设置加密服务时进行加密
 	if globalCryptoService != nil {
 		encrypted, err := globalCryptoService.EncryptForStorage(string(es))
 		if err != nil {
-			// Fail closed: never silently persist a plaintext secret when
-			// encryption was expected to happen. Returning the error aborts the
-			// write so a misconfigured/broken crypto service cannot leak
-			// credentials into the database in cleartext.
+			// 失败即关闭：预期需要加密时，绝不静默持久化明文密钥。
+			// 返回错误会中止写入，避免配置错误或损坏的加密服务
+			// 将凭据以明文泄漏到数据库。
 			return nil, fmt.Errorf("failed to encrypt sensitive field for storage: %w", err)
 		}
 		return encrypted, nil
@@ -470,7 +469,7 @@ func (es EncryptedString) Value() (driver.Value, error) {
 	return string(es), nil
 }
 
-// String returns the plaintext string value
+// String 返回明文字符串值
 func (es EncryptedString) String() string {
 	return string(es)
 }

@@ -49,7 +49,7 @@ function TweetCard({ quote, authorName, handle, avatarUrl, tweetUrl, delay }: Tw
             </div>
           </div>
         </div>
-        {/* X Logo */}
+        {/* X 标志 */}
         <div
           className="w-6 h-6 flex items-center justify-center opacity-50 group-hover:opacity-100 transition-opacity"
           style={{ color: '#1A1813' }}
@@ -99,7 +99,7 @@ export default function CommunitySection({ language }: CommunitySectionProps) {
 
   return (
     <section className="py-24 relative" style={{ background: '#F1ECE2' }}>
-      {/* Background Decoration */}
+      {/* 背景装饰 */}
       <div
         className="absolute right-0 top-1/2 -translate-y-1/2 w-96 h-96 rounded-full blur-3xl opacity-20"
         style={{ background: 'radial-gradient(circle, rgba(224, 72, 59, 0.08) 0%, transparent 70%)' }}
@@ -121,7 +121,7 @@ export default function CommunitySection({ language }: CommunitySectionProps) {
           </p>
         </motion.div>
 
-        {/* Tweet Grid */}
+        {/* 推文网格 */}
         <div className="grid md:grid-cols-3 gap-5">
           {tweets.map((tweet, idx) => (
             <TweetCard key={idx} {...tweet} />

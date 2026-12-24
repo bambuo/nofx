@@ -2,22 +2,22 @@ package api
 
 import "strings"
 
-// MaskSensitiveString Mask sensitive strings, showing only first 4 and last 4 characters
-// Used to mask API Key, Secret Key, Private Key and other sensitive information
+// MaskSensitiveString 脱敏字符串，仅显示前 4 个和后 4 个字符
+// 用于脱敏 API Key、Secret Key、Private Key 等敏感信息
 func MaskSensitiveString(s string) string {
 	if s == "" {
 		return ""
 	}
 	length := len(s)
 	if length <= 8 {
-		return "****" // String too short, hide everything
+		return "****" // 字符串过短，全部隐藏
 	}
 	return s[:4] + "****" + s[length-4:]
 }
 
-// SanitizeModelConfigForLog Sanitize model configuration for log output.
-// Takes the same ModelConfigUpdate type used by the request handler so the two
-// can never drift out of sync.
+// SanitizeModelConfigForLog 为日志输出脱敏模型配置。
+// 使用与请求处理器相同的 ModelConfigUpdate 类型，使两者
+// 永远不会失去同步。
 func SanitizeModelConfigForLog(models map[string]ModelConfigUpdate) map[string]any {
 	safe := make(map[string]any)
 	for modelID, cfg := range models {
@@ -31,11 +31,11 @@ func SanitizeModelConfigForLog(models map[string]ModelConfigUpdate) map[string]a
 	return safe
 }
 
-// SanitizeExchangeConfigForLog Sanitize exchange configuration for log output.
-// Takes the same ExchangeConfigUpdate type used by the request handler so every
-// sensitive field is guaranteed to be masked — adding a field to the request
-// type without masking it here would not compile around this helper, but more
-// importantly keeps the masking exhaustive.
+// SanitizeExchangeConfigForLog 为日志输出脱敏交易所配置。
+// 使用与请求处理器相同的 ExchangeConfigUpdate 类型，确保每个
+// 敏感字段都会脱敏 —— 在请求类型中添加字段却不在此处脱敏，
+// 虽然不会让此辅助函数编译失败，但更重要的是
+// 保持脱敏覆盖完整。
 func SanitizeExchangeConfigForLog(exchanges map[string]ExchangeConfigUpdate) map[string]any {
 	safe := make(map[string]any)
 	for exchangeID, cfg := range exchanges {
@@ -44,7 +44,7 @@ func SanitizeExchangeConfigForLog(exchanges map[string]ExchangeConfigUpdate) map
 			"testnet": cfg.Testnet,
 		}
 
-		// Only add masked sensitive fields when they have values
+		// 仅在敏感字段有值时添加其脱敏值
 		if cfg.APIKey != "" {
 			safeExchange["api_key"] = MaskSensitiveString(cfg.APIKey)
 		}
@@ -64,7 +64,7 @@ func SanitizeExchangeConfigForLog(exchanges map[string]ExchangeConfigUpdate) map
 			safeExchange["lighter_api_key_private_key"] = MaskSensitiveString(cfg.LighterAPIKeyPrivateKey)
 		}
 
-		// Add non-sensitive fields directly
+		// 直接添加非敏感字段
 		if cfg.HyperliquidWalletAddr != "" {
 			safeExchange["hyperliquid_wallet_addr"] = cfg.HyperliquidWalletAddr
 		}
@@ -83,14 +83,14 @@ func SanitizeExchangeConfigForLog(exchanges map[string]ExchangeConfigUpdate) map
 	return safe
 }
 
-// MaskEmail Mask email address, keeping first 2 characters and domain part
+// MaskEmail 脱敏 email 地址，保留前 2 个字符和域名部分
 func MaskEmail(email string) string {
 	if email == "" {
 		return ""
 	}
 	parts := strings.Split(email, "@")
 	if len(parts) != 2 {
-		return "****" // Incorrect format
+		return "****" // 格式不正确
 	}
 	username := parts[0]
 	domain := parts[1]

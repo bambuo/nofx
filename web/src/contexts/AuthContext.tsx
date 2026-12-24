@@ -44,13 +44,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    // Reset 401 flag on page load to allow fresh 401 handling
+    // 页面加载时重置 401 标志，以便重新处理 401
     reset401Flag()
 
-    // Check if admin mode is active (uses cached system config)
+    // 检查管理员模式是否激活（使用缓存的系统配置）
     getSystemConfig()
       .then(() => {
-        // No longer simulate login in admin mode; check local storage uniformly
+        // 管理员模式不再模拟登录；统一检查本地存储
         const savedToken = localStorage.getItem('auth_token')
         const savedUser = localStorage.getItem('auth_user')
         if (savedToken && savedUser) {
@@ -62,7 +62,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
       .catch((err) => {
         console.error('Failed to fetch system config:', err)
-        // On error, continue checking local storage
+        // 出错时继续检查本地存储
         const savedToken = localStorage.getItem('auth_token')
         const savedUser = localStorage.getItem('auth_user')
 
@@ -74,14 +74,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
   }, [])
 
-  // Listen for unauthorized events from httpClient (401 responses)
+  // 监听 httpClient 的未授权事件（401 响应）
   useEffect(() => {
     const handleUnauthorized = () => {
       console.log('Unauthorized event received - clearing auth state')
-      // Clear auth state when 401 is detected
+      // 检测到 401 时清除认证状态
       setUser(null)
       setToken(null)
-      // Note: localStorage cleanup is already done in httpClient
+      // 注意：localStorage 清理已在 httpClient 中完成
     }
 
     window.addEventListener('unauthorized', handleUnauthorized)
@@ -131,7 +131,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return { success: true, message: data.message }
         }
 
-        // Unexpected success response
+        // 意外的成功响应
         return {
           success: false,
           message: data.message || 'Unexpected login response',
@@ -156,7 +156,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
       const data = await response.json()
       if (response.ok) {
-        // Reset 401 flag on successful login
+        // 登录成功时重置 401 标志
         reset401Flag()
 
         const userInfo = {
@@ -170,13 +170,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(userInfo)
         })
 
-        // Check and redirect to returnUrl if exists
+        // 检查 returnUrl，如存在则重定向
         const returnUrl = sessionStorage.getItem('returnUrl')
         if (returnUrl) {
           sessionStorage.removeItem('returnUrl')
           navigate(returnUrl)
         } else {
-          // Redirect to dashboard
+          // 重定向到仪表盘
           navigate(ROUTES.dashboard)
         }
         return { success: true }
@@ -221,16 +221,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      // Only business errors reach here (system/network errors were intercepted)
+      // 只有业务错误会到达这里（系统/网络错误已被拦截）
       return {
         success: false,
         message: result.message || 'Registration failed',
       }
     } catch (error) {
       console.error('Auth register error:', error)
-      // Re-throw if it's a critical error, or return structured error
-      // Since httpClient throws on 500, we should return a structured error response
-      // to let the UI display it gracefully without crashing.
+      // 如果是关键错误则重新抛出，否则返回结构化错误
+      // 由于 httpClient 在 500 时抛错，我们应返回结构化错误响应
+      // 让 UI 优雅展示而不崩溃。
       return {
         success: false,
         message:
@@ -239,9 +239,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  // NOTE: in-browser password reset was removed. Recovery now runs as a local
-  // CLI command on the server (`nofx reset-password`), so it cannot be triggered
-  // remotely. The reset-password page shows the operator how to run it.
+  // 注意：浏览器内密码重置已移除。恢复现在作为服务器上的
+  // 本地 CLI 命令（`nofx reset-password`）运行，因此无法远程触发。
+  // 重置密码页面会向运维人员说明如何运行。
 
   const logout = () => {
     const savedToken = localStorage.getItem('auth_token')
@@ -250,7 +250,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         method: 'POST',
         headers: { Authorization: `Bearer ${savedToken}` },
       }).catch(() => {
-        /* ignore network errors on logout */
+        /* 登出时忽略网络错误 */
       })
     }
     setUser(null)

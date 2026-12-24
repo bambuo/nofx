@@ -1,145 +1,71 @@
-# 🚀 [BOUNTY] Integrate Hyperliquid Exchange Support
+# 🚀 [悬赏] 集成 Hyperliquid 交易所
 
-## 💰 Bounty Reward
-**To be discussed** - Open to proposals from contributors
+## 💰 悬赏金额
 
-## 📋 Overview
-We're looking for contributors to add Hyperliquid exchange support to NOFX AI Trading System. Currently supports Binance Futures, seeking to expand to Hyperliquid perpetual contracts.
+**待商议**，欢迎贡献者提出方案。
 
-## 🎯 Task Requirements
+## 📋 概述
 
-### Core Features to Implement
+为 NOFX AI 交易系统增加 Hyperliquid 永续合约支持，包括账户、行情、订单、仓位、实时数据流和风控接入。
 
-#### 1. **Hyperliquid API Integration**
-- [ ] Account management (balance, positions, margin)
-- [ ] Market data fetching (K-lines, order book, trades)
-- [ ] Order execution (market/limit orders)
-- [ ] Position management (open, close, modify)
-- [ ] Websocket real-time data stream
+## 🎯 任务要求
 
-#### 2. **Adapter Layer**
-- [ ] Create `trader/hyperliquid_perpetual.go` adapter
-- [ ] Implement unified interface compatible with existing `BinanceFuturesClient`
-- [ ] Handle Hyperliquid-specific features (if any)
+### 核心功能
 
-#### 3. **Configuration Support**
-```json
-{
-  "traders": [
-    {
-      "id": "hyperliquid_trader",
-      "name": "Hyperliquid AI Trader",
-      "exchange": "hyperliquid",  // NEW
-      "hyperliquid_api_key": "xxx",
-      "hyperliquid_secret_key": "xxx",
-      "ai_model": "deepseek",
-      "initial_balance": 1000.0
-    }
-  ]
-}
-```
+- [ ] 账户管理：余额、仓位、保证金。
+- [ ] 行情数据：K 线、订单簿、成交记录。
+- [ ] 订单执行：市价单、限价单。
+- [ ] 仓位管理：开仓、平仓、调整。
+- [ ] WebSocket 实时数据流。
 
-#### 4. **Risk Control Adaptation**
-- [ ] Adapt position limits for Hyperliquid specs
-- [ ] Handle leverage rules (may differ from Binance)
-- [ ] Implement liquidation price calculation
-- [ ] Funding rate integration
+### 适配层
 
-#### 5. **Testing & Documentation**
-- [ ] Unit tests for API wrapper
-- [ ] Integration tests with testnet
-- [ ] Update README with Hyperliquid setup guide
-- [ ] Add Hyperliquid-specific troubleshooting docs
+- [ ] 实现统一的 `Trader` 接口，兼容现有交易核心。
+- [ ] 处理 Hyperliquid 特有规则、资产精度和签名要求。
 
-## 📚 Technical References
+### 配置支持
 
-**Hyperliquid Resources:**
-- Official Docs: https://hyperliquid.gitbook.io/hyperliquid-docs
-- API Documentation: https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api
-- SDK Examples: https://github.com/hyperliquid-dex
+支持在交易所配置中录入 Hyperliquid 钱包地址、代理钱包私钥、网络环境和初始资金，并通过现有加密层保存。
 
-**NOFX Architecture:**
-- See `trader/binance_futures.go` as reference implementation
-- Main trading logic: `trader/auto_trader.go`
-- Configuration: `config.json` structure
+### 风控适配
 
-## 🔧 Implementation Guidelines
+- [ ] 根据 Hyperliquid 规格适配仓位限制。
+- [ ] 处理杠杆和保证金模式。
+- [ ] 计算强平价格。
+- [ ] 接入资金费率。
 
-### File Structure
-```
-trader/
-├── binance_futures.go     (existing reference)
-├── hyperliquid_perpetual.go  (NEW - to implement)
-└── exchange_interface.go  (NEW - unified interface)
+### 测试与文档
 
-config/
-└── config.go              (UPDATE - add Hyperliquid config)
-```
+- [ ] API 包装层单元测试。
+- [ ] 测试网集成测试。
+- [ ] 更新配置指南与故障排查文档。
 
-### Interface to Implement
-```go
-type ExchangeClient interface {
-    // Account
-    GetAccount() (*AccountInfo, error)
-    GetPositions() ([]*Position, error)
+## 📚 技术参考
 
-    // Market Data
-    GetKlines(symbol, interval string, limit int) ([]*Kline, error)
-    GetTicker(symbol string) (*Ticker, error)
+- [Hyperliquid 官方文档](https://hyperliquid.gitbook.io/hyperliquid-docs)
+- [开发者 API 文档](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api)
+- [官方 SDK 与示例](https://github.com/hyperliquid-dex)
+- NOFX 参考实现：`trader` 目录、`trader/auto_trader.go`。
 
-    // Trading
-    CreateOrder(params *OrderParams) (*Order, error)
-    ClosePosition(symbol, side string) error
+## ✅ 验收标准
 
-    // Risk Management
-    SetLeverage(symbol string, leverage int) error
-    GetLiquidationPrice(position *Position) (float64, error)
-}
-```
+- [ ] 可连接 Hyperliquid 测试网或主网。
+- [ ] 可获取实时账户余额与仓位。
+- [ ] 可正确提交市价单和关闭仓位。
+- [ ] 可准确计算盈亏。
+- [ ] 不破坏现有交易所功能。
+- [ ] 对签名、精度、部分成交、止损止盈和断线恢复进行充分测试。
 
-## ✅ Acceptance Criteria
+## 📝 参与方式
 
-**Minimum Requirements:**
-- [ ] Can connect to Hyperliquid testnet/mainnet
-- [ ] Fetch real-time account balance and positions
-- [ ] Execute market orders successfully
-- [ ] Close positions correctly
-- [ ] Calculate accurate P/L
-- [ ] No breaking changes to existing Binance integration
+1. 在 Issue 中评论并说明计划。
+2. Fork 仓库并创建功能分支。
+3. 完成实现、测试与文档。
+4. 提交包含代码、测试、文档和演示的 PR。
 
-**Bonus Points:**
-- [ ] Websocket streaming for real-time data
-- [ ] Support for limit orders and stop-loss/take-profit
-- [ ] Multi-exchange competition mode (Binance vs Hyperliquid)
-- [ ] Performance comparison dashboard
+## ⚠️ 注意事项
 
-## 📝 How to Contribute
-
-1. **Comment on this issue** to express interest
-2. **Fork the repository** and create a feature branch
-3. **Implement the integration** following guidelines above
-4. **Test thoroughly** on testnet before mainnet
-5. **Submit a Pull Request** with:
-   - Code changes
-   - Tests
-   - Documentation updates
-   - Demo video/screenshots
-
-## 🤝 Support & Questions
-
-- Ask questions in this issue's comments
-- Join our Telegram: [NOFX Developer Community](https://t.me/nofx_dev_community)
-- Reference existing code: `trader/binance_futures.go`
-
-## ⚠️ Important Notes
-
-- **Test on testnet first** - Do NOT test with real funds initially
-- **Maintain backward compatibility** - Existing Binance users should not be affected
-- **Code quality** - Follow existing code style and patterns
-- **Security** - Handle API keys securely, no hardcoded credentials
-
----
-
-**Ready to contribute?** Comment below or start working and submit a PR!
-
-**Questions?** Feel free to ask in the comments or on Telegram.
+- 先在测试网验证，不要使用真实资金调试。
+- 保持现有接口向后兼容。
+- 遵循项目代码风格。
+- 安全处理 API 凭证，不得提交密钥或硬编码私钥。

@@ -1,50 +1,50 @@
-# Dependencies
+# 依赖
 node_modules/
 yarn.lock
 pnpm-lock.yaml
 
-# Build output (will be regenerated)
+# 构建输出（会重新生成）
 dist/
 build/
 
-# Development files
+# 开发文件
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
 
-# Testing
+# 测试
 coverage/
 .nyc_output/
 
-# IDE
+# IDE 相关
 .idea
 .vscode
 *.swp
 *.swo
 *~
 
-# Git
+# Git 忽略项
 .git
 .gitignore
 
-# Docker
+# Docker 相关
 Dockerfile
 .dockerignore
 
-# Documentation
+# 文档
 *.md
 !README.md
 CHANGELOG.md
 
-# Logs
+# 日志
 logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Temporary files
+# 临时文件
 .cache/
 .temp/
 .tmp/

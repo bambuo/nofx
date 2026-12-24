@@ -2,35 +2,35 @@ package mcp
 
 import "net/http"
 
-// ClientHooks is the dispatch interface used to implement per-provider
-// polymorphism without Go's lack of virtual methods.
+// ClientHooks 是用于实现按 provider 分派的接口，
+// 以弥补 Go 缺少虚方法的不足。
 //
-// Each method can be overridden by an embedding struct (e.g. provider.ClaudeClient).
-// The base *Client provides OpenAI-compatible defaults; providers with a
-// different wire format (Anthropic, Gemini native, etc.) override only what
-// differs.  All call-path methods in client.go invoke these via c.Hooks so
-// that the override is always picked up at runtime.
+// 每个方法都可由嵌入结构体重写（例如 provider.ClaudeClient）。
+// 基础 *Client 提供 OpenAI 兼容默认值；采用不同协议格式的 provider
+// （Anthropic、Gemini 原生等）只重写
+// 有差异的部分。client.go 中所有调用路径方法都会通过 c.Hooks 调用它们，
+// 确保运行时总能使用重写版本。
 type ClientHooks interface {
-	// ── Simple CallWithMessages path ────────────────────────────────────────
+	// ── 简单的 CallWithMessages 路径 ────────────────────────────────────────
 	Call(systemPrompt, userPrompt string) (string, error)
 	BuildMCPRequestBody(systemPrompt, userPrompt string) map[string]any
 
-	// ── Shared request plumbing ─────────────────────────────────────────────
+	// ── 共享请求流程 ─────────────────────────────────────────────
 	BuildUrl() string
 	BuildRequest(url string, jsonData []byte) (*http.Request, error)
 	SetAuthHeader(reqHeaders http.Header)
 	MarshalRequestBody(requestBody map[string]any) ([]byte, error)
 
-	// ── Advanced (Request-object) path ──────────────────────────────────────
-	// BuildRequestBodyFromRequest converts a *Request into the provider's
-	// native wire-format map.
+	// ── 高级（Request 对象）路径 ──────────────────────────────────────
+	// BuildRequestBodyFromRequest 将 *Request 转换为 provider 的
+	// 原生协议格式 map。
 	BuildRequestBodyFromRequest(req *Request) map[string]any
 
-	// ParseMCPResponse extracts the plain-text reply from a non-streaming
-	// response body.
+	// ParseMCPResponse 从非流式响应体中提取纯文本回复。
+	// （响应体。）
 	ParseMCPResponse(body []byte) (string, error)
 
-	// ParseMCPResponseFull extracts both text and tool calls.
+	// ParseMCPResponseFull 同时提取文本和工具调用。
 	ParseMCPResponseFull(body []byte) (*LLMResponse, error)
 
 	IsRetryableError(err error) bool

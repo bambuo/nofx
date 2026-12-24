@@ -12,7 +12,7 @@
 - 敏感信息只指导填写，不完整回显
 - 对结论不确定时，要明确标注为“更可能”或“优先怀疑”
 
-## skill_model_api_setup
+## skill_model_api_setup（模型 API 配置）
 
 ### 适用场景
 
@@ -25,10 +25,10 @@
 
 1. 先确认用户要配置哪个 provider
 2. 告诉用户需要准备的最少字段：
-   - provider
-   - API key
-   - custom_api_url
-   - custom_model_name
+   - provider（提供商）
+   - API key（API 密钥）
+   - custom_api_url（自定义 API 地址）
+   - custom_model_name（自定义模型名称）
 3. 如果系统已有默认地址和默认模型名，优先给推荐值
 4. 回答按步骤组织，不要泛泛解释概念
 
@@ -37,7 +37,7 @@
 - 系统内置 provider 默认运行配置，见 `agent.resolveModelRuntimeConfig(...)`
 - 常见 provider 已有默认 URL 和默认 model name
 
-## skill_model_config_diagnosis
+## skill_model_config_diagnosis（模型配置诊断）
 
 ### 适用场景
 
@@ -69,7 +69,7 @@
 - 先检查什么
 - 下一步怎么修复
 
-## skill_exchange_api_setup
+## skill_exchange_api_setup（交易所 API 配置）
 
 ### 适用场景
 
@@ -96,7 +96,7 @@
 - `docs/getting-started/okx-api.md`
 - `docs/getting-started/bybit-api.md`
 
-## skill_exchange_api_diagnosis
+## skill_exchange_api_diagnosis（交易所 API 诊断）
 
 ### 适用场景
 
@@ -127,7 +127,7 @@
 - 优先检查顺序
 - 修复步骤
 
-## skill_trader_start_diagnosis
+## skill_trader_start_diagnosis（交易员启动诊断）
 
 ### 适用场景
 
@@ -149,14 +149,14 @@
 - 要区分“没启动”“启动了但 AI 选择不交易”“尝试下单但失败”这三类
 - 不要把“没开仓”直接等同于“系统故障”
 
-## skill_order_execution_diagnosis
+## skill_order_execution_diagnosis（订单执行诊断）
 
 ### 适用场景
 
 - 下单失败
 - 只开空不开户 / 只开单边
 - 杠杆报错
-- position side mismatch
+- position side mismatch（仓位方向不匹配）
 
 ### 优先排查
 
@@ -171,7 +171,7 @@
 - 某些子账户杠杆上限较低，超过限制会直接失败
 - 这些问题在 `docs/guides/TROUBLESHOOTING.md` 已有明确说明
 
-## skill_strategy_diagnosis
+## skill_strategy_diagnosis（策略诊断）
 
 ### 适用场景
 

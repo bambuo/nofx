@@ -19,10 +19,10 @@ import (
 	tradertypes "nofx/trader/types"
 )
 
-// AccountInfo LIGHTER account information
+// AccountInfo LIGHTER 账户信息
 type AccountInfo struct {
 	AccountIndex     int64                 `json:"account_index"`
-	Index            int64                 `json:"index"` // Same as account_index
+	Index            int64                 `json:"index"` // 与 account_index 相同
 	L1Address        string                `json:"l1_address"`
 	AvailableBalance string                `json:"available_balance"`
 	Collateral       string                `json:"collateral"`
@@ -32,98 +32,98 @@ type AccountInfo struct {
 	Positions        []LighterPositionInfo `json:"positions"`
 }
 
-// LighterPositionInfo Position info from Lighter account API
+// LighterPositionInfo 来自 Lighter 账户 API 的仓位信息
 type LighterPositionInfo struct {
 	MarketID              int    `json:"market_id"`
 	Symbol                string `json:"symbol"`
-	Sign                  int    `json:"sign"`            // 1 = long, -1 = short
-	Position              string `json:"position"`        // Position size
-	AvgEntryPrice         string `json:"avg_entry_price"` // Entry price
-	PositionValue         string `json:"position_value"`  // Position value in USD
+	Sign                  int    `json:"sign"`            // 1 = 多头，-1 = 空头
+	Position              string `json:"position"`        // 仓位数量
+	AvgEntryPrice         string `json:"avg_entry_price"` // 入场价
+	PositionValue         string `json:"position_value"`  // 以 USD 计的仓位价值
 	LiquidationPrice      string `json:"liquidation_price"`
 	UnrealizedPnl         string `json:"unrealized_pnl"`
 	RealizedPnl           string `json:"realized_pnl"`
-	InitialMarginFraction string `json:"initial_margin_fraction"` // e.g. "5.00" means 5% = 20x leverage
+	InitialMarginFraction string `json:"initial_margin_fraction"` // 例如 "5.00" 表示 5% = 20x 杠杆
 	AllocatedMargin       string `json:"allocated_margin"`
-	MarginMode            int    `json:"margin_mode"` // 0 = cross, 1 = isolated
+	MarginMode            int    `json:"margin_mode"` // 0 = 全仓，1 = 逐仓
 }
 
-// AccountResponse LIGHTER account API response
-// API may return accounts in "accounts" or "sub_accounts" field
+// AccountResponse LIGHTER 账户 API 响应
+// API 可能在 "accounts" 或 "sub_accounts" 字段返回账户
 type AccountResponse struct {
 	Code        int           `json:"code"`
 	Message     string        `json:"message"`
 	Accounts    []AccountInfo `json:"accounts"`
-	SubAccounts []AccountInfo `json:"sub_accounts"` // Sub-accounts field
+	SubAccounts []AccountInfo `json:"sub_accounts"` // 子账户字段
 }
 
-// LighterTraderV2 New implementation using official lighter-go SDK
+// LighterTraderV2 使用官方 lighter-go SDK 的新实现
 type LighterTraderV2 struct {
 	ctx        context.Context
-	walletAddr string // Ethereum wallet address
+	walletAddr string // Ethereum 钱包地址
 
 	client  *http.Client
 	baseURL string
 	testnet bool
 	chainID uint32
 
-	// SDK clients
+	// SDK 客户端
 	httpClient lighterClient.MinimalHTTPClient
 	txClient   *lighterClient.TxClient
 
-	// API Key management
-	apiKeyPrivateKey string // 40-byte API Key private key (for signing transactions)
-	apiKeyIndex      uint8  // API Key index (default 0)
-	accountIndex     int64  // Account index
-	apiKeyValid      bool   // Whether API key has been validated against server
+	// API Key 管理
+	apiKeyPrivateKey string // 40 字节 API Key 私钥（用于交易签名）
+	apiKeyIndex      uint8  // API Key 索引（默认 0）
+	accountIndex     int64  // 账户索引
+	apiKeyValid      bool   // API 密钥是否已向服务器验证
 
-	// Authentication token
+	// 身份验证令牌
 	authToken    string
 	tokenExpiry  time.Time
 	accountMutex sync.RWMutex
 
-	// Market info cache
+	// 市场信息缓存
 	symbolPrecision map[string]SymbolPrecision
 	precisionMutex  sync.RWMutex
 
-	// Market index cache
-	marketIndexMap      map[string]uint16 // symbol -> market_id
+	// 市场索引缓存
+	marketIndexMap      map[string]uint16 // symbol -> market_id 映射
 	marketMutex         sync.RWMutex
-	marketListCache     []MarketInfo // Cached market list
-	marketListCacheTime time.Time    // Time when cache was populated
+	marketListCache     []MarketInfo // 缓存的市场列表
+	marketListCacheTime time.Time    // 缓存填充时间
 }
 
-// NewLighterTraderV2 Create new LIGHTER trader (using official SDK)
+// NewLighterTraderV2 创建新的 LIGHTER 交易员（使用官方 SDK）
 // Parameters:
-//   - walletAddr: Ethereum wallet address (required)
-//   - apiKeyPrivateKeyHex: API Key private key (40 bytes, for signing transactions)
-//   - apiKeyIndex: API Key index (0-255)
-//   - testnet: Whether to use testnet
+//   - walletAddr：Ethereum 钱包地址（必填）
+//   - apiKeyPrivateKeyHex：API Key 私钥（40 字节，用于交易签名）
+//   - apiKeyIndex：API Key 索引（0-255）
+//   - testnet：是否使用测试网
 func NewLighterTraderV2(walletAddr, apiKeyPrivateKeyHex string, apiKeyIndex int, testnet bool) (*LighterTraderV2, error) {
-	// 1. Validate wallet address
+	// 1. 校验钱包地址
 	if walletAddr == "" {
 		return nil, fmt.Errorf("wallet address is required")
 	}
 
-	// Convert to checksum address (Lighter API is case-sensitive)
+	// 转换为校验和地址（Lighter API 区分大小写）
 	walletAddr = ToChecksumAddress(walletAddr)
 	logger.Infof("Using checksum address: %s", walletAddr)
 
-	// 2. Validate API Key
+	// 2. 校验 API Key
 	if apiKeyPrivateKeyHex == "" {
 		return nil, fmt.Errorf("API Key private key is required")
 	}
 
-	// 3. Determine API URL and Chain ID
-	// Note: Python SDK uses 304 for mainnet, 300 for testnet (not the L1 chain IDs)
+	// 3. 确定 API URL 和 Chain ID
+	// 注意：Python SDK 主网使用 304，测试网使用 300（并非 L1 链 ID）
 	baseURL := "https://mainnet.zklighter.elliot.ai"
-	chainID := uint32(304) // Mainnet Lighter Chain ID (from Python SDK)
+	chainID := uint32(304) // 主网 Lighter Chain ID（来自 Python SDK）
 	if testnet {
 		baseURL = "https://testnet.zklighter.elliot.ai"
-		chainID = uint32(300) // Testnet Lighter Chain ID (from Python SDK)
+		chainID = uint32(300) // 测试网 Lighter Chain ID（来自 Python SDK）
 	}
 
-	// 4. Create HTTP client
+	// 4. 创建 HTTP 客户端
 	httpClient := lighterHTTP.NewClient(baseURL)
 
 	trader := &LighterTraderV2{
@@ -142,12 +142,12 @@ func NewLighterTraderV2(walletAddr, apiKeyPrivateKeyHex string, apiKeyIndex int,
 		marketIndexMap:   make(map[string]uint16),
 	}
 
-	// 5. Initialize account (get account index)
+	// 5. 初始化账户（获取账户索引）
 	if err := trader.initializeAccount(); err != nil {
 		return nil, fmt.Errorf("failed to initialize account: %w", err)
 	}
 
-	// 6. Create TxClient (for signing transactions)
+	// 6. 创建 TxClient（用于交易签名）
 	txClient, err := lighterClient.NewTxClient(
 		httpClient,
 		apiKeyPrivateKeyHex,
@@ -161,14 +161,14 @@ func NewLighterTraderV2(walletAddr, apiKeyPrivateKeyHex string, apiKeyIndex int,
 
 	trader.txClient = txClient
 
-	// 7. Verify API Key is correct
+	// 7. 验证 API Key 正确
 	if err := trader.checkClient(); err != nil {
 		trader.apiKeyValid = false
 		logger.Warnf("⚠️  API Key verification FAILED: %v", err)
 		logger.Warnf("⚠️  ❌ The API key stored in NOFX does NOT match the API key registered on Lighter.")
 		logger.Warnf("⚠️  ❌ ALL trading operations (open/close positions, cancel orders) WILL FAIL with 'invalid signature' error.")
 		logger.Warnf("⚠️  🔧 To fix: Update your Lighter API key in NOFX Exchange settings with the correct key from app.lighter.xyz")
-		// Don't fail here, allow trader to continue for read operations (balance, positions)
+		// 此处不失败，允许交易员继续执行读取操作（余额、仓位）
 	} else {
 		trader.apiKeyValid = true
 	}
@@ -179,9 +179,9 @@ func NewLighterTraderV2(walletAddr, apiKeyPrivateKeyHex string, apiKeyIndex int,
 	return trader, nil
 }
 
-// initializeAccount Initialize account information (get account index)
+// initializeAccount 初始化账户信息（获取账户索引）
 func (t *LighterTraderV2) initializeAccount() error {
-	// Get account info by L1 address
+	// 按 L1 地址获取账户信息
 	accountInfo, err := t.getAccountByL1Address()
 	if err != nil {
 		return fmt.Errorf("failed to get account info: %w", err)
@@ -195,8 +195,8 @@ func (t *LighterTraderV2) initializeAccount() error {
 	return nil
 }
 
-// getAccountByL1Address Get LIGHTER account info by L1 wallet address
-// Supports both main accounts and sub-accounts
+// getAccountByL1Address 按 L1 钱包地址获取 LIGHTER 账户信息
+// 同时支持主账户和子账户
 func (t *LighterTraderV2) getAccountByL1Address() (*AccountInfo, error) {
 	endpoint := fmt.Sprintf("%s/api/v1/account?by=l1_address&value=%s", t.baseURL, t.walletAddr)
 
@@ -216,25 +216,25 @@ func (t *LighterTraderV2) getAccountByL1Address() (*AccountInfo, error) {
 		return nil, err
 	}
 
-	// Log raw response for debugging
+	// 记录原始响应以供调试
 	logger.Debugf("LIGHTER account API response: %s", string(body))
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("failed to get account (status %d): %s", resp.StatusCode, string(body))
 	}
 
-	// Parse response - Lighter may return accounts in "accounts" or "sub_accounts"
+	// 解析响应 —— Lighter 可能在 "accounts" 或 "sub_accounts" 返回账户
 	var accountResp AccountResponse
 	if err := json.Unmarshal(body, &accountResp); err != nil {
 		return nil, fmt.Errorf("failed to parse account response: %w", err)
 	}
 
-	// Check for API error
+	// 检查 API 错误
 	if accountResp.Code != 0 && accountResp.Code != 200 {
 		return nil, fmt.Errorf("Lighter API error (code %d): %s", accountResp.Code, accountResp.Message)
 	}
 
-	// Try accounts first, then sub_accounts
+	// 先尝试 accounts，再尝试 sub_accounts
 	var allAccounts []AccountInfo
 	allAccounts = append(allAccounts, accountResp.Accounts...)
 	allAccounts = append(allAccounts, accountResp.SubAccounts...)
@@ -243,14 +243,14 @@ func (t *LighterTraderV2) getAccountByL1Address() (*AccountInfo, error) {
 		return nil, fmt.Errorf("no account found for wallet address: %s (try depositing funds first at app.lighter.xyz)", t.walletAddr)
 	}
 
-	// Log account summary
+	// 记录账户摘要
 	logger.Infof("Found %d account(s) (main: %d, sub: %d)", len(allAccounts), len(accountResp.Accounts), len(accountResp.SubAccounts))
 	for i, acc := range allAccounts {
 		logger.Debugf("  Account[%d]: index=%d, collateral=%s", i, acc.AccountIndex, acc.Collateral)
 	}
 
 	account := &allAccounts[0]
-	// Use index field if account_index is 0
+	// 如果 account_index 为 0，则使用 index 字段
 	if account.AccountIndex == 0 && account.Index != 0 {
 		account.AccountIndex = account.Index
 	}
@@ -258,7 +258,7 @@ func (t *LighterTraderV2) getAccountByL1Address() (*AccountInfo, error) {
 	return account, nil
 }
 
-// ApiKeyResponse API key query response
+// ApiKeyResponse API 密钥查询响应
 type ApiKeyResponse struct {
 	Code    int `json:"code"`
 	ApiKeys []struct {
@@ -269,8 +269,8 @@ type ApiKeyResponse struct {
 	} `json:"api_keys"`
 }
 
-// getApiKeyFromServer Get API Key public key from Lighter server
-// Uses our own HTTP client instead of SDK's global client to avoid connection issues
+// getApiKeyFromServer 从 Lighter 服务器获取 API 密钥公钥
+// 使用自有 HTTP 客户端而非 SDK 全局客户端，以避免连接问题
 func (t *LighterTraderV2) getApiKeyFromServer() (string, error) {
 	endpoint := fmt.Sprintf("%s/api/v1/apikeys?account_index=%d&api_key_index=%d",
 		t.baseURL, t.accountIndex, t.apiKeyIndex)
@@ -311,24 +311,24 @@ func (t *LighterTraderV2) getApiKeyFromServer() (string, error) {
 	return result.ApiKeys[0].PublicKey, nil
 }
 
-// checkClient Verify if API Key is correct
+// checkClient 验证 API Key 是否正确
 func (t *LighterTraderV2) checkClient() error {
 	if t.txClient == nil {
 		return fmt.Errorf("TxClient not initialized")
 	}
 
-	// Get API Key public key registered on server (using our own HTTP client)
+	// 获取服务器上注册的 API 密钥公钥（使用自有 HTTP 客户端）
 	serverPubKey, err := t.getApiKeyFromServer()
 	if err != nil {
 		return fmt.Errorf("failed to get API Key: %w", err)
 	}
 
-	// Get local API Key public key from SDK
+	// 从 SDK 获取本地 API 密钥公钥
 	pubKeyBytes := t.txClient.GetKeyManager().PubKeyBytes()
 	localPubKey := hexutil.Encode(pubKeyBytes[:])
 	localPubKey = strings.TrimPrefix(localPubKey, "0x")
 
-	// Compare public keys
+	// 比较公钥
 	if serverPubKey != localPubKey {
 		return fmt.Errorf("API Key mismatch: local=%s, server=%s", localPubKey, serverPubKey)
 	}
@@ -337,26 +337,26 @@ func (t *LighterTraderV2) checkClient() error {
 	return nil
 }
 
-// GenerateAndRegisterAPIKey Generate new API Key and register to LIGHTER
-// Note: This requires L1 private key signature, so must be called with L1 private key available
+// GenerateAndRegisterAPIKey 生成新 API Key 并注册到 LIGHTER
+// 注意：这需要 L1 私钥签名，因此调用时必须可访问 L1 私钥
 func (t *LighterTraderV2) GenerateAndRegisterAPIKey(seed string) (privateKey, publicKey string, err error) {
-	// This function needs to call the official SDK's GenerateAPIKey function
-	// But this is a CGO function in sharedlib, cannot be called directly in pure Go code
+	// 此函数需要调用官方 SDK 的 GenerateAPIKey 函数
+	// 但它是 sharedlib 中的 CGO 函数，无法在纯 Go 代码中直接调用
 	//
 	// Solutions:
-	// 1. Let users generate API Key from LIGHTER website
-	// 2. Or we can implement a simple API Key generation wrapper
+	// 1. 让用户从 LIGHTER 网站生成 API Key
+	// 2. 或我们可以实现简单的 API Key 生成包装器
 
 	return "", "", fmt.Errorf("GenerateAndRegisterAPIKey feature not implemented yet, please generate API Key from LIGHTER website")
 }
 
-// refreshAuthToken Refresh authentication token (using official SDK)
+// refreshAuthToken 刷新身份验证令牌（使用官方 SDK）
 func (t *LighterTraderV2) refreshAuthToken() error {
 	if t.txClient == nil {
 		return fmt.Errorf("TxClient not initialized, please set API Key first")
 	}
 
-	// Generate auth token using official SDK (valid for 7 hours)
+	// 使用官方 SDK 生成 auth token（有效期 7 小时）
 	deadline := time.Now().Add(7 * time.Hour)
 	authToken, err := t.txClient.GetAuthToken(deadline)
 	if err != nil {
@@ -372,10 +372,10 @@ func (t *LighterTraderV2) refreshAuthToken() error {
 	return nil
 }
 
-// ensureAuthToken Ensure authentication token is valid
+// ensureAuthToken 确保身份验证令牌有效
 func (t *LighterTraderV2) ensureAuthToken() error {
 	t.accountMutex.RLock()
-	expired := time.Now().After(t.tokenExpiry.Add(-30 * time.Minute)) // Refresh 30 minutes early
+	expired := time.Now().After(t.tokenExpiry.Add(-30 * time.Minute)) // 提前 30 分钟刷新
 	t.accountMutex.RUnlock()
 
 	if expired {
@@ -386,26 +386,26 @@ func (t *LighterTraderV2) ensureAuthToken() error {
 	return nil
 }
 
-// GetExchangeType Get exchange type
+// GetExchangeType 获取交易所类型
 func (t *LighterTraderV2) GetExchangeType() string {
 	return "lighter"
 }
 
-// Cleanup Clean up resources
+// Cleanup 清理资源
 func (t *LighterTraderV2) Cleanup() error {
 	logger.Info("⏹  LIGHTER trader cleanup completed")
 	return nil
 }
 
-// GetClosedPnL gets closed position PnL records from exchange
-// LIGHTER does not have a direct closed PnL API, returns empty slice
+// GetClosedPnL 从交易所获取已平仓仓位的 PnL 记录
+// LIGHTER 没有直接的已平仓 PnL API，返回空切片
 func (t *LighterTraderV2) GetClosedPnL(startTime time.Time, limit int) ([]tradertypes.ClosedPnLRecord, error) {
 	trades, err := t.GetTrades(startTime, limit)
 	if err != nil {
 		return nil, err
 	}
 
-	// Filter only closing trades (realizedPnl != 0)
+	// 仅筛选平仓成交（realizedPnl 不为 0）
 	var records []tradertypes.ClosedPnLRecord
 	for _, trade := range trades {
 		if trade.RealizedPnL == 0 {
@@ -447,27 +447,27 @@ func (t *LighterTraderV2) GetClosedPnL(startTime time.Time, limit int) ([]trader
 	return records, nil
 }
 
-// GetTrades retrieves trade history from Lighter
+// GetTrades 从 Lighter 获取成交历史
 func (t *LighterTraderV2) GetTrades(startTime time.Time, limit int) ([]tradertypes.TradeRecord, error) {
-	// Ensure we have account index
+	// 确保已有账户索引
 	if t.accountIndex == 0 {
 		if err := t.initializeAccount(); err != nil {
 			return nil, fmt.Errorf("failed to get account index: %w", err)
 		}
 	}
 
-	// Build request URL with correct parameters
-	// Required: sort_by, limit
-	// Optional: account_index, from (timestamp in milliseconds, -1 for no filter)
-	// Note: OpenAPI spec uses "from" not "var_from"
-	// Authentication: Use "auth" query parameter (not Authorization header)
+	// 使用正确参数构建请求 URL
+	// 必填：sort_by、limit
+	// 可选：account_index、from（毫秒时间戳，-1 表示不筛选）
+	// 注意：OpenAPI 规范使用 "from" 而非 "var_from"
+	// 认证：使用 "auth" 查询参数（而非 Authorization 请求头）
 	if err := t.ensureAuthToken(); err != nil {
 		return nil, fmt.Errorf("failed to get auth token: %w", err)
 	}
 
-	// URL encode auth token (contains colons that need encoding)
+	// 对 auth token 进行 URL 编码（其中冒号需要编码）
 	encodedAuth := url.QueryEscape(t.authToken)
-	// Build endpoint - use from=-1 to get all trades (no time filter)
+	// 构建端点 —— 使用 from=-1 获取全部成交（不按时间筛选）
 	endpoint := fmt.Sprintf("%s/api/v1/trades?account_index=%d&sort_by=timestamp&sort_dir=desc&limit=%d&auth=%s",
 		t.baseURL, t.accountIndex, limit, encodedAuth)
 
@@ -494,7 +494,7 @@ func (t *LighterTraderV2) GetTrades(startTime time.Time, limit int) ([]tradertyp
 		return []tradertypes.TradeRecord{}, nil
 	}
 
-	// Debug: log raw response
+	// 调试：记录原始响应
 	logger.Debugf("Lighter trades API response: %s", string(body))
 
 	var response LighterTradeResponse
@@ -513,12 +513,12 @@ func (t *LighterTraderV2) GetTrades(startTime time.Time, limit int) ([]tradertyp
 		return []tradertypes.TradeRecord{}, nil
 	}
 
-	// Build market_id -> symbol map
+	// 构建 market_id -> symbol 映射
 	marketMap := make(map[int]string)
 	markets, err := t.fetchMarketList()
 	if err != nil {
 		logger.Infof("⚠️  Failed to fetch market list: %v, using fallback", err)
-		// Fallback market IDs (common ones)
+		// 回退市场 ID（常见项）
 		marketMap[0] = "BTC"
 		marketMap[1] = "ETH"
 		marketMap[2] = "SOL"
@@ -528,42 +528,42 @@ func (t *LighterTraderV2) GetTrades(startTime time.Time, limit int) ([]tradertyp
 		}
 	}
 
-	// Convert to unified TradeRecord format
+	// 转换为统一 TradeRecord 格式
 	var result []tradertypes.TradeRecord
 	for _, lt := range response.Trades {
 		price, _ := parseFloat(lt.Price)
 		qty, _ := parseFloat(lt.Size)
 
-		// Calculate fee from taker_fee or maker_fee (they are int64, need conversion)
+		// 根据 taker_fee 或 maker_fee 计算手续费（为 int64，需要转换）
 		var fee float64
 		if lt.TakerFee > 0 {
-			fee = float64(lt.TakerFee) / 1e6 // Convert from smallest units (6 decimals for USDT)
+			fee = float64(lt.TakerFee) / 1e6 // 从最小单位转换（USDT 为 6 位小数）
 		} else if lt.MakerFee > 0 {
 			fee = float64(lt.MakerFee) / 1e6
 		}
 
-		// Get symbol from market_id
+		// 根据 market_id 获取 symbol
 		symbol := marketMap[lt.MarketID]
 		if symbol == "" {
 			symbol = fmt.Sprintf("MARKET%d", lt.MarketID)
 		}
 
-		// Determine side based on our account being bid (buyer) or ask (seller)
-		// IsMakerAsk: true = ask (seller) is maker, false = bid (buyer) is maker
+		// 根据我方账户是 bid（买方）还是 ask（卖方）确定方向
+		// IsMakerAsk：true = ask（卖方）为 maker，false = bid（买方）为 maker
 		var side string
 		var isTaker bool
 		if lt.BidAccountID == t.accountIndex {
 			side = "BUY"
-			isTaker = lt.IsMakerAsk // If maker is ask, then we (bid) are taker
+			isTaker = lt.IsMakerAsk // 如果 maker 是 ask，则我方（bid）是 taker
 		} else if lt.AskAccountID == t.accountIndex {
 			side = "SELL"
-			isTaker = !lt.IsMakerAsk // If maker is NOT ask, then we (ask) are taker
+			isTaker = !lt.IsMakerAsk // 如果 maker 不是 ask，则我方（ask）是 taker
 		} else {
-			// Neither bid nor ask is our account - skip this trade
+			// bid 和 ask 都不是我方账户 —— 跳过该成交
 			continue
 		}
 
-		// Determine position side and action from position change
+		// 根据仓位变化确定仓位方向和动作
 		var positionSide, orderAction string
 		var posBefore float64
 		var signChanged bool
@@ -576,24 +576,24 @@ func (t *LighterTraderV2) GetTrades(startTime time.Time, limit int) ([]tradertyp
 			signChanged = lt.MakerPositionSignChanged
 		}
 
-		// Determine order action based on:
-		// 1. posBefore: position BEFORE this trade (positive=LONG, negative=SHORT, 0=no position)
-		// 2. side: BUY or SELL
-		// 3. signChanged: whether position flipped direction
+		// 根据以下信息确定订单动作：
+		// 1. posBefore：本笔成交前仓位（正=LONG，负=SHORT，0=无仓位）
+		// 2. side：BUY 或 SELL
+		// 3. signChanged：仓位是否翻转方向
 		//
 		// Logic:
-		// - BUY when no position (posBefore ≈ 0): open_long
-		// - SELL when no position (posBefore ≈ 0): open_short
-		// - BUY when LONG (posBefore > 0): open_long (adding to long)
-		// - SELL when LONG (posBefore > 0): close_long (reducing long)
-		// - BUY when SHORT (posBefore < 0): close_short (reducing short)
-		// - SELL when SHORT (posBefore < 0): open_short (adding to short)
-		// - signChanged with position flip: split into close + open
+		// - 无仓位时 BUY（posBefore ≈ 0）：open_long
+		// - 无仓位时 SELL（posBefore ≈ 0）：open_short
+		// - LONG 时 BUY（posBefore > 0）：open_long（加多）
+		// - LONG 时 SELL（posBefore > 0）：close_long（减多）
+		// - SHORT 时 BUY（posBefore < 0）：close_short（减空）
+		// - SHORT 时 SELL（posBefore < 0）：open_short（加空）
+		// - 仓位翻转且 signChanged：拆分为平仓 + 开仓
 
 		const EPSILON = 0.0001
 		tradeTime := time.UnixMilli(lt.Timestamp).UTC()
 
-		// Calculate position after trade
+		// 计算成交后仓位
 		var posAfter float64
 		if side == "SELL" {
 			posAfter = posBefore - qty
@@ -601,9 +601,9 @@ func (t *LighterTraderV2) GetTrades(startTime time.Time, limit int) ([]tradertyp
 			posAfter = posBefore + qty
 		}
 
-		// Check for position flip (signChanged AND both before/after have meaningful size)
+		// 检查仓位是否翻转（signChanged 且翻转前后均有显著数量）
 		if signChanged && math.Abs(posBefore) > EPSILON && math.Abs(posAfter) > EPSILON {
-			// Position FLIPPED - split into close + open
+			// 仓位已翻转 —— 拆分为平仓 + 开仓
 			closeQty := math.Abs(posBefore)
 			openQty := math.Abs(posAfter)
 
@@ -648,27 +648,27 @@ func (t *LighterTraderV2) GetTrades(startTime time.Time, limit int) ([]tradertyp
 			continue
 		}
 
-		// Determine action based on position direction and trade side
+		// 根据仓位方向和成交买卖侧确定动作
 		if math.Abs(posBefore) < EPSILON {
-			// No position before → opening new position
+			// 之前无仓位 → 开新仓
 			if side == "BUY" {
 				positionSide, orderAction = "LONG", "open_long"
 			} else {
 				positionSide, orderAction = "SHORT", "open_short"
 			}
 		} else if posBefore > 0 {
-			// Was LONG
+			// 原为 LONG
 			if side == "BUY" {
-				positionSide, orderAction = "LONG", "open_long" // Adding to long
+				positionSide, orderAction = "LONG", "open_long" // 加多
 			} else {
-				positionSide, orderAction = "LONG", "close_long" // Reducing long
+				positionSide, orderAction = "LONG", "close_long" // 减多
 			}
 		} else {
-			// Was SHORT (posBefore < 0)
+			// 原为 SHORT（posBefore < 0）
 			if side == "BUY" {
-				positionSide, orderAction = "SHORT", "close_short" // Reducing short
+				positionSide, orderAction = "SHORT", "close_short" // 减空
 			} else {
-				positionSide, orderAction = "SHORT", "open_short" // Adding to short
+				positionSide, orderAction = "SHORT", "open_short" // 加空
 			}
 		}
 
@@ -680,7 +680,7 @@ func (t *LighterTraderV2) GetTrades(startTime time.Time, limit int) ([]tradertyp
 			OrderAction:  orderAction,
 			Price:        price,
 			Quantity:     qty,
-			RealizedPnL:  0, // Not available in API
+			RealizedPnL:  0, // API 中不可用
 			Fee:          fee,
 			Time:         time.UnixMilli(lt.Timestamp).UTC(),
 		}

@@ -23,12 +23,12 @@ type GeminiClient struct {
 
 func (c *GeminiClient) BaseClient() *mcp.Client { return c.Client }
 
-// NewGeminiClient creates Gemini client (backward compatible)
+// NewGeminiClient 创建 Gemini 客户端（向后兼容）
 func NewGeminiClient() mcp.AIClient {
 	return NewGeminiClientWithOptions()
 }
 
-// NewGeminiClientWithOptions creates Gemini client (supports options pattern)
+// NewGeminiClientWithOptions 创建 Gemini 客户端（支持选项模式）
 func NewGeminiClientWithOptions(opts ...mcp.ClientOption) mcp.AIClient {
 	geminiOpts := []mcp.ClientOption{
 		mcp.WithProvider(mcp.ProviderGemini),
@@ -67,7 +67,7 @@ func (c *GeminiClient) SetAPIKey(apiKey string, customURL string, customModel st
 	}
 }
 
-// Gemini OpenAI-compatible API uses standard Bearer auth
+// Gemini 的 OpenAI 兼容 API 使用标准 Bearer 认证
 func (c *GeminiClient) SetAuthHeader(reqHeaders http.Header) {
 	c.Client.SetAuthHeader(reqHeaders)
 }

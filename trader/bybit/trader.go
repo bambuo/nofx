@@ -15,40 +15,40 @@ import (
 	bybit "github.com/bybit-exchange/bybit.go.api"
 )
 
-// BybitTrader Bybit USDT Perpetual Futures Trader
+// BybitTrader Bybit USDT 永续合约交易员
 type BybitTrader struct {
 	client    *bybit.Client
 	apiKey    string
 	secretKey string
 
-	// Balance cache
+	// 余额缓存
 	cachedBalance     map[string]any
 	balanceCacheTime  time.Time
 	balanceCacheMutex sync.RWMutex
 
-	// Position cache
+	// 仓位缓存
 	cachedPositions     []map[string]any
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 
-	// Trading pair precision cache (symbol -> qtyStep)
+	// 交易对精度缓存（symbol -> qtyStep）
 	qtyStepCache      map[string]float64
 	qtyStepCacheMutex sync.RWMutex
 
-	// Cache duration (15 seconds)
+	// 缓存时长（15 秒）
 	cacheDuration time.Duration
 }
 
-// NewBybitTrader creates a Bybit trader
+// NewBybitTrader 创建 Bybit 交易员
 func NewBybitTrader(apiKey, secretKey string) *BybitTrader {
 	const src = "Up000938"
 
 	client := bybit.NewBybitHttpClient(apiKey, secretKey, bybit.WithBaseURL(bybit.MAINNET))
 
-	// Set HTTP transport. Use a dedicated client instead of mutating the
-	// SDK default (http.DefaultClient): mutating it would leak the referer
-	// header to every other request in the process, and the default client
-	// has no timeout, so a hung connection would stall the trading loop.
+	// 设置 HTTP transport。使用专用客户端，而非修改
+	// SDK 默认的 http.DefaultClient：修改它会让 referer 请求头
+	// 泄漏到进程内其他所有请求，而且默认客户端
+	// 没有超时，挂起的连接会让交易循环阻塞。
 	if client != nil {
 		defaultTransport := http.DefaultTransport
 		if client.HTTPClient != nil && client.HTTPClient != http.DefaultClient && client.HTTPClient.Transport != nil {
@@ -77,7 +77,7 @@ func NewBybitTrader(apiKey, secretKey string) *BybitTrader {
 	return trader
 }
 
-// headerRoundTripper HTTP RoundTripper for adding custom headers
+// headerRoundTripper 用于添加自定义请求头的 HTTP RoundTripper
 type headerRoundTripper struct {
 	base      http.RoundTripper
 	refererID string
@@ -88,9 +88,9 @@ func (h *headerRoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 	return h.base.RoundTrip(req)
 }
 
-// getQtyStep retrieves the quantity step for a trading pair
+// getQtyStep 获取交易对的数量步长
 func (t *BybitTrader) getQtyStep(symbol string) float64 {
-	// Check cache first
+	// 先检查缓存
 	t.qtyStepCacheMutex.RLock()
 	if step, ok := t.qtyStepCache[symbol]; ok {
 		t.qtyStepCacheMutex.RUnlock()
@@ -98,12 +98,12 @@ func (t *BybitTrader) getQtyStep(symbol string) float64 {
 	}
 	t.qtyStepCacheMutex.RUnlock()
 
-	// Call public API directly to get contract information
+	// 直接调用公开 API 获取合约信息
 	url := fmt.Sprintf("https://api.bybit.com/v5/market/instruments-info?category=linear&symbol=%s", symbol)
 	resp, err := http.Get(url)
 	if err != nil {
 		logger.Infof("⚠️ [Bybit] Failed to get precision info for %s: %v", symbol, err)
-		return 1 // Default to integer
+		return 1 // 默认为整数
 	}
 	defer resp.Body.Close()
 
@@ -136,7 +136,7 @@ func (t *BybitTrader) getQtyStep(symbol string) float64 {
 		qtyStep = 1
 	}
 
-	// Cache result
+	// 缓存结果
 	t.qtyStepCacheMutex.Lock()
 	t.qtyStepCache[symbol] = qtyStep
 	t.qtyStepCacheMutex.Unlock()
@@ -146,15 +146,15 @@ func (t *BybitTrader) getQtyStep(symbol string) float64 {
 	return qtyStep
 }
 
-// FormatQuantity formats quantity
+// FormatQuantity 格式化数量
 func (t *BybitTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
-	// Get qtyStep for this symbol
+	// 获取此 symbol 的 qtyStep
 	qtyStep := t.getQtyStep(symbol)
 
-	// Align quantity according to qtyStep (round down to nearest step)
+	// 根据 qtyStep 对齐数量（向下舍入到最近步长）
 	alignedQty := math.Floor(quantity/qtyStep) * qtyStep
 
-	// Calculate required decimal places
+	// 计算所需小数位数
 	decimals := 0
 	if qtyStep < 1 {
 		stepStr := strconv.FormatFloat(qtyStep, 'f', -1, 64)
@@ -170,7 +170,7 @@ func (t *BybitTrader) FormatQuantity(symbol string, quantity float64) (string, e
 	return formatted, nil
 }
 
-// Helper methods
+// 辅助方法
 
 func (t *BybitTrader) clearCache() {
 	t.balanceCacheMutex.Lock()
@@ -200,7 +200,7 @@ func (t *BybitTrader) parseOrderResult(result *bybit.ServerResponse) (map[string
 	}, nil
 }
 
-// Preserve the venue-rounded submitted size for later fill reconciliation.
+// 保留按交易所规则舍入后的提交数量，供后续成交对账。
 func (t *BybitTrader) parseOpenOrderResult(result *bybit.ServerResponse, rawQuantity string) (map[string]any, error) {
 	mapped, err := t.parseOrderResult(result)
 	if err != nil {

@@ -17,7 +17,7 @@ func TestOptionsWithDeepSeekClient(t *testing.T) {
 
 	dsClient := client.(*DeepSeekClient)
 
-	// Verify DeepSeek default values
+	// 验证 DeepSeek 默认值
 	if dsClient.Provider != mcp.ProviderDeepSeek {
 		t.Error("Provider should be DeepSeek")
 	}
@@ -30,7 +30,7 @@ func TestOptionsWithDeepSeekClient(t *testing.T) {
 		t.Error("Model should be DeepSeek default")
 	}
 
-	// Verify custom options
+	// 验证自定义选项
 	if dsClient.APIKey != "sk-deepseek-key" {
 		t.Error("APIKey should be set from options")
 	}
@@ -55,7 +55,7 @@ func TestOptionsWithQwenClient(t *testing.T) {
 
 	qwenClient := client.(*QwenClient)
 
-	// Verify Qwen default values
+	// 验证 Qwen 默认值
 	if qwenClient.Provider != mcp.ProviderQwen {
 		t.Error("Provider should be Qwen")
 	}
@@ -68,7 +68,7 @@ func TestOptionsWithQwenClient(t *testing.T) {
 		t.Error("Model should be Qwen default")
 	}
 
-	// Verify custom options
+	// 验证自定义选项
 	if qwenClient.APIKey != "sk-qwen-key" {
 		t.Error("APIKey should be set from options")
 	}

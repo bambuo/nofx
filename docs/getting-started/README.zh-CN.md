@@ -11,7 +11,7 @@
 **适合：** 初学者、快速部署、生产环境
 
 - **中文文档：** [docker-deploy.zh-CN.md](docker-deploy.zh-CN.md)
-- **English:** [docker-deploy.en.md](docker-deploy.en.md)
+- **英文：** [docker-deploy.en.md](docker-deploy.en.md)
 
 **优势：**
 - ✅ 一键启动
@@ -33,7 +33,7 @@ cp config.json.example config.json
 ### 自定义 AI 提供商
 
 - **中文文档：** [custom-api.md](custom-api.md)
-- **English:** [custom-api.en.md](custom-api.en.md)
+- **英文：** [custom-api.en.md](custom-api.en.md)
 
 使用自定义 AI 模型或第三方 OpenAI 兼容 API：
 - 自定义 DeepSeek 端点

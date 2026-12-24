@@ -17,27 +17,27 @@ const (
 	TestnetAPIURL = "https://api.hyperliquid-testnet.xyz/info"
 )
 
-// Candle represents a single OHLCV candle from Hyperliquid
+// Candle 表示 Hyperliquid 的单根 OHLCV K 线
 type Candle struct {
-	OpenTime   int64  `json:"t"` // Open time in milliseconds
-	CloseTime  int64  `json:"T"` // Close time in milliseconds
-	Symbol     string `json:"s"` // Coin symbol
+	OpenTime   int64  `json:"t"` // 开盘时间，毫秒
+	CloseTime  int64  `json:"T"` // 收盘时间，毫秒
+	Symbol     string `json:"s"` // 币种 symbol
 	Interval   string `json:"i"` // Interval
-	Open       string `json:"o"` // Open price
-	High       string `json:"h"` // High price
-	Low        string `json:"l"` // Low price
-	Close      string `json:"c"` // Close price
-	Volume     string `json:"v"` // Volume in base unit
-	TradeCount int    `json:"n"` // Number of trades
+	Open       string `json:"o"` // 开盘价
+	High       string `json:"h"` // 最高价
+	Low        string `json:"l"` // 最低价
+	Close      string `json:"c"` // 收盘价
+	Volume     string `json:"v"` // 以基础单位计的成交量
+	TradeCount int    `json:"n"` // 成交笔数
 }
 
-// CandleRequest represents the request for candleSnapshot
+// CandleRequest 表示 candleSnapshot 请求
 type CandleRequest struct {
 	Type string            `json:"type"`
 	Req  CandleRequestBody `json:"req"`
 }
 
-// CandleRequestBody represents the body of candleSnapshot request
+// CandleRequestBody 表示 candleSnapshot 请求体
 type CandleRequestBody struct {
 	Coin      string `json:"coin"`
 	Interval  string `json:"interval"`
@@ -45,13 +45,13 @@ type CandleRequestBody struct {
 	EndTime   int64  `json:"endTime"`
 }
 
-// Client is the Hyperliquid API client
+// Client 是 Hyperliquid API 客户端
 type Client struct {
 	apiURL string
 	client *http.Client
 }
 
-// NewClient creates a new Hyperliquid client for mainnet
+// NewClient 创建主网 Hyperliquid 客户端
 func NewClient() *Client {
 	return &Client{
 		apiURL: MainnetAPIURL,
@@ -61,7 +61,7 @@ func NewClient() *Client {
 	}
 }
 
-// NewTestnetClient creates a new Hyperliquid client for testnet
+// NewTestnetClient 创建测试网 Hyperliquid 客户端
 func NewTestnetClient() *Client {
 	return &Client{
 		apiURL: TestnetAPIURL,
@@ -71,23 +71,23 @@ func NewTestnetClient() *Client {
 	}
 }
 
-// GetCandles fetches historical candlestick data for a symbol
-// coin: symbol name (e.g., "BTC", "TSLA", "AAPL", "xyz:TSLA")
-// interval: "1m", "5m", "15m", "1h", "4h", "1d"
-// limit: number of candles to fetch (max 5000)
+// GetCandles 获取 symbol 的历史 K 线数据
+// coin：symbol 名称（例如 "BTC"、"TSLA"、"AAPL"、"xyz:TSLA"）
+// interval 取值："1m"、"5m"、"15m"、"1h"、"4h"、"1d"
+// limit：要获取的 K 线数量（最多 5000）
 func (c *Client) GetCandles(ctx context.Context, coin string, interval string, limit int) ([]Candle, error) {
-	// Format coin name for API (stock perps need xyz: prefix)
+	// 格式化 API 使用的币种名称（股票永续合约需要 xyz: 前缀）
 	coin = FormatCoinForAPI(coin)
 
-	// Calculate time range based on interval and limit
+	// 根据 interval 和 limit 计算时间范围
 	now := time.Now()
 	endTime := now.UnixMilli()
 
-	// Calculate start time based on interval
+	// 根据 interval 计算开始时间
 	intervalDuration := getIntervalDuration(interval)
 	startTime := now.Add(-intervalDuration * time.Duration(limit)).UnixMilli()
 
-	// Build request
+	// 构建请求
 	reqBody := CandleRequest{
 		Type: "candleSnapshot",
 		Req: CandleRequestBody{
@@ -103,32 +103,32 @@ func (c *Client) GetCandles(ctx context.Context, coin string, interval string, l
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	// Create request
+	// 创建请求
 	req, err := http.NewRequestWithContext(ctx, "POST", c.apiURL, bytes.NewBuffer(jsonBody))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	// Execute request
+	// 执行请求
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute request: %w", err)
 	}
 	defer resp.Body.Close()
 
-	// Read response
+	// 读取响应
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
-	// Check status code
+	// 检查状态码
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("hyperliquid API error (status %d): %s", resp.StatusCode, string(body))
 	}
 
-	// Parse response
+	// 解析响应
 	var candles []Candle
 	if err := json.Unmarshal(body, &candles); err != nil {
 		return nil, fmt.Errorf("failed to parse response: %w (body: %s)", err, string(body))
@@ -137,17 +137,17 @@ func (c *Client) GetCandles(ctx context.Context, coin string, interval string, l
 	return candles, nil
 }
 
-// GetAllMids fetches current mid prices for all assets (default perp dex)
+// GetAllMids 获取所有资产的当前中间价（默认 perp dex）
 func (c *Client) GetAllMids(ctx context.Context) (map[string]string, error) {
 	return c.GetAllMidsWithDex(ctx, "")
 }
 
-// GetAllMidsXYZ fetches current mid prices for xyz dex (stocks, forex, commodities)
+// GetAllMidsXYZ 获取 xyz dex（股票、外汇、商品）的当前中间价
 func (c *Client) GetAllMidsXYZ(ctx context.Context) (map[string]string, error) {
 	return c.GetAllMidsWithDex(ctx, XYZDex)
 }
 
-// GetAllMidsWithDex fetches current mid prices for a specific dex
+// GetAllMidsWithDex 获取指定 dex 的当前中间价
 func (c *Client) GetAllMidsWithDex(ctx context.Context, dex string) (map[string]string, error) {
 	reqBody := map[string]string{"type": "allMids"}
 	if dex != "" {
@@ -187,7 +187,7 @@ func (c *Client) GetAllMidsWithDex(ctx context.Context, dex string) (map[string]
 	return mids, nil
 }
 
-// GetMeta fetches metadata for all perpetual assets
+// GetMeta 获取所有永续资产的元数据
 func (c *Client) GetMeta(ctx context.Context) (*Meta, error) {
 	reqBody := map[string]string{"type": "meta"}
 	jsonBody, err := json.Marshal(reqBody)
@@ -224,33 +224,33 @@ func (c *Client) GetMeta(ctx context.Context) (*Meta, error) {
 	return &meta, nil
 }
 
-// Meta represents the metadata response
+// Meta 表示元数据响应
 type Meta struct {
 	Universe []AssetInfo `json:"universe"`
 }
 
-// AssetInfo represents information about a single asset
+// AssetInfo 表示单个资产的信息
 type AssetInfo struct {
 	Name        string `json:"name"`
 	SzDecimals  int    `json:"szDecimals"`
 	MaxLeverage int    `json:"maxLeverage"`
 }
 
-// NormalizeCoin normalizes coin name for Hyperliquid API
+// NormalizeCoin 为 Hyperliquid API 规范化币种名称
 // Examples:
-//   - "BTCUSDT" -> "BTC"
-//   - "TSLA-USDC" -> "TSLA"
-//   - "TESLA-USDC" -> "TSLA"
-//   - "SAMSUNG-USDC" -> "SMSN"
-//   - "xyz:TSLA" -> "TSLA"
-//   - "BTC" -> "BTC"
+//   - "BTCUSDT" 转为 "BTC"
+//   - "TSLA-USDC" 转为 "TSLA"
+//   - "TESLA-USDC" 转为 "TSLA"
+//   - "SAMSUNG-USDC" 转为 "SMSN"
+//   - "xyz:TSLA" 转为 "TSLA"
+//   - "BTC" 保持 "BTC"
 func NormalizeCoin(symbol string) string {
 	return NormalizeCoinBase(symbol)
 }
 
-// XYZDisplayNameToCoin maps user-facing product labels back to Hyperliquid xyz coin names.
-// Hyperliquid routes candles/orders by short names (for example xyz:SMSN), while NOFX
-// shows full names (for example SAMSUNG-USDC) in the UI.
+// XYZDisplayNameToCoin 将面向用户的产品标签映射回 Hyperliquid xyz 币种名称。
+// Hyperliquid 按短名称（例如 xyz:SMSN）路由 K 线与订单，而 NOFX
+// 在 UI 中显示完整名称（例如 SAMSUNG-USDC）。
 var XYZDisplayNameToCoin = map[string]string{
 	"TESLA":             "TSLA",
 	"NVIDIA":            "NVDA",
@@ -342,13 +342,13 @@ func NormalizeXYZAlias(base string) string {
 	return base
 }
 
-// MapTimeframe maps common timeframe strings to Hyperliquid format
+// MapTimeframe 将通用时间周期字符串映射为 Hyperliquid 格式
 func MapTimeframe(interval string) string {
 	switch interval {
 	case "1m":
 		return "1m"
 	case "3m":
-		return "5m" // Hyperliquid doesn't have 3m, use 5m
+		return "5m" // Hyperliquid 不支持 3m，改用 5m
 	case "5m":
 		return "5m"
 	case "15m":
@@ -358,11 +358,11 @@ func MapTimeframe(interval string) string {
 	case "1h":
 		return "1h"
 	case "2h":
-		return "1h" // Hyperliquid doesn't have 2h, use 1h
+		return "1h" // Hyperliquid 不支持 2h，改用 1h
 	case "4h":
 		return "4h"
 	case "6h":
-		return "4h" // Hyperliquid doesn't have 6h, use 4h
+		return "4h" // Hyperliquid 不支持 6h，改用 4h
 	case "8h":
 		return "8h"
 	case "12h":
@@ -370,17 +370,17 @@ func MapTimeframe(interval string) string {
 	case "1d":
 		return "1d"
 	case "3d":
-		return "1d" // Hyperliquid doesn't have 3d, use 1d
+		return "1d" // Hyperliquid 不支持 3d，改用 1d
 	case "1w":
 		return "1w"
 	case "1M":
 		return "1M"
 	default:
-		return "5m" // Default to 5 minutes
+		return "5m" // 默认使用 5 分钟
 	}
 }
 
-// getIntervalDuration returns the duration for a given interval
+// getIntervalDuration 返回给定 interval 的时长
 func getIntervalDuration(interval string) time.Duration {
 	switch interval {
 	case "1m":
@@ -410,11 +410,11 @@ func getIntervalDuration(interval string) time.Duration {
 	}
 }
 
-// XYZ Dex name for stock perps, forex, and commodities
+// 用于股票永续合约、外汇和商品的 XYZ Dex 名称
 const XYZDex = "xyz"
 
-// Stock perps symbols available on Hyperliquid xyz dex
-// Use xyz:SYMBOL format when calling the API
+// Hyperliquid xyz dex 上可用的股票永续合约 symbol
+// 调用 API 时使用 xyz:SYMBOL 格式
 var StockPerpsSymbols = []string{
 	"TSLA",  // Tesla
 	"AAPL",  // Apple
@@ -435,13 +435,13 @@ var StockPerpsSymbols = []string{
 	"MU",    // Micron
 	"RIVN",  // Rivian
 	"COST",  // Costco
-	"LLY",   // Eli Lilly
-	"CRCL",  // Circle (new)
-	"SKHX",  // Skyward (new)
-	"SNDK",  // Sandisk (new)
+	"LLY",   // 礼来（Eli Lilly）
+	"CRCL",  // Circle（新增）
+	"SKHX",  // Skyward（新增）
+	"SNDK",  // SanDisk（新增）
 }
 
-// Forex and commodities on xyz dex
+// xyz dex 上的外汇和商品
 var XYZOtherSymbols = []string{
 	"GOLD",   // Gold
 	"SILVER", // Silver
@@ -450,37 +450,37 @@ var XYZOtherSymbols = []string{
 	"XYZ100", // Index
 }
 
-// IsStockPerp checks if a symbol is a stock perpetual
+// IsStockPerp 检查 symbol 是否为股票永续合约
 func IsStockPerp(symbol string) bool {
 	coin := NormalizeCoinBase(symbol)
 	return slices.Contains(StockPerpsSymbols, coin)
 }
 
-// IsXYZAsset checks if a symbol is on the xyz dex (stocks, forex, commodities).
+// IsXYZAsset 检查 symbol 是否位于 xyz dex（股票、外汇、商品）。
 //
-// Detection is suffix-driven first, hardcoded-list second:
-//  1. `xyz:` prefix or `-USDC` suffix are unambiguous Hyperliquid signals —
-//     the only place those tokens originate is the Hyperliquid USDC board.
-//     This unblocks newly-listed stock perpetuals (QNT, ARM, ...) without
-//     requiring a code change every time Hyperliquid adds a ticker.
-//  2. Bare bases (e.g. "QNT" with no qualifying suffix) still fall back to
-//     the hardcoded StockPerpsSymbols / XYZOtherSymbols / display alias lists
-//     so callers passing pre-normalized base symbols continue to work.
+// 检测优先依据后缀，其次依据硬编码列表：
+//  1. `xyz:` 前缀或 `-USDC` 后缀是明确的 Hyperliquid 信号 ——
+//     这些标记只来源于 Hyperliquid USDC 列表。
+//     这让新上市的股票永续合约（QNT、ARM 等）无需在每次
+//     Hyperliquid 新增代码时修改程序。
+//  2. 不含限定后缀的基础符号（例如 "QNT"）仍回退到
+//     硬编码的 StockPerpsSymbols / XYZOtherSymbols / 显示别名列表，
+//     使传入预先规范化基础 symbol 的调用方继续正常工作。
 func IsXYZAsset(symbol string) bool {
 	trimmed := strings.ToUpper(strings.TrimSpace(symbol))
 	if strings.HasPrefix(strings.ToLower(trimmed), "xyz:") || strings.HasSuffix(trimmed, "-USDC") {
 		return true
 	}
 	coin := NormalizeCoinBase(symbol)
-	// Check stock perps
+	// 检查股票永续合约
 	if slices.Contains(StockPerpsSymbols, coin) {
 		return true
 	}
-	// Check other xyz assets
+	// 检查其他 xyz 资产
 	if slices.Contains(XYZOtherSymbols, coin) {
 		return true
 	}
-	// Check newer xyz assets that are represented by full display-name aliases in NOFX.
+	// 检查 NOFX 中以完整显示名别名表示的新 xyz 资产。
 	for _, s := range XYZDisplayNameToCoin {
 		if s == coin {
 			return true
@@ -489,39 +489,39 @@ func IsXYZAsset(symbol string) bool {
 	return false
 }
 
-// NormalizeCoinBase removes common suffixes to get base symbol
+// NormalizeCoinBase 移除常见后缀以获取基础 symbol
 func NormalizeCoinBase(symbol string) string {
 	symbol = strings.ToUpper(strings.TrimSpace(symbol))
 	hasXYZPrefix := strings.HasPrefix(symbol, "XYZ:")
-	// Remove xyz: prefix if present
+	// 如存在则移除 xyz: 前缀
 	if hasXYZPrefix {
 		return NormalizeXYZAlias(strings.TrimPrefix(symbol, "XYZ:"))
 	}
-	// Remove -USDC suffix
+	// 移除 -USDC 后缀
 	if before, ok := strings.CutSuffix(symbol, "-USDC"); ok {
 		return NormalizeXYZAlias(before)
 	}
-	// Remove USDT suffix
+	// 移除 USDT 后缀
 	if before, ok := strings.CutSuffix(symbol, "USDT"); ok {
 		return before
 	}
-	// Remove USD suffix
+	// 移除 USD 后缀
 	if before, ok := strings.CutSuffix(symbol, "USD"); ok {
 		return before
 	}
 	return NormalizeXYZAlias(symbol)
 }
 
-// FormatCoinForAPI formats the coin name for Hyperliquid API.
-// Stock perps need xyz:SYMBOL format, crypto uses plain symbol.
+// FormatCoinForAPI 为 Hyperliquid API 格式化币种名称。
+// 股票永续合约需要 xyz:SYMBOL 格式，加密货币使用普通 symbol。
 //
-// Decision order:
-//  1. `xyz:` prefix OR `-USDC` suffix on the original input ⇒ xyz asset
-//     (these tokens are Hyperliquid-specific, so the answer is unambiguous
-//     regardless of whether the base symbol appears in our hardcoded lists).
-//  2. After stripping suffixes, if the bare base matches a known xyz asset
-//     (stock perps, forex, commodities, display aliases) ⇒ also xyz.
-//  3. Otherwise crypto.
+// 判断顺序：
+//  1. 原始输入带 `xyz:` 前缀或 `-USDC` 后缀 ⇒ xyz 资产
+//     （这些标记为 Hyperliquid 特有，因此无论基础 symbol 是否出现在
+//     硬编码列表中，结论都明确无疑）。
+//  2. 去除后缀后，如果基础符号匹配已知 xyz 资产
+//     （股票永续合约、外汇、商品、显示别名）⇒ 也属于 xyz。
+//  3. 否则视为加密货币。
 func FormatCoinForAPI(symbol string) string {
 	trimmed := strings.TrimSpace(symbol)
 	upper := strings.ToUpper(trimmed)

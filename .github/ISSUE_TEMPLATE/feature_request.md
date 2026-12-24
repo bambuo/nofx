@@ -1,27 +1,34 @@
 ---
-name: Feature Request
-about: Suggest a new feature for NOFX
-title: '[FEATURE] '
+name: 功能建议
+about: 为 NOFX 提出新功能建议
+title: '[需求] '
 labels: enhancement
 assignees: ''
 ---
 
-## 📋 Feature Description
-<!-- A clear and concise description of what you want to happen -->
+## 📋 功能描述
 
-## 🎯 Problem to Solve
-<!-- What problem does this feature solve? -->
+<!-- 清晰简洁地说明希望实现的行为 -->
 
-## 💡 Proposed Solution
-<!-- How should this feature work? -->
+## 🎯 要解决的问题
 
-## 🔧 Technical Details
-<!-- Any technical considerations or implementation ideas -->
+<!-- 该功能用于解决什么问题？ -->
 
-## ✅ Acceptance Criteria
-<!-- What needs to be done for this feature to be considered complete? -->
-- [ ] Item 1
-- [ ] Item 2
+## 💡 建议方案
 
-## 📚 Additional Context
-<!-- Add any other context, screenshots, or references about the feature request here -->
+<!-- 该功能应如何工作？ -->
+
+## 🔧 技术细节
+
+<!-- 可选：技术约束、接口设计或实现思路 -->
+
+## ✅ 验收标准
+
+<!-- 满足哪些条件可认为功能完成？ -->
+
+- [ ] 条件一
+- [ ] 条件二
+
+## 📚 补充信息
+
+<!-- 添加相关截图、链接或其他背景信息 -->

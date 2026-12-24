@@ -1,174 +1,176 @@
-NOFX Terms of Service
+NOFX 用户协议（服务条款）
 
-Last Updated: November 7, 2025
+最后更新时间：2025.11.07
 
-1. Introduction and Acceptance of Terms
+**语言声明：本中文版本文档仅为方便海外华人社区阅读而提供，不代表本软件面向中国大陆、香港、澳门或台湾地区用户开放。如您位于上述地区，请勿使用本软件。**
 
+一、 引言与条款接受
 
-A. Agreement
 
-These Terms of Service (the "Agreement" or "Terms") constitute a legally binding agreement between you (the "User" or "you") and NOFX ("we," "our," or "NOFX").
+A. 协议
 
-B. Scope
+本用户协议（以下简称“协议”或“条款”）是您（以下简称“您”或“用户”）与 NOFX（以下简称“我们”或“NOFX”）之间具有法律约束力的协议。
 
-These Terms govern your access to and use of the website nofxai.com (the "Website"), as well as your download, installation, and use of the NOFX AI Trading Operating System (the "Software").
+B. 范围
 
-C. Acceptance of Terms
+本协议管辖您对 nofxai.com 网站（以下简称“网站”）的访问和使用，以及对 NOFX AI 交易操作系统（以下简称“软件”）的下载、安装和使用。
 
-By accessing the Website or downloading, installing, or using the Software in any manner, you acknowledge that you have read, understood, and agree to be bound by these Terms. If you do not agree to these Terms, you must immediately cease accessing the Website and using the Software.
+C. 接受条款
 
-D. Age Requirement
+通过访问“网站”，或下载、安装或以任何方式使用“软件”，即表示您已阅读、理解并同意受本“条款”的约束。 如果您不同意这些“条款”，您必须立即停止访问“网站”和使用“软件”。
 
-You must be at least 18 years old, or have reached the age of majority in your jurisdiction, to use the Website and Software.
+D. 年龄要求
 
-E. Geographic Restrictions
+您必须年满18岁，或在您的司法管辖区内达到法定成年年龄，才能使用"网站"和"软件"。
 
-The Software and Website are not available to users in the following regions:
-- The People's Republic of China (including Hong Kong Special Administrative Region, Macau Special Administrative Region, and Taiwan)
-- The United States of America and its territories
-- Democratic People's Republic of Korea (North Korea)
-- Islamic Republic of Iran
-- Syrian Arab Republic
-- Republic of Cuba
-- Crimea Region
-- Russian Federation
-- Republic of the Union of Myanmar
+E. 地区限制
 
-If you are located in any of the restricted regions listed above, do not download, install, or use this Software, and do not access this Website. By accessing the Website or using the Software, you represent and warrant that you are not located in any of the restricted regions listed above and are not subject to the laws of such regions.
+本"软件"和"网站"不面向以下地区的用户开放：
+- 中华人民共和国（含香港特别行政区、澳门特别行政区、台湾地区）
+- 美利坚合众国及其属地
+- 朝鲜民主主义人民共和国
+- 伊朗伊斯兰共和国
+- 叙利亚阿拉伯共和国
+- 古巴共和国
+- 克里米亚地区
+- 俄罗斯联邦
+- 缅甸联邦共和国
 
-F. Usage Restrictions
+如您位于上述受限地区，请勿下载、安装或使用本"软件"，亦请勿访问本"网站"。通过访问"网站"或使用"软件"，即表示您声明并保证您并非位于上述受限地区，且不受上述地区法律管辖。
 
-This Software is provided solely for educational and research purposes, intended to help users learn and research the principles and technologies of AI trading systems. This Software does not constitute any form of investment advice, financial advice, or trading advice. Users shall not use this Software for actual financial trading or investment activities.
+F. 用途限制
 
-2. Software License and Service Model
+本"软件"仅供教育和研究目的使用，旨在帮助用户学习和研究人工智能交易系统的原理与技术。本"软件"不构成任何形式的投资建议、财务建议或交易建议。用户不得将本"软件"用于实际的金融交易或投资活动。
 
+二、 软件许可和服务模式
 
-A. Website
 
-We grant you a limited, non-exclusive, non-transferable, revocable license to access and use the Website for informational purposes.
+A. 网站
 
-B. Software (Self-Hosted)
+我们授予您有限的、非排他性的、不可转让的、可撤销的许可，允许您出于信息目的访问和使用“网站”。
 
-AGPL-3.0 License: We expressly inform you that the source code of the NOFX Software is provided to you under the GNU Affero General Public License v3.0 (AGPL-3.0) (the "AGPL-3.0").
-Nature of Terms: This Agreement does not modify, supersede, or limit your rights under AGPL-3.0. AGPL-3.0 is your software license. This Agreement is a service agreement that governs your use of our entire service ecosystem (including the Website and Software usage) and establishes key responsibilities and disclaimers described below that are not covered by AGPL-3.0.
+B. 软件（自托管）
 
-3. Critical Risk Acknowledgment (Financial)
+AGPL-3.0 许可：我们明确告知您，NOFX“软件”的源代码是根据 GNU Affero General Public License v3.0 (AGPL-3.0) 许可（以下简称“AGPL-3.0”）向您提供的。
+条款的性质：本“协议”不会修改、取代或限制您根据 AGPL-3.0 享有的权利。AGPL-3.0 是您的软件许可。本“协议”是一份服务协议，它管辖您对我们整个服务生态（包括“网站”和“软件”使用）的使用行为，并确立了下文所述的、AGPL-3.0 未涵盖的关键责任和免责声明。
 
-This section relates to your material interests. Please read carefully. All terms in this section are presented in prominent capital letters to ensure their legal significance.
+三、 关键风险确认（财务）
 
-A. No Financial or Investment Advice:
-THE WEBSITE AND SOFTWARE ARE PROVIDED SOLELY AS TECHNICAL TOOLS. WE ARE NOT A FINANCIAL INSTITUTION, BROKER, FINANCIAL ADVISOR, OR INVESTMENT ADVISOR. NOTHING PROVIDED BY THIS SERVICE, INCLUDING ANY CONTENT, FUNCTIONALITY, OR AI OUTPUT, CONSTITUTES FINANCIAL, INVESTMENT, LEGAL, TAX, OR TRADING ADVICE.
-B. Extreme Risk of Financial Loss:
-YOU ACKNOWLEDGE AND AGREE THAT TRADING CRYPTOCURRENCIES AND OTHER FINANCIAL ASSETS IS HIGHLY VOLATILE, SPECULATIVE, AND CARRIES INHERENT RISKS. THE USE OF AUTOMATED, ALGORITHMIC, AND AI-DRIVEN TRADING SYSTEMS (SUCH AS THIS SOFTWARE) INVOLVES SIGNIFICANT AND UNIQUE RISKS AND MAY RESULT IN SUBSTANTIAL OR TOTAL FINANCIAL LOSS.
-C. No Guarantee of Profit or Performance:
-WE MAKE NO EXPRESS OR IMPLIED WARRANTIES, REPRESENTATIONS, OR GUARANTEES REGARDING THE PERFORMANCE, PROFITABILITY, OR ACCURACY OF ANY TRADING SIGNALS GENERATED BY THE SOFTWARE. PAST PERFORMANCE OF ANY AI MODEL OR TRADING STRATEGY DOES NOT IN ANY WAY REPRESENT OR GUARANTEE FUTURE RESULTS.
-D. User's Complete Responsibility:
-YOU BEAR COMPLETE AND SOLE RESPONSIBILITY FOR ALL YOUR TRADING DECISIONS, ORDERS, EXECUTIONS, AND ULTIMATE RESULTS. ALL TRADES EXECUTED THROUGH THE SOFTWARE ARE DEEMED TO BE BASED ON YOUR AUTONOMOUS DECISIONS AND RISK TOLERANCE, AND ARE AT YOUR OWN RISK.
+本节内容关乎您的重大利益。请仔细阅读。本节中的所有条款均以醒目的大写字体呈现，以确保其法律上的显著性。
 
-4. Critical Risk Acknowledgment (Artificial Intelligence and Software)
+A. 无财务或投资建议：
+“网站”和“软件”仅作为技术工具提供。我们不是金融机构、经纪人、财务顾问或投资顾问。本服务提供的任何内容、功能或 AI 输出均不构成财务、投资、法律、税务或交易建议。
+B. 极端的财务损失风险：
+您承认并同意，交易加密货币和其他金融资产具有高度波动性、投机性，并伴随固有风险。使用自动化、算法化和人工智能驱动的交易系统（如本“软件”）涉及重大的、独特的风险，并可能导致重大的乃至全部的财务损失。
+C. 不保证盈利或性能：
+我们对“软件”的性能、盈利能力或其生成的任何交易信号的准确性不作任何明示或暗示的保证、陈述或担保。任何 AI 模型或交易策略的过往表现绝不代表或保证未来的结果。
+D. 用户的全部责任：
+您对您的所有交易决策、订单、执行及最终结果负有全部和唯一的责任。通过“软件”执行的所有交易均被视为是基于您的自主决定和风险偏好，并由您自行承担风险。
 
-This section also relates to your material interests and is presented in capital letters.
-A. "AS IS" and "AS AVAILABLE" Disclaimer:
-THE WEBSITE AND SOFTWARE ARE PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED. WE DO NOT GUARANTEE THAT THE SERVICE WILL BE UNINTERRUPTED, ACCURATE, ERROR-FREE, SECURE, OR FREE FROM VIRUSES OR OTHER HARMFUL COMPONENTS.
-B. AI Output and "Hallucination" Disclaimer:
-GIVEN THAT THE CORE FUNCTIONALITY OF THIS SOFTWARE RELIES ON THIRD-PARTY AI MODELS, YOU MUST UNDERSTAND AND ACCEPT THE INHERENT LIMITATIONS OF AI TECHNOLOGY. AI OUTPUTS (INCLUDING AI AGENT DECISIONS) ARE EMERGING TECHNOLOGY, AND THEIR LEGAL LIABILITY REMAINS UNCLEAR.
-YOU HEREBY ACKNOWLEDGE AND AGREE THAT:
-AI Output May Be Defective: AI MODELS AND OUTPUTS INTEGRATED OR GENERATED BY THE SOFTWARE MAY CONTAIN ERRORS, INACCURACIES, OMISSIONS, BIASES, OR PRODUCE WHAT IS KNOWN AS "HALLUCINATIONS" - COMPLETELY FALSE OR FABRICATED INFORMATION.
-You Bear All Risk: YOU AGREE THAT ANY USE OR RELIANCE ON AI-GENERATED OUTPUT (INCLUDING ANY TRADING DECISIONS) IS AT YOUR SOLE RISK.
-Not a Substitute for Professional Advice: YOU MUST NOT TREAT AI OUTPUT AS THE SOLE SOURCE OF TRUTH, FACTUAL INFORMATION, OR AS A SUBSTITUTE FOR PROFESSIONAL FINANCIAL ADVICE.
-C. User's Ultimate Responsibility:
-YOU AGREE TO BEAR ULTIMATE RESPONSIBILITY FOR ALL ACTIONS TAKEN BASED ON AI OUTPUT. YOU MUST CONDUCT YOUR OWN DUE DILIGENCE AND VERIFY THE ACCURACY OF INFORMATION BEFORE EXECUTING ANY TRADES SUGGESTED BY AI.
+四、 关键风险确认（人工智能与软件）
 
-5. User Obligations and Security Responsibilities
+本节内容同样关乎您的重大利益，并以大写字体呈现。
+A. "按原样"和"按可用"的免责声明：
+“网站”和“软件”均“按原样”(AS IS) 和“按可用”(AS AVAILABLE) 形式提供，不附带任何形式的明示或暗示的保证。我们不保证服务将是不间断的、准确的、无错误的、安全的，或没有病毒或其他有害组件。
+B. AI 输出和"幻觉"免责声明：
+鉴于本“软件”的核心功能依赖于第三方 AI 模型，您必须理解并接受 AI 技术的固有局限性。AI 输出（包括 AI 代理决策）是新生技术，其法律责任尚不明确。
+您特此承认并同意：
+AI 输出可能存在缺陷： 由“软件”集成或生成的 AI 模型和输出可能包含错误、不准确性、遗漏、偏见，或产生被称为“幻觉”(HALLUCINATIONS) 的完全错误或虚构的信息。
+您自行承担全部风险： 您同意，您对 AI 生成输出（包括任何交易决策）的任何使用或依赖，均由您自行承担全部风险。
+不能替代专业建议： 您不得将 AI 输出视为唯一的真相来源、事实信息，或将其作为专业财务建议的替代品。
+C. 用户的最终责任：
+您同意对基于 AI 输出所采取的所有行动承担最终责任。您必须在执行 AI 建议的任何交易之前，自行进行尽职调查并验证信息的准确性。
 
+五、 用户义务和安全责任
 
-A. Complete Responsibility for API Keys and Private Keys
 
-This is one of the most critical terms of this Agreement, relating to the core functionality of the Software.
-YOU ACKNOWLEDGE AND AGREE THAT YOU BEAR EXCLUSIVE, SOLE, AND COMPLETE RESPONSIBILITY FOR PROTECTING, PRESERVING, SECURING, AND BACKING UP ALL API KEYS, SECRET KEYS, WALLET ADDRESSES, PRIVATE KEYS, AND ANY SEED PHRASES ("SECRET PHRASE") USED WITH THE SOFTWARE. YOU MUST MAINTAIN ADEQUATE SECURITY AND CONTROL OVER THESE CREDENTIALS.
+A. 对 API 密钥和私钥的全部责任
 
-B. Non-Custodial Acknowledgment
+这是本协议最关键的条款之一，涉及“软件”的核心功能。
+您承认并同意，您对保护、保存、安全和备份您用于“软件”的所有 API 密钥、密钥 (SECRET KEYS)、钱包地址、私钥 (PRIVATE KEYS) 以及任何助记词 ("SECRET PHRASE") 负有排他性的、唯一的全部责任。您必须对这些凭证保持充分的安全和控制。
 
-YOU ACKNOWLEDGE AND AGREE THAT WE (NOFX) ARE A NON-CUSTODIAL SOFTWARE PROVIDER. WE NEVER COLLECT, STORE, RECEIVE, OR IN ANY WAY ACCESS YOUR API KEYS, PRIVATE KEYS, OR SEED PHRASES. WE WILL NEVER REQUEST THAT YOU SHARE THESE CREDENTIALS.
-CONSEQUENTLY, WE HAVE NO ABILITY TO ACCESS YOUR FUNDS, RECOVER YOUR LOST KEYS, OR CANCEL OR REVERSE ANY TRANSACTIONS. YOU BEAR COMPLETE RESPONSIBILITY FOR ANY AND ALL LOSSES RESULTING FROM THE LOSS, THEFT, OR COMPROMISE OF YOUR KEYS (WHETHER API KEYS OR PRIVATE KEYS).
+B. 非托管确认
 
-C. User-Managed Encryption
+您承认并同意，我们 (NOFX) 是一个非托管软件提供商。我们绝不会收集、存储、接收或以任何方式访问您的 API 密钥、私钥或助记词。我们绝不会要求您分享这些凭证。
+因此，我们没有能力访问您的资金、恢复您丢失的密钥、撤销或逆转任何交易。因您的密钥（无论是 API 密钥还是私钥）丢失、被盗或泄露而导致的任何及所有损失，均由您自行承担全部责任。
 
-YOU ACKNOWLEDGE THAT IN YOUR SELF-HOSTED INSTANCE, YOU ARE RESPONSIBLE FOR ENCRYPTING YOUR KEYS AND CREDENTIALS IN ALL STORAGE AND COMMUNICATIONS. ANY ENCRYPTION FUNCTIONALITY PROVIDED IN THE SOFTWARE IS PROVIDED "AS IS" WITHOUT ANY SECURITY GUARANTEES.
+C. 用户管理的加密
 
-D. Third-Party Terms
+您承认，在您的自托管实例中，您有责任在所有存储和通信中加密您的密钥和凭证。“软件”中提供的任何加密功能均“按原样”提供，不含任何安全保证。
 
-WHEN USING THE SOFTWARE TO CONNECT TO ANY THIRD-PARTY SERVICES (SUCH AS BINANCE, HYPERLIQUID, DEEPSEEK, QWEN, ETC.), YOU ARE RESPONSIBLE FOR COMPLYING WITH ALL TERMS OF SERVICE, FEE POLICIES, AND USAGE RULES OF SUCH THIRD-PARTY SERVICES.
+D. 第三方条款
 
-6. Acceptable Use Policy (AUP)
+您在使用“软件”连接到任何第三方服务（例如 Binance, Hyperliquid, DeepSeek, Qwen 等）时，您有责任遵守该等第三方服务的所有服务条款、费用政策和使用规则。
 
-YOU AGREE NOT TO USE THE WEBSITE OR SOFTWARE FOR ANY ILLEGAL PURPOSES OR PURPOSES PROHIBITED BY THESE TERMS. PROHIBITED ACTIVITIES INCLUDE (BUT ARE NOT LIMITED TO):
-Illegal Activities: Engaging in any activities that violate local, state, national, or international laws or regulations.
-System Abuse: Engaging in any "hacking," "spamming," "mail bombing," or "denial of service attacks."
-Security: Attempting to probe, scan, or test the vulnerability of the Website or related networks, or breaching security or authentication measures.
-Data Scraping: Using any automated systems (including "data scraping," "web scraping," or "bots") to extract data from the Website for commercial purposes.
-Malware: Introducing any viruses, trojans, worms, or other malicious code.
+六、 可接受使用政策 (AUP)
 
-7. Intellectual Property (IP)
+您同意不将“网站”或“软件”用于任何非法或本条款禁止的目的。禁止活动包括（但不限于）：
+非法活动：从事任何违反地方、州、国家或国际法律或法规的活动。
+系统滥用：从事任何“黑客攻击”(Hacking)、“垃圾邮件”(Spamming)、“邮件轰炸”或“拒绝服务攻击”(DoS)。
+安全：试图探测、扫描或测试“网站”或相关网络的漏洞，或破坏安全或身份验证措施。
+数据抓取：出于商业目的，使用任何自动化系统（包括“数据抓取”、“网页抓取”或“机器人”）从“网站”提取数据。
+恶意软件：引入任何病毒、木马、蠕虫或其他恶意代码。
 
+七、 知识产权 (IP)
 
-A. Website Content
 
-We and our licensors reserve all intellectual property rights in the Website and all its content (including text, graphics, logos, and visual design elements).
+A. 网站内容
 
-B. Software Intellectual Property
+我们及我们的许可方保留对“网站”及其所有内容（包括文本、图形、徽标、视觉设计元素）的所有知识产权。
 
-The Software is an open-source project. Its intellectual property rights are governed by the AGPL-3.0 license.
+B. 软件知识产权
 
-C. User Content/Feedback
+“软件”是一个开源项目。其知识产权受 AGPL-3.0 许可管辖。
 
-If you provide us with any feedback, strategies, suggestions, or contributions ("User-Generated Content"), you grant us a perpetual, irrevocable, worldwide, royalty-free license to use, host, reproduce, modify, and display such content.
+C. 用户内容/反馈
 
-8. Limitation of Liability and Indemnification
+如果您向我们提供任何反馈、策略、建议或贡献（“用户生成内容”），您即授予我们一项永久的、不可撤销的、全球范围内的、免版税的许可，允许我们使用、托管、复制、修改和展示该等内容。
 
-This section limits our legal liability and requires you to assume responsibility for damages caused by you. Please read carefully. All terms in this section are presented in prominent capital letters.
-A. Limitation of Liability:
-THIS TERM IS FORMULATED BASED ON AN ANALYSIS OF LEGAL ACTIONS FACED BY CUSTODIAL SERVICE PROVIDERS AND LEVERAGES OUR LEGAL POSITION AS A NON-CUSTODIAL, SELF-HOSTED SOFTWARE PROVIDER.
-TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, NOFX (AND ITS AFFILIATES, DIRECTORS, EMPLOYEES, OR LICENSORS) SHALL NOT BE LIABLE TO YOU UNDER ANY CIRCUMSTANCES FOR ANY INDIRECT, PUNITIVE, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR EXEMPLARY DAMAGES, INCLUDING BUT NOT LIMITED TO LOSS OF PROFITS, FUNDS, OR DATA, OR DAMAGES RESULTING FROM THEFT OR LOSS OF YOUR API KEYS OR PRIVATE KEYS, ARISING FROM:
-YOUR USE OR INABILITY TO USE THE WEBSITE OR SOFTWARE;
-ANY DEFECTS, ERRORS, VIRUSES, INACCURACIES, OR DELAYS IN THE SOFTWARE;
-ANY AI-GENERATED OUTPUT, "HALLUCINATIONS," ERRONEOUS TRADING SIGNALS, OR FAILED STRATEGIES;
-ANY UNAUTHORIZED ACCESS TO OR USE OF YOUR SELF-HOSTED INSTANCE OR ANY DEVICE WHERE YOU STORE YOUR KEYS;
-ANY AND ALL FINANCIAL LOSSES RESULTING FROM ANY TRADES EXECUTED AUTOMATICALLY OR SUGGESTED BY THE SOFTWARE.
-IF NOFX IS FOUND TO HAVE DIRECT LIABILITY TO YOU, OUR MAXIMUM AGGREGATE LIABILITY SHALL BE LIMITED TO THE GREATER OF THE FEES YOU PAID TO US IN THE TWELVE (12) MONTHS PRECEDING THE CLAIM (IF ANY) OR ONE HUNDRED DOLLARS ($100.00).
-B. Indemnification:
-YOU AGREE TO DEFEND, INDEMNIFY, AND HOLD HARMLESS NOFX AND ITS AFFILIATES FROM ANY CLAIMS, DEMANDS, ACTIONS, LOSSES, DAMAGES, LIABILITIES, COSTS, AND EXPENSES (INCLUDING REASONABLE ATTORNEYS' FEES) ARISING FROM OR IN ANY WAY RELATED TO: (A) YOUR ACCESS OR USE OF THE SOFTWARE; (B) YOUR VIOLATION OF THESE TERMS; (C) YOUR VIOLATION OF ANY THIRD-PARTY RIGHTS, INCLUDING BUT NOT LIMITED TO THE TERMS OF SERVICE OF ANY EXCHANGE OR AI PROVIDER TO WHICH YOU CONNECT; OR (D) ANY THIRD-PARTY INTELLECTUAL PROPERTY INFRINGEMENT CLAIMS ARISING FROM YOUR USE OF AI OUTPUT.
+八、 责任限制和赔偿
 
-9. Termination
+本节内容限制了我们的法律责任并要求您对因您引起的损害承担责任。请仔细阅读。本节中的所有条款均以醒目的大写字体呈现。
+A. 责任限制：
+本条款的制定基于对托管服务提供商所面临的法律诉讼的分析，并利用了我们作为非托管、自托管软件提供商的法律地位。
+在适用法律允许的最大范围内，NOFX（及其关联方、董事、员工或许可方）在任何情况下均不对您承担任何间接的、惩罚性的、偶然的、特殊的、后果性的或惩戒性的损害赔偿，包括但不限于因以下原因导致的利润、资金、数据损失，或您的 API 密钥或私钥被盗或丢失所造成的损害：
+您对“网站”或“软件”的使用或无法使用；
+“软件”中的任何缺陷、错误、病毒、不准确性或延迟；
+任何 AI 生成的输出、"幻觉"、错误的交易信号或失败的策略；
+对您的自托管实例或您存储密钥的任何设备的任何未经授权的访问或使用；
+由“软件”自动执行或建议的任何交易所导致的任何及所有财务损失。
+如果 NOFX 被裁定对您负有直接责任，则我们的最高累计赔偿责任应限于您在索赔前十二（12）个月内向我们支付的费用（如有）或一百美元（$100.00）中的较高者。
+B. 赔偿：
+您同意为 NOFX 及其关联方进行辩护、赔偿并使其免受任何索赔、要求、诉讼、损失、损害、责任、成本和费用（包括合理的律师费）的损害，这些损害源于或以任何方式关联于：(A) 您对“软件”的访问或使用；(B) 您违反本“条款”；(C) 您违反任何第三方权利，包括但不限于您所连接的任何交易所或 AI 提供商的服务条款；或 (D) 因您使用 AI 输出而引起的任何第三方知识产权侵权索赔。
 
+九、 终止
 
-A. Termination by Us
 
-WE RESERVE THE RIGHT, AT OUR SOLE DISCRETION, TO IMMEDIATELY OR UPON NOTICE SUSPEND OR TERMINATE YOUR ACCESS TO THE WEBSITE (AND ANY FUTURE HOSTED SERVICES WE MAY OFFER) IN THE EVENT YOU VIOLATE THESE TERMS OR THE ACCEPTABLE USE POLICY.
+A. 由我方终止
 
-B. Effect of Termination
+我们保留自行决定，在您违反本“条款”或“可接受使用政策”的情况下，立即或在通知后暂停或终止您访问“网站”（以及我们未来可能提供的任何托管服务）的权利。
 
-UPON TERMINATION, YOUR LICENSE TO THE SOFTWARE UNDER AGPL-3.0 (IF YOU HAVE DOWNLOADED IT) REMAINS VALID, BUT YOUR RIGHT TO USE OUR WEBSITE WILL BE REVOKED. ALL TERMS RELATED TO DISCLAIMERS, LIMITATION OF LIABILITY, INDEMNIFICATION, INTELLECTUAL PROPERTY, AND GOVERNING LAW SHALL SURVIVE TERMINATION.
+B. 终止的效力
 
-10. Modification of Terms
+终止后，您根据 AGPL-3.0 对“软件”的许可（如果您已下载）仍然有效，但您使用我们“网站”的权利将被撤销。所有与免责声明、责任限制、赔偿、知识产权和管辖法律相关的条款将在终止后继续有效。
 
-WE RESERVE THE RIGHT TO MODIFY OR REPLACE THESE TERMS AT ANY TIME AT OUR SOLE DISCRETION. UNLIKE CERTAIN "UNILATERAL MODIFICATION" CLAUSES IN THE INDUSTRY THAT MAY BE DEEMED UNENFORCEABLE, WE WILL PROVIDE NOTICE OF MATERIAL CHANGES BY POSTING THE UPDATED TERMS ON THE WEBSITE AND UPDATING THE "LAST UPDATED" DATE. YOUR CONTINUED ACCESS TO THE WEBSITE OR USE OF THE SOFTWARE AFTER SUCH CHANGES TAKE EFFECT CONSTITUTES YOUR ACCEPTANCE OF THE NEW TERMS.
+十、 条款修改
 
-11. General Terms
+我们保留自行决定随时修改或替换本“条款”的权利。与行业中某些可能被视为不可执行的“单方面修改”条款不同，我们将采取以下做法：我们将在“网站”上发布更新后的“条款”并更新“最后更新时间”日期，以此向您提供重大变更的通知。您在该等变更生效后继续访问“网站”或使用“软件”，即构成您对新“条款”的接受。
 
+十一、 一般条款
 
-A. Governing Law
 
-THIS AGREEMENT SHALL BE GOVERNED BY AND CONSTRUED IN ACCORDANCE WITH THE LAWS OF [SPECIFIED JURISDICTION], WITHOUT REGARD TO ITS CONFLICT OF LAW PRINCIPLES.
+A. 管辖法律
 
-B. Dispute Resolution
+本“协议”应受 [指定司法管辖区] 法律管辖并据其解释，不考虑其法律冲突原则。
 
-EXCEPT WHERE PROHIBITED BY APPLICABLE LAW, YOU AGREE THAT ALL DISPUTES ARISING FROM OR RELATED TO THIS AGREEMENT SHALL BE FINALLY RESOLVED THROUGH BINDING ARBITRATION CONDUCTED IN [SPECIFIED LOCATION].
+B. 争议解决
 
-C. Severability and Waiver
+除适用法律禁止外，您同意，因本“协议”引起或与本“协议”相关的所有争议，均应通过在 [指定地点] 进行的有约束力的仲裁来最终解决。
 
-IF ANY PROVISION OF THIS AGREEMENT IS FOUND TO BE ILLEGAL OR UNENFORCEABLE, THE REMAINING PROVISIONS SHALL CONTINUE IN FULL FORCE AND EFFECT. FAILURE BY A PARTY TO ENFORCE ANY RIGHT OR PROVISION OF THIS AGREEMENT SHALL NOT BE DEEMED A WAIVER OF SUCH RIGHT OR PROVISION.
+C. 可分割性与弃权
 
-D. Entire Agreement
+如果本“协议”的任何条款被认定为非法或不可执行，其余条款将继续完全有效。一方未能执行本“协议”的任何权利或条款，不应被视为对该权利或条款的放弃。
 
-THIS AGREEMENT (TOGETHER WITH THE AGPL-3.0 SOFTWARE LICENSE) CONSTITUTES THE ENTIRE AGREEMENT BETWEEN YOU AND NOFX REGARDING THE SUBJECT MATTER.
+D. 完整协议
+
+本“协议”（连同 AGPL-3.0 软件许可）构成您与 NOFX 之间关于标的物的完整协议。

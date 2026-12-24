@@ -7,50 +7,50 @@ import (
 	"golang.org/x/crypto/sha3"
 )
 
-// SymbolPrecision Symbol precision information
+// SymbolPrecision symbol 精度信息
 type SymbolPrecision struct {
 	PricePrecision    int
 	QuantityPrecision int
-	TickSize          float64 // Price tick size
-	StepSize          float64 // Quantity step size
+	TickSize          float64 // 价格最小变动单位
+	StepSize          float64 // 数量最小步长
 }
 
-// AccountBalance Account balance information (Lighter)
+// AccountBalance 账户余额信息（Lighter）
 type AccountBalance struct {
-	TotalEquity       float64 `json:"total_equity"`       // Total equity
-	AvailableBalance  float64 `json:"available_balance"`  // Available balance
-	MarginUsed        float64 `json:"margin_used"`        // Used margin
-	UnrealizedPnL     float64 `json:"unrealized_pnl"`     // Unrealized PnL
-	MaintenanceMargin float64 `json:"maintenance_margin"` // Maintenance margin
+	TotalEquity       float64 `json:"total_equity"`       // 总净值
+	AvailableBalance  float64 `json:"available_balance"`  // 可用余额
+	MarginUsed        float64 `json:"margin_used"`        // 已用保证金
+	UnrealizedPnL     float64 `json:"unrealized_pnl"`     // 未实现 PnL
+	MaintenanceMargin float64 `json:"maintenance_margin"` // 维持保证金
 }
 
-// Position Position information (Lighter)
+// Position 仓位信息（Lighter）
 type Position struct {
-	Symbol           string  `json:"symbol"`            // Trading pair
-	Side             string  `json:"side"`              // "long" or "short"
-	Size             float64 `json:"size"`              // Position size
-	EntryPrice       float64 `json:"entry_price"`       // Average entry price
-	MarkPrice        float64 `json:"mark_price"`        // Mark price
-	LiquidationPrice float64 `json:"liquidation_price"` // Liquidation price
-	UnrealizedPnL    float64 `json:"unrealized_pnl"`    // Unrealized PnL
-	Leverage         float64 `json:"leverage"`          // Leverage multiplier
-	MarginUsed       float64 `json:"margin_used"`       // Used margin
+	Symbol           string  `json:"symbol"`            // 交易对
+	Side             string  `json:"side"`              // "long" 或 "short"
+	Size             float64 `json:"size"`              // 仓位数量
+	EntryPrice       float64 `json:"entry_price"`       // 平均入场价
+	MarkPrice        float64 `json:"mark_price"`        // 标记价格
+	LiquidationPrice float64 `json:"liquidation_price"` // 强平价格
+	UnrealizedPnL    float64 `json:"unrealized_pnl"`    // 未实现 PnL
+	Leverage         float64 `json:"leverage"`          // 杠杆倍数
+	MarginUsed       float64 `json:"margin_used"`       // 已用保证金
 }
 
-// CreateOrderRequest Create order request (Lighter)
+// CreateOrderRequest 创建订单请求（Lighter）
 type CreateOrderRequest struct {
-	Symbol      string  `json:"symbol"`        // Trading pair
-	Side        string  `json:"side"`          // "buy" or "sell"
-	OrderType   string  `json:"order_type"`    // "market" or "limit"
+	Symbol      string  `json:"symbol"`        // 交易对
+	Side        string  `json:"side"`          // "buy" 或 "sell"
+	OrderType   string  `json:"order_type"`    // "market" 或 "limit"
 	Quantity    float64 `json:"quantity"`      // Quantity
-	Price       float64 `json:"price"`         // Price (required for limit orders)
-	ReduceOnly  bool    `json:"reduce_only"`   // Reduce-only flag
-	TimeInForce string  `json:"time_in_force"` // "GTC", "IOC", "FOK"
-	PostOnly    bool    `json:"post_only"`     // Post-only (maker only)
+	Price       float64 `json:"price"`         // 价格（限价单必需）
+	ReduceOnly  bool    `json:"reduce_only"`   // 只减仓标志
+	TimeInForce string  `json:"time_in_force"` // TimeInForce 取值："GTC"、"IOC"、"FOK"
+	PostOnly    bool    `json:"post_only"`     // 仅挂单（仅 maker）
 }
 
-// OrderResponse Order response (Lighter API)
-// Field names must match Lighter API response exactly
+// OrderResponse 订单响应（Lighter API）
+// 字段名必须与 Lighter API 响应完全一致
 type OrderResponse struct {
 	FilledQuoteAmount   string `json:"filled_quote_amount"`
 	ClientOrderIndex    int64  `json:"client_order_index"`
@@ -58,34 +58,34 @@ type OrderResponse struct {
 	OrderID             string `json:"order_id"`
 	OrderIndex          int64  `json:"order_index"`
 	MarketIndex         int    `json:"market_index"`
-	Side                string `json:"side"`                  // "bid" or "ask"
-	Type                string `json:"type"`                  // "limit", "market", etc.
-	IsAsk               bool   `json:"is_ask"`                // true = sell, false = buy
-	Price               string `json:"price"`                 // Price as string
-	InitialBaseAmount   string `json:"initial_base_amount"`   // Original quantity
-	RemainingBaseAmount string `json:"remaining_base_amount"` // Remaining quantity
-	FilledBaseAmount    string `json:"filled_base_amount"`    // Filled quantity
-	Status              string `json:"status"`                // "open", "filled", "cancelled"
-	TriggerPrice        string `json:"trigger_price"`         // For stop orders
+	Side                string `json:"side"`                  // "bid" 或 "ask"
+	Type                string `json:"type"`                  // "limit"、"market" 等
+	IsAsk               bool   `json:"is_ask"`                // true = 卖出，false = 买入
+	Price               string `json:"price"`                 // 字符串形式的价格
+	InitialBaseAmount   string `json:"initial_base_amount"`   // 原始数量
+	RemainingBaseAmount string `json:"remaining_base_amount"` // 剩余数量
+	FilledBaseAmount    string `json:"filled_base_amount"`    // 已成交数量
+	Status              string `json:"status"`                // 状态取值："open"、"filled"、"cancelled"
+	TriggerPrice        string `json:"trigger_price"`         // 用于止损单
 	ReduceOnly          bool   `json:"reduce_only"`
 	Timestamp           int64  `json:"timestamp"`
 	CreatedAt           int64  `json:"created_at"`
 }
 
-// LighterTradeResponse represents the response from Lighter trades API
+// LighterTradeResponse 表示 Lighter trades API 的响应
 type LighterTradeResponse struct {
 	Code       int            `json:"code"`
 	NextCursor string         `json:"next_cursor,omitempty"`
 	Trades     []LighterTrade `json:"trades"`
 }
 
-// LighterTrade represents a single trade from Lighter API
-// API docs: https://apidocs.lighter.xyz/reference/trades
+// LighterTrade 表示 Lighter API 返回的单笔成交
+// API 文档：https://apidocs.lighter.xyz/reference/trades
 type LighterTrade struct {
 	TradeID      int64  `json:"trade_id"`
 	TxHash       string `json:"tx_hash"`
-	Type         string `json:"type"`      // "trade", "liquidation", etc
-	MarketID     int    `json:"market_id"` // Need to convert to symbol
+	Type         string `json:"type"`      // "trade"、"liquidation" 等
+	MarketID     int    `json:"market_id"` // 需要转换为 symbol
 	Size         string `json:"size"`
 	Price        string `json:"price"`
 	UsdAmount    string `json:"usd_amount"`
@@ -99,14 +99,14 @@ type LighterTrade struct {
 	TakerFee     int64  `json:"taker_fee,omitempty"`
 	MakerFee     int64  `json:"maker_fee,omitempty"`
 
-	// Position change information - critical for determining open/close
+	// 仓位变化信息 —— 判断开仓/平仓的关键
 	TakerPositionSizeBefore  string `json:"taker_position_size_before"`
 	TakerPositionSignChanged bool   `json:"taker_position_sign_changed"`
 	MakerPositionSizeBefore  string `json:"maker_position_size_before"`
 	MakerPositionSignChanged bool   `json:"maker_position_sign_changed,omitempty"`
 }
 
-// parseFloat parses a string to float64, returns 0 for empty string
+// parseFloat 将字符串解析为 float64，空字符串返回 0
 func parseFloat(s string) (float64, error) {
 	if s == "" {
 		return 0, nil
@@ -116,38 +116,38 @@ func parseFloat(s string) (float64, error) {
 	return f, err
 }
 
-// ToChecksumAddress converts an Ethereum address to EIP-55 checksum format
-// This is required for Lighter API which is case-sensitive for addresses
+// ToChecksumAddress 将 Ethereum 地址转换为 EIP-55 校验和格式
+// Lighter API 要求此格式，因为其对地址大小写敏感
 func ToChecksumAddress(address string) string {
-	// Remove 0x prefix and convert to lowercase
+	// 移除 0x 前缀并转换为小写
 	addr := strings.ToLower(strings.TrimPrefix(address, "0x"))
 	if len(addr) != 40 {
-		return address // Return original if invalid length
+		return address // 长度无效时返回原值
 	}
 
-	// Compute Keccak-256 hash of the lowercase address
+	// 计算小写地址的 Keccak-256 哈希
 	hasher := sha3.NewLegacyKeccak256()
 	hasher.Write([]byte(addr))
 	hash := hasher.Sum(nil)
 
-	// Build checksum address
+	// 构建校验和地址
 	var result strings.Builder
 	result.WriteString("0x")
 
 	for i, c := range addr {
-		// Get the corresponding nibble from the hash
-		// Each byte in hash contains 2 nibbles (4 bits each)
+		// 从哈希中获取对应半字节
+		// 哈希中的每个字节包含 2 个半字节（各 4 位）
 		hashByte := hash[i/2]
 		var nibble byte
 		if i%2 == 0 {
-			nibble = hashByte >> 4 // High nibble
+			nibble = hashByte >> 4 // 高半字节
 		} else {
-			nibble = hashByte & 0x0F // Low nibble
+			nibble = hashByte & 0x0F // 低半字节
 		}
 
-		// If nibble >= 8, uppercase the character (if it's a letter)
+		// 如果 nibble >= 8，将字符转为大写（如果是字母）
 		if nibble >= 8 && c >= 'a' && c <= 'f' {
-			result.WriteByte(byte(c) - 32) // Convert to uppercase
+			result.WriteByte(byte(c) - 32) // 转换为大写
 		} else {
 			result.WriteByte(byte(c))
 		}

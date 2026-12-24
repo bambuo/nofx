@@ -8,12 +8,12 @@ import (
 	"gorm.io/gorm"
 )
 
-// DecisionStore decision log storage
+// DecisionStore 决策日志存储
 type DecisionStore struct {
 	db *gorm.DB
 }
 
-// DecisionRecordDB internal GORM model for decision_records table
+// DecisionRecordDB：decision_records 表的内部 GORM 模型
 type DecisionRecordDB struct {
 	ID                  int64     `gorm:"primaryKey;autoIncrement"`
 	TraderID            string    `gorm:"column:trader_id;not null;index:idx_decision_records_trader_time"`
@@ -35,7 +35,7 @@ type DecisionRecordDB struct {
 
 func (DecisionRecordDB) TableName() string { return "decision_records" }
 
-// DecisionRecord decision record (external API struct)
+// DecisionRecord 决策记录（对外 API 结构体）
 type DecisionRecord struct {
 	ID                  int64              `json:"id"`
 	TraderID            string             `json:"trader_id"`
@@ -45,7 +45,7 @@ type DecisionRecord struct {
 	InputPrompt         string             `json:"input_prompt"`
 	CoTTrace            string             `json:"cot_trace"`
 	DecisionJSON        string             `json:"decision_json"`
-	RawResponse         string             `json:"raw_response"` // Raw AI response for debugging
+	RawResponse         string             `json:"raw_response"` // 用于调试的原始 AI 响应
 	CandidateCoins      []string           `json:"candidate_coins"`
 	ExecutionLog        []string           `json:"execution_log"`
 	Success             bool               `json:"success"`
@@ -56,7 +56,7 @@ type DecisionRecord struct {
 	Decisions           []DecisionAction   `json:"decisions"`
 }
 
-// AccountSnapshot account state snapshot
+// AccountSnapshot 账户状态快照
 type AccountSnapshot struct {
 	TotalBalance          float64 `json:"total_balance"`
 	AvailableBalance      float64 `json:"available_balance"`
@@ -66,7 +66,7 @@ type AccountSnapshot struct {
 	InitialBalance        float64 `json:"initial_balance"`
 }
 
-// PositionSnapshot position snapshot
+// PositionSnapshot 仓位快照
 type PositionSnapshot struct {
 	Symbol           string  `json:"symbol"`
 	Side             string  `json:"side"`
@@ -78,24 +78,24 @@ type PositionSnapshot struct {
 	LiquidationPrice float64 `json:"liquidation_price"`
 }
 
-// DecisionAction decision action
+// DecisionAction 决策动作
 type DecisionAction struct {
 	Action     string    `json:"action"`
 	Symbol     string    `json:"symbol"`
 	Quantity   float64   `json:"quantity"`
 	Leverage   int       `json:"leverage"`
 	Price      float64   `json:"price"`
-	StopLoss   float64   `json:"stop_loss,omitempty"`   // Stop loss price
-	TakeProfit float64   `json:"take_profit,omitempty"` // Take profit price
-	Confidence int       `json:"confidence,omitempty"`  // AI confidence (0-100)
-	Reasoning  string    `json:"reasoning,omitempty"`   // Brief reasoning
+	StopLoss   float64   `json:"stop_loss,omitempty"`   // 止损价格
+	TakeProfit float64   `json:"take_profit,omitempty"` // 止盈价格
+	Confidence int       `json:"confidence,omitempty"`  // AI 置信度（0-100）
+	Reasoning  string    `json:"reasoning,omitempty"`   // 简要理由
 	OrderID    int64     `json:"order_id"`
 	Timestamp  time.Time `json:"timestamp"`
 	Success    bool      `json:"success"`
 	Error      string    `json:"error"`
 }
 
-// Statistics statistics information
+// Statistics 统计信息
 type Statistics struct {
 	TotalCycles         int `json:"total_cycles"`
 	SuccessfulCycles    int `json:"successful_cycles"`
@@ -104,14 +104,14 @@ type Statistics struct {
 	TotalClosePositions int `json:"total_close_positions"`
 }
 
-// NewDecisionStore creates a new DecisionStore
+// NewDecisionStore 创建新的 DecisionStore
 func NewDecisionStore(db *gorm.DB) *DecisionStore {
 	return &DecisionStore{db: db}
 }
 
-// initTables initializes AI decision log tables
+// initTables 初始化 AI 决策日志表
 func (s *DecisionStore) initTables() error {
-	// For PostgreSQL with existing table, skip AutoMigrate
+	// PostgreSQL 已存在表时跳过 AutoMigrate
 	if s.db.Dialector.Name() == "postgres" {
 		var tableExists int64
 		s.db.Raw(`SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'decision_records'`).Scan(&tableExists)
@@ -122,7 +122,7 @@ func (s *DecisionStore) initTables() error {
 	return s.db.AutoMigrate(&DecisionRecordDB{})
 }
 
-// toRecord converts DB model to API struct
+// toRecord 将数据库模型转换为 API 结构体
 func (db *DecisionRecordDB) toRecord() *DecisionRecord {
 	record := &DecisionRecord{
 		ID:                  db.ID,
@@ -144,7 +144,7 @@ func (db *DecisionRecordDB) toRecord() *DecisionRecord {
 	return record
 }
 
-// LogDecision logs decision
+// LogDecision 记录决策
 func (s *DecisionStore) LogDecision(record *DecisionRecord) error {
 	if record.Timestamp.IsZero() {
 		record.Timestamp = time.Now().UTC()
@@ -152,7 +152,7 @@ func (s *DecisionStore) LogDecision(record *DecisionRecord) error {
 		record.Timestamp = record.Timestamp.UTC()
 	}
 
-	// Serialize arrays to JSON
+	// 将数组序列化为 JSON
 	candidateCoinsJSON, _ := json.Marshal(record.CandidateCoins)
 	executionLogJSON, _ := json.Marshal(record.ExecutionLog)
 	decisionsJSON, _ := json.Marshal(record.Decisions)
@@ -181,7 +181,7 @@ func (s *DecisionStore) LogDecision(record *DecisionRecord) error {
 	return nil
 }
 
-// GetLatestRecords gets the latest N records for specified trader (sorted by time in ascending order: old to new)
+// GetLatestRecords 获取指定交易员最新的 N 条记录（按时间升序排列：从旧到新）
 func (s *DecisionStore) GetLatestRecords(traderID string, n int) ([]*DecisionRecord, error) {
 	var dbRecords []*DecisionRecordDB
 	err := s.db.Where("trader_id = ?", traderID).
@@ -197,7 +197,7 @@ func (s *DecisionStore) GetLatestRecords(traderID string, n int) ([]*DecisionRec
 		records[i] = db.toRecord()
 	}
 
-	// Reverse array to sort time from old to new
+	// 反转数组，使时间从旧到新排序
 	for i, j := 0, len(records)-1; i < j; i, j = i+1, j-1 {
 		records[i], records[j] = records[j], records[i]
 	}
@@ -205,7 +205,7 @@ func (s *DecisionStore) GetLatestRecords(traderID string, n int) ([]*DecisionRec
 	return records, nil
 }
 
-// GetAllLatestRecords gets the latest N records for all traders
+// GetAllLatestRecords 获取所有交易员最新的 N 条记录
 func (s *DecisionStore) GetAllLatestRecords(n int) ([]*DecisionRecord, error) {
 	var dbRecords []*DecisionRecordDB
 	err := s.db.Order("timestamp DESC").Limit(n).Find(&dbRecords).Error
@@ -218,7 +218,7 @@ func (s *DecisionStore) GetAllLatestRecords(n int) ([]*DecisionRecord, error) {
 		records[i] = db.toRecord()
 	}
 
-	// Reverse array
+	// 反转数组
 	for i, j := 0, len(records)-1; i < j; i, j = i+1, j-1 {
 		records[i], records[j] = records[j], records[i]
 	}
@@ -226,7 +226,7 @@ func (s *DecisionStore) GetAllLatestRecords(n int) ([]*DecisionRecord, error) {
 	return records, nil
 }
 
-// GetRecordsByDate gets all records for a specified trader on a specified date
+// GetRecordsByDate 获取指定交易员在指定日期的所有记录
 func (s *DecisionStore) GetRecordsByDate(traderID string, date time.Time) ([]*DecisionRecord, error) {
 	dateStr := date.Format("2006-01-02")
 
@@ -246,7 +246,7 @@ func (s *DecisionStore) GetRecordsByDate(traderID string, date time.Time) ([]*De
 	return records, nil
 }
 
-// CleanOldRecords cleans old records from N days ago
+// CleanOldRecords 清理 N 天前的旧记录
 func (s *DecisionStore) CleanOldRecords(traderID string, days int) (int64, error) {
 	cutoffTime := time.Now().AddDate(0, 0, -days)
 
@@ -258,7 +258,7 @@ func (s *DecisionStore) CleanOldRecords(traderID string, days int) (int64, error
 	return result.RowsAffected, nil
 }
 
-// GetStatistics gets statistics information for specified trader
+// GetStatistics 获取指定交易员的统计信息
 func (s *DecisionStore) GetStatistics(traderID string) (*Statistics, error) {
 	stats := &Statistics{}
 
@@ -270,14 +270,14 @@ func (s *DecisionStore) GetStatistics(traderID string) (*Statistics, error) {
 	stats.SuccessfulCycles = int(successCount)
 	stats.FailedCycles = stats.TotalCycles - stats.SuccessfulCycles
 
-	// Count from trader_positions table using raw query for cross-table
+	// 使用原生查询从 trader_positions 表进行跨表计数
 	s.db.Raw("SELECT COUNT(*) FROM trader_positions WHERE trader_id = ?", traderID).Scan(&stats.TotalOpenPositions)
 	s.db.Raw("SELECT COUNT(*) FROM trader_positions WHERE trader_id = ? AND status = 'CLOSED'", traderID).Scan(&stats.TotalClosePositions)
 
 	return stats, nil
 }
 
-// GetAllStatistics gets statistics information for all traders
+// GetAllStatistics 获取所有交易员的统计信息
 func (s *DecisionStore) GetAllStatistics() (*Statistics, error) {
 	stats := &Statistics{}
 
@@ -289,14 +289,14 @@ func (s *DecisionStore) GetAllStatistics() (*Statistics, error) {
 	stats.SuccessfulCycles = int(successCount)
 	stats.FailedCycles = stats.TotalCycles - stats.SuccessfulCycles
 
-	// Count from trader_positions table
+	// 从 trader_positions 表计数
 	s.db.Raw("SELECT COUNT(*) FROM trader_positions").Scan(&stats.TotalOpenPositions)
 	s.db.Raw("SELECT COUNT(*) FROM trader_positions WHERE status = 'CLOSED'").Scan(&stats.TotalClosePositions)
 
 	return stats, nil
 }
 
-// GetLastCycleNumber gets the last cycle number for specified trader
+// GetLastCycleNumber 获取指定交易员最后一次的周期编号
 func (s *DecisionStore) GetLastCycleNumber(traderID string) (int, error) {
 	var cycleNumber *int
 	err := s.db.Model(&DecisionRecordDB{}).

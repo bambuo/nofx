@@ -12,16 +12,16 @@ import (
 	"nofx/trader"
 )
 
-// newIdleTrader returns a zero-value AutoTrader. It is safe to store in the
-// manager map for map-semantics tests: GetStatus works on a zero value and
-// Stop returns early because the trader is not running. It must NOT be used
-// for anything that touches an exchange (Run, GetAccountInfo, ...).
+// newIdleTrader 返回零值的 AutoTrader。可安全地放入
+// manager map 以测试 map 语义：GetStatus 可在零值上工作，且
+// Stop 因交易员未运行而提前返回。不得将其用于
+// 任何触及交易所的操作（Run、GetAccountInfo 等）。
 func newIdleTrader() *trader.AutoTrader {
 	return &trader.AutoTrader{}
 }
 
-// insertTrader places a trader directly into the manager's internal map,
-// bypassing store loading (same-package access).
+// insertTrader 将交易员直接放入管理器的内部 map，
+// 绕过存储加载（同包访问）。
 func insertTrader(tm *TraderManager, id string, t *trader.AutoTrader) {
 	tm.mu.Lock()
 	defer tm.mu.Unlock()
@@ -124,7 +124,7 @@ func TestGetAllTradersReturnsCopy(t *testing.T) {
 		t.Error("GetAllTraders should return the same trader instances")
 	}
 
-	// Mutating the returned map must not affect internal state.
+	// 修改返回的 map 不得影响内部状态。
 	delete(all, "t1")
 	all["t3"] = newIdleTrader()
 
@@ -190,7 +190,7 @@ func TestRemoveTrader(t *testing.T) {
 		tm := NewTraderManager()
 		insertTrader(tm, "t1", newIdleTrader())
 
-		tm.RemoveTrader("missing") // must not panic
+		tm.RemoveTrader("missing") // 不得 panic
 
 		if _, err := tm.GetTrader("t1"); err != nil {
 			t.Errorf("unrelated trader was removed: %v", err)
@@ -200,16 +200,16 @@ func TestRemoveTrader(t *testing.T) {
 
 func TestStartAllEmpty(t *testing.T) {
 	tm := NewTraderManager()
-	tm.StartAll() // must not panic with no traders
+	tm.StartAll() // 没有交易员时不得 panic
 }
 
 func TestStopAllWithIdleTraders(t *testing.T) {
 	tm := NewTraderManager()
-	tm.StopAll() // empty: must not panic
+	tm.StopAll() // 空集合：不得 panic
 
 	insertTrader(tm, "t1", newIdleTrader())
 	insertTrader(tm, "t2", newIdleTrader())
-	tm.StopAll() // not-running traders: Stop is an early-return no-op
+	tm.StopAll() // 未运行的交易员：Stop 直接提前返回，不执行操作
 }
 
 func TestTraderLogTag(t *testing.T) {
@@ -364,7 +364,7 @@ func TestGetCompetitionDataEmptyAndCache(t *testing.T) {
 		t.Error("competition cache timestamp should be set after first call")
 	}
 
-	// Second call within 30s must be served from the cache.
+	// 30 秒内的第二次调用必须使用缓存。
 	second, err := tm.GetCompetitionData()
 	if err != nil {
 		t.Fatalf("GetCompetitionData (cached) unexpected error: %v", err)
@@ -412,8 +412,8 @@ func TestGetComparisonDataEmpty(t *testing.T) {
 	}
 }
 
-// TestConcurrentAccess exercises the RWMutex by hammering the read paths
-// while traders are removed concurrently. Run with -race.
+// TestConcurrentAccess 通过高频访问读路径来检验 RWMutex
+// 同时并发移除交易员。使用 -race 运行。
 func TestConcurrentAccess(t *testing.T) {
 	tm := NewTraderManager()
 
@@ -432,7 +432,7 @@ func TestConcurrentAccess(t *testing.T) {
 
 	var wg sync.WaitGroup
 
-	// Readers: GetTrader / GetLoadError
+	// 读操作：GetTrader / GetLoadError
 	for g := range goroutinesPerKind {
 		wg.Add(1)
 		go func(seed int) {
@@ -445,7 +445,7 @@ func TestConcurrentAccess(t *testing.T) {
 		}(g)
 	}
 
-	// Readers: GetAllTraders / GetTraderIDs
+	// 读操作：GetAllTraders / GetTraderIDs
 	for range goroutinesPerKind {
 		wg.Go(func() {
 			for range iterations {
@@ -455,7 +455,7 @@ func TestConcurrentAccess(t *testing.T) {
 		})
 	}
 
-	// Writers: RemoveTrader (including repeated removal of the same ID)
+	// 写操作：RemoveTrader（包括重复移除同一 ID）
 	for g := range goroutinesPerKind {
 		wg.Add(1)
 		go func(seed int) {

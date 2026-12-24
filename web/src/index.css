@@ -11,14 +11,14 @@ html {
 }
 
 :root {
-  /* NOFX cream-paper + vermilion terminal design system */
+  /* NOFX 奶油纸色 + 朱红终端设计系统 */
   --nofx-gold: #E0483B;
   --nofx-bg: #F1ECE2;
   --nofx-accent: #E0483B;
   --nofx-glass: rgba(247, 244, 236, 0.85);
   --nofx-border: rgba(26, 24, 19, 0.14);
 
-  /* Soft accents (no neon on paper) */
+  /* 柔和强调色（纸面不使用霓虹） */
   --glow-primary: none;
   --glow-accent: none;
   --glow-text: none;
@@ -40,7 +40,7 @@ html {
   --text-tertiary: #8A8478;
   --text-disabled: #B4B2A9;
 
-  /* Trading Colors (forest green / crimson on paper) */
+  /* 交易颜色（纸面上的森林绿 / 绯红） */
   --binance-green: #2E8B57;
   --binance-green-bg: rgba(46, 139, 87, 0.12);
   --binance-green-border: rgba(46, 139, 87, 0.35);
@@ -49,7 +49,7 @@ html {
   --binance-red-border: rgba(214, 67, 58, 0.35);
   --binance-yellow: #E0483B;
 
-  /* Shadows (subtle on paper) */
+  /* 阴影（纸面上保持细微） */
   --shadow-sm: 0 1px 2px rgba(26, 24, 19, 0.08);
   --shadow-md: 0 2px 8px rgba(26, 24, 19, 0.10);
   --shadow-lg: 0 6px 24px rgba(26, 24, 19, 0.12);
@@ -67,7 +67,7 @@ html {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* CRT & Tech Effects */
+/* CRT 与科技效果 */
 .crt-overlay {
   background: none;
   pointer-events: none;
@@ -136,7 +136,7 @@ body {
   background-attachment: fixed;
 }
 
-/* Selection — vermilion tint on paper */
+/* 选中文本 —— 纸面上的朱红色调 */
 ::selection {
   background: rgba(224, 72, 59, 0.25);
   color: #1A1813;
@@ -147,7 +147,7 @@ body {
   margin: 0 auto;
 }
 
-/* Scrollbar - Binance style */
+/* 滚动条 —— Binance 风格 */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -240,7 +240,7 @@ body {
   }
 }
 
-/* Marquee Animation */
+/* 跑马灯动画 */
 @keyframes marquee {
   0% {
     transform: translateX(0);
@@ -271,7 +271,7 @@ body {
   animation: pulse-glow 2s ease-in-out infinite;
 }
 
-/* Glass effect - Binance header style */
+/* 玻璃效果 —— Binance 头部风格 */
 .header-bar {
   background: var(--header-bg);
   border-bottom: 1px solid var(--glass-border);
@@ -279,15 +279,15 @@ body {
   -webkit-backdrop-filter: blur(20px);
 }
 
-/* Sonner (toast) - Binance theme overrides */
+/* Sonner（toast）—— Binance 主题覆盖 */
 .sonner-toaster {
   z-index: 9999;
 }
 
 /*
- * Cream-paper toasts (matches the terminal theme). The --tm-* tokens are scoped
- * to .nofx-terminal, but sonner renders in a portal at the document root, so we
- * use the literal cream palette here to stay readable everywhere.
+ * 奶油纸色 toast（匹配终端主题）。--tm-* 令牌限定于
+ * .nofx-terminal，但 sonner 渲染在文档根节点的 portal 中，因此我们
+ * 在此使用字面量奶油色板，确保各处都清晰可读。
  */
 .nofx-toast {
   background: #f1ece2 !important;
@@ -307,7 +307,7 @@ body {
   color: #3a372e !important;
 }
 
-/* Per-type accent: cream background, colored left rail + title. */
+/* 按类型区分强调色：奶油背景、彩色左侧边条和标题。 */
 .nofx-toast[data-type='success'] {
   border-color: #2e8b57 !important;
   border-left: 3px solid #2e8b57 !important;
@@ -347,7 +347,7 @@ body {
   color: #1a1813 !important;
 }
 
-/* Monospace numbers — use for prices, balances, timestamps, code */
+/* 等宽数字 —— 用于价格、余额、时间戳和代码 */
 .mono {
   font-family: 'IBM Plex Mono', 'Courier New', monospace;
   font-variant-numeric: tabular-nums;
@@ -361,7 +361,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Button styles - Binance */
+/* 按钮样式 —— Binance */
 button {
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   font-weight: 600;
@@ -371,7 +371,7 @@ button:hover:not(:disabled) {
   filter: brightness(1.1);
 }
 
-/* Soft Glow for Primary Buttons (Yellow) */
+/* 主按钮柔和辉光（黄色） */
 .btn-primary-glow {
   box-shadow: 0 0 15px rgba(252, 213, 53, 0.15);
 }
@@ -385,7 +385,7 @@ button:disabled {
   cursor: not-allowed;
 }
 
-/* Button Variants */
+/* 按钮变体 */
 .btn-success {
   background: rgba(14, 203, 129, 0.1);
   color: #0ECB81;
@@ -420,7 +420,7 @@ button:disabled {
   background: rgba(240, 185, 11, 0.1);
 }
 
-/* Glass Effect Utility */
+/* 玻璃效果工具类 */
 .glass {
   background: rgba(30, 35, 41, 0.6);
   backdrop-filter: blur(20px);
@@ -444,8 +444,8 @@ button:disabled {
   border-radius: 12px;
 }
 
-/* Premium Input Styles */
-/* Premium Input Styles */
+/* 高级输入框样式 */
+/* 高级输入框样式 */
 input,
 select,
 textarea {
@@ -469,7 +469,7 @@ textarea::placeholder {
   color: var(--text-tertiary);
 }
 
-/* Specific Premium Input Utility */
+/* 特定高级输入框工具类 */
 .premium-input {
   background: rgba(11, 14, 17, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -478,7 +478,7 @@ textarea::placeholder {
   font-family: 'IBM Plex Mono', monospace;
   font-size: 16px;
 
-  /* Prevent iOS zoom */
+  /* 防止 iOS 缩放 */
   @media (min-width: 768px) {
     font-size: 0.875rem;
   }
@@ -498,19 +498,19 @@ textarea::placeholder {
   background: rgba(11, 14, 17, 0.9);
 }
 
-/* Binance Card - Premium Polish */
+/* Binance 卡片 —— 高级润色 */
 .binance-card {
   background: rgba(30, 35, 41, 0.4);
-  /* More transparent for glass feel */
+  /* 更透明以营造玻璃质感 */
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--panel-border);
   border-radius: 12px;
-  /* More modern radius */
+  /* 更现代的圆角 */
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
   overflow: hidden;
-  /* Ensure rounded corners contain content */
+  /* 确保圆角包含内容 */
 }
 
 .dev-toast-controller {
@@ -634,7 +634,7 @@ textarea::placeholder {
   box-shadow: var(--shadow-sm);
 }
 
-/* Binance gradient backgrounds */
+/* Binance 渐变背景 */
 .binance-gradient {
   background: linear-gradient(135deg,
       var(--binance-yellow) 0%,
@@ -652,7 +652,7 @@ textarea::placeholder {
   box-shadow: 0 0 20px var(--binance-yellow-glow);
 }
 
-/* Status colors */
+/* 状态颜色 */
 .text-profit {
   color: var(--binance-green);
   font-weight: 700;
@@ -675,7 +675,7 @@ textarea::placeholder {
   border: 1px solid var(--binance-red-border);
 }
 
-/* Skeleton loading */
+/* 骨架屏加载 */
 .skeleton {
   background: var(--panel-bg);
   background-image: linear-gradient(90deg,
@@ -687,7 +687,7 @@ textarea::placeholder {
   border-radius: 4px;
 }
 
-/* Binance button variants */
+/* Binance 按钮变体 */
 .btn-binance {
   background: var(--binance-yellow);
   color: #000;
@@ -727,7 +727,7 @@ textarea::placeholder {
   border-color: var(--binance-yellow-light);
 }
 
-/* Table styles - Binance */
+/* 表格样式 —— Binance */
 table {
   width: 100%;
   border-collapse: collapse;
@@ -760,7 +760,7 @@ tr:hover {
   background: rgba(240, 185, 11, 0.03);
 }
 
-/* Badge/Chip styles */
+/* 徽标/Chip 样式 */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -790,7 +790,7 @@ tr:hover {
   color: var(--binance-red);
 }
 
-/* Number formatting */
+/* 数字格式化 */
 .number-up {
   color: var(--binance-green);
 }
@@ -799,7 +799,7 @@ tr:hover {
   color: var(--binance-red);
 }
 
-/* Scrollbar Hiding for sleek horizontal scrolls */
+/* 隐藏滚动条以实现简洁横向滚动 */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -809,7 +809,7 @@ tr:hover {
   scrollbar-width: none;
 }
 
-/* Linear Fade Mask for Scrollable Areas */
+/* 可滚动区域的线性渐隐遮罩 */
 .mask-linear-fade {
   mask-image: linear-gradient(to right, transparent 0%, black 5%, black 95%, transparent 100%);
   -webkit-mask-image: linear-gradient(to right, transparent 0%, black 5%, black 95%, transparent 100%);
@@ -822,7 +822,7 @@ tr:hover {
   margin: 1rem 0;
 }
 
-/* Tooltip style */
+/* 工具提示样式 */
 .tooltip {
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
@@ -832,7 +832,7 @@ tr:hover {
   z-index: 1000;
 }
 
-/* Loading spinner */
+/* 加载旋转器 */
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -848,7 +848,7 @@ tr:hover {
   animation: spin 0.6s linear infinite;
 }
 
-/* Stat card enhancements */
+/* 统计卡片增强 */
 .stat-card {
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
@@ -884,7 +884,7 @@ tr:hover {
   transform: translateY(-2px);
 }
 
-/* Chart container */
+/* 图表容器 */
 .chart-container {
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
@@ -893,7 +893,7 @@ tr:hover {
   box-shadow: var(--shadow-sm);
 }
 
-/* Responsive utilities */
+/* 响应式工具类 */
 @media (max-width: 768px) {
   .binance-card {
     padding: 1rem;
@@ -904,7 +904,7 @@ tr:hover {
   }
 }
 
-/* Holographic Character Effects - Premium Polish */
+/* 全息角色效果 —— 高级润色 */
 @keyframes holo-shift {
   0% {
     background-position: 0% 50%;
@@ -943,9 +943,9 @@ tr:hover {
   animation: holo-shift 8s ease infinite, holo-flicker 4s infinite;
 }
 
-/* Holographic overlay effect */
+/* 全息叠加效果 */
 .holo-overlay {
-  /* Complex gradient + noise for texture */
+  /* 用于纹理的复杂渐变 + 噪点 */
   background:
     url('https://grainy-gradients.vercel.app/noise.svg'),
     conic-gradient(from 0deg at 50% 50%,

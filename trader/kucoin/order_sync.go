@@ -12,31 +12,31 @@ import (
 	"time"
 )
 
-// KuCoinTrade represents a trade record from KuCoin fill history
+// KuCoinTrade 表示 KuCoin 成交历史中的成交记录
 type KuCoinTrade struct {
 	Symbol      string
 	TradeID     string
 	OrderID     string
-	Side        string // buy or sell
+	Side        string // 买入或卖出
 	FillPrice   float64
-	FillQty     float64 // In base currency (e.g., ETH), not lots
+	FillQty     float64 // 以基础币种计（例如 ETH），而非张数
 	Fee         float64
 	FeeAsset    string
 	ExecTime    time.Time
 	ProfitLoss  float64
-	OrderAction string // open_long, open_short, close_long, close_short
+	OrderAction string // 动作取值：open_long、open_short、close_long、close_short
 }
 
-// GetTrades retrieves trade/fill records from KuCoin
+// GetTrades 从 KuCoin 获取交易/成交记录
 func (t *KuCoinTrader) GetTrades(startTime time.Time, limit int) ([]KuCoinTrade, error) {
 	if limit <= 0 {
 		limit = 100
 	}
 	if limit > 100 {
-		limit = 100 // KuCoin max limit
+		limit = 100 // KuCoin 最大数量限制
 	}
 
-	// Build query path
+	// 构建查询路径
 	path := fmt.Sprintf("%s?pageSize=%d", kucoinFillsPath, limit)
 	if !startTime.IsZero() {
 		path += fmt.Sprintf("&startAt=%d", startTime.UnixMilli())
@@ -59,15 +59,15 @@ func (t *KuCoinTrader) GetTrades(startTime time.Time, limit int) ([]KuCoinTrade,
 			Side        string `json:"side"`
 			Price       string `json:"price"`
 			Size        int64  `json:"size"`
-			Value       string `json:"value"`       // Trade value in quote currency
-			Fee         string `json:"fee"`         // Total fee
-			FeeRate     string `json:"feeRate"`     // Fee rate
-			FeeCurrency string `json:"feeCurrency"` // Fee currency (USDT)
-			OpenFeePay  string `json:"openFeePay"`  // Fee for opening (>0 means opening trade)
-			CloseFeePay string `json:"closeFeePay"` // Fee for closing (>0 means closing trade)
+			Value       string `json:"value"`       // 以计价币种计的成交价值
+			Fee         string `json:"fee"`         // 总手续费
+			FeeRate     string `json:"feeRate"`     // 手续费率
+			FeeCurrency string `json:"feeCurrency"` // 手续费币种（USDT）
+			OpenFeePay  string `json:"openFeePay"`  // 开仓手续费（>0 表示开仓成交）
+			CloseFeePay string `json:"closeFeePay"` // 平仓手续费（>0 表示平仓成交）
 			TradeTime   int64  `json:"tradeTime"`   // Nanoseconds
-			MarginMode  string `json:"marginMode"`  // CROSS or ISOLATED
-			OrderType   string `json:"orderType"`   // market, limit
+			MarginMode  string `json:"marginMode"`  // CROSS 或 ISOLATED
+			OrderType   string `json:"orderType"`   // 订单类型：market、limit
 		} `json:"items"`
 	}
 
@@ -80,60 +80,60 @@ func (t *KuCoinTrader) GetTrades(startTime time.Time, limit int) ([]KuCoinTrade,
 	result := make([]KuCoinTrade, 0, len(response.Items))
 
 	for _, trade := range response.Items {
-		// Parse numeric values from strings
+		// 从字符串解析数值
 		var fillPrice, fee, openFeePay, closeFeePay float64
 		fmt.Sscanf(trade.Price, "%f", &fillPrice)
 		fmt.Sscanf(trade.Fee, "%f", &fee)
 		fmt.Sscanf(trade.OpenFeePay, "%f", &openFeePay)
 		fmt.Sscanf(trade.CloseFeePay, "%f", &closeFeePay)
 
-		// Get multiplier from contract info
+		// 从合约信息获取乘数
 		symbol := t.convertSymbolBack(trade.Symbol)
 		var multiplier float64
 		contract, err := t.getContract(symbol)
 		if err == nil && contract != nil {
 			multiplier = contract.Multiplier
 		} else {
-			// Default multipliers based on symbol
+			// 根据 symbol 使用默认乘数
 			if strings.Contains(symbol, "BTC") {
 				multiplier = 0.001
 			} else {
-				multiplier = 0.01 // Default for altcoins
+				multiplier = 0.01 // 山寨币默认值
 			}
 		}
 
-		// Convert lots to actual quantity
+		// 将张数转换为实际数量
 		absSize := trade.Size
 		if absSize < 0 {
 			absSize = -absSize
 		}
 		fillQty := float64(absSize) * multiplier
 
-		// Determine side and order action
-		// KuCoin uses openFeePay/closeFeePay to indicate if trade is opening or closing
-		side := strings.ToUpper(trade.Side) // BUY or SELL
+		// 确定方向和订单动作
+		// KuCoin 使用 openFeePay/closeFeePay 表示成交是开仓还是平仓
+		side := strings.ToUpper(trade.Side) // BUY 或 SELL
 		isClosing := closeFeePay > 0
 
 		var orderAction string
 		if trade.Side == "buy" {
 			if isClosing {
-				// Buying to close short
+				// 买入平空
 				orderAction = "close_short"
 			} else {
-				// Buying to open long
+				// 买入开多
 				orderAction = "open_long"
 			}
 		} else { // sell
 			if isClosing {
-				// Selling to close long
+				// 卖出平多
 				orderAction = "close_long"
 			} else {
-				// Selling to open short
+				// 卖出开空
 				orderAction = "open_short"
 			}
 		}
 
-		// Trade time is in nanoseconds
+		// 成交时间单位为纳秒
 		execTime := time.Unix(0, trade.TradeTime)
 
 		result = append(result, KuCoinTrade{
@@ -146,12 +146,12 @@ func (t *KuCoinTrader) GetTrades(startTime time.Time, limit int) ([]KuCoinTrade,
 			Fee:         fee,
 			FeeAsset:    trade.FeeCurrency,
 			ExecTime:    execTime,
-			ProfitLoss:  0, // KuCoin fills API doesn't return PnL per trade
+			ProfitLoss:  0, // KuCoin fills API 不返回逐笔 PnL
 			OrderAction: orderAction,
 		})
 	}
 
-	// Sort by execution time (oldest first)
+	// 按执行时间排序（最旧在前）
 	sort.Slice(result, func(i, j int) bool {
 		return result[i].ExecTime.Before(result[j].ExecTime)
 	})
@@ -159,7 +159,7 @@ func (t *KuCoinTrader) GetTrades(startTime time.Time, limit int) ([]KuCoinTrade,
 	return result, nil
 }
 
-// GetRecentTrades retrieves recent trades (faster, no pagination)
+// GetRecentTrades 获取近期成交（更快，无分页）
 func (t *KuCoinTrader) GetRecentTrades() ([]KuCoinTrade, error) {
 	data, err := t.doRequest("GET", kucoinRecentFillsPath, nil)
 	if err != nil {
@@ -193,7 +193,7 @@ func (t *KuCoinTrader) GetRecentTrades() ([]KuCoinTrade, error) {
 		fmt.Sscanf(trade.OpenFeePay, "%f", &openFeePay)
 		fmt.Sscanf(trade.CloseFeePay, "%f", &closeFeePay)
 
-		// Get multiplier from contract info
+		// 从合约信息获取乘数
 		symbol := t.convertSymbolBack(trade.Symbol)
 		var multiplier float64
 		contract, err := t.getContract(symbol)
@@ -251,9 +251,9 @@ func (t *KuCoinTrader) GetRecentTrades() ([]KuCoinTrade, error) {
 	return result, nil
 }
 
-// ToTradeRecord converts KuCoinTrade to types.TradeRecord
+// ToTradeRecord 将 KuCoinTrade 转换为 types.TradeRecord
 func (t *KuCoinTrade) ToTradeRecord() types.TradeRecord {
-	// Determine position side from order action
+	// 根据订单动作判断仓位方向
 	positionSide := "LONG"
 	if strings.Contains(t.OrderAction, "short") {
 		positionSide = "SHORT"
@@ -273,21 +273,21 @@ func (t *KuCoinTrade) ToTradeRecord() types.TradeRecord {
 	}
 }
 
-// SyncOrdersFromKuCoin syncs KuCoin exchange order history to local database
-// Also creates/updates position records to ensure orders/fills/positions data consistency
-// exchangeID: Exchange account UUID (from exchanges.id)
-// exchangeType: Exchange type ("kucoin")
+// SyncOrdersFromKuCoin 将 KuCoin 交易所订单历史同步到本地数据库
+// 同时创建或更新仓位记录，确保订单、成交和仓位数据一致
+// exchangeID：交易所账户 UUID（来自 exchanges.id）
+// exchangeType：交易所类型（"kucoin"）
 func (t *KuCoinTrader) SyncOrdersFromKuCoin(traderID string, exchangeID string, exchangeType string, st *store.Store) error {
 	if st == nil {
 		return fmt.Errorf("store is nil")
 	}
 
-	// Get recent trades (last 24 hours)
+	// 获取最近 24 小时的成交记录
 	startTime := time.Now().Add(-24 * time.Hour)
 
 	logger.Infof("🔄 Syncing KuCoin trades from: %s", startTime.Format(time.RFC3339))
 
-	// Use GetTrades method to fetch trade records
+	// 使用 GetTrades 方法获取成交记录
 	trades, err := t.GetTrades(startTime, 100)
 	if err != nil {
 		return fmt.Errorf("failed to get trades: %w", err)
@@ -295,46 +295,46 @@ func (t *KuCoinTrader) SyncOrdersFromKuCoin(traderID string, exchangeID string, 
 
 	logger.Infof("📥 Received %d trades from KuCoin", len(trades))
 
-	// Sort trades by time ASC (oldest first) for proper position building
+	// 按时间升序排列成交记录（最早优先），以便正确重建仓位
 	sort.Slice(trades, func(i, j int) bool {
 		return trades[i].ExecTime.UnixMilli() < trades[j].ExecTime.UnixMilli()
 	})
 
-	// Process trades one by one (no transaction to avoid deadlock)
+	// 逐笔处理成交（不使用长事务，避免死锁）
 	orderStore := st.Order()
 	positionStore := st.Position()
 	posBuilder := store.NewPositionBuilder(positionStore)
 	syncedCount := 0
 
 	for _, trade := range trades {
-		// Check if trade already exists (use exchangeID which is UUID, not exchange type)
+		// 检查成交是否已存在（使用 UUID 形式的 exchangeID，而非交易所类型）
 		existing, err := orderStore.GetOrderByExchangeID(exchangeID, trade.TradeID)
 		if err == nil && existing != nil {
-			continue // Order already exists, skip
+			continue // 订单已存在，跳过
 		}
 
-		// Symbol is already normalized in GetTrades
+		// symbol 已在 GetTrades 中规范化
 		symbol := trade.Symbol
 
-		// Determine position side from order action
+		// 根据订单动作判断仓位方向
 		positionSide := "LONG"
 		if strings.Contains(trade.OrderAction, "short") {
 			positionSide = "SHORT"
 		}
 
-		// Normalize side for storage
+		// 规范化方向后持久化
 		side := strings.ToUpper(trade.Side)
 
-		// Create order record - use UTC time in milliseconds to avoid timezone issues
+		// 创建订单记录，使用 UTC 毫秒时间戳避免时区问题
 		execTimeMs := trade.ExecTime.UTC().UnixMilli()
 		orderRecord := &store.TraderOrder{
 			TraderID:        traderID,
 			ExchangeID:      exchangeID,   // UUID
-			ExchangeType:    exchangeType, // Exchange type
+			ExchangeType:    exchangeType, // 交易所类型
 			ExchangeOrderID: trade.TradeID,
 			Symbol:          symbol,
 			Side:            side,
-			PositionSide:    "BOTH", // KuCoin uses one-way position mode
+			PositionSide:    "BOTH", // KuCoin 使用单向持仓模式
 			Type:            "MARKET",
 			OrderAction:     trade.OrderAction,
 			Quantity:        trade.FillQty,
@@ -348,17 +348,17 @@ func (t *KuCoinTrader) SyncOrdersFromKuCoin(traderID string, exchangeID string, 
 			UpdatedAt:       execTimeMs,
 		}
 
-		// Insert order record
+		// 插入订单记录
 		if err := orderStore.CreateOrder(orderRecord); err != nil {
 			logger.Infof("  ⚠️ Failed to sync trade %s: %v", trade.TradeID, err)
 			continue
 		}
 
-		// Create fill record - use UTC time in milliseconds
+		// 创建成交记录，使用 UTC 毫秒时间戳
 		fillRecord := &store.TraderFill{
 			TraderID:        traderID,
 			ExchangeID:      exchangeID,   // UUID
-			ExchangeType:    exchangeType, // Exchange type
+			ExchangeType:    exchangeType, // 交易所类型
 			OrderID:         orderRecord.ID,
 			ExchangeOrderID: trade.OrderID,
 			ExchangeTradeID: trade.TradeID,
@@ -378,7 +378,7 @@ func (t *KuCoinTrader) SyncOrdersFromKuCoin(traderID string, exchangeID string, 
 			logger.Infof("  ⚠️ Failed to sync fill for trade %s: %v", trade.TradeID, err)
 		}
 
-		// Create/update position record using PositionBuilder
+		// 使用 PositionBuilder 创建或更新仓位记录
 		if err := posBuilder.ProcessTrade(
 			traderID, exchangeID, exchangeType,
 			symbol, positionSide, trade.OrderAction,
@@ -399,7 +399,7 @@ func (t *KuCoinTrader) SyncOrdersFromKuCoin(traderID string, exchangeID string, 
 	return nil
 }
 
-// StartOrderSync starts background order sync task for KuCoin
+// StartOrderSync 为 KuCoin 启动后台订单同步任务
 func (t *KuCoinTrader) StartOrderSync(traderID string, exchangeID string, exchangeType string, st *store.Store, interval time.Duration, stop <-chan struct{}) {
 	syncloop.Run(stop, interval, "KuCoin", func() error {
 		return t.SyncOrdersFromKuCoin(traderID, exchangeID, exchangeType, st)

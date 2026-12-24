@@ -8,7 +8,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// HistorySummary comprehensive trading history for AI context
+// HistorySummary 用于 AI 上下文的综合交易历史
 type HistorySummary struct {
 	TotalTrades    int     `json:"total_trades"`
 	WinRate        float64 `json:"win_rate"`
@@ -34,7 +34,7 @@ type HistorySummary struct {
 	MaxLoseStreak int `json:"max_lose_streak"`
 }
 
-// GetHistorySummary generates comprehensive AI context summary
+// GetHistorySummary 生成综合的 AI 上下文摘要
 func (s *PositionStore) GetHistorySummary(traderID string) (*HistorySummary, error) {
 	summary := &HistorySummary{}
 
@@ -83,20 +83,20 @@ func (s *PositionStore) GetHistorySummary(traderID string) (*HistorySummary, err
 		}
 	}
 
-	// Calculate average holding time
+	// 计算平均持仓时长
 	var positions []TraderPosition
 	s.db.Where("trader_id = ? AND status = ? AND exit_time > 0", traderID, "CLOSED").Find(&positions)
 	if len(positions) > 0 {
 		var totalMins float64
 		for _, pos := range positions {
 			if pos.ExitTime > 0 {
-				totalMins += float64(pos.ExitTime-pos.EntryTime) / 60000.0 // ms to minutes
+				totalMins += float64(pos.ExitTime-pos.EntryTime) / 60000.0 // 毫秒转换为分钟
 			}
 		}
 		summary.AvgHoldingMins = totalMins / float64(len(positions))
 	}
 
-	// Recent 20 trades
+	// 最近 20 笔交易
 	var recent []TraderPosition
 	s.db.Where("trader_id = ? AND status = ?", traderID, "CLOSED").
 		Order("exit_time DESC").Limit(20).Find(&recent)
@@ -110,13 +110,13 @@ func (s *PositionStore) GetHistorySummary(traderID string) (*HistorySummary, err
 		summary.RecentWinRate = summary.RecentWinRate / float64(len(recent)) * 100
 	}
 
-	// Calculate streaks
+	// 计算连续盈亏次数
 	s.calculateStreaks(traderID, summary)
 
 	return summary, nil
 }
 
-// calculateStreaks calculates win/loss streaks
+// calculateStreaks 计算连续盈利/亏损次数
 func (s *PositionStore) calculateStreaks(traderID string, summary *HistorySummary) {
 	var positions []TraderPosition
 	err := s.db.Where("trader_id = ? AND status = ?", traderID, "CLOSED").
@@ -171,8 +171,8 @@ func (s *PositionStore) calculateStreaks(traderID string, summary *HistorySummar
 	summary.MaxLoseStreak = maxLose
 }
 
-// ClosedPnLRecord represents a closed position record from exchange
-// All time fields use int64 millisecond timestamps (UTC)
+// ClosedPnLRecord 表示来自交易所的已平仓仓位记录
+// 所有时间字段均使用 int64 毫秒时间戳（UTC）
 type ClosedPnLRecord struct {
 	Symbol      string
 	Side        string
@@ -182,14 +182,14 @@ type ClosedPnLRecord struct {
 	RealizedPnL float64
 	Fee         float64
 	Leverage    int
-	EntryTime   int64 // Unix milliseconds UTC
-	ExitTime    int64 // Unix milliseconds UTC
+	EntryTime   int64 // UTC Unix 毫秒时间戳
+	ExitTime    int64 // UTC Unix 毫秒时间戳
 	OrderID     string
 	CloseType   string
 	ExchangeID  string
 }
 
-// CreateFromClosedPnL creates a closed position record from exchange data
+// CreateFromClosedPnL 根据交易所数据创建已平仓仓位记录
 func (s *PositionStore) CreateFromClosedPnL(traderID, exchangeID, exchangeType string, record *ClosedPnLRecord) (bool, error) {
 	if record.Symbol == "" {
 		return false, nil
@@ -224,8 +224,8 @@ func (s *PositionStore) CreateFromClosedPnL(traderID, exchangeID, exchangeType s
 	exitTimeMs := record.ExitTime
 	entryTimeMs := record.EntryTime
 
-	// Validate timestamps (must be after year 2000 = ~946684800000 ms)
-	minValidTime := int64(946684800000) // 2000-01-01 UTC in milliseconds
+	// 校验时间戳（必须晚于 2000 年，即约 946684800000 毫秒）
+	minValidTime := int64(946684800000) // 2000-01-01 UTC 对应的毫秒时间戳
 	if exitTimeMs < minValidTime {
 		return false, nil
 	}
@@ -272,7 +272,7 @@ func (s *PositionStore) CreateFromClosedPnL(traderID, exchangeID, exchangeType s
 	return true, nil
 }
 
-// GetLastClosedPositionTime gets the most recent exit time (Unix ms)
+// GetLastClosedPositionTime 获取最近一次平仓时间（Unix 毫秒）
 func (s *PositionStore) GetLastClosedPositionTime(traderID string) (int64, error) {
 	var pos TraderPosition
 	err := s.db.Where("trader_id = ? AND status = ? AND exit_time > 0", traderID, "CLOSED").
@@ -289,7 +289,7 @@ func (s *PositionStore) GetLastClosedPositionTime(traderID string) (int64, error
 	return pos.ExitTime, nil
 }
 
-// SyncClosedPositions syncs closed positions from exchange
+// SyncClosedPositions 从交易所同步已平仓仓位
 func (s *PositionStore) SyncClosedPositions(traderID, exchangeID, exchangeType string, records []ClosedPnLRecord) (int, int, error) {
 	created, skipped := 0, 0
 	for _, record := range records {

@@ -9,9 +9,9 @@ import (
 	"time"
 )
 
-// GetPositions retrieves all positions
+// GetPositions 获取所有仓位
 func (t *BybitTrader) GetPositions() ([]map[string]any, error) {
-	// Check cache
+	// 检查缓存
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
 		positions := t.cachedPositions
@@ -22,9 +22,9 @@ func (t *BybitTrader) GetPositions() ([]map[string]any, error) {
 	return t.GetFreshPositions()
 }
 
-// GetFreshPositions bypasses cached balances for order risk checks.
+// GetFreshPositions 绕过缓存，用于订单风险检查。
 func (t *BybitTrader) GetFreshPositions() ([]map[string]any, error) {
-	// Call API
+	// 调用 API
 	params := map[string]any{
 		"category":   "linear",
 		"settleCoin": "USDT",
@@ -57,7 +57,7 @@ func (t *BybitTrader) GetFreshPositions() ([]map[string]any, error) {
 		sizeStr, _ := pos["size"].(string)
 		size, _ := strconv.ParseFloat(sizeStr, 64)
 
-		// Skip empty positions
+		// 跳过空仓位
 		if size == 0 {
 			continue
 		}
@@ -71,27 +71,27 @@ func (t *BybitTrader) GetFreshPositions() ([]map[string]any, error) {
 		leverageStr, _ := pos["leverage"].(string)
 		leverage, _ := strconv.ParseFloat(leverageStr, 64)
 
-		// Mark price
+		// 标记价格
 		markPriceStr, _ := pos["markPrice"].(string)
 		markPrice, _ := strconv.ParseFloat(markPriceStr, 64)
 
-		// Liquidation price
+		// 强平价格
 		liqPriceStr, _ := pos["liqPrice"].(string)
 		liqPrice, _ := strconv.ParseFloat(liqPriceStr, 64)
 
-		// Position created/updated time (milliseconds timestamp)
+		// 仓位创建/更新时间（毫秒时间戳）
 		createdTimeStr, _ := pos["createdTime"].(string)
 		createdTime, _ := strconv.ParseInt(createdTimeStr, 10, 64)
 		updatedTimeStr, _ := pos["updatedTime"].(string)
 		updatedTime, _ := strconv.ParseInt(updatedTimeStr, 10, 64)
 
-		positionSide, _ := pos["side"].(string) // Buy = long, Sell = short
+		positionSide, _ := pos["side"].(string) // Buy = 多头，Sell = 空头
 
-		// Log raw position data for debugging
+		// 记录原始仓位数据以供调试
 		logger.Infof("[Bybit] GetPositions raw: symbol=%v, side=%s, size=%v", pos["symbol"], positionSide, sizeStr)
 
-		// Convert to unified format (use lowercase for consistency with other exchanges)
-		// Bybit returns "Buy" for long, "Sell" for short
+		// 转换为统一格式（使用小写以与其他交易所一致）
+		// Bybit 对多头返回 "Buy"，对空头返回 "Sell"
 		side := "long"
 		positionAmt := size
 		positionSideLower := strings.ToLower(positionSide)
@@ -112,14 +112,14 @@ func (t *BybitTrader) GetFreshPositions() ([]map[string]any, error) {
 			"unrealizedPnL":    unrealisedPnl,
 			"liquidationPrice": liqPrice,
 			"leverage":         leverage,
-			"createdTime":      createdTime, // Position open time (ms)
-			"updatedTime":      updatedTime, // Position last update time (ms)
+			"createdTime":      createdTime, // 仓位开仓时间（毫秒）
+			"updatedTime":      updatedTime, // 仓位最后更新时间（毫秒）
 		}
 
 		positions = append(positions, position)
 	}
 
-	// Update cache
+	// 更新缓存
 	t.positionsCacheMutex.Lock()
 	t.cachedPositions = positions
 	t.positionsCacheTime = time.Now()

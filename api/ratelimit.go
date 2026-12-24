@@ -9,23 +9,23 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ipRateLimiter is a small, dependency-free token-bucket rate limiter keyed by
-// client IP. It is used to throttle the unauthenticated auth endpoints
-// (login / register) against online brute-force attacks.
+// ipRateLimiter 是轻量、无依赖的令牌桶限流器，以
+// 客户端 IP 为键。它用于限制未认证的认证端点
+// （登录/注册），抵御在线暴力破解攻击。
 //
-// Design notes:
-//   - Per-IP token bucket with lazy refill (no background goroutine).
-//   - Idle buckets are evicted opportunistically so a flood of distinct source
-//     IPs (e.g. spoofed X-Forwarded-For) cannot grow the map without bound.
-//   - This is a throttle, not an authenticator. Behind a reverse proxy the
-//     effective key is whatever gin's ClientIP() resolves; operators who
-//     terminate TLS at a proxy should configure trusted proxies so ClientIP()
-//     reflects the real peer rather than a spoofable header.
+// 设计说明：
+//   - 每个 IP 一个令牌桶并延迟补充（无后台 goroutine）。
+//   - 空闲令牌桶会被机会式淘汰，因此大量不同来源
+//     IP（例如伪造的 X-Forwarded-For）无法让 map 无限增长。
+//   - 这是限流器而非认证器。在反向代理后方，
+//     实际键取决于 gin 的 ClientIP() 解析结果；在代理处
+//     终止 TLS 的运维人员应配置受信任代理，使 ClientIP()
+//     反映真实对端，而非可伪造的请求头。
 type ipRateLimiter struct {
 	mu      sync.Mutex
 	buckets map[string]*rlBucket
-	rate    float64 // tokens added per second
-	burst   float64 // maximum tokens (and initial fill)
+	rate    float64 // 每秒补充的令牌数
+	burst   float64 // 最大令牌数（以及初始填充量）
 	lastGC  time.Time
 }
 
@@ -34,8 +34,8 @@ type rlBucket struct {
 	last   time.Time
 }
 
-// newIPRateLimiter creates a limiter that allows bursts up to `burst` requests
-// and then refills at `ratePerSec` tokens/second per client IP.
+// newIPRateLimiter 创建限流器，允许最多 `burst` 次请求的突发，
+// 之后每个客户端 IP 以 `ratePerSec` 令牌/秒补充。
 func newIPRateLimiter(ratePerSec, burst float64) *ipRateLimiter {
 	return &ipRateLimiter{
 		buckets: make(map[string]*rlBucket),
@@ -44,14 +44,14 @@ func newIPRateLimiter(ratePerSec, burst float64) *ipRateLimiter {
 	}
 }
 
-// allow reports whether a request from key is permitted at time now, consuming
-// one token when it is.
+// allow 报告在 now 时刻是否允许来自 key 的请求，允许时消耗
+// 一个令牌。
 func (l *ipRateLimiter) allow(key string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	// Opportunistic GC: drop buckets idle for >10 minutes. Bounds memory even
-	// under a spoofed-IP flood without needing a background goroutine.
+	// 机会式 GC：丢弃空闲超过 10 分钟的令牌桶。即使遭遇伪造 IP 洪泛，
+	// 无需后台 goroutine 也能限制内存。
 	if l.lastGC.IsZero() {
 		l.lastGC = now
 	}
@@ -70,7 +70,7 @@ func (l *ipRateLimiter) allow(key string, now time.Time) bool {
 		l.buckets[key] = b
 	}
 
-	// Refill based on elapsed time, capped at burst.
+	// 根据已过时间补充令牌，上限为 burst。
 	elapsed := now.Sub(b.last).Seconds()
 	if elapsed > 0 {
 		b.tokens = math.Min(l.burst, b.tokens+elapsed*l.rate)
@@ -84,8 +84,8 @@ func (l *ipRateLimiter) allow(key string, now time.Time) bool {
 	return true
 }
 
-// rateLimitMiddleware throttles requests per client IP, returning 429 when the
-// caller exceeds the configured rate.
+// rateLimitMiddleware 按客户端 IP 限制请求速率，调用方超过配置速率时
+// 返回 429。
 func rateLimitMiddleware(l *ipRateLimiter) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !l.allow(c.ClientIP(), time.Now()) {

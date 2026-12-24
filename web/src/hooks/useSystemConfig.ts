@@ -27,7 +27,7 @@ export function useSystemConfig() {
     }
   }, [fetchKey])
 
-  // Listen for invalidation events and re-fetch automatically
+  // 监听失效事件并自动重新获取
   useEffect(() => {
     const handler = () => setFetchKey((k) => k + 1)
     window.addEventListener('system-config-invalidated', handler)

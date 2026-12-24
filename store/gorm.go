@@ -10,19 +10,19 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// GormDB is the global GORM database connection
+// GormDB 是全局 GORM 数据库连接
 var gormDB *gorm.DB
 
-// DB returns the GORM database connection
+// DB 返回 GORM 数据库连接
 func DB() *gorm.DB {
 	return gormDB
 }
 
-// InitGorm initializes GORM with SQLite
+// InitGorm 使用 SQLite 初始化 GORM
 func InitGorm(dbPath string) (*gorm.DB, error) {
 	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
-		// Use UTC for all auto-generated timestamps (autoCreateTime, autoUpdateTime)
+		// 所有自动生成的时间戳（autoCreateTime、autoUpdateTime）使用 UTC
 		NowFunc: func() time.Time {
 			return time.Now().UTC()
 		},
@@ -31,7 +31,7 @@ func InitGorm(dbPath string) (*gorm.DB, error) {
 		return nil, fmt.Errorf("failed to open SQLite database: %w", err)
 	}
 
-	// Set connection pool for SQLite
+	// 为 SQLite 设置连接池
 	sqlDB, err := db.DB()
 	if err != nil {
 		return nil, err
@@ -39,7 +39,7 @@ func InitGorm(dbPath string) (*gorm.DB, error) {
 	sqlDB.SetMaxOpenConns(1)
 	sqlDB.SetMaxIdleConns(1)
 
-	// Enable foreign keys for SQLite
+	// 为 SQLite 启用外键
 	db.Exec("PRAGMA foreign_keys = ON")
 	db.Exec("PRAGMA journal_mode = DELETE")
 	db.Exec("PRAGMA synchronous = FULL")
@@ -49,7 +49,7 @@ func InitGorm(dbPath string) (*gorm.DB, error) {
 	return db, nil
 }
 
-// InitGormPostgres initializes GORM with PostgreSQL
+// InitGormPostgres 使用 PostgreSQL 初始化 GORM
 func InitGormPostgres(host string, port int, user, password, dbname, sslmode string) (*gorm.DB, error) {
 	dsn := fmt.Sprintf(
 		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
@@ -58,7 +58,7 @@ func InitGormPostgres(host string, port int, user, password, dbname, sslmode str
 
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
-		// Use UTC for all auto-generated timestamps (autoCreateTime, autoUpdateTime)
+		// 所有自动生成的时间戳（autoCreateTime、autoUpdateTime）使用 UTC
 		NowFunc: func() time.Time {
 			return time.Now().UTC()
 		},
@@ -67,7 +67,7 @@ func InitGormPostgres(host string, port int, user, password, dbname, sslmode str
 		return nil, fmt.Errorf("failed to open PostgreSQL database: %w", err)
 	}
 
-	// Set connection pool for PostgreSQL
+	// 为 PostgreSQL 设置连接池
 	sqlDB, err := db.DB()
 	if err != nil {
 		return nil, err
@@ -79,8 +79,8 @@ func InitGormPostgres(host string, port int, user, password, dbname, sslmode str
 	return db, nil
 }
 
-// InitGormWithConfig initializes GORM with provided configuration
-// Uses DBConfig from driver.go
+// InitGormWithConfig 使用提供的配置初始化 GORM
+// 使用 driver.go 中的 DBConfig
 func InitGormWithConfig(cfg DBConfig) (*gorm.DB, error) {
 	switch cfg.Type {
 	case DBTypeSQLite:
@@ -102,52 +102,52 @@ func InitGormWithConfig(cfg DBConfig) (*gorm.DB, error) {
 }
 
 // ============================================================================
-// Query Scopes - Reusable query helpers
+// 查询作用域 —— 可复用的查询辅助函数
 // ============================================================================
 
-// ForUser returns a scope that filters by user_id
+// ForUser 返回按 user_id 过滤的查询作用域
 func ForUser(userID string) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		return db.Where("user_id = ?", userID)
 	}
 }
 
-// ForTrader returns a scope that filters by trader_id
+// ForTrader 返回按 trader_id 过滤的查询作用域
 func ForTrader(traderID string) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		return db.Where("trader_id = ?", traderID)
 	}
 }
 
-// OpenPositions returns a scope for open positions
+// OpenPositions 返回筛选未平仓仓位的查询作用域
 func OpenPositions() func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		return db.Where("status = ?", "OPEN")
 	}
 }
 
-// ClosedPositions returns a scope for closed positions
+// ClosedPositions 返回筛选已平仓仓位的查询作用域
 func ClosedPositions() func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		return db.Where("status = ?", "CLOSED")
 	}
 }
 
-// OrderByCreatedDesc returns a scope that orders by created_at DESC
+// OrderByCreatedDesc 返回按 created_at DESC 排序的查询作用域
 func OrderByCreatedDesc() func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		return db.Order("created_at DESC")
 	}
 }
 
-// OrderByUpdatedDesc returns a scope that orders by updated_at DESC
+// OrderByUpdatedDesc 返回按 updated_at DESC 排序的查询作用域
 func OrderByUpdatedDesc() func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		return db.Order("updated_at DESC")
 	}
 }
 
-// Paginate returns a scope for pagination
+// Paginate 返回分页查询作用域
 func Paginate(limit, offset int) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		return db.Limit(limit).Offset(offset)

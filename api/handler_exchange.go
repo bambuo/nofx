@@ -17,104 +17,104 @@ import (
 type ExchangeConfig struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
-	Type      string `json:"type"` // "cex" or "dex"
+	Type      string `json:"type"` // "cex" 或 "dex"
 	Enabled   bool   `json:"enabled"`
 	APIKey    string `json:"apiKey,omitempty"`
 	SecretKey string `json:"secretKey,omitempty"`
 	Testnet   bool   `json:"testnet,omitempty"`
 }
 
-// SafeExchangeConfig Safe exchange configuration structure (does not contain sensitive information)
+// SafeExchangeConfig 安全的交易所配置结构（不含敏感信息）
 type SafeExchangeConfig struct {
-	ID                         string `json:"id"`            // UUID
-	ExchangeType               string `json:"exchange_type"` // "binance", "bybit", "okx", "hyperliquid", "aster", "lighter"
-	AccountName                string `json:"account_name"`  // User-defined account name
-	Name                       string `json:"name"`          // Display name
-	Type                       string `json:"type"`          // "cex" or "dex"
-	Enabled                    bool   `json:"enabled"`
-	HasAPIKey                  bool   `json:"has_api_key"`
-	HasSecretKey               bool   `json:"has_secret_key"`
-	HasPassphrase              bool   `json:"has_passphrase"`
-	Testnet                    bool   `json:"testnet,omitempty"`
-	HyperliquidWalletAddr      string `json:"hyperliquidWalletAddr"` // Hyperliquid wallet address (not sensitive)
-	HyperliquidUnifiedAcct     bool   `json:"hyperliquidUnifiedAccount"`
-	HasAsterPrivateKey         bool   `json:"has_aster_private_key"`
-	AsterUser                  string `json:"asterUser"`         // Aster username (not sensitive)
-	AsterSigner                string `json:"asterSigner"`       // Aster signer (not sensitive)
-	LighterWalletAddr          string `json:"lighterWalletAddr"` // LIGHTER wallet address (not sensitive)
-	HasLighterPrivateKey       bool   `json:"has_lighter_private_key"`
-	HasLighterAPIKey           bool   `json:"has_lighter_api_key_private_key"`
+	ID                     string `json:"id"`            // UUID
+	ExchangeType           string `json:"exchange_type"` // 支持的交易所："binance"、"bybit"、"okx"、"hyperliquid"、"aster"、"lighter"
+	AccountName            string `json:"account_name"`  // 用户定义的账户名称
+	Name                   string `json:"name"`          // 显示名称
+	Type                   string `json:"type"`          // "cex" 或 "dex"
+	Enabled                bool   `json:"enabled"`
+	HasAPIKey              bool   `json:"has_api_key"`
+	HasSecretKey           bool   `json:"has_secret_key"`
+	HasPassphrase          bool   `json:"has_passphrase"`
+	Testnet                bool   `json:"testnet,omitempty"`
+	HyperliquidWalletAddr  string `json:"hyperliquidWalletAddr"` // Hyperliquid 钱包地址（非敏感）
+	HyperliquidUnifiedAcct bool   `json:"hyperliquidUnifiedAccount"`
+	HasAsterPrivateKey     bool   `json:"has_aster_private_key"`
+	AsterUser              string `json:"asterUser"`         // Aster 用户名（非敏感）
+	AsterSigner            string `json:"asterSigner"`       // Aster 签名者（非敏感）
+	LighterWalletAddr      string `json:"lighterWalletAddr"` // LIGHTER 钱包地址（非敏感）
+	HasLighterPrivateKey   bool   `json:"has_lighter_private_key"`
+	HasLighterAPIKey       bool   `json:"has_lighter_api_key_private_key"`
 }
 
 func safeExchangeConfigFromStore(exchange *store.Exchange) SafeExchangeConfig {
 	return SafeExchangeConfig{
-		ID:                         exchange.ID,
-		ExchangeType:               exchange.ExchangeType,
-		AccountName:                exchange.AccountName,
-		Name:                       exchange.Name,
-		Type:                       exchange.Type,
-		Enabled:                    exchange.Enabled,
-		HasAPIKey:                  exchange.APIKey != "",
-		HasSecretKey:               exchange.SecretKey != "",
-		HasPassphrase:              exchange.Passphrase != "",
-		Testnet:                    exchange.Testnet,
-		HyperliquidWalletAddr:      exchange.HyperliquidWalletAddr,
-		HyperliquidUnifiedAcct:     exchange.HyperliquidUnifiedAcct,
-		HasAsterPrivateKey:         exchange.AsterPrivateKey != "",
-		AsterUser:                  exchange.AsterUser,
-		AsterSigner:                exchange.AsterSigner,
-		LighterWalletAddr:          exchange.LighterWalletAddr,
-		HasLighterPrivateKey:       exchange.LighterPrivateKey != "",
-		HasLighterAPIKey:           exchange.LighterAPIKeyPrivateKey != "",
+		ID:                     exchange.ID,
+		ExchangeType:           exchange.ExchangeType,
+		AccountName:            exchange.AccountName,
+		Name:                   exchange.Name,
+		Type:                   exchange.Type,
+		Enabled:                exchange.Enabled,
+		HasAPIKey:              exchange.APIKey != "",
+		HasSecretKey:           exchange.SecretKey != "",
+		HasPassphrase:          exchange.Passphrase != "",
+		Testnet:                exchange.Testnet,
+		HyperliquidWalletAddr:  exchange.HyperliquidWalletAddr,
+		HyperliquidUnifiedAcct: exchange.HyperliquidUnifiedAcct,
+		HasAsterPrivateKey:     exchange.AsterPrivateKey != "",
+		AsterUser:              exchange.AsterUser,
+		AsterSigner:            exchange.AsterSigner,
+		LighterWalletAddr:      exchange.LighterWalletAddr,
+		HasLighterPrivateKey:   exchange.LighterPrivateKey != "",
+		HasLighterAPIKey:       exchange.LighterAPIKeyPrivateKey != "",
 	}
 }
 
-// ExchangeConfigUpdate is a single exchange account's update payload. It is a
-// named type (rather than an inline anonymous struct) so the log-sanitizer in
-// utils.go is guaranteed to cover every sensitive field — a drift between the
-// two shapes is what let passphrases / private keys reach the logs previously.
+// ExchangeConfigUpdate 是单个交易所账户的更新载荷。它是
+// 命名类型（而非内联匿名结构体），使 utils.go 中的日志脱敏器
+// 保证覆盖每个敏感字段 —— 两种形状之间的漂移曾导致
+// passphrase/私钥此前出现在日志中。
 type ExchangeConfigUpdate struct {
-	Enabled                    bool   `json:"enabled"`
-	APIKey                     string `json:"api_key"`
-	SecretKey                  string `json:"secret_key"`
-	Passphrase                 string `json:"passphrase"` // OKX specific
-	Testnet                    bool   `json:"testnet"`
-	HyperliquidWalletAddr      string `json:"hyperliquid_wallet_addr"`
-	HyperliquidUnifiedAcct     *bool  `json:"hyperliquid_unified_account"` // Unified Account mode
-	AsterUser                  string `json:"aster_user"`
-	AsterSigner                string `json:"aster_signer"`
-	AsterPrivateKey            string `json:"aster_private_key"`
-	LighterWalletAddr          string `json:"lighter_wallet_addr"`
-	LighterPrivateKey          string `json:"lighter_private_key"`
-	LighterAPIKeyPrivateKey    string `json:"lighter_api_key_private_key"`
-	LighterAPIKeyIndex         int    `json:"lighter_api_key_index"`
+	Enabled                 bool   `json:"enabled"`
+	APIKey                  string `json:"api_key"`
+	SecretKey               string `json:"secret_key"`
+	Passphrase              string `json:"passphrase"` // OKX 专用
+	Testnet                 bool   `json:"testnet"`
+	HyperliquidWalletAddr   string `json:"hyperliquid_wallet_addr"`
+	HyperliquidUnifiedAcct  *bool  `json:"hyperliquid_unified_account"` // 统一账户模式
+	AsterUser               string `json:"aster_user"`
+	AsterSigner             string `json:"aster_signer"`
+	AsterPrivateKey         string `json:"aster_private_key"`
+	LighterWalletAddr       string `json:"lighter_wallet_addr"`
+	LighterPrivateKey       string `json:"lighter_private_key"`
+	LighterAPIKeyPrivateKey string `json:"lighter_api_key_private_key"`
+	LighterAPIKeyIndex      int    `json:"lighter_api_key_index"`
 }
 
 type UpdateExchangeConfigRequest struct {
 	Exchanges map[string]ExchangeConfigUpdate `json:"exchanges"`
 }
 
-// CreateExchangeRequest request structure for creating a new exchange account
+// CreateExchangeRequest 创建新交易所账户的请求结构
 type CreateExchangeRequest struct {
-	ExchangeType               string `json:"exchange_type" binding:"required"` // "binance", "bybit", "okx", "hyperliquid", "aster", "lighter"
-	AccountName                string `json:"account_name"`                     // User-defined account name
-	Enabled                    bool   `json:"enabled"`
-	APIKey                     string `json:"api_key"`
-	SecretKey                  string `json:"secret_key"`
-	Passphrase                 string `json:"passphrase"`
-	Testnet                    bool   `json:"testnet"`
-	HyperliquidWalletAddr      string `json:"hyperliquid_wallet_addr"`
-	HyperliquidUnifiedAcct     *bool  `json:"hyperliquid_unified_account"` // Unified Account mode: Spot as Perp collateral
-	AsterUser                  string `json:"aster_user"`
-	AsterSigner                string `json:"aster_signer"`
-	AsterPrivateKey            string `json:"aster_private_key"`
-	LighterWalletAddr          string `json:"lighter_wallet_addr"`
-	LighterPrivateKey          string `json:"lighter_private_key"`
-	LighterAPIKeyPrivateKey    string `json:"lighter_api_key_private_key"`
-	LighterAPIKeyIndex         int    `json:"lighter_api_key_index"`
+	ExchangeType            string `json:"exchange_type" binding:"required"` // 支持的交易所："binance"、"bybit"、"okx"、"hyperliquid"、"aster"、"lighter"
+	AccountName             string `json:"account_name"`                     // 用户定义的账户名称
+	Enabled                 bool   `json:"enabled"`
+	APIKey                  string `json:"api_key"`
+	SecretKey               string `json:"secret_key"`
+	Passphrase              string `json:"passphrase"`
+	Testnet                 bool   `json:"testnet"`
+	HyperliquidWalletAddr   string `json:"hyperliquid_wallet_addr"`
+	HyperliquidUnifiedAcct  *bool  `json:"hyperliquid_unified_account"` // 统一账户模式：现货作为永续合约保证金
+	AsterUser               string `json:"aster_user"`
+	AsterSigner             string `json:"aster_signer"`
+	AsterPrivateKey         string `json:"aster_private_key"`
+	LighterWalletAddr       string `json:"lighter_wallet_addr"`
+	LighterPrivateKey       string `json:"lighter_private_key"`
+	LighterAPIKeyPrivateKey string `json:"lighter_api_key_private_key"`
+	LighterAPIKeyIndex      int    `json:"lighter_api_key_index"`
 }
 
-// handleGetExchangeConfigs Get exchange configurations
+// handleGetExchangeConfigs 获取交易所配置
 func (s *Server) handleGetExchangeConfigs(c *gin.Context) {
 	userID := c.GetString("user_id")
 	logger.Infof("🔍 Querying exchange configs for user %s", userID)
@@ -124,7 +124,7 @@ func (s *Server) handleGetExchangeConfigs(c *gin.Context) {
 		return
 	}
 
-	// If no exchanges in database, return empty array (user needs to create accounts)
+	// 如果数据库中没有交易所，返回空数组（用户需要创建账户）
 	if len(exchanges) == 0 {
 		logger.Infof("⚠️ No exchanges in database for user %s", userID)
 		c.JSON(http.StatusOK, []SafeExchangeConfig{})
@@ -133,7 +133,7 @@ func (s *Server) handleGetExchangeConfigs(c *gin.Context) {
 
 	logger.Infof("✅ Found %d exchange configs", len(exchanges))
 
-	// Convert to safe response structure, remove sensitive information
+	// 转换为安全响应结构，移除敏感信息
 	safeExchanges := make([]SafeExchangeConfig, 0, len(exchanges))
 	for _, exchange := range exchanges {
 		if !store.IsVisibleExchange(exchange) {
@@ -158,12 +158,12 @@ func effectiveHyperliquidUnifiedAccount(exchangeType string, requested *bool, fa
 	return false
 }
 
-// handleUpdateExchangeConfigs Update exchange configurations (supports both encrypted and plain text based on config)
+// handleUpdateExchangeConfigs 更新交易所配置（根据配置同时支持加密和明文）
 func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 	userID := c.GetString("user_id")
 	cfg := config.Get()
 
-	// Read raw request body
+	// 读取原始请求体
 	bodyBytes, err := c.GetRawData()
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Failed to read request body"})
@@ -172,9 +172,9 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 
 	var req UpdateExchangeConfigRequest
 
-	// Check if transport encryption is enabled
+	// 检查是否启用了传输加密
 	if !cfg.TransportEncryption {
-		// Transport encryption disabled, accept plain JSON
+		// 未启用传输加密，接受明文 JSON
 		if err := json.Unmarshal(bodyBytes, &req); err != nil {
 			logger.Infof("❌ Failed to parse plain JSON request: %v", err)
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request format"})
@@ -182,7 +182,7 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 		}
 		logger.Infof("📝 Received plain text exchange config (UserID: %s)", userID)
 	} else {
-		// Transport encryption enabled, require encrypted payload
+		// 已启用传输加密，要求加密载荷
 		var encryptedPayload crypto.EncryptedPayload
 		if err := json.Unmarshal(bodyBytes, &encryptedPayload); err != nil {
 			logger.Infof("❌ Failed to parse encrypted payload: %v", err)
@@ -190,7 +190,7 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 			return
 		}
 
-		// Verify encrypted data
+		// 验证加密数据
 		if encryptedPayload.WrappedKey == "" {
 			logger.Infof("❌ Detected unencrypted request (UserID: %s)", userID)
 			c.JSON(http.StatusBadRequest, gin.H{
@@ -201,7 +201,7 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 			return
 		}
 
-		// Decrypt data
+		// 解密数据
 		decrypted, err := s.cryptoHandler.cryptoService.DecryptSensitiveData(&encryptedPayload)
 		if err != nil {
 			logger.Infof("❌ Failed to decrypt exchange config (UserID: %s): %v", userID, err)
@@ -209,7 +209,7 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 			return
 		}
 
-		// Parse decrypted data
+		// 解析解密后的数据
 		if err := json.Unmarshal([]byte(decrypted), &req); err != nil {
 			logger.Infof("❌ Failed to parse decrypted data: %v", err)
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Failed to parse decrypted data"})
@@ -218,7 +218,7 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 		logger.Infof("🔓 Decrypted exchange config data (UserID: %s)", userID)
 	}
 
-	// Update each exchange's configuration and track traders that need reload
+	// 更新每个交易所的配置并记录需要重新加载的交易员
 	tradersToReload := make(map[string]bool)
 	for exchangeID, exchangeData := range req.Exchanges {
 		existing, err := s.store.Exchange().GetByID(userID, exchangeID)
@@ -287,7 +287,7 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 			return
 		}
 
-		// Find traders using this exchange BEFORE updating
+		// 更新前查找使用此交易所的交易员
 		traders, _ := s.store.Trader().ListByExchangeID(userID, exchangeID)
 		for _, t := range traders {
 			tradersToReload[t.ID] = true
@@ -302,29 +302,29 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 
 	s.exchangeAccountStateCache.Invalidate(userID)
 
-	// Remove affected traders from memory BEFORE reloading to pick up new config
+	// 重新加载前先从内存移除受影响的交易员，以读取新配置
 	for traderID := range tradersToReload {
 		logger.Infof("🔄 Removing trader %s from memory to reload with new exchange config", traderID)
 		s.traderManager.RemoveTrader(traderID)
 	}
 
-	// Reload all traders for this user to make new config take effect immediately
+	// 重新加载此用户的所有交易员，使新配置立即生效
 	err = s.traderManager.LoadUserTradersFromStore(s.store, userID)
 	if err != nil {
 		logger.Infof("⚠️ Failed to reload user traders into memory: %v", err)
-		// Don't return error here since exchange config was successfully updated to database
+		// 不要在此返回错误，因为交易所配置已成功更新到数据库
 	}
 
 	logger.Infof("✓ Exchange config updated: %+v", SanitizeExchangeConfigForLog(req.Exchanges))
 	c.JSON(http.StatusOK, gin.H{"message": "Exchange configuration updated"})
 }
 
-// handleCreateExchange Create a new exchange account
+// handleCreateExchange 创建新的交易所账户
 func (s *Server) handleCreateExchange(c *gin.Context) {
 	userID := c.GetString("user_id")
 	cfg := config.Get()
 
-	// Read raw request body
+	// 读取原始请求体
 	bodyBytes, err := c.GetRawData()
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Failed to read request body"})
@@ -333,16 +333,16 @@ func (s *Server) handleCreateExchange(c *gin.Context) {
 
 	var req CreateExchangeRequest
 
-	// Check if transport encryption is enabled
+	// 检查是否启用了传输加密
 	if !cfg.TransportEncryption {
-		// Transport encryption disabled, accept plain JSON
+		// 未启用传输加密，接受明文 JSON
 		if err := json.Unmarshal(bodyBytes, &req); err != nil {
 			logger.Infof("❌ Failed to parse plain JSON request: %v", err)
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request format"})
 			return
 		}
 	} else {
-		// Transport encryption enabled, require encrypted payload
+		// 已启用传输加密，要求加密载荷
 		var encryptedPayload crypto.EncryptedPayload
 		if err := json.Unmarshal(bodyBytes, &encryptedPayload); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request format, encrypted transmission required"})
@@ -370,7 +370,7 @@ func (s *Server) handleCreateExchange(c *gin.Context) {
 		}
 	}
 
-	// Validate exchange type
+	// 校验交易所类型
 	validTypes := map[string]bool{
 		"binance": true, "bybit": true, "okx": true, "bitget": true,
 		"hyperliquid": true, "aster": true, "lighter": true, "gate": true, "kucoin": true, "indodax": true,
@@ -398,7 +398,7 @@ func (s *Server) handleCreateExchange(c *gin.Context) {
 		return
 	}
 
-	// Exchange configs only persist once complete; persisted configs are always enabled.
+	// 交易所配置只在完整时持久化；持久化后的配置始终处于启用状态。
 	effectiveHyperliquidUnifiedAcct := effectiveHyperliquidUnifiedAccount(req.ExchangeType, req.HyperliquidUnifiedAcct)
 	id, err := s.store.Exchange().Create(
 		userID, req.ExchangeType, req.AccountName, true,
@@ -422,7 +422,7 @@ func (s *Server) handleCreateExchange(c *gin.Context) {
 	})
 }
 
-// handleDeleteExchange Delete an exchange account
+// handleDeleteExchange 删除交易所账户
 func (s *Server) handleDeleteExchange(c *gin.Context) {
 	userID := c.GetString("user_id")
 	exchangeID := c.Param("id")
@@ -432,7 +432,7 @@ func (s *Server) handleDeleteExchange(c *gin.Context) {
 		return
 	}
 
-	// Check if any traders are using this exchange
+	// 检查是否有交易员正在使用此交易所
 	traders, err := s.store.Trader().List(userID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to check traders"})
@@ -450,7 +450,7 @@ func (s *Server) handleDeleteExchange(c *gin.Context) {
 		}
 	}
 
-	// Delete exchange account
+	// 删除交易所账户
 	err = s.store.Exchange().Delete(userID, exchangeID)
 	if err != nil {
 		logger.Infof("❌ Failed to delete exchange account: %v", err)
@@ -464,10 +464,10 @@ func (s *Server) handleDeleteExchange(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Exchange account deleted"})
 }
 
-// handleGetSupportedExchanges Get list of exchanges supported by the system
+// handleGetSupportedExchanges 获取系统支持的交易所列表
 func (s *Server) handleGetSupportedExchanges(c *gin.Context) {
-	// Return static list of supported exchange types
-	// Note: ID is empty for supported exchanges (they are templates, not actual accounts)
+	// 返回受支持交易所类型的静态列表
+	// 注意：受支持交易所的 ID 为空（它们是模板，并非实际账户）
 	supportedExchanges := []SafeExchangeConfig{
 		{ExchangeType: "binance", Name: "Binance Futures", Type: "cex"},
 		{ExchangeType: "bybit", Name: "Bybit Futures", Type: "cex"},

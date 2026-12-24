@@ -9,12 +9,12 @@ export interface MetricDefinition {
   key: string
   nameEn: string
   nameZh: string
-  formula: string // LaTeX formula
+  formula: string // LaTeX 公式
   descriptionEn: string
   descriptionZh: string
 }
 
-// Metric definitions with formulas
+// 带公式的指标定义
 export const METRIC_DEFINITIONS: Record<string, MetricDefinition> = {
   total_return: {
     key: 'total_return',
@@ -198,30 +198,30 @@ export function MetricTooltip({
     const viewportHeight = window.innerHeight
     const viewportWidth = window.innerWidth
 
-    // Calculate center position (fixed positioning uses viewport coordinates)
+    // 计算中心位置（fixed 定位使用视口坐标）
     let left = rect.left + rect.width / 2 - tooltipWidth / 2
 
-    // Clamp to viewport bounds with padding
+    // 带内边距地钳制到视口范围
     const padding = 16
     left = Math.max(padding, Math.min(left, viewportWidth - tooltipWidth - padding))
 
-    // Decide placement: prefer bottom for reliability
+    // 决定位置：优先放在下方以保证稳定
     const spaceBelow = viewportHeight - rect.bottom
 
     let placement: 'top' | 'bottom' = 'bottom'
     let top: number
 
     if (spaceBelow >= tooltipHeight + 20) {
-      // Enough space below
+      // 下方空间充足
       placement = 'bottom'
       top = rect.bottom + 8
     } else {
-      // Show above
+      // 显示在上方
       placement = 'top'
       top = Math.max(8, rect.top - tooltipHeight - 8)
     }
 
-    // Ensure top is never negative
+    // 确保 top 永不为负
     top = Math.max(8, top)
 
     setPosition({ top, left, placement })
@@ -345,7 +345,7 @@ export function MetricTooltip({
   )
 }
 
-// Convenience component for inline metric label with tooltip
+// 带提示框的行内指标标签便捷组件
 interface MetricLabelProps {
   metricKey: string
   label?: string

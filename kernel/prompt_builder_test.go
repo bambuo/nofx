@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// TestPromptBuilder tests the prompt builder
+// TestPromptBuilder 测试提示词构建器
 func TestPromptBuilder(t *testing.T) {
 	t.Run("NewPromptBuilder", func(t *testing.T) {
 		builderZH := NewPromptBuilder(LangChinese)
@@ -31,7 +31,7 @@ func TestPromptBuilder(t *testing.T) {
 			t.Fatal("System prompt is empty")
 		}
 
-		// Verify it contains key content
+		// 验证其包含关键内容
 		mustContain := []string{
 			"quantitative trading AI assistant",
 			"Analyze account status",
@@ -54,7 +54,7 @@ func TestPromptBuilder(t *testing.T) {
 			}
 		}
 
-		// Verify it contains all valid action types
+		// 验证其包含所有有效动作类型
 		actions := []string{"HOLD", "PARTIAL_CLOSE", "FULL_CLOSE", "ADD_POSITION", "OPEN_NEW", "WAIT"}
 		for _, action := range actions {
 			if !strings.Contains(systemPrompt, action) {
@@ -71,7 +71,7 @@ func TestPromptBuilder(t *testing.T) {
 			t.Fatal("System prompt is empty")
 		}
 
-		// Verify it contains key content
+		// 验证其包含关键内容
 		mustContain := []string{
 			"quantitative trading AI",
 			"Analyze Account Status",
@@ -96,7 +96,7 @@ func TestPromptBuilder(t *testing.T) {
 	})
 
 	t.Run("BuildUserPrompt", func(t *testing.T) {
-		// Create test context
+		// 创建测试上下文
 		ctx := createTestContext()
 
 		builderZH := NewPromptBuilder(LangChinese)
@@ -106,27 +106,27 @@ func TestPromptBuilder(t *testing.T) {
 			t.Fatal("User prompt is empty")
 		}
 
-		// Verify it contains the data dictionary
+		// 验证其包含数据字典
 		if !strings.Contains(userPromptZH, "Data Dictionary") {
 			t.Error("User prompt should contain data dictionary")
 		}
 
-		// Verify it contains account information
+		// 验证其包含账户信息
 		if !strings.Contains(userPromptZH, "3079.40") { // Equity
 			t.Error("User prompt should contain account equity")
 		}
 
-		// Verify it contains position information
+		// 验证其包含仓位信息
 		if !strings.Contains(userPromptZH, "PIPPINUSDT") {
 			t.Error("User prompt should contain position symbol")
 		}
 
-		// Verify it contains decision requirements
+		// 验证其包含决策要求
 		if !strings.Contains(userPromptZH, "Now Make Your Decision") {
 			t.Error("User prompt should contain decision requirements")
 		}
 
-		// English version
+		// 英文版本
 		builderEN := NewPromptBuilder(LangEnglish)
 		userPromptEN := builderEN.BuildUserPrompt(ctx)
 
@@ -140,7 +140,7 @@ func TestPromptBuilder(t *testing.T) {
 	})
 }
 
-// TestValidateDecisionFormat tests decision format validation
+// TestValidateDecisionFormat 测试决策格式校验
 func TestValidateDecisionFormat(t *testing.T) {
 	t.Run("ValidDecision", func(t *testing.T) {
 		decisions := []Decision{
@@ -319,7 +319,7 @@ func TestValidateDecisionFormat(t *testing.T) {
 				},
 			}
 
-			// OPEN_NEW requires extra fields
+			// OPEN_NEW 需要额外字段
 			if action == "OPEN_NEW" {
 				decisions[0].Leverage = 3
 				decisions[0].PositionSizeUSD = 1000
@@ -333,7 +333,7 @@ func TestValidateDecisionFormat(t *testing.T) {
 	})
 }
 
-// TestFormatDecisionExample tests decision example formatting
+// TestFormatDecisionExample 测试决策示例格式化
 func TestFormatDecisionExample(t *testing.T) {
 	t.Run("Chinese", func(t *testing.T) {
 		example := FormatDecisionExample(LangChinese)
@@ -342,7 +342,7 @@ func TestFormatDecisionExample(t *testing.T) {
 			t.Fatal("Decision example is empty")
 		}
 
-		// Should be valid JSON
+		// 应为有效 JSON
 		if !strings.HasPrefix(strings.TrimSpace(example), "[") {
 			t.Error("Example should be a JSON array")
 		}
@@ -359,14 +359,14 @@ func TestFormatDecisionExample(t *testing.T) {
 			t.Fatal("Decision example is empty")
 		}
 
-		// Verify it is valid JSON format
+		// 验证其为有效 JSON 格式
 		if !strings.HasPrefix(strings.TrimSpace(example), "[") {
 			t.Error("Example should be a JSON array")
 		}
 	})
 }
 
-// BenchmarkBuildSystemPrompt performance benchmark
+// BenchmarkBuildSystemPrompt 性能基准测试
 func BenchmarkBuildSystemPrompt(b *testing.B) {
 	builder := NewPromptBuilder(LangChinese)
 
@@ -384,7 +384,7 @@ func BenchmarkBuildSystemPrompt(b *testing.B) {
 	})
 }
 
-// BenchmarkBuildUserPrompt performance benchmark
+// BenchmarkBuildUserPrompt 性能基准测试
 func BenchmarkBuildUserPrompt(b *testing.B) {
 	builder := NewPromptBuilder(LangChinese)
 	ctx := createTestContext()
@@ -403,7 +403,7 @@ func BenchmarkBuildUserPrompt(b *testing.B) {
 	})
 }
 
-// createTestContext creates a trading context for tests
+// createTestContext 创建供测试使用的交易上下文
 func createTestContext() *Context {
 	return &Context{
 		CurrentTime:    time.Now().UTC().Format("2006-01-02 15:04:05 UTC"),

@@ -43,7 +43,7 @@ data/
 decision_logs/
 nofx_test
 
-# Node.js
+# Node.js 相关
 web/node_modules
 web/node_modules/
 node_modules/
@@ -56,7 +56,7 @@ eslint-*.json
 # 本地 Agent QA seed（个人调试用，不纳入版本控制）
 docs/qa/fixtures/agent_self_play_seed.zh-CN.json
 
-# VS code
+# VS Code 编辑器
 .vscode
 
 # 密钥和敏感文件
@@ -73,7 +73,7 @@ rsa_key*
 DATA_ENCRYPTION_KEY=*
 *.enc
 
-# Python
+# Python 相关
 __pycache__/
 *.py[cod]
 *$py.class
@@ -104,38 +104,38 @@ ENV/
 env/
 .env/
 
-# uv
+# uv 包管理器
 .uv/
 uv.lock
 
-# Pytest
+# Pytest 测试框架
 .pytest_cache/
 .coverage
 htmlcov/
 *.cover
 .hypothesis/
 
-# Jupyter Notebook
+# Jupyter Notebook 相关
 .ipynb_checkpoints
 *.ipynb
 
-# pyenv
+# pyenv 版本管理
 .python-version
 
-# mypy
+# mypy 类型检查
 .mypy_cache/
 .dmypy.json
 dmypy.json
 
-# Pyre type checker
+# Pyre 类型检查器
 .pyre/
 PR_DESCRIPTION.md
 
-# Go build artifacts
+# Go 构建产物
 /nofx-server
 .gstack/
 
-# Local AI agent / skill scaffolding (not part of the runtime app)
+# 本地 AI agent / skill 脚手架（不属于运行时应用）
 .agents/
 skills-lock.json
 img.png

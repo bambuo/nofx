@@ -1,50 +1,50 @@
-## Summary
+## 摘要
 
-- Problem:
-- What changed:
-- What did NOT change (scope boundary):
+- 问题：
+- 修改内容：
+- 未修改的范围边界：
 
-## Change Type
+## 改动类型
 
-- [ ] Bug fix
-- [ ] Feature
-- [ ] Refactoring
-- [ ] Docs
-- [ ] Security fix
-- [ ] Chore / infra
+- [ ] 缺陷修复
+- [ ] 新功能
+- [ ] 重构
+- [ ] 文档
+- [ ] 安全修复
+- [ ] 杂项或基础设施
 
-## Scope
+## 影响范围
 
-- [ ] Trading engine / strategies
-- [ ] MCP / AI clients
-- [ ] API / server
-- [ ] Telegram bot / agent
-- [ ] Web UI / frontend
-- [ ] Config / deployment
-- [ ] CI/CD / infra
+- [ ] 交易引擎或策略
+- [ ] MCP 或 AI 客户端
+- [ ] API 或服务端
+- [ ] Telegram 机器人或 Agent
+- [ ] Web UI 或前端
+- [ ] 配置或部署
+- [ ] CI/CD 或基础设施
 
-## Linked Issues
+## 关联 Issue
 
-- Closes #
-- Related #
+- 关闭 #
+- 相关 #
 
-## Testing
+## 测试
 
-What you verified and how:
+说明验证内容和方式：
 
-- [ ] `go build ./...` passes
-- [ ] `go test ./...` passes
-- [ ] Manual testing done (describe below)
+- [ ] `go build ./...` 通过
+- [ ] `go test ./...` 通过
+- [ ] 已进行手动测试（请在下方说明）
 
-## Security Impact
+## 安全影响
 
-- Secrets/keys handling changed? (`Yes/No`)
-- New/changed API endpoints? (`Yes/No`)
-- User input validation affected? (`Yes/No`)
+- 是否修改密钥或凭证处理：是／否
+- 是否新增或修改 API 接口：是／否
+- 是否影响用户输入校验：是／否
 
-## Compatibility
+## 兼容性
 
-- Backward compatible? (`Yes/No`)
-- Config/env changes? (`Yes/No`)
-- Migration needed? (`Yes/No`)
-- If yes, upgrade steps:
+- 是否向后兼容：是／否
+- 是否修改配置或环境变量：是／否
+- 是否需要迁移：是／否
+- 如需迁移，请填写升级步骤：

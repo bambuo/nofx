@@ -4,7 +4,7 @@ import (
 	"errors"
 )
 
-// RequestBuilder request builder
+// RequestBuilder 请求构建器
 type RequestBuilder struct {
 	model            string
 	messages         []Message
@@ -19,14 +19,15 @@ type RequestBuilder struct {
 	toolChoice       string
 }
 
-// NewRequestBuilder creates request builder
+// NewRequestBuilder 创建请求构建器
 //
-// Usage example:
-//   request := NewRequestBuilder().
-//       WithSystemPrompt("You are helpful").
-//       WithUserPrompt("Hello").
-//       WithTemperature(0.8).
-//       Build()
+// 用法示例：
+//
+//	示例代码：request := NewRequestBuilder().
+//	    示例代码：WithSystemPrompt("You are helpful").
+//	    示例代码：WithUserPrompt("Hello").
+//	    示例代码：WithTemperature(0.8).
+//	    示例代码：Build()
 func NewRequestBuilder() *RequestBuilder {
 	return &RequestBuilder{
 		messages: make([]Message, 0),
@@ -35,26 +36,26 @@ func NewRequestBuilder() *RequestBuilder {
 }
 
 // ============================================================
-// Model and Stream Configuration
+// 模型与流式配置
 // ============================================================
 
-// WithModel sets model name
+// WithModel 设置模型名称
 func (b *RequestBuilder) WithModel(model string) *RequestBuilder {
 	b.model = model
 	return b
 }
 
-// WithStream sets whether to use streaming response
+// WithStream 设置是否使用流式响应
 func (b *RequestBuilder) WithStream(stream bool) *RequestBuilder {
 	b.stream = stream
 	return b
 }
 
 // ============================================================
-// Message Building Methods
+// 消息构建方法
 // ============================================================
 
-// WithSystemPrompt adds system prompt (convenience method)
+// WithSystemPrompt 添加系统提示词（便捷方法）
 func (b *RequestBuilder) WithSystemPrompt(prompt string) *RequestBuilder {
 	if prompt != "" {
 		b.messages = append(b.messages, NewSystemMessage(prompt))
@@ -62,7 +63,7 @@ func (b *RequestBuilder) WithSystemPrompt(prompt string) *RequestBuilder {
 	return b
 }
 
-// WithUserPrompt adds user prompt (convenience method)
+// WithUserPrompt 添加用户提示词（便捷方法）
 func (b *RequestBuilder) WithUserPrompt(prompt string) *RequestBuilder {
 	if prompt != "" {
 		b.messages = append(b.messages, NewUserMessage(prompt))
@@ -70,17 +71,17 @@ func (b *RequestBuilder) WithUserPrompt(prompt string) *RequestBuilder {
 	return b
 }
 
-// AddSystemMessage adds system message
+// AddSystemMessage 添加系统消息
 func (b *RequestBuilder) AddSystemMessage(content string) *RequestBuilder {
 	return b.WithSystemPrompt(content)
 }
 
-// AddUserMessage adds user message
+// AddUserMessage 添加用户消息
 func (b *RequestBuilder) AddUserMessage(content string) *RequestBuilder {
 	return b.WithUserPrompt(content)
 }
 
-// AddAssistantMessage adds assistant message (for multi-turn conversation context)
+// AddAssistantMessage 添加 assistant 消息（用于多轮对话上下文）
 func (b *RequestBuilder) AddAssistantMessage(content string) *RequestBuilder {
 	if content != "" {
 		b.messages = append(b.messages, NewAssistantMessage(content))
@@ -88,7 +89,7 @@ func (b *RequestBuilder) AddAssistantMessage(content string) *RequestBuilder {
 	return b
 }
 
-// AddMessage adds message with custom role
+// AddMessage 添加自定义角色消息
 func (b *RequestBuilder) AddMessage(role, content string) *RequestBuilder {
 	if content != "" {
 		b.messages = append(b.messages, NewMessage(role, content))
@@ -96,33 +97,33 @@ func (b *RequestBuilder) AddMessage(role, content string) *RequestBuilder {
 	return b
 }
 
-// AddMessages adds messages in batch
+// AddMessages 批量添加消息
 func (b *RequestBuilder) AddMessages(messages ...Message) *RequestBuilder {
 	b.messages = append(b.messages, messages...)
 	return b
 }
 
-// AddConversationHistory adds conversation history
+// AddConversationHistory 添加对话历史
 func (b *RequestBuilder) AddConversationHistory(history []Message) *RequestBuilder {
 	b.messages = append(b.messages, history...)
 	return b
 }
 
-// ClearMessages clears all messages
+// ClearMessages 清空所有消息
 func (b *RequestBuilder) ClearMessages() *RequestBuilder {
 	b.messages = make([]Message, 0)
 	return b
 }
 
 // ============================================================
-// Parameter Control Methods
+// 参数控制方法
 // ============================================================
 
-// WithTemperature sets temperature parameter (0-2)
-// Higher temperature (e.g. 1.2) makes output more random, lower temperature (e.g. 0.2) makes output more deterministic
+// WithTemperature 设置 temperature 参数（0-2）
+// 较高 temperature（例如 1.2）使输出更随机，较低 temperature（例如 0.2）使其更确定
 func (b *RequestBuilder) WithTemperature(t float64) *RequestBuilder {
 	if t < 0 || t > 2 {
-		// Can choose to panic or silently ignore, here we choose to limit the range
+		// 可以选择 panic 或静默忽略，这里选择限制范围
 		if t < 0 {
 			t = 0
 		}
@@ -134,7 +135,7 @@ func (b *RequestBuilder) WithTemperature(t float64) *RequestBuilder {
 	return b
 }
 
-// WithMaxTokens sets maximum token count
+// WithMaxTokens 设置最大 token 数
 func (b *RequestBuilder) WithMaxTokens(tokens int) *RequestBuilder {
 	if tokens > 0 {
 		b.maxTokens = &tokens
@@ -142,8 +143,8 @@ func (b *RequestBuilder) WithMaxTokens(tokens int) *RequestBuilder {
 	return b
 }
 
-// WithTopP sets top-p nucleus sampling parameter (0-1)
-// Controls the range of tokens considered, smaller values (e.g. 0.1) make output more focused
+// WithTopP 设置 top-p 核采样参数（0-1）
+// 控制考虑的 token 范围，较小值（例如 0.1）使输出更聚焦
 func (b *RequestBuilder) WithTopP(p float64) *RequestBuilder {
 	if p >= 0 && p <= 1 {
 		b.topP = &p
@@ -151,8 +152,8 @@ func (b *RequestBuilder) WithTopP(p float64) *RequestBuilder {
 	return b
 }
 
-// WithFrequencyPenalty sets frequency penalty (-2 to 2)
-// Positive values penalize tokens based on their frequency in the text, reducing repetition
+// WithFrequencyPenalty 设置频率惩罚（-2 到 2）
+// 正值按 token 在文本中的频率进行惩罚，减少重复
 func (b *RequestBuilder) WithFrequencyPenalty(penalty float64) *RequestBuilder {
 	if penalty >= -2 && penalty <= 2 {
 		b.frequencyPenalty = &penalty
@@ -160,8 +161,8 @@ func (b *RequestBuilder) WithFrequencyPenalty(penalty float64) *RequestBuilder {
 	return b
 }
 
-// WithPresencePenalty sets presence penalty (-2 to 2)
-// Positive values penalize tokens based on whether they appear in the text, increasing topic diversity
+// WithPresencePenalty 设置存在惩罚（-2 到 2）
+// 正值按 token 是否已出现在文本中进行惩罚，提升话题多样性
 func (b *RequestBuilder) WithPresencePenalty(penalty float64) *RequestBuilder {
 	if penalty >= -2 && penalty <= 2 {
 		b.presencePenalty = &penalty
@@ -169,14 +170,14 @@ func (b *RequestBuilder) WithPresencePenalty(penalty float64) *RequestBuilder {
 	return b
 }
 
-// WithStopSequences sets stop sequences
-// Model will stop generating when it generates one of these sequences
+// WithStopSequences 设置停止序列
+// 模型生成其中任一序列时会停止生成
 func (b *RequestBuilder) WithStopSequences(sequences []string) *RequestBuilder {
 	b.stop = sequences
 	return b
 }
 
-// AddStopSequence adds a single stop sequence
+// AddStopSequence 添加单个停止序列
 func (b *RequestBuilder) AddStopSequence(sequence string) *RequestBuilder {
 	if sequence != "" {
 		b.stop = append(b.stop, sequence)
@@ -185,16 +186,16 @@ func (b *RequestBuilder) AddStopSequence(sequence string) *RequestBuilder {
 }
 
 // ============================================================
-// Tool/Function Calling Related
+// 工具/函数调用相关
 // ============================================================
 
-// AddTool adds a tool
+// AddTool 添加工具
 func (b *RequestBuilder) AddTool(tool Tool) *RequestBuilder {
 	b.tools = append(b.tools, tool)
 	return b
 }
 
-// AddFunction adds a function (convenience method)
+// AddFunction 添加函数（便捷方法）
 func (b *RequestBuilder) AddFunction(name, description string, parameters map[string]any) *RequestBuilder {
 	tool := Tool{
 		Type: "function",
@@ -208,27 +209,27 @@ func (b *RequestBuilder) AddFunction(name, description string, parameters map[st
 	return b
 }
 
-// WithToolChoice sets tool choice strategy
-// - "auto": automatically choose whether to call tools
-// - "none": don't call tools
-// - Can also specify a specific tool: `{"type": "function", "function": {"name": "my_function"}}`
+// WithToolChoice 设置工具选择策略
+// - "auto"：自动选择是否调用工具
+// - "none"：不调用工具
+// - 也可指定特定工具：`{"type": "function", "function": {"name": "my_function"}}`
 func (b *RequestBuilder) WithToolChoice(choice string) *RequestBuilder {
 	b.toolChoice = choice
 	return b
 }
 
 // ============================================================
-// Build Methods
+// 构建方法
 // ============================================================
 
-// Build builds request object
+// Build 构建请求对象
 func (b *RequestBuilder) Build() (*Request, error) {
-	// Validation: at least one message is required
+	// 校验：至少需要一条消息
 	if len(b.messages) == 0 {
 		return nil, errors.New("at least one message is required")
 	}
 
-	// Create request
+	// 创建请求
 	req := &Request{
 		Model:      b.model,
 		Messages:   b.messages,
@@ -238,7 +239,7 @@ func (b *RequestBuilder) Build() (*Request, error) {
 		ToolChoice: b.toolChoice,
 	}
 
-	// Only set non-nil optional parameters (avoid sending 0 values that override server defaults)
+	// 仅设置非 nil 的可选参数（避免发送 0 覆盖服务端默认值）
 	if b.temperature != nil {
 		req.Temperature = b.temperature
 	}
@@ -258,8 +259,8 @@ func (b *RequestBuilder) Build() (*Request, error) {
 	return req, nil
 }
 
-// MustBuild builds request object, panics if failed
-// Suitable for scenarios where build is guaranteed not to fail
+// MustBuild 构建请求对象，失败时 panic
+// 适用于可保证构建不会失败的场景
 func (b *RequestBuilder) MustBuild() *Request {
 	req, err := b.Build()
 	if err != nil {
@@ -269,10 +270,10 @@ func (b *RequestBuilder) MustBuild() *Request {
 }
 
 // ============================================================
-// Convenience Methods: Preset Scenarios
+// 便捷方法：预设场景
 // ============================================================
 
-// ForChat creates builder for chat (preset with reasonable parameters)
+// ForChat 创建聊天构建器（预设合理参数）
 func ForChat() *RequestBuilder {
 	temp := 0.7
 	tokens := 2000
@@ -284,7 +285,7 @@ func ForChat() *RequestBuilder {
 	}
 }
 
-// ForCodeGeneration creates builder for code generation (low temperature, more deterministic)
+// ForCodeGeneration 创建代码生成构建器（低 temperature，更确定）
 func ForCodeGeneration() *RequestBuilder {
 	temp := 0.2
 	tokens := 2000
@@ -298,7 +299,7 @@ func ForCodeGeneration() *RequestBuilder {
 	}
 }
 
-// ForCreativeWriting creates builder for creative writing (high temperature, more random)
+// ForCreativeWriting 创建创意写作构建器（高 temperature，更随机）
 func ForCreativeWriting() *RequestBuilder {
 	temp := 1.2
 	tokens := 4000

@@ -42,7 +42,7 @@
 | 字段 | 类型 | 必需 | 说明 |
 |-----|------|------|------|
 | `ai_model` | string | ✅ | 设置为 `"custom"` 启用自定义 API |
-| `custom_api_url` | string | ✅ | API 的 Base URL (不含 `/chat/completions`)。特殊用法：如果以 `#` 结尾，则使用完整 URL（不自动添加路径） |
+| `custom_api_url` | 字符串 | ✅ | API 的基础 URL（不含 `/chat/completions`）。特殊用法：如果以 `#` 结尾，则使用完整 URL（不自动添加路径） |
 | `custom_api_key` | string | ✅ | API 密钥 |
 | `custom_model_name` | string | ✅ | 模型名称 (如 `gpt-4o`, `claude-3-5-sonnet` 等) |
 

@@ -75,7 +75,7 @@ export function ConfirmDialogProvider({
     })
   }, [])
 
-  // Register global confirm function
+  // 注册全局 confirm 函数
   useEffect(() => {
     setGlobalConfirm(confirm)
   }, [confirm])

@@ -48,144 +48,144 @@ func (at *AutoTrader) logErrorf(format string, args ...any) {
 	logger.Errorf("%s "+format, values...)
 }
 
-// AutoTraderConfig auto trading configuration (simplified version - AI makes all decisions)
+// AutoTraderConfig 自动交易配置（简化版 —— 所有决策由 AI 做出）
 type AutoTraderConfig struct {
-	// Trader identification
-	ID         string // Trader unique identifier (for log directory, etc.)
-	Name       string // Trader display name
-	StrategyID string // Associated strategy ID used to refresh live strategy config
-	AIModel    string // AI model: "qwen" or "deepseek"
+	// 交易员标识
+	ID         string // 交易员唯一标识（用于日志目录等）
+	Name       string // 交易员显示名称
+	StrategyID string // 用于刷新实时策略配置的关联策略 ID
+	AIModel    string // AI 模型："qwen" 或 "deepseek"
 
-	// Trading platform selection
-	Exchange   string // Exchange type: "binance", "bybit", "okx", "bitget", "gate", "hyperliquid", "aster" or "lighter"
-	ExchangeID string // Exchange account UUID (for multi-account support)
+	// 交易平台选择
+	Exchange   string // 交易所类型："binance"、"bybit"、"okx"、"bitget"、"gate"、"hyperliquid"、"aster" 或 "lighter"
+	ExchangeID string // 交易所账户 UUID（支持多账户）
 
-	// Binance API configuration
+	// Binance API 配置
 	BinanceAPIKey    string
 	BinanceSecretKey string
 
-	// Bybit API configuration
+	// Bybit API 配置
 	BybitAPIKey    string
 	BybitSecretKey string
 
-	// OKX API configuration
+	// OKX API 配置
 	OKXAPIKey     string
 	OKXSecretKey  string
 	OKXPassphrase string
 
-	// Bitget API configuration
+	// Bitget API 配置
 	BitgetAPIKey     string
 	BitgetSecretKey  string
 	BitgetPassphrase string
 
-	// Gate API configuration
+	// Gate API 配置
 	GateAPIKey    string
 	GateSecretKey string
 
-	// KuCoin API configuration
+	// KuCoin API 配置
 	KuCoinAPIKey     string
 	KuCoinSecretKey  string
 	KuCoinPassphrase string
 
-	// Indodax API configuration
+	// Indodax API 配置
 	IndodaxAPIKey    string
 	IndodaxSecretKey string
 
-	// Hyperliquid configuration
+	// Hyperliquid 配置
 	HyperliquidPrivateKey  string
 	HyperliquidWalletAddr  string
 	HyperliquidTestnet     bool
-	HyperliquidUnifiedAcct bool // Unified Account mode: Spot USDC as Perp collateral
+	HyperliquidUnifiedAcct bool // 统一账户模式：现货 USDC 作为永续合约保证金
 
-	// Aster configuration
-	AsterUser       string // Aster main wallet address
-	AsterSigner     string // Aster API wallet address
-	AsterPrivateKey string // Aster API wallet private key
+	// Aster 配置
+	AsterUser       string // Aster 主钱包地址
+	AsterSigner     string // Aster API 钱包地址
+	AsterPrivateKey string // Aster API 钱包私钥
 
-	// LIGHTER configuration
-	LighterWalletAddr       string // LIGHTER wallet address (L1 wallet)
-	LighterPrivateKey       string // LIGHTER L1 private key (for account identification)
-	LighterAPIKeyPrivateKey string // LIGHTER API Key private key (40 bytes, for transaction signing)
-	LighterAPIKeyIndex      int    // LIGHTER API Key index (0-255)
-	LighterTestnet          bool   // Whether to use testnet
+	// LIGHTER 配置
+	LighterWalletAddr       string // LIGHTER 钱包地址（L1 钱包）
+	LighterPrivateKey       string // LIGHTER L1 私钥（用于账户识别）
+	LighterAPIKeyPrivateKey string // LIGHTER API Key 私钥（40 字节，用于交易签名）
+	LighterAPIKeyIndex      int    // LIGHTER API Key 索引（0-255）
+	LighterTestnet          bool   // 是否使用测试网
 
-	// AI configuration
+	// AI 配置
 	UseQwen     bool
 	DeepSeekKey string
 	QwenKey     string
 
-	// Custom AI API configuration
+	// 自定义 AI API 配置
 	CustomAPIURL    string
 	CustomAPIKey    string
 	CustomModelName string
 
-	// Scan configuration
-	ScanInterval time.Duration // Scan interval (recommended 15 minutes)
+	// 扫描配置
+	ScanInterval time.Duration // 扫描间隔（建议 15 分钟）
 
-	// Account configuration
-	InitialBalance float64 // Initial balance (for P&L calculation, must be set manually)
+	// 账户配置
+	InitialBalance float64 // 初始余额（用于盈亏计算，必须手动设置）
 
-	// Risk control (only as hints, AI can make autonomous decisions)
-	MaxDailyLoss    float64       // Maximum daily loss percentage (hint)
-	MaxDrawdown     float64       // Maximum drawdown percentage (hint)
-	StopTradingTime time.Duration // Pause duration after risk control triggers
+	// 风控（仅作为提示，AI 可自主决策）
+	MaxDailyLoss    float64       // 每日最大亏损百分比（提示）
+	MaxDrawdown     float64       // 最大回撤百分比（提示）
+	StopTradingTime time.Duration // 风控触发后的暂停时长
 
-	// Position mode
-	IsCrossMargin bool // true=cross margin mode, false=isolated margin mode
+	// 持仓模式
+	IsCrossMargin bool // true=全仓保证金模式，false=逐仓保证金模式
 
-	// Competition visibility
-	ShowInCompetition bool // Whether to show in competition page
+	// 竞赛可见性
+	ShowInCompetition bool // 是否在竞赛页面展示
 
-	// Strategy configuration (use complete strategy config)
-	StrategyConfig    *store.StrategyConfig // Strategy configuration (includes coin sources, indicators, risk control, prompts, etc.)
-	StrategyConfigRaw string                // Raw strategy config JSON from DB, used to detect live edits
+	// 策略配置（使用完整策略配置）
+	StrategyConfig    *store.StrategyConfig // 策略配置（包含币种来源、指标、风控、提示词等）
+	StrategyConfigRaw string                // 来自数据库的原始策略配置 JSON，用于检测实时编辑
 }
 
-// AutoTrader automatic trader
+// AutoTrader 自动交易员
 type AutoTrader struct {
-	id                    string // Trader unique identifier
-	name                  string // Trader display name
-	aiModel               string // AI model name
-	exchange              string // Trading platform type (binance/bybit/etc)
-	exchangeID            string // Exchange account UUID
-	showInCompetition     bool   // Whether to show in competition page
+	id                    string // 交易员唯一标识
+	name                  string // 交易员显示名称
+	aiModel               string // AI 模型名称
+	exchange              string // 交易平台类型（binance/bybit 等）
+	exchangeID            string // 交易所账户 UUID
+	showInCompetition     bool   // 是否在竞赛页面展示
 	config                AutoTraderConfig
-	trader                Trader // Use Trader interface (supports multiple platforms)
+	trader                Trader // 使用 Trader 接口（支持多个平台）
 	execution             tradingdomain.ExecutionVenue
 	mcpClient             mcp.AIClient
-	store                 *store.Store           // Data storage (decision records, etc.)
-	strategyEngine        *kernel.StrategyEngine // Strategy engine (uses strategy configuration)
-	strategySpec          *strategyDomain.Spec   // Validated executable strategy configuration
-	cycleNumber           int                    // Current cycle number
+	store                 *store.Store           // 数据存储（决策记录等）
+	strategyEngine        *kernel.StrategyEngine // 策略引擎（使用策略配置）
+	strategySpec          *strategyDomain.Spec   // 经校验的可执行策略配置
+	cycleNumber           int                    // 当前周期编号
 	initialBalance        float64
 	dailyPnL              float64
-	customPrompt          string // Custom trading strategy prompt
-	overrideBasePrompt    bool   // Whether to override base prompt
+	customPrompt          string // 自定义交易策略提示词
+	overrideBasePrompt    bool   // 是否覆盖基础提示词
 	lastResetTime         time.Time
 	stopUntil             time.Time
 	isRunning             bool
-	isRunningMutex        sync.RWMutex // Mutex to protect isRunning flag
-	startTime             time.Time    // System start time
-	callCount             int          // AI call count
+	isRunningMutex        sync.RWMutex // 保护 isRunning 标志的互斥锁
+	startTime             time.Time    // 系统启动时间
+	callCount             int          // AI 调用次数
 	openMu                sync.Mutex
 	pendingOpens          map[string]pendingOpen
-	positionFirstSeenTime map[string]int64   // Position first seen time (symbol_side -> timestamp in milliseconds)
-	stopMonitorCh         chan struct{}      // Used to stop monitoring goroutine
-	monitorWg             sync.WaitGroup     // Used to wait for monitoring goroutine to finish
-	peakPnLCache          map[string]float64 // Peak profit cache (symbol -> peak P&L percentage)
-	peakPnLCacheMutex     sync.RWMutex       // Cache read-write lock
-	lastBalanceSyncTime   time.Time          // Last balance sync time
-	userID                string             // User ID
-	gridState             *GridState         // Grid trading state (only used when StrategyType == "grid_trading")
-	consecutiveAIFailures int                // Consecutive AI call failures
-	safeMode              bool               // Safe mode: no new positions, protect existing ones
-	safeModeReason        string             // Why safe mode was activated
+	positionFirstSeenTime map[string]int64   // 仓位首次出现时间（symbol_side -> 毫秒时间戳）
+	stopMonitorCh         chan struct{}      // 用于停止监控 goroutine
+	monitorWg             sync.WaitGroup     // 用于等待监控 goroutine 结束
+	peakPnLCache          map[string]float64 // 峰值利润缓存（symbol -> 峰值盈亏百分比）
+	peakPnLCacheMutex     sync.RWMutex       // 缓存读写锁
+	lastBalanceSyncTime   time.Time          // 最近余额同步时间
+	userID                string             // 用户 ID
+	gridState             *GridState         // 网格交易状态（仅在 StrategyType == "grid_trading" 时使用）
+	consecutiveAIFailures int                // AI 调用连续失败次数
+	safeMode              bool               // 安全模式：不开新仓，保护现有仓位
+	safeModeReason        string             // 启用安全模式的原因
 }
 
-// NewAutoTrader creates an automatic trader
-// st parameter is used to store decision records to database
+// NewAutoTrader 创建自动交易员
+// st 参数用于将决策记录保存到数据库
 func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*AutoTrader, error) {
-	// Set default values
+	// 设置默认值
 	if config.ID == "" {
 		config.ID = "default_trader"
 	}
@@ -200,14 +200,14 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		}
 	}
 
-	// Initialize AI client based on provider
+	// 根据 provider 初始化 AI 客户端
 	var mcpClient mcp.AIClient
 	aiModel := config.AIModel
 	if config.UseQwen && aiModel == "" {
 		aiModel = "qwen"
 	}
 
-	// Resolve API key (provider-specific overrides)
+	// 解析 API 密钥（provider 级覆盖）
 	apiKey := config.CustomAPIKey
 	customURL := config.CustomAPIURL
 	switch aiModel {
@@ -221,7 +221,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		}
 	}
 
-	// Create client via registry (covers all registered providers)
+	// 通过注册表创建客户端（覆盖所有已注册 provider）
 	if aiModel == "custom" {
 		mcpClient = mcp.New()
 	} else if aiModel == "" {
@@ -241,16 +241,16 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		logger.Infof("🔧 [%s] Custom config - URL: %s, Model: %s", config.Name, config.CustomAPIURL, config.CustomModelName)
 	}
 
-	// Set default trading platform
+	// 设置默认交易平台
 	if config.Exchange == "" {
 		config.Exchange = "binance"
 	}
 
-	// Create corresponding trader based on configuration
+	// 根据配置创建相应交易员
 	var trader Trader
 	var err error
 
-	// Record position mode (general)
+	// 记录持仓模式（通用）
 	marginModeStr := "Cross Margin"
 	if !config.IsCrossMargin {
 		marginModeStr = "Isolated Margin"
@@ -295,12 +295,12 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 			return nil, fmt.Errorf("Lighter requires wallet address and API Key private key")
 		}
 
-		// Lighter only supports mainnet (testnet disabled)
+		// Lighter 仅支持主网（测试网已禁用）
 		trader, err = lighter.NewLighterTraderV2(
 			config.LighterWalletAddr,
 			config.LighterAPIKeyPrivateKey,
 			config.LighterAPIKeyIndex,
-			false, // Always use mainnet for Lighter
+			false, // Lighter 始终使用主网
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to initialize LIGHTER trader: %w", err)
@@ -313,14 +313,14 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		return nil, fmt.Errorf("unsupported trading platform: %s", config.Exchange)
 	}
 
-	// Validate initial balance configuration, auto-fetch from exchange if 0
+	// 校验初始余额配置，为 0 时从交易所自动获取
 	if config.InitialBalance <= 0 {
 		logger.Infof("📊 [%s] Initial balance not set, attempting to fetch current balance from exchange...", config.Name)
 		account, err := trader.GetBalance()
 		if err != nil {
 			return nil, fmt.Errorf("initial balance not set and unable to fetch balance from exchange: %w", err)
 		}
-		// Try multiple balance field names (different exchanges return different formats)
+		// 尝试多个余额字段名（不同交易所返回不同格式）
 		balanceKeys := []string{"total_equity", "totalWalletBalance", "wallet_balance", "totalEq", "balance"}
 		var foundBalance float64
 		for _, key := range balanceKeys {
@@ -332,7 +332,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		if foundBalance > 0 {
 			config.InitialBalance = foundBalance
 			logger.Infof("✓ [%s] Auto-fetched initial balance: %.2f USDT", config.Name, foundBalance)
-			// Save to database so it persists across restarts
+			// 保存到数据库，使其跨重启持久保留
 			if st != nil {
 				if err := st.Trader().UpdateInitialBalance(userID, config.ID, foundBalance); err != nil {
 					logger.Infof("⚠️  [%s] Failed to save initial balance to database: %v", config.Name, err)
@@ -345,14 +345,14 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		}
 	}
 
-	// Get last cycle number (for recovery)
+	// 获取上次周期编号（用于恢复）
 	var cycleNumber int
 	if st != nil {
 		cycleNumber, _ = st.Decision().GetLastCycleNumber(config.ID)
 		logger.Infof("📊 [%s] Decision records will be stored to database", config.Name)
 	}
 
-	// Create strategy engine (must have strategy config)
+	// 创建策略引擎（必须有策略配置）
 	if config.StrategyConfig == nil {
 		return nil, fmt.Errorf("[%s] strategy not configured", config.Name)
 	}
@@ -425,7 +425,7 @@ func (at *AutoTrader) reloadStrategyConfigIfChanged() error {
 	return nil
 }
 
-// Run runs the automatic trading main loop
+// Run 运行自动交易主循环
 func (at *AutoTrader) Run() error {
 	at.isRunningMutex.Lock()
 	at.isRunning = true
@@ -442,10 +442,10 @@ func (at *AutoTrader) Run() error {
 	at.monitorWg.Add(1)
 	defer at.monitorWg.Done()
 
-	// Start drawdown monitoring
+	// 启动回撤监控
 	at.startDrawdownMonitor()
 
-	// Start Lighter order sync if using Lighter exchange
+	// 使用 Lighter 交易所时启动 Lighter 订单同步
 	if at.exchange == "lighter" {
 		if lighterTrader, ok := at.trader.(*lighter.LighterTraderV2); ok && at.store != nil {
 			lighterTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
@@ -453,7 +453,7 @@ func (at *AutoTrader) Run() error {
 		}
 	}
 
-	// Start Hyperliquid order sync if using Hyperliquid exchange
+	// 使用 Hyperliquid 交易所时启动 Hyperliquid 订单同步
 	if at.exchange == "hyperliquid" {
 		if hyperliquidTrader, ok := at.trader.(*hyperliquid.HyperliquidTrader); ok && at.store != nil {
 			hyperliquidTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
@@ -461,7 +461,7 @@ func (at *AutoTrader) Run() error {
 		}
 	}
 
-	// Start Bybit order sync if using Bybit exchange
+	// 使用 Bybit 交易所时启动 Bybit 订单同步
 	if at.exchange == "bybit" {
 		if bybitTrader, ok := at.trader.(*bybit.BybitTrader); ok && at.store != nil {
 			bybitTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
@@ -469,7 +469,7 @@ func (at *AutoTrader) Run() error {
 		}
 	}
 
-	// Start OKX order sync if using OKX exchange
+	// 使用 OKX 交易所时启动 OKX 订单同步
 	if at.exchange == "okx" {
 		if okxTrader, ok := at.trader.(*okx.OKXTrader); ok && at.store != nil {
 			okxTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
@@ -477,7 +477,7 @@ func (at *AutoTrader) Run() error {
 		}
 	}
 
-	// Start Bitget order sync if using Bitget exchange
+	// 使用 Bitget 交易所时启动 Bitget 订单同步
 	if at.exchange == "bitget" {
 		if bitgetTrader, ok := at.trader.(*bitget.BitgetTrader); ok && at.store != nil {
 			bitgetTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
@@ -485,7 +485,7 @@ func (at *AutoTrader) Run() error {
 		}
 	}
 
-	// Start Aster order sync if using Aster exchange
+	// 使用 Aster 交易所时启动 Aster 订单同步
 	if at.exchange == "aster" {
 		if asterTrader, ok := at.trader.(*aster.AsterTrader); ok && at.store != nil {
 			asterTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
@@ -493,7 +493,7 @@ func (at *AutoTrader) Run() error {
 		}
 	}
 
-	// Start Binance order sync if using Binance exchange
+	// 使用 Binance 交易所时启动 Binance 订单同步
 	if at.exchange == "binance" {
 		if binanceTrader, ok := at.trader.(*binance.FuturesTrader); ok && at.store != nil {
 			binanceTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
@@ -501,7 +501,7 @@ func (at *AutoTrader) Run() error {
 		}
 	}
 
-	// Start Gate order sync if using Gate exchange
+	// 使用 Gate 交易所时启动 Gate 订单同步
 	if at.exchange == "gate" {
 		if gateTrader, ok := at.trader.(*gate.GateTrader); ok && at.store != nil {
 			gateTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
@@ -509,7 +509,7 @@ func (at *AutoTrader) Run() error {
 		}
 	}
 
-	// Start KuCoin order sync if using KuCoin exchange
+	// 使用 KuCoin 交易所时启动 KuCoin 订单同步
 	if at.exchange == "kucoin" {
 		if kucoinTrader, ok := at.trader.(*kucoin.KuCoinTrader); ok && at.store != nil {
 			kucoinTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
@@ -517,7 +517,7 @@ func (at *AutoTrader) Run() error {
 		}
 	}
 
-	// Check if this is a grid trading strategy
+	// 检查是否为网格交易策略
 	isGridStrategy := at.IsGridStrategy()
 	if isGridStrategy {
 		at.logInfof("🔲 Grid trading strategy detected, initializing grid...")
@@ -527,7 +527,7 @@ func (at *AutoTrader) Run() error {
 		}
 	}
 
-	// Execute immediately on first run
+	// 首次运行时立即执行
 	at.logInfof("▶️ Running first trading cycle immediately; next cycle starts after %v", at.config.ScanInterval)
 	if isGridStrategy {
 		if err := at.RunGridCycle(); err != nil {
@@ -571,7 +571,7 @@ func (at *AutoTrader) Run() error {
 	return nil
 }
 
-// Stop stops the automatic trading
+// Stop 停止自动交易
 func (at *AutoTrader) Stop() {
 	at.isRunningMutex.Lock()
 	if !at.isRunning {
@@ -581,58 +581,58 @@ func (at *AutoTrader) Stop() {
 	at.isRunning = false
 	at.isRunningMutex.Unlock()
 
-	close(at.stopMonitorCh) // Notify monitoring goroutine to stop
-	at.monitorWg.Wait()     // Wait for monitoring goroutine to finish
+	close(at.stopMonitorCh) // 通知监控 goroutine 停止
+	at.monitorWg.Wait()     // 等待监控 goroutine 结束
 	logger.Info("⏹ Automatic trading system stopped")
 }
 
-// GetID gets trader ID
+// GetID 获取交易员 ID
 func (at *AutoTrader) GetID() string {
 	return at.id
 }
 
-// GetUnderlyingTrader returns the underlying Trader interface implementation
-// This is used by grid trading and other components that need direct exchange access
+// GetUnderlyingTrader 返回底层 Trader 接口实现
+// 供网格交易及其他需要直接访问交易所的组件使用
 func (at *AutoTrader) GetUnderlyingTrader() Trader {
 	return at.trader
 }
 
-// GetName gets trader name
+// GetName 获取交易员名称
 func (at *AutoTrader) GetName() string {
 	return at.name
 }
 
-// GetAIModel gets AI model
+// GetAIModel 获取 AI 模型
 func (at *AutoTrader) GetAIModel() string {
 	return at.aiModel
 }
 
-// GetExchange gets exchange
+// GetExchange 获取交易所
 func (at *AutoTrader) GetExchange() string {
 	return at.exchange
 }
 
-// GetShowInCompetition returns whether trader should be shown in competition
+// GetShowInCompetition 返回交易员是否应在竞赛中展示
 func (at *AutoTrader) GetShowInCompetition() bool {
 	return at.showInCompetition
 }
 
-// SetShowInCompetition sets whether trader should be shown in competition
+// SetShowInCompetition 设置交易员是否应在竞赛中展示
 func (at *AutoTrader) SetShowInCompetition(show bool) {
 	at.showInCompetition = show
 }
 
-// SetCustomPrompt sets custom trading strategy prompt
+// SetCustomPrompt 设置自定义交易策略提示词
 func (at *AutoTrader) SetCustomPrompt(prompt string) {
 	at.customPrompt = prompt
 }
 
-// SetOverrideBasePrompt sets whether to override base prompt
+// SetOverrideBasePrompt 设置是否覆盖基础提示词
 func (at *AutoTrader) SetOverrideBasePrompt(override bool) {
 	at.overrideBasePrompt = override
 }
 
-// GetSystemPromptTemplate gets current system prompt template name (from strategy config)
+// GetSystemPromptTemplate 获取当前系统提示词模板名称（来自策略配置）
 func (at *AutoTrader) GetSystemPromptTemplate() string {
 	if at.strategyEngine != nil {
 		config := at.strategyEngine.GetConfig()
@@ -643,7 +643,7 @@ func (at *AutoTrader) GetSystemPromptTemplate() string {
 	return "strategy"
 }
 
-// GetCandidateCoins returns the current candidate coin set from the trader's strategy engine.
+// GetCandidateCoins 返回交易员策略引擎当前的候选币种集合。
 func (at *AutoTrader) GetCandidateCoins() ([]kernel.CandidateCoin, error) {
 	if at.strategyEngine == nil {
 		return nil, fmt.Errorf("strategy engine not configured")
@@ -651,7 +651,7 @@ func (at *AutoTrader) GetCandidateCoins() ([]kernel.CandidateCoin, error) {
 	return at.strategyEngine.GetCandidateCoins()
 }
 
-// GetStrategyConfig returns the current strategy config used by the trader.
+// GetStrategyConfig 返回交易员当前使用的策略配置。
 func (at *AutoTrader) GetStrategyConfig() *store.StrategyConfig {
 	if at.strategyEngine == nil {
 		return at.config.StrategyConfig
@@ -659,13 +659,13 @@ func (at *AutoTrader) GetStrategyConfig() *store.StrategyConfig {
 	return at.strategyEngine.GetConfig()
 }
 
-// GetStore gets data store (for external access to decision records, etc.)
+// GetStore 获取数据存储（供外部访问决策记录等）
 func (at *AutoTrader) GetStore() *store.Store {
 	return at.store
 }
 
-// calculatePnLPercentage calculates P&L percentage (based on margin, automatically considers leverage)
-// Return rate = Unrealized P&L / Margin x 100%
+// calculatePnLPercentage 计算盈亏百分比（基于保证金，自动考虑杠杆）
+// 收益率 = 未实现盈亏 / 保证金 x 100%
 func calculatePnLPercentage(unrealizedPnl, marginUsed float64) float64 {
 	if marginUsed > 0 {
 		return (unrealizedPnl / marginUsed) * 100

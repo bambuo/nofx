@@ -41,14 +41,14 @@ jobs:
             const totalFiles = goFiles + jsFiles + tsFiles + mdFiles + otherFiles;
             if (totalFiles === 0) return;
 
-            // --- Scope label ---
+            // --- 范围标签 ---
             const labels = [];
             if (goFiles / totalFiles > 0.5) labels.push('backend');
             else if ((jsFiles + tsFiles) / totalFiles > 0.5) labels.push('frontend');
             else if (mdFiles / totalFiles > 0.7) labels.push('documentation');
             else labels.push('fullstack');
 
-            // --- Size label (like OpenClaw) ---
+            // --- 大小标签（参考 OpenClaw）---
             const totalChanged = additions + deletions;
             const sizeLabels = ['size: XS', 'size: S', 'size: M', 'size: L', 'size: XL'];
             let sizeLabel = 'size: XL';
@@ -58,7 +58,7 @@ jobs:
             else if (totalChanged < 1000) sizeLabel = 'size: L';
             labels.push(sizeLabel);
 
-            // Ensure size labels exist
+            // 确保大小标签存在
             for (const sl of sizeLabels) {
               try {
                 await github.rest.issues.getLabel({ owner: context.repo.owner, repo: context.repo.repo, name: sl });
@@ -69,7 +69,7 @@ jobs:
               }
             }
 
-            // Remove stale size labels
+            // 移除过期的大小标签
             const { data: currentLabels } = await github.rest.issues.listLabelsOnIssue({
               owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number,
             });
@@ -81,7 +81,7 @@ jobs:
               }
             }
 
-            // Apply labels
+            // 应用标签
             await github.rest.issues.addLabels({
               owner: context.repo.owner,
               repo: context.repo.repo,

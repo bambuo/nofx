@@ -17,32 +17,32 @@ import (
 )
 
 // ============================================================
-// 1. BinanceFuturesTestSuite - Inherits base test suite
+// 1. BinanceFuturesTestSuite —— 继承基础测试套件
 // ============================================================
 
-// BinanceFuturesTestSuite Binance Futures trader test suite
-// Inherits TraderTestSuite and adds Binance Futures specific mock logic
+// BinanceFuturesTestSuite Binance Futures 交易员测试套件
+// 继承 TraderTestSuite，并添加 Binance Futures 专用 mock 逻辑
 type BinanceFuturesTestSuite struct {
-	*testutil.TraderTestSuite // Embeds base test suite
+	*testutil.TraderTestSuite // 嵌入基础测试套件
 	mockServer                *httptest.Server
 	cancelAllCalls            *atomic.Int32
 }
 
-// NewBinanceFuturesTestSuite Creates Binance Futures test suite
+// NewBinanceFuturesTestSuite 创建 Binance Futures 测试套件
 func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 	cancelAllCalls := &atomic.Int32{}
-	// Create mock HTTP server
+	// 创建模拟 HTTP 服务器
 	mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "DELETE" && r.URL.Path == "/fapi/v1/allOpenOrders" {
 			cancelAllCalls.Add(1)
 		}
-		// Return different mock responses based on URL path
+		// 根据 URL 路径返回不同模拟响应
 		path := r.URL.Path
 
 		var respBody any
 
 		switch {
-		// Mock GetBalance - /fapi/v2/balance
+		// 模拟 GetBalance - /fapi/v2/balance
 		case path == "/fapi/v2/balance":
 			respBody = []map[string]any{
 				{
@@ -56,7 +56,7 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 				},
 			}
 
-		// Mock GetAccount - /fapi/v2/account
+		// 模拟 GetAccount - /fapi/v2/account
 		case path == "/fapi/v2/account":
 			respBody = map[string]any{
 				"totalWalletBalance":    "10000.00",
@@ -80,7 +80,7 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 				},
 			}
 
-		// Mock GetPositions - /fapi/v2/positionRisk
+		// 模拟 GetPositions - /fapi/v2/positionRisk
 		case path == "/fapi/v2/positionRisk":
 			respBody = []map[string]any{
 				{
@@ -95,17 +95,17 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 				},
 			}
 
-		// Mock GetMarketPrice - /fapi/v1/ticker/price and /fapi/v2/ticker/price
+		// 模拟 GetMarketPrice - /fapi/v1/ticker/price 和 /fapi/v2/ticker/price
 		case path == "/fapi/v1/ticker/price" || path == "/fapi/v2/ticker/price":
 			symbol := r.URL.Query().Get("symbol")
 			if symbol == "" {
-				// Return all prices
+				// 返回所有价格
 				respBody = []map[string]any{
 					{"Symbol": "BTCUSDT", "Price": "50000.00", "Time": 1234567890},
 					{"Symbol": "ETHUSDT", "Price": "3000.00", "Time": 1234567890},
 				}
 			} else if symbol == "INVALIDUSDT" {
-				// Return error
+				// 返回错误
 				w.WriteHeader(http.StatusBadRequest)
 				json.NewEncoder(w).Encode(map[string]any{
 					"code": -1121,
@@ -113,7 +113,7 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 				})
 				return
 			} else {
-				// Return single price (note: even with symbol parameter, return array)
+				// 返回单个价格（注意：即使带 symbol 参数也返回数组）
 				price := "50000.00"
 				if symbol == "ETHUSDT" {
 					price = "3000.00"
@@ -127,7 +127,7 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 				}
 			}
 
-		// Mock ExchangeInfo - /fapi/v1/exchangeInfo
+		// 模拟 ExchangeInfo - /fapi/v1/exchangeInfo
 		case path == "/fapi/v1/exchangeInfo":
 			respBody = map[string]any{
 				"symbols": []map[string]any{
@@ -182,7 +182,7 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 				},
 			}
 
-		// Mock CreateOrder - /fapi/v1/order (POST)
+		// 模拟 CreateOrder - /fapi/v1/order（POST）
 		case path == "/fapi/v1/order" && r.Method == "POST":
 			symbol := r.FormValue("symbol")
 			if symbol == "" {
@@ -208,7 +208,7 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 				"workingType":   r.FormValue("workingType"),
 			}
 
-		// Mock CancelOrder - /fapi/v1/order (DELETE)
+		// 模拟 CancelOrder - /fapi/v1/order（DELETE）
 		case path == "/fapi/v1/order" && r.Method == "DELETE":
 			respBody = map[string]any{
 				"orderId": 123456,
@@ -216,24 +216,24 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 				"status":  "CANCELED",
 			}
 
-		// Mock ListOpenOrders - /fapi/v1/openOrders
+		// 模拟 ListOpenOrders - /fapi/v1/openOrders
 		case path == "/fapi/v1/openOrders":
 			respBody = []map[string]any{}
 
-		// Mock CancelAllOrders - /fapi/v1/allOpenOrders (DELETE)
+		// 模拟 CancelAllOrders - /fapi/v1/allOpenOrders（DELETE）
 		case path == "/fapi/v1/allOpenOrders" && r.Method == "DELETE":
 			respBody = map[string]any{
 				"code": 200,
 				"msg":  "The operation of cancel all open order is done.",
 			}
 
-		// Mock SetLeverage - /fapi/v1/leverage
+		// 模拟 SetLeverage - /fapi/v1/leverage
 		case path == "/fapi/v1/leverage":
-			// Convert string to integer
+			// 将字符串转换为整数
 			leverageStr := r.FormValue("leverage")
-			leverage := 10 // default value
+			leverage := 10 // 默认值
 			if leverageStr != "" {
-				// Note: here we return an integer directly, not a string
+				// 注意：这里直接返回整数，而非字符串
 				fmt.Sscanf(leverageStr, "%d", &leverage)
 			}
 			respBody = map[string]any{
@@ -242,48 +242,48 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 				"symbol":           r.FormValue("symbol"),
 			}
 
-		// Mock SetMarginType - /fapi/v1/marginType
+		// 模拟 SetMarginType - /fapi/v1/marginType
 		case path == "/fapi/v1/marginType":
 			respBody = map[string]any{
 				"code": 200,
 				"msg":  "success",
 			}
 
-		// Mock ChangePositionMode - /fapi/v1/positionSide/dual
+		// 模拟 ChangePositionMode - /fapi/v1/positionSide/dual
 		case path == "/fapi/v1/positionSide/dual":
 			respBody = map[string]any{
 				"code": 200,
 				"msg":  "success",
 			}
 
-		// Mock ServerTime - /fapi/v1/time
+		// 模拟 ServerTime - /fapi/v1/time
 		case path == "/fapi/v1/time":
 			respBody = map[string]any{
 				"serverTime": 1234567890000,
 			}
 
-		// Default: empty response
+		// 默认返回空响应
 		default:
 			respBody = map[string]any{}
 		}
 
-		// Serialize response
+		// 序列化响应
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(respBody)
 	}))
 
-	// Create futures.Client and configure to use mock server
+	// 创建 futures.Client 并配置使用模拟服务器
 	client := futures.NewClient("test_api_key", "test_secret_key")
 	client.BaseURL = mockServer.URL
 	client.HTTPClient = mockServer.Client()
 
-	// Create FuturesTrader
+	// 创建 FuturesTrader
 	traderInstance := &FuturesTrader{
 		client:        client,
-		cacheDuration: 0, // disable cache for testing
+		cacheDuration: 0, // 测试时禁用缓存
 	}
 
-	// Create base suite
+	// 创建基础测试套件
 	baseSuite := testutil.NewTraderTestSuite(t, traderInstance)
 
 	return &BinanceFuturesTestSuite{
@@ -293,7 +293,7 @@ func NewBinanceFuturesTestSuite(t *testing.T) *BinanceFuturesTestSuite {
 	}
 }
 
-// Cleanup cleans up resources
+// Cleanup 清理资源
 func (s *BinanceFuturesTestSuite) Cleanup() {
 	if s.mockServer != nil {
 		s.mockServer.Close()
@@ -302,31 +302,31 @@ func (s *BinanceFuturesTestSuite) Cleanup() {
 }
 
 // ============================================================
-// 2. Run common tests using BinanceFuturesTestSuite
+// 2. 使用 BinanceFuturesTestSuite 运行通用测试
 // ============================================================
 
-// TestFuturesTrader_InterfaceCompliance tests interface compliance
+// TestFuturesTrader_InterfaceCompliance 测试接口合规性
 func TestFuturesTrader_InterfaceCompliance(t *testing.T) {
 	var _ types.Trader = (*FuturesTrader)(nil)
 }
 
-// TestFuturesTrader_CommonInterface runs all common interface tests using test suite
+// TestFuturesTrader_CommonInterface 使用测试套件运行所有通用接口测试
 func TestFuturesTrader_CommonInterface(t *testing.T) {
-	// Create test suite
+	// 创建测试套件
 	suite := NewBinanceFuturesTestSuite(t)
 	defer suite.Cleanup()
 
-	// Run all common interface tests
+	// 运行所有通用接口测试
 	suite.RunAllTests()
 }
 
 // ============================================================
-// 3. Binance Futures specific unit tests
+// 3. Binance Futures 专用单元测试
 // ============================================================
 
-// TestNewFuturesTrader tests creating Binance Futures trader
+// TestNewFuturesTrader 测试创建 Binance Futures 交易员
 func TestNewFuturesTrader(t *testing.T) {
-	// Create mock HTTP server
+	// 创建模拟 HTTP 服务器
 	mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 
@@ -351,10 +351,10 @@ func TestNewFuturesTrader(t *testing.T) {
 	}))
 	defer mockServer.Close()
 
-	// Test successful creation
+	// 测试成功创建
 	t1 := NewFuturesTrader("test_api_key", "test_secret_key", "test_user")
 
-	// Modify client to use mock server
+	// 修改客户端使用模拟服务器
 	t1.client.BaseURL = mockServer.URL
 	t1.client.HTTPClient = mockServer.Client()
 
@@ -363,7 +363,7 @@ func TestNewFuturesTrader(t *testing.T) {
 	assert.Equal(t, 15*time.Second, t1.cacheDuration)
 }
 
-// TestCalculatePositionSize tests position size calculation
+// TestCalculatePositionSize 测试仓位规模计算
 func TestCalculatePositionSize(t *testing.T) {
 	ft := &FuturesTrader{}
 
@@ -409,20 +409,20 @@ func TestCalculatePositionSize(t *testing.T) {
 	}
 }
 
-// TestGetBrOrderID tests order ID generation
+// TestGetBrOrderID 测试订单 ID 生成
 func TestGetBrOrderID(t *testing.T) {
-	// Test 3 times to ensure each generated ID is unique
+	// 测试 3 次，确保每次生成的 ID 唯一
 	ids := make(map[string]bool)
 	for range 3 {
 		id := getBrOrderID()
 
-		// Check format
+		// 检查格式
 		assert.True(t, strings.HasPrefix(id, "x-KzrpZaP9"), "order ID should start with x-KzrpZaP9")
 
-		// Check length (should be <= 32)
+		// 检查长度（应 <= 32）
 		assert.LessOrEqual(t, len(id), 32, "order ID length should not exceed 32 characters")
 
-		// Check uniqueness
+		// 检查唯一性
 		assert.False(t, ids[id], "order ID should be unique")
 		ids[id] = true
 	}

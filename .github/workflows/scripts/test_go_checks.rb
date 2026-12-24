@@ -1,4 +1,4 @@
-# Run with ruby .github/workflows/scripts/test_go_checks.rb
+# 使用 ruby .github/workflows/scripts/test_go_checks.rb 运行
 require "yaml"
 require "tmpdir"
 require "open3"
@@ -9,7 +9,7 @@ end
 
 %w[test pr-go-test-coverage].each do |name|
   config = workflow(name)
-  events = config["on"] || config[true] # YAML 1.1 parses "on" as true
+  events = config["on"] || config[true]  # YAML 1.1 会将 "on" 解析为 true
   %w[push pull_request].each do |event|
     abort "#{name} missing #{event} branch" unless events.fetch(event).fetch("branches").include?("20260106")
   end
@@ -20,7 +20,7 @@ steps = workflow("pr-checks-run").fetch("jobs").fetch("backend-checks").fetch("s
   step = steps.find { |entry| entry["id"] == id }
   expected.each_with_index do |label, code|
     Dir.mktmpdir do |dir|
-      # Drive the actual workflow pipeline, including tee, without invoking Go.
+      # 驱动实际工作流管道（包括 tee），但不调用 Go。
       script = "go() { echo simulated; return #{code}; }\n" + step.fetch("run")
       output, status = Open3.capture2e({"GITHUB_OUTPUT" => "result"}, "bash", "-e", "-c", script, chdir: dir)
       unless status.exitstatus == code && File.read(File.join(dir, "result")).strip == "status=#{label}"

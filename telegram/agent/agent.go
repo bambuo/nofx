@@ -12,9 +12,9 @@ import (
 
 const maxIterations = 10
 
-// apiRequestTool is the single tool exposed to the LLM.
-// Native function calling means the LLM returns EITHER ToolCalls OR Content — never both.
-// This makes narration structurally impossible: text cannot appear alongside a tool call.
+// apiRequestTool 是向 LLM 暴露的唯一工具。
+// 原生函数调用的含义是 LLM 返回 ToolCalls 或 Content 之一，绝不会同时返回二者。
+// 这从结构上杜绝了旁白：文本不能与工具调用同时出现。
 var apiRequestTool = mcp.Tool{
 	Type: "function",
 	Function: mcp.FunctionDef{
@@ -42,9 +42,9 @@ var apiRequestTool = mcp.Tool{
 	},
 }
 
-// Agent is a stateful AI agent for one Telegram chat.
-// It exposes a single "api_request" tool and runs a loop until the LLM
-// returns a plain-text reply (no tool calls).
+// Agent 是面向单个 Telegram 聊天的有状态 AI 代理。
+// 它暴露唯一的 "api_request" 工具并循环运行，直到 LLM
+// 返回纯文本回复（不含工具调用）。
 type Agent struct {
 	apiTool      *apiCallTool
 	getLLM       func() mcp.AIClient
@@ -53,7 +53,7 @@ type Agent struct {
 	userID       string
 }
 
-// New creates an Agent for one chat session.
+// New 为单次聊天会话创建 Agent。
 func New(apiPort int, botToken, userID string, getLLM func() mcp.AIClient, systemPrompt string) *Agent {
 	return &Agent{
 		apiTool:      newAPICallTool(apiPort, botToken),
@@ -64,21 +64,21 @@ func New(apiPort int, botToken, userID string, getLLM func() mcp.AIClient, syste
 	}
 }
 
-// GenerateBotToken creates a long-lived JWT for the bot's internal API calls.
-// userID must match the actual registered user's ID so bot-made changes
-// are visible in the frontend (shared user namespace).
+// GenerateBotToken 为机器人内部 API 调用创建长期有效的 JWT。
+// userID 必须与实际注册用户的 ID 一致，使机器人所做的更改
+// 在前端可见（共享用户命名空间）。
 func GenerateBotToken(userID string) (string, error) {
 	return auth.GenerateJWT(userID, "bot@internal")
 }
 
-// buildAccountContext fetches the live account state (models, exchanges, strategies, traders,
-// and per-trader account summary + statistics) and returns it as a formatted string for
-// injection into the LLM context at the start of each conversation.
+// buildAccountContext 获取实时账户状态（模型、交易所、策略、交易员，
+// 以及各交易员的账户摘要和统计数据），并将其格式化为字符串，
+// 在每次对话开始时注入 LLM 上下文。
 func (a *Agent) buildAccountContext() string {
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("[Current Account State — User: %s]\n\n", a.userID))
 
-	// ── AI Models ─────────────────────────────────────────────────────────────
+	// ── AI 模型 ─────────────────────────────────────────────────────────────
 	modelsRaw := a.apiTool.execute(&apiRequest{Method: "GET", Path: "/api/models"})
 	sb.WriteString("## AI Models\n")
 	sb.WriteString("⚠️  When creating a trader, use the EXACT \"id\" value below for \"ai_model_id\".\n")
@@ -103,7 +103,7 @@ func (a *Agent) buildAccountContext() string {
 	}
 	sb.WriteString("\n")
 
-	// ── Exchanges ─────────────────────────────────────────────────────────────
+	// ── 交易所 ─────────────────────────────────────────────────────────────
 	exchangesRaw := a.apiTool.execute(&apiRequest{Method: "GET", Path: "/api/exchanges"})
 	sb.WriteString("## Exchanges\n")
 	sb.WriteString("⚠️  Use the EXACT \"id\" value below for \"exchange_id\" when creating a trader.\n\n")
@@ -128,7 +128,7 @@ func (a *Agent) buildAccountContext() string {
 	}
 	sb.WriteString("\n")
 
-	// ── Strategies ────────────────────────────────────────────────────────────
+	// ── 策略 ────────────────────────────────────────────────────────────
 	strategiesRaw := a.apiTool.execute(&apiRequest{Method: "GET", Path: "/api/strategies"})
 	sb.WriteString("## Strategies\n")
 
@@ -145,7 +145,7 @@ func (a *Agent) buildAccountContext() string {
 	}
 	sb.WriteString("\n")
 
-	// ── Traders ───────────────────────────────────────────────────────────────
+	// ── 交易员 ───────────────────────────────────────────────────────────────
 	tradersRaw := a.apiTool.execute(&apiRequest{Method: "GET", Path: "/api/my-traders"})
 	sb.WriteString("## Traders\n")
 
@@ -167,7 +167,7 @@ func (a *Agent) buildAccountContext() string {
 	}
 	sb.WriteString("\n")
 
-	// ── Per-trader live data (running traders only) ────────────────────────────
+	// ── 各交易员实时数据（仅运行中的交易员） ────────────────────────────
 	for _, t := range traders {
 		if !t.IsRunning {
 			continue
@@ -181,23 +181,23 @@ func (a *Agent) buildAccountContext() string {
 	return sb.String()
 }
 
-// Run processes one user message through the native function-calling agent loop.
+// Run 通过原生函数调用代理循环处理一条用户消息。
 //
 // Architecture:
-//   - LLM receives the api_request tool definition alongside conversation history.
-//   - LLM response is EITHER ToolCalls (execute API) OR Content (final reply) — never both.
-//     This is enforced by the protocol: narration is structurally impossible.
-//   - Loop continues until the LLM returns a plain-text reply (no tool calls).
+//   - LLM 会同时收到 api_request 工具定义和对话历史。
+//   - LLM 响应为 ToolCalls（执行 API）或 Content（最终回复）之一 —— 绝不会同时包含二者。
+//     协议强制保证这一点：从结构上不可能出现旁白。
+//   - 循环持续进行，直到 LLM 返回纯文本回复（不含工具调用）。
 //
-// On the first message of a conversation the live account state is fetched and injected.
-// onChunk is optional; when set it is called once with the complete final reply text.
+// 对话的第一条消息会获取并注入实时账户状态。
+// onChunk 可选；设置后会用完整的最终回复文本调用一次。
 func (a *Agent) Run(userMessage string, onChunk func(string)) string {
 	llm := a.getLLM()
 	if llm == nil {
 		return "AI assistant unavailable. Please configure an AI model in the Web UI."
 	}
 
-	// Build initial user message: prepend account state on first turn, history on subsequent turns.
+	// 构建初始用户消息：首轮前置账户状态，后续轮次前置历史记录。
 	histCtx := a.memory.BuildContext()
 	var firstUserContent string
 	if histCtx == "" {
@@ -227,7 +227,7 @@ func (a *Agent) Run(userMessage string, onChunk func(string)) string {
 			return "AI assistant temporarily unavailable. Please try again."
 		}
 
-		// No tool calls → LLM returned a final text reply.
+		// 没有工具调用 → LLM 返回了最终文本回复。
 		if len(resp.ToolCalls) == 0 {
 			reply := strings.TrimSpace(resp.Content)
 			if onChunk != nil {
@@ -238,18 +238,18 @@ func (a *Agent) Run(userMessage string, onChunk func(string)) string {
 			return reply
 		}
 
-		// Tool call iteration — show thinking indicator.
+		// 工具调用迭代 —— 显示思考指示器。
 		if onChunk != nil {
 			onChunk("⏳")
 		}
 
-		// Append assistant message carrying the tool calls (no content field).
+		// 追加携带工具调用的 assistant 消息（不含 content 字段）。
 		turnMsgs = append(turnMsgs, mcp.Message{
 			Role:      "assistant",
 			ToolCalls: resp.ToolCalls,
 		})
 
-		// Execute each tool call and append the results as tool messages.
+		// 执行每个工具调用，并将结果追加为 tool 消息。
 		for _, tc := range resp.ToolCalls {
 			var apiReq apiRequest
 			if err := json.Unmarshal([]byte(tc.Function.Arguments), &apiReq); err != nil {
@@ -271,7 +271,7 @@ func (a *Agent) Run(userMessage string, onChunk func(string)) string {
 		}
 	}
 
-	// Safety: max iterations reached.
+	// 安全保护：已达到最大迭代次数。
 	logger.Warnf("Agent: max iterations (%d) reached for message: %q", maxIterations, userMessage)
 	reply := "Operation completed. Please check your account for the latest status."
 	a.memory.Add("user", userMessage)
@@ -279,7 +279,7 @@ func (a *Agent) Run(userMessage string, onChunk func(string)) string {
 	return reply
 }
 
-// ResetMemory clears conversation history (called on /start).
+// ResetMemory 清空对话历史（在 /start 时调用）。
 func (a *Agent) ResetMemory() {
 	a.memory.ResetFull()
 }

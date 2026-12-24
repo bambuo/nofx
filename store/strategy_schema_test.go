@@ -93,7 +93,7 @@ func TestStrategyConfigRejectsFutureSchemaVersion(t *testing.T) {
 
 func TestStrategyConfigCompileRejectsInvalidExecutableConfig(t *testing.T) {
 	cfg := GetDefaultStrategyConfig("zh")
-	cfg.CoinSource = CoinSourceConfig{SourceType: "static"} // no symbols
+	cfg.CoinSource = CoinSourceConfig{SourceType: "static"} // 无交易标的
 	if _, err := cfg.Compile(); err == nil {
 		t.Fatal("expected static universe without symbols to fail compilation")
 	}

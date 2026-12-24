@@ -1,93 +1,67 @@
 ---
-name: Bounty Claim
-about: Claim a bounty task or propose a new bounty
-title: '[BOUNTY CLAIM] '
+name: 悬赏认领
+about: 认领已有悬赏任务或提出新悬赏
+title: '[悬赏认领] '
 labels: bounty
 assignees: ''
 ---
 
-## 💰 Bounty Information
+## 💰 悬赏信息
 
-**Claiming existing bounty?**
-- Issue #: <!-- Link to existing bounty issue -->
-- Bounty amount: <!-- If specified -->
+**认领已有悬赏：**
 
-**OR proposing new bounty?**
-- Proposed feature/fix: <!-- Brief description -->
-- Estimated effort: [Small / Medium / Large]
+- Issue 编号：
+- 悬赏金额：
 
----
+**或提出新悬赏：**
 
-## 👤 About You
+- 建议实现的功能或修复：
+- 预计工作量：小型／中型／大型
 
-**Name/Username:** <!-- Your name or GitHub username -->
+## 👤 关于您
 
-**Contact:**
-- GitHub: @your_username
-- Telegram: @your_telegram (optional)
-- Email: your@email.com (optional)
+- 姓名或 GitHub 用户名：
+- GitHub：
+- Telegram：
+- 邮箱：
+- 相关经验：
 
-**Relevant Experience:**
-- <!-- Link to your GitHub profile -->
-- <!-- Previous contributions or similar projects -->
-- <!-- Relevant skills (Go, React, trading systems, etc.) -->
+## 📋 实施计划
 
----
+### 1. 实现方案
 
-## 📋 Implementation Plan
+请说明技术方案、受影响的组件以及需要新增的依赖。
 
-### 1. Approach
-<!-- Describe your technical approach -->
-- How will you implement this?
-- What components will be affected?
-- Any dependencies or libraries needed?
+### 2. 时间安排
 
-### 2. Timeline
-- **Start date:** <!-- When you plan to start -->
-- **Estimated completion:** <!-- How long will it take? -->
-- **Milestones:**
-  - [ ] Week 1: ...
-  - [ ] Week 2: ...
-  - [ ] Week 3: ...
+- 开始日期：
+- 预计完成时间：
+- 里程碑：
+  - [ ] 第一周：……
+  - [ ] 第二周：……
+  - [ ] 第三周：……
 
-### 3. Deliverables
-- [ ] Working code (merged PR)
-- [ ] Unit tests (if applicable)
-- [ ] Documentation updates
-- [ ] Demo video/screenshots
+### 3. 交付物
 
----
+- [ ] 可工作的代码（已合并 PR）
+- [ ] 单元测试（如适用）
+- [ ] 文档更新
+- [ ] 演示视频或截图
 
-## 🔍 Questions for Maintainers
+## 🔍 向维护者提问
 
-<!-- Any questions you have about the requirements? -->
+## 📚 参考资料
 
-1.
-2.
-3.
+## ✅ 确认事项
 
----
+- [ ] 已阅读[贡献指南](../../CONTRIBUTING.md)
+- [ ] 同意遵守[行为准则](../../CODE_OF_CONDUCT.md)
+- [ ] 理解验收标准
+- [ ] 贡献将按 AGPL-3.0 许可发布
+- [ ] 款项支付以 PR 成功合并为前提
 
-## 📚 References
+**维护者填写：**
 
-<!-- Any relevant links, documentation, or examples -->
-
--
-
----
-
-## ✅ Acknowledgment
-
-By claiming this bounty, I acknowledge that:
-- [ ] I have read the [Contributing Guide](../../CONTRIBUTING.md)
-- [ ] I will follow the [Code of Conduct](../../CODE_OF_CONDUCT.md)
-- [ ] I understand the acceptance criteria
-- [ ] My contribution will be licensed under AGPL-3.0 License
-- [ ] Payment is subject to successful PR merge
-
----
-
-**For maintainers:**
-- [ ] Bounty claim approved
-- [ ] Issue assigned to claimant
-- [ ] Timeline agreed upon
+- [ ] 已批准认领
+- [ ] 已将 Issue 分配给认领者
+- [ ] 已确认时间安排

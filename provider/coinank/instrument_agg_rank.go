@@ -7,7 +7,7 @@ import (
 	"strconv"
 )
 
-// VisualScreener Visual Screener
+// VisualScreener 可视化筛选器
 func (c *CoinankClient) VisualScreener(ctx context.Context, interval coinank_enum.Interval) ([]VisualScreenerResponse, error) {
 	paramsMap := make(map[string]string, 1)
 	paramsMap["interval"] = string(interval)
@@ -26,7 +26,7 @@ func (c *CoinankClient) VisualScreener(ctx context.Context, interval coinank_enu
 	return result.Data, nil
 }
 
-// OiRank Open Interest Ranking
+// OiRank 未平仓合约量排名
 func (c *CoinankClient) OiRank(ctx context.Context, sortBy coinank_enum.InstrumentAggSortBy,
 	sortType coinank_enum.SortType, page int, size int) ([]OiRankResponse, error) {
 	resp, err := c.Get(ctx, "/api/instruments/oiRank", c.rankParam(sortBy, sortType, page, size))
@@ -47,7 +47,7 @@ func (c *CoinankClient) OiRank(ctx context.Context, sortBy coinank_enum.Instrume
 	return result.Data.Data.List, nil
 }
 
-// LongShortRank longShortRatio Ranking
+// LongShortRank 多空比排名
 func (c *CoinankClient) LongShortRank(ctx context.Context, sortBy coinank_enum.InstrumentAggSortBy,
 	sortType coinank_enum.SortType, page int, size int) ([]LongShortRankResponse, error) {
 	resp, err := c.Get(ctx, "/api/instruments/longShortRank", c.rankParam(sortBy, sortType, page, size))
@@ -68,7 +68,7 @@ func (c *CoinankClient) LongShortRank(ctx context.Context, sortBy coinank_enum.I
 	return result.Data.Data.List, nil
 }
 
-// LiquidationRank Liquidation Ranking
+// LiquidationRank 强平排名
 func (c *CoinankClient) LiquidationRank(ctx context.Context, sortBy coinank_enum.InstrumentAggSortBy,
 	sortType coinank_enum.SortType, page int, size int) ([]LiquidationRankResponse, error) {
 	resp, err := c.Get(ctx, "/api/instruments/liquidationRank", c.rankParam(sortBy, sortType, page, size))
@@ -89,7 +89,7 @@ func (c *CoinankClient) LiquidationRank(ctx context.Context, sortBy coinank_enum
 	return result.Data.Data.List, nil
 }
 
-// PriceRank PriceChg Ranking
+// PriceRank 价格涨跌幅排名
 func (c *CoinankClient) PriceRank(ctx context.Context, sortBy coinank_enum.InstrumentAggSortBy,
 	sortType coinank_enum.SortType, page int, size int) ([]PriceRankResponse, error) {
 	resp, err := c.Get(ctx, "/api/instruments/priceRank", c.rankParam(sortBy, sortType, page, size))
@@ -110,7 +110,7 @@ func (c *CoinankClient) PriceRank(ctx context.Context, sortBy coinank_enum.Instr
 	return result.Data.Data.List, nil
 }
 
-// VolumeRank VolumeChg Ranking
+// VolumeRank 成交量变化排名
 func (c *CoinankClient) VolumeRank(ctx context.Context, sortBy coinank_enum.InstrumentAggSortBy,
 	sortType coinank_enum.SortType, page int, size int) ([]VolumeRankResponse, error) {
 	resp, err := c.Get(ctx, "/api/instruments/volumeRank", c.rankParam(sortBy, sortType, page, size))

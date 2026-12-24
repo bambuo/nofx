@@ -10,30 +10,30 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// JWTSecret is the JWT secret key, will be dynamically set from config
+// JWTSecret 是 JWT 密钥，将从配置动态设置
 var JWTSecret []byte
 
-// tokenBlacklist for logged out tokens (memory only, cleaned by expiration time)
+// tokenBlacklist 保存已注销的令牌（仅内存，按过期时间清理）
 var tokenBlacklist = struct {
 	sync.RWMutex
 	items map[string]time.Time
 }{items: make(map[string]time.Time)}
 
-// maxBlacklistEntries is the maximum capacity threshold for blacklist
+// maxBlacklistEntries 是黑名单的最大容量阈值
 const maxBlacklistEntries = 100_000
 
-// SetJWTSecret sets the JWT secret key
+// SetJWTSecret 设置 JWT 密钥
 func SetJWTSecret(secret string) {
 	JWTSecret = []byte(secret)
 }
 
-// BlacklistToken adds token to blacklist until expiration
+// BlacklistToken 将令牌加入黑名单直至过期
 func BlacklistToken(token string, exp time.Time) {
 	tokenBlacklist.Lock()
 	defer tokenBlacklist.Unlock()
 	tokenBlacklist.items[token] = exp
 
-	// If exceeds capacity threshold, perform expired cleanup; if still over limit, log warning
+	// 超出容量阈值时清理过期项；如仍超限则记录警告
 	if len(tokenBlacklist.items) > maxBlacklistEntries {
 		now := time.Now()
 		for t, e := range tokenBlacklist.items {
@@ -48,7 +48,7 @@ func BlacklistToken(token string, exp time.Time) {
 	}
 }
 
-// IsTokenBlacklisted checks if token is in blacklist (auto cleanup on expiration)
+// IsTokenBlacklisted 检查令牌是否在黑名单中（过期时自动清理）
 func IsTokenBlacklisted(token string) bool {
 	tokenBlacklist.Lock()
 	defer tokenBlacklist.Unlock()
@@ -62,31 +62,31 @@ func IsTokenBlacklisted(token string) bool {
 	return false
 }
 
-// Claims represents JWT claims
+// Claims 表示 JWT 声明
 type Claims struct {
 	UserID string `json:"user_id"`
 	Email  string `json:"email"`
 	jwt.RegisteredClaims
 }
 
-// HashPassword hashes the password
+// HashPassword 对密码进行哈希
 func HashPassword(password string) (string, error) {
 	bytes, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	return string(bytes), err
 }
 
-// CheckPassword verifies the password
+// CheckPassword 校验密码
 func CheckPassword(password, hash string) bool {
 	err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
 	return err == nil
 }
 
-// GenerateJWT generates JWT token
+// GenerateJWT 生成 JWT 令牌
 func GenerateJWT(userID, email string) (string, error) {
 	claims := Claims{
 		UserID:    userID,
 		Email:     email,
-		ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)), // Expires in 24 hours
+		ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)), // 24 小时后过期
 		IssuedAt:  jwt.NewNumericDate(time.Now()),
 		NotBefore: jwt.NewNumericDate(time.Now()),
 		Issuer:    "nofxAI",
@@ -96,7 +96,7 @@ func GenerateJWT(userID, email string) (string, error) {
 	return token.SignedString(JWTSecret)
 }
 
-// ValidateJWT validates JWT token
+// ValidateJWT 校验 JWT 令牌
 func ValidateJWT(tokenString string) (*Claims, error) {
 	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (any, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {

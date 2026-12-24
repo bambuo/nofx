@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestGetActiveOrders_ParseResponse tests parsing of Lighter API response
+// TestGetActiveOrders_ParseResponse 测试 Lighter API 响应解析
 func TestGetActiveOrders_ParseResponse(t *testing.T) {
-	// Mock response from Lighter API
+	// 来自 Lighter API 的模拟响应
 	mockResponse := `{
 		"code": 200,
 		"message": "success",
@@ -72,7 +72,7 @@ func TestGetActiveOrders_ParseResponse(t *testing.T) {
 		]
 	}`
 
-	// Parse the response
+	// 解析响应
 	var apiResp struct {
 		Code    int             `json:"code"`
 		Message string          `json:"message"`
@@ -82,11 +82,11 @@ func TestGetActiveOrders_ParseResponse(t *testing.T) {
 	err := json.Unmarshal([]byte(mockResponse), &apiResp)
 	require.NoError(t, err, "Should parse response without error")
 
-	// Verify parsed data
+	// 验证解析数据
 	assert.Equal(t, 200, apiResp.Code)
 	assert.Equal(t, 3, len(apiResp.Orders))
 
-	// Test first order (sell limit)
+	// 测试第一个订单（限价卖单）
 	order1 := apiResp.Orders[0]
 	assert.Equal(t, "123456", order1.OrderID)
 	assert.True(t, order1.IsAsk, "First order should be ask (sell)")
@@ -94,13 +94,13 @@ func TestGetActiveOrders_ParseResponse(t *testing.T) {
 	assert.Equal(t, "1.5", order1.RemainingBaseAmount)
 	assert.False(t, order1.ReduceOnly)
 
-	// Test second order (buy limit)
+	// 测试第二个订单（限价买单）
 	order2 := apiResp.Orders[1]
 	assert.Equal(t, "123457", order2.OrderID)
 	assert.False(t, order2.IsAsk, "Second order should be bid (buy)")
 	assert.Equal(t, "3100.00", order2.Price)
 
-	// Test third order (stop-loss)
+	// 测试第三个订单（止损单）
 	order3 := apiResp.Orders[2]
 	assert.Equal(t, "123458", order3.OrderID)
 	assert.Equal(t, "stop_loss", order3.Type)
@@ -108,7 +108,7 @@ func TestGetActiveOrders_ParseResponse(t *testing.T) {
 	assert.True(t, order3.ReduceOnly)
 }
 
-// TestGetActiveOrders_EmptyResponse tests handling of empty orders
+// TestGetActiveOrders_EmptyResponse 测试空订单处理
 func TestGetActiveOrders_EmptyResponse(t *testing.T) {
 	mockResponse := `{
 		"code": 200,
@@ -128,7 +128,7 @@ func TestGetActiveOrders_EmptyResponse(t *testing.T) {
 	assert.Equal(t, 0, len(apiResp.Orders))
 }
 
-// TestGetActiveOrders_ErrorResponse tests handling of API error
+// TestGetActiveOrders_ErrorResponse 测试 API 错误处理
 func TestGetActiveOrders_ErrorResponse(t *testing.T) {
 	mockResponse := `{
 		"code": 29500,
@@ -147,7 +147,7 @@ func TestGetActiveOrders_ErrorResponse(t *testing.T) {
 	assert.Contains(t, apiResp.Message, "invalid signature")
 }
 
-// TestConvertOrderResponseToOpenOrder tests conversion logic
+// TestConvertOrderResponseToOpenOrder 测试转换逻辑
 func TestConvertOrderResponseToOpenOrder(t *testing.T) {
 	testCases := []struct {
 		name            string
@@ -230,14 +230,14 @@ func TestConvertOrderResponseToOpenOrder(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			// Convert side
+			// 转换方向
 			side := "BUY"
 			if tc.order.IsAsk {
 				side = "SELL"
 			}
 			assert.Equal(t, tc.expectedSide, side)
 
-			// Convert order type
+			// 转换订单类型
 			orderType := "LIMIT"
 			if tc.order.Type == "market" {
 				orderType = "MARKET"
@@ -248,7 +248,7 @@ func TestConvertOrderResponseToOpenOrder(t *testing.T) {
 			}
 			assert.Equal(t, tc.expectedType, orderType)
 
-			// Convert position side
+			// 转换仓位方向
 			positionSide := "LONG"
 			if tc.order.ReduceOnly {
 				if side == "BUY" {
@@ -282,26 +282,26 @@ func TestGetActiveOrders_MockServer(t *testing.T) {
 	assert.Equal(t, int64(123456), orders[0].OrderIndex)
 }
 
-// TestAuthTokenFormat tests the auth token format
+// TestAuthTokenFormat 测试 auth token 格式
 func TestAuthTokenFormat(t *testing.T) {
-	// Auth token format: timestamp:account_index:api_key_index:signature
-	// Example: 1768308847:687247:0:742e02...
+	// auth token 格式：timestamp:account_index:api_key_index:signature
+	// 示例：1768308847:687247:0:742e02...
 
 	sampleToken := "1768308847:687247:0:742e02abc123"
 
-	// The token should be URL encoded when used as query parameter
-	// Colons become %3A
+	// 作为查询参数使用时，token 应进行 URL 编码
+	// 冒号编码为 %3A
 	expectedEncoded := "1768308847%3A687247%3A0%3A742e02abc123"
 
-	// URL encode the token
+	// 对 token 进行 URL 编码
 	encoded := url.QueryEscape(sampleToken)
 
 	assert.Equal(t, expectedEncoded, encoded)
 }
 
-// TestOrderResponseStruct tests that OrderResponse struct matches API response
+// TestOrderResponseStruct 测试 OrderResponse 结构体与 API 响应匹配
 func TestOrderResponseStruct(t *testing.T) {
-	// Real API response sample (from logs)
+	// 真实 API 响应样本（来自日志）
 	realResponse := `{
 		"order_id": "4609885",
 		"order_index": 4609885,
@@ -341,7 +341,7 @@ func TestOrderResponseStruct(t *testing.T) {
 	assert.Equal(t, int64(1736745600000), order.CreatedAt)
 }
 
-// BenchmarkParseOrderResponse benchmarks response parsing
+// BenchmarkParseOrderResponse 基准测试响应解析
 func BenchmarkParseOrderResponse(b *testing.B) {
 	mockResponse := `{
 		"code": 200,

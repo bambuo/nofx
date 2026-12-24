@@ -4,7 +4,7 @@
 1. [基础用法](#基础用法)
 2. [多轮对话](#多轮对话)
 3. [参数精细控制](#参数精细控制)
-4. [Function Calling](#function-calling)
+4. [函数调用（Function Calling）](#function-calling)
 5. [预设场景](#预设场景)
 6. [完整示例](#完整示例)
 
@@ -152,7 +152,7 @@ analysis, err := client.CallWithRequest(request)
 
 ---
 
-## Function Calling
+## 函数调用（Function Calling）
 
 ### 天气查询工具
 
@@ -255,8 +255,8 @@ request := mcp.ForCodeGeneration().
 
 ```go
 // 预设参数：
-// temperature=1.2, topP=0.95, maxTokens=4000
-// presencePenalty=0.6, frequencyPenalty=0.5
+// 参数：temperature=1.2、topP=0.95、maxTokens=4000
+// 参数：presencePenalty=0.6、frequencyPenalty=0.5
 request := mcp.ForCreativeWriting().
     WithSystemPrompt("You are a novelist").
     WithUserPrompt("Write a fantasy story").
@@ -467,16 +467,16 @@ func main() {
 
     // 第二步：如果 AI 返回了 tool_call（实际需要解析 JSON 响应）
     // 这里是示例，实际需要根据 provider 的响应格式解析
-    // toolCall := parseToolCall(response)
-    // weatherResult := getWeather(toolCall.Arguments.Location)
+    // 示例代码：toolCall := parseToolCall(response)
+    // 示例代码：weatherResult := getWeather(toolCall.Arguments.Location)
 
     // 第三步：将工具结果返回给 AI
-    // followUp := mcp.NewRequestBuilder().
-    //     AddConversationHistory(previousMessages).
-    //     AddToolResult(toolCall.ID, weatherResult).
-    //     Build()
+    // 示例代码：followUp := mcp.NewRequestBuilder().
+    //     示例代码：AddConversationHistory(previousMessages).
+    //     示例代码：AddToolResult(toolCall.ID, weatherResult).
+    //     示例代码：Build()
     //
-    // finalResponse, _ := client.CallWithRequest(followUp)
+    // 示例代码：finalResponse, _ := client.CallWithRequest(followUp)
 }
 ```
 

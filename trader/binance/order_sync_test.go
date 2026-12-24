@@ -29,7 +29,7 @@ func createBinanceTestTrader(t *testing.T) *FuturesTrader {
 	return trader
 }
 
-// TestBinanceConnection tests basic API connectivity
+// TestBinanceConnection 测试基本 API 连通性
 func TestBinanceConnection(t *testing.T) {
 	skipIfNoLiveTest(t)
 	trader := createBinanceTestTrader(t)
@@ -41,7 +41,7 @@ func TestBinanceConnection(t *testing.T) {
 	t.Logf("✅ Connection OK - Balance: %v", balance)
 }
 
-// TestBinanceGetPositions tests position retrieval
+// TestBinanceGetPositions 测试仓位获取
 func TestBinanceGetPositions(t *testing.T) {
 	skipIfNoLiveTest(t)
 	trader := createBinanceTestTrader(t)
@@ -64,12 +64,12 @@ func TestBinanceGetPositions(t *testing.T) {
 	}
 }
 
-// TestBinanceGetCommissionSymbols tests COMMISSION income detection
+// TestBinanceGetCommissionSymbols 测试 COMMISSION 收入检测
 func TestBinanceGetCommissionSymbols(t *testing.T) {
 	skipIfNoLiveTest(t)
 	trader := createBinanceTestTrader(t)
 
-	// Test different time ranges
+	// 测试不同时间范围
 	timeRanges := []struct {
 		name     string
 		duration time.Duration
@@ -91,7 +91,7 @@ func TestBinanceGetCommissionSymbols(t *testing.T) {
 	}
 }
 
-// TestBinanceGetPnLSymbols tests REALIZED_PNL income detection
+// TestBinanceGetPnLSymbols 测试 REALIZED_PNL 收入检测
 func TestBinanceGetPnLSymbols(t *testing.T) {
 	skipIfNoLiveTest(t)
 	trader := createBinanceTestTrader(t)
@@ -117,12 +117,12 @@ func TestBinanceGetPnLSymbols(t *testing.T) {
 	}
 }
 
-// TestBinanceGetAllIncomeTypes tests all income types to understand data availability
+// TestBinanceGetAllIncomeTypes 测试所有收入类型以了解数据可用性
 func TestBinanceGetAllIncomeTypes(t *testing.T) {
 	skipIfNoLiveTest(t)
 	trader := createBinanceTestTrader(t)
 
-	// All possible income types from Binance API
+	// Binance API 返回的所有可能收入类型
 	incomeTypes := []string{
 		"TRANSFER",
 		"WELCOME_BONUS",
@@ -173,12 +173,12 @@ func TestBinanceGetAllIncomeTypes(t *testing.T) {
 	}
 }
 
-// TestBinanceGetTradesForSymbol tests trade retrieval for specific symbols
+// TestBinanceGetTradesForSymbol 测试指定 symbol 的成交获取
 func TestBinanceGetTradesForSymbol(t *testing.T) {
 	skipIfNoLiveTest(t)
 	trader := createBinanceTestTrader(t)
 
-	// Common trading pairs
+	// 常见交易对
 	symbols := []string{"BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"}
 	startTime := time.Now().Add(-7 * 24 * time.Hour)
 
@@ -193,7 +193,7 @@ func TestBinanceGetTradesForSymbol(t *testing.T) {
 
 		if len(trades) > 0 {
 			t.Logf("  ✅ %s: %d trades", symbol, len(trades))
-			// Print first and last trade
+			// 输出首笔与末笔成交
 			first := trades[0]
 			last := trades[len(trades)-1]
 			t.Logf("      First: %s %s %s qty=%.6f price=%.4f pnl=%.4f time=%s",
@@ -212,7 +212,7 @@ func TestBinanceGetTradesForSymbol(t *testing.T) {
 	}
 }
 
-// TestBinanceTimestampFormats tests different timestamp formats
+// TestBinanceTimestampFormats 测试不同时间戳格式
 func TestBinanceTimestampFormats(t *testing.T) {
 	skipIfNoLiveTest(t)
 
@@ -224,43 +224,43 @@ func TestBinanceTimestampFormats(t *testing.T) {
 	t.Logf("  time.Now().UTC():  %s (UnixMilli: %d)", nowUTC.Format(time.RFC3339), nowUTC.UnixMilli())
 	t.Logf("  Difference: %v", now.Sub(nowUTC))
 
-	// The key insight: UnixMilli() should be the SAME regardless of timezone
+	// 关键点：无论时区如何，UnixMilli() 都应相同
 	if now.UnixMilli() != nowUTC.UnixMilli() {
 		t.Errorf("❌ UnixMilli() differs between local and UTC! This should never happen.")
 	} else {
 		t.Logf("  ✅ UnixMilli() is the same (correct behavior)")
 	}
 
-	// Test what happens when we parse a time stored in DB
-	// Simulate old DB value stored in local time
-	oldLocalTime := time.Date(2026, 1, 6, 18, 0, 0, 0, time.Local) // 18:00 local
-	oldLocalTimeAsUTC := time.Date(2026, 1, 6, 18, 0, 0, 0, time.UTC) // Same numbers but UTC
+	// 测试解析数据库中存储时间时的行为
+	// 模拟旧数据库按本地时间存储的值
+	oldLocalTime := time.Date(2026, 1, 6, 18, 0, 0, 0, time.Local)    // 本地时间 18:00
+	oldLocalTimeAsUTC := time.Date(2026, 1, 6, 18, 0, 0, 0, time.UTC) // 相同数字但为 UTC
 
 	t.Logf("\n🔍 Timezone mismatch scenario:")
 	t.Logf("  Old DB time (local):     %s (UnixMilli: %d)", oldLocalTime.Format(time.RFC3339), oldLocalTime.UnixMilli())
 	t.Logf("  Same time parsed as UTC: %s (UnixMilli: %d)", oldLocalTimeAsUTC.Format(time.RFC3339), oldLocalTimeAsUTC.UnixMilli())
 	t.Logf("  Difference: %v", time.Duration(oldLocalTimeAsUTC.UnixMilli()-oldLocalTime.UnixMilli())*time.Millisecond)
 
-	// If server is in +8 timezone, the difference should be 8 hours
+	// 如果服务器位于 +8 时区，差值应为 8 小时
 	_, offset := now.Zone()
 	t.Logf("  Local timezone offset: %d seconds (%d hours)", offset, offset/3600)
 }
 
-// TestBinanceFullSyncSimulation simulates the full sync process
+// TestBinanceFullSyncSimulation 模拟完整同步过程
 func TestBinanceFullSyncSimulation(t *testing.T) {
 	skipIfNoLiveTest(t)
 	trader := createBinanceTestTrader(t)
 
 	t.Logf("🔄 Simulating full sync process...")
 
-	// Step 1: Determine lastSyncTime (simulating first run)
+	// 步骤 1：确定 lastSyncTime（模拟首次运行）
 	lastSyncTime := time.Now().UTC().Add(-7 * 24 * time.Hour)
 	t.Logf("\n📅 Step 1: lastSyncTime = %s", lastSyncTime.Format(time.RFC3339))
 
-	// Step 2: Detect symbols using all methods
+	// 步骤 2：使用所有方法检测 symbol
 	symbolMap := make(map[string]bool)
 
-	// Method 1: COMMISSION
+	// 方法 1：COMMISSION
 	commissionSymbols, err := trader.GetCommissionSymbols(lastSyncTime)
 	if err != nil {
 		t.Logf("  ⚠️ COMMISSION failed: %v", err)
@@ -271,7 +271,7 @@ func TestBinanceFullSyncSimulation(t *testing.T) {
 		}
 	}
 
-	// Method 2: Positions
+	// 方法 2：仓位
 	positions, err := trader.GetPositions()
 	if err != nil {
 		t.Logf("  ⚠️ GetPositions failed: %v", err)
@@ -286,7 +286,7 @@ func TestBinanceFullSyncSimulation(t *testing.T) {
 		t.Logf("  📋 Position symbols: %d - %v", len(posSymbols), posSymbols)
 	}
 
-	// Method 3: REALIZED_PNL (fallback)
+	// 方法 3：REALIZED_PNL（回退）
 	pnlSymbols, err := trader.GetPnLSymbols(lastSyncTime)
 	if err != nil {
 		t.Logf("  ⚠️ REALIZED_PNL failed: %v", err)
@@ -297,7 +297,7 @@ func TestBinanceFullSyncSimulation(t *testing.T) {
 		}
 	}
 
-	// Collect all symbols
+	// 收集所有 symbol
 	var allSymbols []string
 	for s := range symbolMap {
 		allSymbols = append(allSymbols, s)
@@ -308,7 +308,7 @@ func TestBinanceFullSyncSimulation(t *testing.T) {
 		t.Logf("❌ No symbols found! This is the bug - nothing to sync")
 		t.Logf("\n🔍 Investigating why no symbols found...")
 
-		// Try to query all income (without type filter) to see if there's ANY activity
+		// 尝试查询所有收入（不按 type 筛选），看是否存在任何活动
 		incomes, err := trader.client.NewGetIncomeHistoryService().
 			StartTime(lastSyncTime.UnixMilli()).
 			Limit(100).
@@ -326,7 +326,7 @@ func TestBinanceFullSyncSimulation(t *testing.T) {
 		return
 	}
 
-	// Step 3: Query trades for each symbol
+	// 步骤 3：查询每个 symbol 的成交
 	t.Logf("\n📥 Step 3: Querying trades for each symbol...")
 	totalTrades := 0
 	for _, symbol := range allSymbols {
@@ -338,7 +338,7 @@ func TestBinanceFullSyncSimulation(t *testing.T) {
 		totalTrades += len(trades)
 		t.Logf("  ✅ %s: %d trades", symbol, len(trades))
 
-		// Print sample trades
+		// 输出样本成交
 		for i, trade := range trades {
 			if i >= 3 {
 				t.Logf("      ... and %d more trades", len(trades)-3)
@@ -355,12 +355,12 @@ func TestBinanceFullSyncSimulation(t *testing.T) {
 		totalTrades, len(allSymbols))
 }
 
-// TestBinanceTradeIDRange tests trade ID ranges to understand the data
+// TestBinanceTradeIDRange 测试成交 ID 范围以了解数据
 func TestBinanceTradeIDRange(t *testing.T) {
 	skipIfNoLiveTest(t)
 	trader := createBinanceTestTrader(t)
 
-	// First find symbols with trades
+	// 先找出有成交的 symbol
 	startTime := time.Now().Add(-30 * 24 * time.Hour)
 	commissionSymbols, _ := trader.GetCommissionSymbols(startTime)
 	pnlSymbols, _ := trader.GetPnLSymbols(startTime)
@@ -386,7 +386,7 @@ func TestBinanceTradeIDRange(t *testing.T) {
 			continue
 		}
 
-		var minID, maxID int64 = 1<<62, 0
+		var minID, maxID int64 = 1 << 62, 0
 		for _, trade := range trades {
 			var id int64
 			fmt.Sscanf(trade.TradeID, "%d", &id)
@@ -400,14 +400,14 @@ func TestBinanceTradeIDRange(t *testing.T) {
 
 		t.Logf("  %s: %d trades, ID range [%d - %d]", symbol, len(trades), minID, maxID)
 
-		// Check if any ID exceeds PostgreSQL INTEGER max
+		// 检查是否有 ID 超过 PostgreSQL INTEGER 上限
 		if maxID > 2147483647 {
 			t.Logf("    ⚠️ Max trade ID %d exceeds PostgreSQL INTEGER max (2147483647)", maxID)
 		}
 	}
 }
 
-// TestBinanceIncomeAPIDirectCall makes direct API call to understand response
+// TestBinanceIncomeAPIDirectCall 直接调用 API 以了解响应
 func TestBinanceIncomeAPIDirectCall(t *testing.T) {
 	skipIfNoLiveTest(t)
 	trader := createBinanceTestTrader(t)
@@ -416,7 +416,7 @@ func TestBinanceIncomeAPIDirectCall(t *testing.T) {
 	t.Logf("🔍 Direct income API call from %s:", startTime.Format(time.RFC3339))
 	t.Logf("   StartTime UnixMilli: %d", startTime.UnixMilli())
 
-	// Call without income type filter to get ALL income
+	// 不传 income type 过滤器，获取全部收入
 	incomes, err := trader.client.NewGetIncomeHistoryService().
 		StartTime(startTime.UnixMilli()).
 		Limit(1000).
@@ -427,7 +427,7 @@ func TestBinanceIncomeAPIDirectCall(t *testing.T) {
 
 	t.Logf("📋 Total income records: %d", len(incomes))
 
-	// Group by type and symbol
+	// 按类型和 symbol 分组
 	typeSymbolCount := make(map[string]map[string]int)
 	for _, inc := range incomes {
 		if typeSymbolCount[inc.IncomeType] == nil {
@@ -446,7 +446,7 @@ func TestBinanceIncomeAPIDirectCall(t *testing.T) {
 		}
 	}
 
-	// Print sample records
+	// 输出样本记录
 	if len(incomes) > 0 {
 		t.Logf("\n📝 Sample income records (first 5):")
 		for i, inc := range incomes {

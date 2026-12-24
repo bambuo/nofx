@@ -1,4 +1,4 @@
-# MCP - Model Context Protocol Client
+# MCP - Model Context Protocol 客户端
 
 一个灵活、可扩展的 AI 模型客户端库，支持 DeepSeek、Qwen 等多种 AI 提供商。
 
@@ -103,7 +103,7 @@ request := mcp.ForChat().
     Build()
 ```
 
-#### Function Calling
+#### 函数调用（Function Calling）
 
 ```go
 // 定义工具
@@ -242,14 +242,14 @@ dsClient.SetAPIKey("sk-xxx", "", "")
 ## 📦 作为独立模块使用
 
 ```go
-// go.mod
+// go.mod 文件
 module github.com/yourorg/yourproject
 
 require github.com/yourorg/mcp v1.0.0
 ```
 
 ```go
-// main.go
+// main.go 文件
 import "github.com/yourorg/mcp"
 
 client := mcp.NewClient(
@@ -360,7 +360,7 @@ testClient := mcp.NewClient(
 
 ## 📈 版本兼容性
 
-- Go 1.18+
+- Go 1.18+ 及更高版本
 - 向前兼容保证
 - 语义化版本管理
 
@@ -370,7 +370,7 @@ testClient := mcp.NewClient(
 
 ## 📄 许可证
 
-MIT License
+MIT 许可证
 
 ## 🔗 相关链接
 

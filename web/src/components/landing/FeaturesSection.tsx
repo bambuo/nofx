@@ -87,7 +87,7 @@ export default function FeaturesSection({ language }: FeaturesSectionProps) {
           </p>
         </motion.div>
 
-        {/* Features Grid */}
+        {/* 功能网格 */}
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
           {features.map((feature, index) => (
             <motion.div
@@ -153,7 +153,7 @@ export default function FeaturesSection({ language }: FeaturesSectionProps) {
                 {feature.desc}
               </p>
 
-              {/* Hover Glow */}
+              {/* 悬停辉光 */}
               <div
                 className="absolute -bottom-10 -right-10 w-32 h-32 rounded-full blur-3xl opacity-0 group-hover:opacity-20 transition-opacity duration-500"
                 style={{ background: '#E0483B' }}
@@ -162,7 +162,7 @@ export default function FeaturesSection({ language }: FeaturesSectionProps) {
           ))}
         </div>
 
-        {/* Bottom Stats */}
+        {/* 底部统计 */}
         <motion.div
           className="mt-16 grid grid-cols-2 md:grid-cols-4 gap-6"
           initial={{ opacity: 0, y: 20 }}

@@ -10,15 +10,15 @@ import (
 	"gorm.io/gorm"
 )
 
-// adaptivePriceRound rounds a price based on its magnitude to preserve meaningful precision.
-// For small prices (like meme coins), it preserves more decimal places.
-// It detects the number of decimal places needed from the reference price(s).
+// adaptivePriceRound 根据价格量级进行舍入，以保留有意义的精度。
+// 对于小价格（如 meme 币），会保留更多小数位。
+// 它从参考价格中检测所需的小数位数。
 func adaptivePriceRound(price float64, referencePrices ...float64) float64 {
 	if price == 0 {
 		return 0
 	}
 
-	// Find the minimum magnitude among all prices (including the price itself)
+	// 找出所有价格中的最小量级（包括该价格本身）
 	minMagnitude := math.Abs(price)
 	for _, ref := range referencePrices {
 		if ref > 0 && ref < minMagnitude {
@@ -26,28 +26,28 @@ func adaptivePriceRound(price float64, referencePrices ...float64) float64 {
 		}
 	}
 
-	// Determine decimal places needed based on price magnitude
-	// For price 0.000000541, we need ~15 decimal places
-	// For price 0.0001, we need ~8 decimal places
-	// For price 1.0, we need ~4 decimal places
+	// 根据价格量级确定所需的小数位数
+	// 对于价格 0.000000541，需要约 15 位小数
+	// 对于价格 0.0001，需要约 8 位小数
+	// 对于价格 1.0，需要约 4 位小数
 	var multiplier float64
 	switch {
-	case minMagnitude < 0.000001: // Ultra small (meme coins like CHEEMS, SHIB)
-		multiplier = 1e15 // 15 decimal places
-	case minMagnitude < 0.0001: // Very small (PEPE, FLOKI)
-		multiplier = 1e12 // 12 decimal places
+	case minMagnitude < 0.000001: // 超小价格（CHEEMS、SHIB 等 meme 币）
+		multiplier = 1e15 // 15 位小数
+	case minMagnitude < 0.0001: // 极小价格（PEPE、FLOKI）
+		multiplier = 1e12 // 12 位小数
 	case minMagnitude < 0.01: // Small
-		multiplier = 1e10 // 10 decimal places
+		multiplier = 1e10 // 10 位小数
 	case minMagnitude < 1: // Medium
-		multiplier = 1e8 // 8 decimal places
+		multiplier = 1e8 // 8 位小数
 	default: // Large
-		multiplier = 1e6 // 6 decimal places
+		multiplier = 1e6 // 6 位小数
 	}
 
 	return math.Round(price*multiplier) / multiplier
 }
 
-// getPriceDecimalPlaces returns the number of decimal places in a price string
+// getPriceDecimalPlaces 返回价格字符串中的小数位数
 func getPriceDecimalPlaces(price float64) int {
 	if price == 0 {
 		return 0
@@ -60,12 +60,12 @@ func getPriceDecimalPlaces(price float64) int {
 	return len(s) - idx - 1
 }
 
-// formatDuration formats a duration
+// formatDuration 格式化时长
 func formatDuration(d time.Duration) string {
 	return formatDurationMs(d.Milliseconds())
 }
 
-// formatDurationMs formats a duration in milliseconds
+// formatDurationMs 格式化以毫秒计的时长
 func formatDurationMs(ms int64) string {
 	seconds := ms / 1000
 	minutes := seconds / 60
@@ -92,8 +92,8 @@ func formatDurationMs(ms int64) string {
 	return fmt.Sprintf("%dd%dh", days, remainingHours)
 }
 
-// TraderPosition position record
-// All time fields use int64 millisecond timestamps (UTC) to avoid timezone issues
+// TraderPosition 仓位记录
+// 所有时间字段使用 UTC 的 int64 毫秒时间戳，避免时区问题
 type TraderPosition struct {
 	ID                 int64   `gorm:"primaryKey;autoIncrement" json:"id"`
 	TraderID           string  `gorm:"column:trader_id;not null;index:idx_positions_trader" json:"trader_id"`
@@ -106,60 +106,60 @@ type TraderPosition struct {
 	Quantity           float64 `gorm:"column:quantity;not null" json:"quantity"`
 	EntryPrice         float64 `gorm:"column:entry_price;not null" json:"entry_price"`
 	EntryOrderID       string  `gorm:"column:entry_order_id;default:''" json:"entry_order_id"`
-	EntryTime          int64   `gorm:"column:entry_time;not null;index:idx_positions_entry" json:"entry_time"` // Unix milliseconds UTC
+	EntryTime          int64   `gorm:"column:entry_time;not null;index:idx_positions_entry" json:"entry_time"` // UTC Unix 毫秒时间戳
 	ExitPrice          float64 `gorm:"column:exit_price;default:0" json:"exit_price"`
 	ExitOrderID        string  `gorm:"column:exit_order_id;default:''" json:"exit_order_id"`
-	ExitTime           int64   `gorm:"column:exit_time;index:idx_positions_exit" json:"exit_time"` // Unix milliseconds UTC, 0 means not set
+	ExitTime           int64   `gorm:"column:exit_time;index:idx_positions_exit" json:"exit_time"` // UTC Unix 毫秒时间戳，0 表示未设置
 	RealizedPnL        float64 `gorm:"column:realized_pnl;default:0" json:"realized_pnl"`
 	Fee                float64 `gorm:"column:fee;default:0" json:"fee"`
 	Leverage           int     `gorm:"column:leverage;default:1" json:"leverage"`
 	Status             string  `gorm:"column:status;default:OPEN;index:idx_positions_status" json:"status"`
 	CloseReason        string  `gorm:"column:close_reason;default:''" json:"close_reason"`
 	Source             string  `gorm:"column:source;default:system" json:"source"`
-	CreatedAt          int64   `gorm:"column:created_at" json:"created_at"` // Unix milliseconds UTC
-	UpdatedAt          int64   `gorm:"column:updated_at" json:"updated_at"` // Unix milliseconds UTC
+	CreatedAt          int64   `gorm:"column:created_at" json:"created_at"` // UTC Unix 毫秒时间戳
+	UpdatedAt          int64   `gorm:"column:updated_at" json:"updated_at"` // UTC Unix 毫秒时间戳
 }
 
-// TableName returns the table name
+// TableName 返回表名
 func (TraderPosition) TableName() string {
 	return "trader_positions"
 }
 
-// PositionStore position storage
+// PositionStore 仓位存储
 type PositionStore struct {
 	db *gorm.DB
 }
 
-// NewPositionStore creates position storage instance
+// NewPositionStore 创建仓位存储实例
 func NewPositionStore(db *gorm.DB) *PositionStore {
 	return &PositionStore{db: db}
 }
 
-// isPostgres checks if the database is PostgreSQL
+// isPostgres 检查数据库是否为 PostgreSQL
 func (s *PositionStore) isPostgres() bool {
 	return s.db.Dialector.Name() == "postgres"
 }
 
-// InitTables initializes position tables
+// InitTables 初始化仓位表
 func (s *PositionStore) InitTables() error {
-	// For PostgreSQL with existing table, skip AutoMigrate
+	// PostgreSQL 已存在表时跳过 AutoMigrate
 	if s.isPostgres() {
 		var tableExists int64
 		s.db.Raw(`SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'trader_positions'`).Scan(&tableExists)
 		if tableExists > 0 {
-			// Migrate timestamp columns to bigint (Unix milliseconds UTC)
-			// Check if column is still timestamp type before migrating
+			// 将时间戳列迁移为 bigint（UTC Unix 毫秒时间戳）
+			// 迁移前检查列是否仍为 timestamp 类型
 			timestampColumns := []string{"entry_time", "exit_time", "created_at", "updated_at"}
 			for _, col := range timestampColumns {
 				var dataType string
 				s.db.Raw(`SELECT data_type FROM information_schema.columns WHERE table_name = 'trader_positions' AND column_name = ?`, col).Scan(&dataType)
 				if dataType == "timestamp with time zone" || dataType == "timestamp without time zone" {
-					// Convert timestamp to Unix milliseconds (bigint)
+					// 将 timestamp 转换为 Unix 毫秒时间戳（bigint）
 					s.db.Exec(fmt.Sprintf(`ALTER TABLE trader_positions ALTER COLUMN %s TYPE BIGINT USING EXTRACT(EPOCH FROM %s) * 1000`, col, col))
 				}
 			}
 
-			// Just ensure index exists
+			// 只需确保索引存在
 			s.db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_positions_exchange_pos_unique ON trader_positions(exchange_id, exchange_position_id) WHERE exchange_position_id != ''`)
 			return nil
 		}
@@ -169,7 +169,7 @@ func (s *PositionStore) InitTables() error {
 		return fmt.Errorf("failed to migrate trader_positions table: %w", err)
 	}
 
-	// Create unique partial index for exchange position deduplication
+	// 为交易所仓位去重创建唯一部分索引
 	var indexSQL string
 	if s.isPostgres() {
 		indexSQL = `CREATE UNIQUE INDEX IF NOT EXISTS idx_positions_exchange_pos_unique ON trader_positions(exchange_id, exchange_position_id) WHERE exchange_position_id != ''`
@@ -185,7 +185,7 @@ func (s *PositionStore) InitTables() error {
 	return nil
 }
 
-// Create creates position record
+// Create 创建仓位记录
 func (s *PositionStore) Create(pos *TraderPosition) error {
 	pos.Status = "OPEN"
 	if pos.EntryQuantity == 0 {
@@ -194,7 +194,7 @@ func (s *PositionStore) Create(pos *TraderPosition) error {
 	return s.db.Create(pos).Error
 }
 
-// ClosePosition closes position
+// ClosePosition 关闭仓位
 func (s *PositionStore) ClosePosition(id int64, exitPrice float64, exitOrderID string, realizedPnL float64, fee float64, closeReason string) error {
 	nowMs := time.Now().UTC().UnixMilli()
 	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]any{
@@ -209,7 +209,7 @@ func (s *PositionStore) ClosePosition(id int64, exitPrice float64, exitOrderID s
 	}).Error
 }
 
-// UpdatePositionQuantityAndPrice updates position quantity and recalculates entry price
+// UpdatePositionQuantityAndPrice 更新仓位数量并重新计算入场价
 func (s *PositionStore) UpdatePositionQuantityAndPrice(id int64, addQty float64, addPrice float64, addFee float64) error {
 	var pos TraderPosition
 	if err := s.db.First(&pos, id).Error; err != nil {
@@ -224,7 +224,7 @@ func (s *PositionStore) UpdatePositionQuantityAndPrice(id int64, addQty float64,
 	newQty := math.Round((pos.Quantity+addQty)*10000) / 10000
 	newEntryQty := math.Round((currentEntryQty+addQty)*10000) / 10000
 	newEntryPrice := (pos.EntryPrice*pos.Quantity + addPrice*addQty) / newQty
-	// Use adaptive precision based on price magnitude (for meme coins with very small prices)
+	// 根据价格量级自适应精度（适用于价格极低的小币种）
 	newEntryPrice = adaptivePriceRound(newEntryPrice, pos.EntryPrice, addPrice)
 	newFee := pos.Fee + addFee
 	nowMs := time.Now().UTC().UnixMilli()
@@ -238,8 +238,8 @@ func (s *PositionStore) UpdatePositionQuantityAndPrice(id int64, addQty float64,
 	}).Error
 }
 
-// ReducePositionQuantity reduces position quantity for partial close
-// If quantity reaches 0 (or near 0), automatically closes the position
+// ReducePositionQuantity 为部分平仓减少仓位数量
+// 如果数量降至 0（或接近 0），自动关闭仓位
 func (s *PositionStore) ReducePositionQuantity(id int64, reduceQty float64, exitPrice float64, addFee float64, addPnL float64) error {
 	var pos TraderPosition
 	if err := s.db.First(&pos, id).Error; err != nil {
@@ -256,16 +256,16 @@ func (s *PositionStore) ReducePositionQuantity(id int64, reduceQty float64, exit
 	var newExitPrice float64
 	if newClosedQty > 0 {
 		newExitPrice = (pos.ExitPrice*closedQty + exitPrice*reduceQty) / newClosedQty
-		// Use adaptive precision based on price magnitude (for meme coins with very small prices)
+		// 根据价格量级自适应精度（适用于价格极低的小币种）
 		newExitPrice = adaptivePriceRound(newExitPrice, pos.ExitPrice, exitPrice, pos.EntryPrice)
 	}
 
 	nowMs := time.Now().UTC().UnixMilli()
 
-	// Check if position should be fully closed (quantity reduced to ~0)
+	// 检查仓位是否应全部平仓（数量降至约 0）
 	const QUANTITY_TOLERANCE = 0.0001
 	if newQty <= QUANTITY_TOLERANCE {
-		// Auto-close: set status to CLOSED
+		// 自动平仓：将状态设为 CLOSED
 		return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]any{
 			"quantity":     0,
 			"fee":          newFee,
@@ -287,7 +287,7 @@ func (s *PositionStore) ReducePositionQuantity(id int64, reduceQty float64, exit
 	}).Error
 }
 
-// UpdatePositionExchangeInfo updates exchange_id and exchange_type
+// UpdatePositionExchangeInfo 更新 exchange_id 和 exchange_type
 func (s *PositionStore) UpdatePositionExchangeInfo(id int64, exchangeID, exchangeType string) error {
 	nowMs := time.Now().UTC().UnixMilli()
 	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]any{
@@ -297,8 +297,8 @@ func (s *PositionStore) UpdatePositionExchangeInfo(id int64, exchangeID, exchang
 	}).Error
 }
 
-// ClosePositionFully marks position as fully closed
-// exitTimeMs is Unix milliseconds UTC
+// ClosePositionFully 将仓位标记为已完全平仓
+// exitTimeMs 为 UTC Unix 毫秒时间戳
 func (s *PositionStore) ClosePositionFully(id int64, exitPrice float64, exitOrderID string, exitTimeMs int64, totalRealizedPnL float64, totalFee float64, closeReason string) error {
 	var pos TraderPosition
 	if err := s.db.First(&pos, id).Error; err != nil {
@@ -323,12 +323,12 @@ func (s *PositionStore) ClosePositionFully(id int64, exitPrice float64, exitOrde
 	}).Error
 }
 
-// DeleteAllOpenPositions deletes all OPEN positions for a trader
+// DeleteAllOpenPositions 删除交易员的所有 OPEN 仓位
 func (s *PositionStore) DeleteAllOpenPositions(traderID string) error {
 	return s.db.Where("trader_id = ? AND status = ?", traderID, "OPEN").Delete(&TraderPosition{}).Error
 }
 
-// GetOpenPositions gets all open positions
+// GetOpenPositions 获取所有未平仓仓位
 func (s *PositionStore) GetOpenPositions(traderID string) ([]*TraderPosition, error) {
 	var positions []*TraderPosition
 	err := s.db.Where("trader_id = ? AND status = ?", traderID, "OPEN").
@@ -338,7 +338,7 @@ func (s *PositionStore) GetOpenPositions(traderID string) ([]*TraderPosition, er
 		return nil, fmt.Errorf("failed to query open positions: %w", err)
 	}
 
-	// Fix EntryQuantity if it's 0
+	// 如果 EntryQuantity 为 0 则修复
 	for _, pos := range positions {
 		if pos.EntryQuantity == 0 {
 			pos.EntryQuantity = pos.Quantity
@@ -347,7 +347,7 @@ func (s *PositionStore) GetOpenPositions(traderID string) ([]*TraderPosition, er
 	return positions, nil
 }
 
-// GetOpenPositionBySymbol gets open position for specified symbol and direction
+// GetOpenPositionBySymbol 获取指定 symbol 和方向的未平仓仓位
 func (s *PositionStore) GetOpenPositionBySymbol(traderID, symbol, side string) (*TraderPosition, error) {
 	var pos TraderPosition
 	err := s.db.Where("trader_id = ? AND symbol = ? AND UPPER(side) = UPPER(?) AND status = ?", traderID, symbol, side, "OPEN").
@@ -362,7 +362,7 @@ func (s *PositionStore) GetOpenPositionBySymbol(traderID, symbol, side string) (
 	}
 
 	if err == gorm.ErrRecordNotFound {
-		// Try without USDT suffix for backward compatibility
+		// 尝试不带 USDT 后缀以保持向后兼容
 		if before, ok := strings.CutSuffix(symbol, "USDT"); ok {
 			baseSymbol := before
 			err = s.db.Where("trader_id = ? AND symbol = ? AND UPPER(side) = UPPER(?) AND status = ?", traderID, baseSymbol, side, "OPEN").
@@ -380,7 +380,7 @@ func (s *PositionStore) GetOpenPositionBySymbol(traderID, symbol, side string) (
 	return nil, err
 }
 
-// GetClosedPositions gets closed positions
+// GetClosedPositions 获取已平仓仓位
 func (s *PositionStore) GetClosedPositions(traderID string, limit int) ([]*TraderPosition, error) {
 	return s.GetClosedPositionsByTraderFilters([]string{traderID}, nil, limit)
 }
@@ -419,9 +419,9 @@ func (s *PositionStore) closedPositionsByTraderFilters(traderIDs []string, trade
 	return query.Where("("+strings.Join(conditions, " OR ")+")", args...)
 }
 
-// GetClosedPositionsByTraderFilters gets closed positions for explicit trader IDs
-// and legacy trader ID patterns. Patterns are used only for same-user Autopilot
-// history continuity when an old trader row was deleted but its position records remain.
+// GetClosedPositionsByTraderFilters 获取显式交易员 ID
+// 及旧式交易员 ID 模式的已平仓仓位。这些模式仅用于同一用户的 Autopilot
+// 历史连续性：旧交易员记录被删除但仓位记录仍保留时。
 func (s *PositionStore) GetClosedPositionsByTraderFilters(traderIDs []string, traderIDPatterns []string, limit int) ([]*TraderPosition, error) {
 	var positions []*TraderPosition
 	query := s.closedPositionsByTraderFilters(traderIDs, traderIDPatterns).Order("exit_time DESC")
@@ -442,7 +442,7 @@ func (s *PositionStore) GetClosedPositionsByTraderFilters(traderIDs []string, tr
 	return positions, nil
 }
 
-// GetAllOpenPositions gets all traders' open positions
+// GetAllOpenPositions 获取所有交易员的未平仓仓位
 func (s *PositionStore) GetAllOpenPositions() ([]*TraderPosition, error) {
 	var positions []*TraderPosition
 	err := s.db.Where("status = ?", "OPEN").
@@ -460,7 +460,7 @@ func (s *PositionStore) GetAllOpenPositions() ([]*TraderPosition, error) {
 	return positions, nil
 }
 
-// ExistsWithExchangePositionID checks if a position exists
+// ExistsWithExchangePositionID 检查仓位是否存在
 func (s *PositionStore) ExistsWithExchangePositionID(exchangeID, exchangePositionID string) (bool, error) {
 	if exchangePositionID == "" {
 		return false, nil
@@ -476,7 +476,7 @@ func (s *PositionStore) ExistsWithExchangePositionID(exchangeID, exchangePositio
 	return count > 0, nil
 }
 
-// GetOpenPositionByExchangePositionID gets an OPEN position by exchange_position_id
+// GetOpenPositionByExchangePositionID 按 exchange_position_id 获取 OPEN 仓位
 func (s *PositionStore) GetOpenPositionByExchangePositionID(exchangeID, exchangePositionID string) (*TraderPosition, error) {
 	if exchangePositionID == "" {
 		return nil, nil
@@ -498,7 +498,7 @@ func (s *PositionStore) GetOpenPositionByExchangePositionID(exchangeID, exchange
 	return &pos, nil
 }
 
-// CreateOpenPosition creates an open position
+// CreateOpenPosition 创建未平仓仓位
 func (s *PositionStore) CreateOpenPosition(pos *TraderPosition) error {
 	if pos.ExchangePositionID != "" && pos.ExchangeID != "" {
 		existingPos, err := s.GetOpenPositionByExchangePositionID(pos.ExchangeID, pos.ExchangePositionID)
@@ -545,8 +545,8 @@ func (s *PositionStore) CreateOpenPosition(pos *TraderPosition) error {
 	return nil
 }
 
-// ClosePositionWithAccurateData closes a position with accurate data from exchange
-// exitTimeMs is Unix milliseconds UTC
+// ClosePositionWithAccurateData 使用交易所提供的准确数据关闭仓位
+// exitTimeMs 为 UTC Unix 毫秒时间戳
 func (s *PositionStore) ClosePositionWithAccurateData(id int64, exitPrice float64, exitOrderID string, exitTimeMs int64, realizedPnL float64, fee float64, closeReason string) error {
 	return s.db.Model(&TraderPosition{}).Where("id = ?", id).Updates(map[string]any{
 		"exit_price":    exitPrice,

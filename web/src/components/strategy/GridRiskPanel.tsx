@@ -6,7 +6,7 @@ import { gridRisk, ts } from '../../i18n/strategy-translations'
 interface GridRiskPanelProps {
   traderId: string
   language?: string
-  refreshInterval?: number // ms, default 5000
+  refreshInterval?: number // 毫秒，默认 5000
 }
 
 export function GridRiskPanel({
@@ -117,7 +117,7 @@ export function GridRiskPanel({
 
   return (
     <div className="rounded-lg" style={cardStyle}>
-      {/* Collapsible Header */}
+      {/* 可折叠头部 */}
       <div
         className="flex items-center justify-between p-3 cursor-pointer hover:bg-[#E8E2D5] transition-colors"
         onClick={() => setExpanded(!expanded)}
@@ -129,7 +129,7 @@ export function GridRiskPanel({
           </span>
         </div>
         <div className="flex items-center gap-3">
-          {/* Summary badges when collapsed */}
+          {/* 折叠时的摘要徽标 */}
           <div className="flex items-center gap-2 text-xs">
             <span
               className="px-2 py-0.5 rounded"
@@ -155,10 +155,10 @@ export function GridRiskPanel({
         </div>
       </div>
 
-      {/* Expanded Content */}
+      {/* 展开内容 */}
       {expanded && (
         <div className="px-3 pb-3 space-y-3">
-          {/* Row 1: Leverage & Position */}
+          {/* 第 1 行：杠杆与仓位 */}
           <div className="grid grid-cols-2 gap-3">
             {/* Leverage */}
             <div className="p-2 rounded" style={{ background: '#E8E2D5' }}>
@@ -209,7 +209,7 @@ export function GridRiskPanel({
                   </div>
                 </div>
               </div>
-              {/* Mini progress bar */}
+              {/* 迷你进度条 */}
               <div className="h-1 mt-2 rounded-full overflow-hidden" style={{ background: '#E8E2D5' }}>
                 <div
                   className="h-full rounded-full"
@@ -219,9 +219,9 @@ export function GridRiskPanel({
             </div>
           </div>
 
-          {/* Row 2: Market State & Liquidation */}
+          {/* 第 2 行：市场状态与强平 */}
           <div className="grid grid-cols-2 gap-3">
-            {/* Market State */}
+            {/* 市场状态 */}
             <div className="p-2 rounded" style={{ background: '#E8E2D5' }}>
               <div className="flex items-center gap-1 mb-2">
                 <Shield className="w-3 h-3" style={{ color: '#E0483B' }} />
@@ -279,7 +279,7 @@ export function GridRiskPanel({
             </div>
           </div>
 
-          {/* Row 3: Box State */}
+          {/* 第 3 行：箱体状态 */}
           <div className="p-2 rounded" style={{ background: '#E8E2D5' }}>
             <div className="flex items-center gap-1 mb-2">
               <Box className="w-3 h-3" style={{ color: '#E0483B' }} />

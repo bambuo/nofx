@@ -5,14 +5,14 @@ interface CandlesProps {
   data: Kline[]
   width?: number
   height?: number
-  /** stretch to fill the parent's height (parent must have a definite height) */
+  /* * 拉伸以填满父容器高度（父容器必须有确定高度） */
   fill?: boolean
 }
 
 /**
- * Candles renders a compact OHLC candlestick chart from real kline data
- * (GET /api/klines). Up candles use the terminal's profit green, down candles
- * the loss red. Purely presentational — the parent fetches the real series.
+ * Candles 根据真实 K 线数据渲染紧凑的 OHLC 蜡烛图
+ * （GET /api/klines）。上涨蜡烛使用终端盈利绿，下跌蜡烛使用
+ * 亏损红。纯展示组件 —— 父组件负责获取真实序列。
  */
 export function Candles({ data, width = 640, height = 150, fill = false }: CandlesProps) {
   const candles = useMemo(() => {
