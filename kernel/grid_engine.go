@@ -17,16 +17,26 @@ import (
 
 // GridLevelInfo represents a single grid level's current state
 type GridLevelInfo struct {
-	Index         int     `json:"index"`          // Level index (0 = lowest)
-	Price         float64 `json:"price"`          // Target price for this level
-	State         string  `json:"state"`          // "empty", "pending", "filled"
-	Side          string  `json:"side"`           // "buy" or "sell"
-	OrderID       string  `json:"order_id"`       // Current order ID (if pending)
-	OrderQuantity float64 `json:"order_quantity"` // Order quantity
-	PositionSize  float64 `json:"position_size"`  // Position size (if filled)
-	PositionEntry float64 `json:"position_entry"` // Entry price (if filled)
-	AllocatedUSD  float64 `json:"allocated_usd"`  // USD allocated to this level
-	UnrealizedPnL float64 `json:"unrealized_pnl"` // Unrealized P&L (if filled)
+	CloseOrderID     string `json:"-"` // Exchange ID of an unconfirmed stop
+	CloseClientIndex int64  `json:"-"` // Submitted stop awaiting confirmation
+	ClientOrderIndex int64  `json:"-"` // Exchange lookup key for pending orders
+
+	Index         int     `json:"index"`                 // Level index (0 = lowest)
+	Price         float64 `json:"price"`                 // Target price for this level
+	State         string  `json:"state"`                 // empty, submitting, pending_confirmation, pending, filled or stopped
+	Side          string  `json:"side"`                  // "buy" or "sell"
+	OrderID       string  `json:"order_id"`              // Current order ID (if pending)
+	OrderPrice    float64 `json:"order_price,omitempty"` // Limit price actually requested
+	OrderQuantity float64 `json:"order_quantity"`        // Unfilled quantity
+	PositionSize  float64 `json:"position_size"`         // Position size (if filled)
+	PositionEntry float64 `json:"position_entry"`        // Entry price (if filled)
+	AllocatedUSD  float64 `json:"allocated_usd"`         // USD allocated to this level
+	UnrealizedPnL float64 `json:"unrealized_pnl"`        // Unrealized P&L (if filled)
+}
+
+// HasWorkingEntry includes submissions which may already be live on the exchange.
+func (l GridLevelInfo) HasWorkingEntry() bool {
+	return l.State == "pending" || l.State == "submitting" || l.State == "pending_confirmation"
 }
 
 // GridContext contains all information needed for AI grid decision making

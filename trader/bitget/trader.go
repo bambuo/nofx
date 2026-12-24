@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"nofx/logger"
 	"strconv"
@@ -315,4 +316,21 @@ func genBitgetClientOid() string {
 	timestamp := time.Now().UnixNano() % 10000000000000
 	rand := time.Now().Nanosecond() % 100000
 	return fmt.Sprintf("nofx%d%05d", timestamp, rand)
+}
+
+// The placement response only confirms acceptance; reconciliation obtains fills.
+func acceptedOpenResult(orderID, symbol, rawQuantity string) (map[string]any, error) {
+	quantity, err := strconv.ParseFloat(rawQuantity, 64)
+	if err != nil || !(quantity > 0) || math.IsNaN(quantity) || math.IsInf(quantity, 0) {
+		return nil, fmt.Errorf("invalid submitted quantity %q", rawQuantity)
+	}
+	if orderID == "" {
+		return nil, fmt.Errorf("missing order ID for %s", symbol)
+	}
+	return map[string]any{
+		"orderId":  orderID,
+		"symbol":   symbol,
+		"status":   "NEW",
+		"quantity": quantity,
+	}, nil
 }

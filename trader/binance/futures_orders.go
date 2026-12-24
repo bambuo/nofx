@@ -10,6 +10,25 @@ import (
 	"github.com/adshao/go-binance/v2/futures"
 )
 
+// Preserve the exchange fill instead of inferring execution from the request.
+func marketOrderResult(order *futures.CreateOrderResponse) map[string]any {
+	result := map[string]any{
+		"orderId": order.OrderID,
+		"symbol":  order.Symbol,
+		"status":  order.Status,
+	}
+	if qty, err := strconv.ParseFloat(order.OrigQuantity, 64); err == nil && qty > 0 {
+		result["quantity"] = qty
+	}
+	if qty, err := strconv.ParseFloat(order.ExecutedQuantity, 64); err == nil && qty >= 0 {
+		result["executedQty"] = qty
+	}
+	if price, err := strconv.ParseFloat(order.AvgPrice, 64); err == nil && price >= 0 {
+		result["avgPrice"] = price
+	}
+	return result
+}
+
 // OpenLong opens a long position
 func (t *FuturesTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// First cancel all pending orders for this symbol (clean up old stop-loss and take-profit orders)
@@ -58,11 +77,7 @@ func (t *FuturesTrader) OpenLong(symbol string, quantity float64, leverage int) 
 	logger.Infof("✓ Opened long position successfully: %s quantity: %s", symbol, quantityStr)
 	logger.Infof("  Order ID: %d", order.OrderID)
 
-	result := make(map[string]any)
-	result["orderId"] = order.OrderID
-	result["symbol"] = order.Symbol
-	result["status"] = order.Status
-	return result, nil
+	return marketOrderResult(order), nil
 }
 
 // OpenShort opens a short position
@@ -113,11 +128,7 @@ func (t *FuturesTrader) OpenShort(symbol string, quantity float64, leverage int)
 	logger.Infof("✓ Opened short position successfully: %s quantity: %s", symbol, quantityStr)
 	logger.Infof("  Order ID: %d", order.OrderID)
 
-	result := make(map[string]any)
-	result["orderId"] = order.OrderID
-	result["symbol"] = order.Symbol
-	result["status"] = order.Status
-	return result, nil
+	return marketOrderResult(order), nil
 }
 
 // CloseLong closes a long position

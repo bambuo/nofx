@@ -3,11 +3,54 @@ package aster
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"nofx/logger"
 	"nofx/trader/types"
 	"strconv"
 	"strings"
 )
+
+// IOC orders are terminal at acknowledgement. Preserve the actual executed
+// quantity; a zero fill is an error rather than a successful market order.
+func executionResult(result map[string]any) (map[string]any, error) {
+	if result == nil {
+		return nil, fmt.Errorf("missing Aster order response")
+	}
+	status := strings.ToUpper(strings.TrimSpace(fmt.Sprint(result["status"])))
+	if status == "NEW" || status == "OPEN" || status == "PENDING" {
+		if qty := numericField(result["origQty"]); qty > 0 {
+			result["quantity"] = qty
+		}
+		return result, nil
+	}
+	qty := numericField(result["executedQty"])
+	if qty <= 0 {
+		return nil, fmt.Errorf("Aster order %v ended %s without a confirmed fill", result["orderId"], status)
+	}
+	result["executedQty"] = qty
+	result["status"] = "FILLED"
+	if qty := numericField(result["origQty"]); qty > 0 {
+		result["quantity"] = qty
+	}
+	if avg := numericField(result["avgPrice"]); avg > 0 {
+		result["avgPrice"] = avg
+	}
+	return result, nil
+}
+
+func numericField(value any) float64 {
+	var parsed float64
+	switch v := value.(type) {
+	case float64:
+		parsed = v
+	case string:
+		parsed, _ = strconv.ParseFloat(v, 64)
+	}
+	if parsed > 0 && !math.IsNaN(parsed) && !math.IsInf(parsed, 0) {
+		return parsed
+	}
+	return 0
+}
 
 // Aggressive limit prices simulate market orders: buy slightly above and sell
 // slightly below the current price so limit orders fill immediately while
@@ -72,7 +115,7 @@ func (t *AsterTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 		"positionSide": "BOTH",
 		"type":         "LIMIT",
 		"side":         "BUY",
-		"timeInForce":  "GTC",
+		"timeInForce":  "IOC",
 		"quantity":     qtyStr,
 		"price":        priceStr,
 	}
@@ -87,7 +130,7 @@ func (t *AsterTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 		return nil, err
 	}
 
-	return result, nil
+	return executionResult(result)
 }
 
 // OpenShort Open short position
@@ -145,7 +188,7 @@ func (t *AsterTrader) OpenShort(symbol string, quantity float64, leverage int) (
 		"positionSide": "BOTH",
 		"type":         "LIMIT",
 		"side":         "SELL",
-		"timeInForce":  "GTC",
+		"timeInForce":  "IOC",
 		"quantity":     qtyStr,
 		"price":        priceStr,
 	}
@@ -160,7 +203,7 @@ func (t *AsterTrader) OpenShort(symbol string, quantity float64, leverage int) (
 		return nil, err
 	}
 
-	return result, nil
+	return executionResult(result)
 }
 
 // CloseLong Close long position
@@ -220,7 +263,7 @@ func (t *AsterTrader) CloseLong(symbol string, quantity float64) (map[string]any
 		"positionSide": "BOTH",
 		"type":         "LIMIT",
 		"side":         "SELL",
-		"timeInForce":  "GTC",
+		"timeInForce":  "IOC",
 		"quantity":     qtyStr,
 		"price":        priceStr,
 	}
@@ -236,13 +279,7 @@ func (t *AsterTrader) CloseLong(symbol string, quantity float64) (map[string]any
 	}
 
 	logger.Infof("✓ Successfully closed long position: %s quantity: %s", symbol, qtyStr)
-
-	// Cancel all pending orders for this symbol after closing position (stop-loss/take-profit orders)
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
-	}
-
-	return result, nil
+	return executionResult(result)
 }
 
 // CloseShort Close short position
@@ -303,7 +340,7 @@ func (t *AsterTrader) CloseShort(symbol string, quantity float64) (map[string]an
 		"positionSide": "BOTH",
 		"type":         "LIMIT",
 		"side":         "BUY",
-		"timeInForce":  "GTC",
+		"timeInForce":  "IOC",
 		"quantity":     qtyStr,
 		"price":        priceStr,
 	}
@@ -319,13 +356,7 @@ func (t *AsterTrader) CloseShort(symbol string, quantity float64) (map[string]an
 	}
 
 	logger.Infof("✓ Successfully closed short position: %s quantity: %s", symbol, qtyStr)
-
-	// Cancel all pending orders for this symbol after closing position (stop-loss/take-profit orders)
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
-	}
-
-	return result, nil
+	return executionResult(result)
 }
 
 // SetStopLoss Set stop loss

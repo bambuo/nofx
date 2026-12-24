@@ -58,11 +58,7 @@ func (t *BitgetTrader) OpenLong(symbol string, quantity float64, leverage int) (
 
 	logger.Infof("✓ Bitget opened long position successfully: %s", symbol)
 
-	return map[string]any{
-		"orderId": order.OrderId,
-		"symbol":  symbol,
-		"status":  "FILLED",
-	}, nil
+	return acceptedOpenResult(order.OrderId, symbol, qtyStr)
 }
 
 // OpenShort opens short position
@@ -114,11 +110,7 @@ func (t *BitgetTrader) OpenShort(symbol string, quantity float64, leverage int) 
 
 	logger.Infof("✓ Bitget opened short position successfully: %s", symbol)
 
-	return map[string]any{
-		"orderId": order.OrderId,
-		"symbol":  symbol,
-		"status":  "FILLED",
-	}, nil
+	return acceptedOpenResult(order.OrderId, symbol, qtyStr)
 }
 
 // CloseLong closes long position

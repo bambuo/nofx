@@ -44,11 +44,13 @@ func TestConcurrentLimitConfirmation(t *testing.T) {
 			id, err := strconv.ParseInt(r.URL.Query().Get("client_order_indexes"), 10, 64)
 			assert.NoError(t, err)
 			assert.Contains(t, prices, id)
+			amount := "0"
 			status := "open"
 			if prices[id] == 10000 {
 				status = "filled"
+				amount = "1"
 			}
-			fmt.Fprintf(w, `{"code":200,"orders":[{"market_index":300,"order_index":99999,"status":"open"},{"market_index":300,"client_order_index":%d,"order_index":%d,"status":"%s"}]}`, id, prices[id], status)
+			fmt.Fprintf(w, `{"code":200,"orders":[{"market_index":300,"order_index":99999,"status":"open"},{"market_index":300,"client_order_index":%d,"order_index":%d,"status":"%s","filled_base_amount":"%s"}]}`, id, prices[id], status, amount)
 		default:
 			t.Errorf("unexpected %s", r.URL.Path)
 		}
@@ -79,7 +81,10 @@ func TestLimitDoesNotAdoptUnrelatedOrder(t *testing.T) {
 	defer server.Close()
 	result, err := newOfflineTrader(t, server).PlaceLimitOrder(&tradertypes.LimitOrderRequest{Symbol: "BTC", Side: "BUY", Quantity: 1, Price: 100})
 	require.ErrorContains(t, err, "submitted")
-	require.Nil(t, result)
+	require.NotNil(t, result)
+	require.Equal(t, "PENDING_CONFIRMATION", result.Status)
+	require.Empty(t, result.OrderID)
+	require.Positive(t, result.ClientOrderIndex)
 }
 
 const mixedOrders = `{"code":200,"orders":[
@@ -198,7 +203,11 @@ func TestClosePreservesProtection(t *testing.T) {
 						return
 					}
 					confirmed = true
-					fmt.Fprintf(w, `{"code":200,"orders":[{"order_index":450,"market_index":300,"client_order_index":%d,"status":"%s","filled_base_amount":"1"}]}`, clientID, tc.status)
+					amount := "2"
+					if tc.qty == 1 || tc.name == "partial IOC" {
+						amount = "1"
+					}
+					fmt.Fprintf(w, `{"code":200,"orders":[{"order_index":450,"market_index":300,"client_order_index":%d,"status":"%s","filled_base_amount":"%s"}]}`, clientID, tc.status, amount)
 				default:
 					t.Errorf("unexpected %s", r.URL.Path)
 				}

@@ -263,20 +263,12 @@ func (at *AutoTrader) autoAdjustGrid() {
 	// Cancel existing orders first (before taking the lock for state modification)
 	if err := at.cancelAllGridOrders(); err != nil {
 		logger.Errorf("[Grid] Failed to cancel orders during auto-adjust: %v", err)
-		// Continue with adjustment anyway
+		return
 	}
 
 	// CRITICAL FIX: Hold lock for the entire adjustment operation to ensure atomicity
 	at.gridState.mu.Lock()
 	defer at.gridState.mu.Unlock()
-
-	// Preserve filled positions before reinitializing
-	filledPositions := make(map[int]kernel.GridLevelInfo)
-	for i, level := range at.gridState.Levels {
-		if level.State == "filled" {
-			filledPositions[i] = level
-		}
-	}
 
 	// CRITICAL FIX: Recalculate grid bounds centered on current price
 	// Use the same logic as InitializeGrid() - either ATR-based or default percentage
@@ -300,32 +292,47 @@ func (at *AutoTrader) autoAdjustGrid() {
 	logger.Infof("[Grid] New bounds: $%.2f - $%.2f, spacing: $%.2f",
 		at.gridState.LowerPrice, at.gridState.UpperPrice, at.gridState.GridSpacing)
 
-	// Initialize new grid levels (without lock since we already hold it)
-	at.initializeGridLevelsLocked(currentPrice, gridConfig)
+	at.rebuildGridLevelsLocked(currentPrice, gridConfig)
+}
 
-	// CRITICAL FIX: Restore filled positions - find closest new level for each filled position
-	for _, filledLevel := range filledPositions {
-		closestIdx := -1
-		closestDist := math.MaxFloat64
-
-		for i, newLevel := range at.gridState.Levels {
-			dist := math.Abs(newLevel.Price - filledLevel.PositionEntry)
-			if dist < closestDist {
-				closestDist = dist
-				closestIdx = i
+// Carry each open position to a distinct new level, including any outstanding
+// close confirmation. The caller must have reconciled canceled entries first.
+func (at *AutoTrader) rebuildGridLevelsLocked(price float64, config *store.GridStrategyConfig) {
+	previous := at.gridState.Levels
+	for _, l := range previous {
+		if l.HasWorkingEntry() {
+			logger.Warnf("[Grid] Deferring rebuild during order submission or confirmation")
+			return
+		}
+	}
+	at.initializeGridLevelsLocked(price, config)
+	for _, old := range previous {
+		if old.State != "filled" {
+			continue
+		}
+		closest := -1
+		distance := math.MaxFloat64
+		for i, next := range at.gridState.Levels {
+			if next.State != "empty" {
+				continue
+			}
+			if d := math.Abs(next.Price - old.PositionEntry); d < distance {
+				closest, distance = i, d
 			}
 		}
-
-		if closestIdx >= 0 {
-			// Restore the filled state to the closest level
-			at.gridState.Levels[closestIdx].State = "filled"
-			at.gridState.Levels[closestIdx].PositionEntry = filledLevel.PositionEntry
-			at.gridState.Levels[closestIdx].PositionSize = filledLevel.PositionSize
-			at.gridState.Levels[closestIdx].UnrealizedPnL = filledLevel.UnrealizedPnL
-			at.gridState.Levels[closestIdx].OrderID = filledLevel.OrderID
-			at.gridState.Levels[closestIdx].OrderQuantity = filledLevel.OrderQuantity
-			logger.Infof("[Grid] Restored filled position at level %d (entry $%.2f)", closestIdx, filledLevel.PositionEntry)
+		if closest < 0 {
+			at.gridState.Levels = previous
+			logger.Errorf("[Grid] Cannot fit all open positions into the new grid")
+			return
 		}
+		next := &at.gridState.Levels[closest]
+		next.State = old.State
+		next.Side = old.Side
+		next.PositionEntry = old.PositionEntry
+		next.PositionSize = old.PositionSize
+		next.UnrealizedPnL = old.UnrealizedPnL
+		next.CloseClientIndex = old.CloseClientIndex
+		next.CloseOrderID = old.CloseOrderID
 	}
 }
 

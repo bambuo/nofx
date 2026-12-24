@@ -62,9 +62,12 @@ func (t *GateTrader) OpenLong(symbol string, quantity float64, leverage int) (ma
 	// Gate uses contract size units (each contract = quanto_multiplier base currency)
 	// size = quantity / quanto_multiplier
 	quantoMultiplier, _ := strconv.ParseFloat(contract.QuantoMultiplier, 64)
-	size := int64(quantity / quantoMultiplier)
+	if !(quantoMultiplier > 0) {
+		return nil, fmt.Errorf("invalid contract multiplier %v", quantoMultiplier)
+	}
+	size := int64(math.Floor(quantity / quantoMultiplier))
 	if size <= 0 {
-		size = 1
+		return nil, fmt.Errorf("quantity %v is below one %s contract", quantity, symbol)
 	}
 
 	order := gateapi.FuturesOrder{
@@ -85,18 +88,12 @@ func (t *GateTrader) OpenLong(symbol string, quantity float64, leverage int) (ma
 	// Clear cache
 	t.clearCache()
 
-	// Parse fill price from result
-	fillPrice, _ := strconv.ParseFloat(result.FillPrice, 64)
-
-	logger.Infof("  [Gate] Opened long position: orderId=%d, fillPrice=%.4f", result.Id, fillPrice)
-
-	return map[string]any{
-		"orderId":   fmt.Sprintf("%d", result.Id),
-		"symbol":    t.revertSymbol(symbol),
-		"status":    "FILLED",
-		"fillPrice": fillPrice,
-		"avgPrice":  fillPrice,
-	}, nil
+	resultMap, err := gateOpenResult(result, t.revertSymbol(symbol), quantoMultiplier)
+	if err != nil {
+		return nil, fmt.Errorf("failed to confirm position: %w", err)
+	}
+	logger.Infof("  [Gate] Opened long position: orderId=%v status=%v", resultMap["orderId"], resultMap["status"])
+	return resultMap, nil
 }
 
 // OpenShort opens a short position
@@ -121,9 +118,12 @@ func (t *GateTrader) OpenShort(symbol string, quantity float64, leverage int) (m
 
 	// Gate uses contract size units
 	quantoMultiplier, _ := strconv.ParseFloat(contract.QuantoMultiplier, 64)
-	size := int64(quantity / quantoMultiplier)
+	if !(quantoMultiplier > 0) {
+		return nil, fmt.Errorf("invalid contract multiplier %v", quantoMultiplier)
+	}
+	size := int64(math.Floor(quantity / quantoMultiplier))
 	if size <= 0 {
-		size = 1
+		return nil, fmt.Errorf("quantity %v is below one %s contract", quantity, symbol)
 	}
 
 	order := gateapi.FuturesOrder{
@@ -144,18 +144,12 @@ func (t *GateTrader) OpenShort(symbol string, quantity float64, leverage int) (m
 	// Clear cache
 	t.clearCache()
 
-	// Parse fill price from result
-	fillPrice, _ := strconv.ParseFloat(result.FillPrice, 64)
-
-	logger.Infof("  [Gate] Opened short position: orderId=%d, fillPrice=%.4f", result.Id, fillPrice)
-
-	return map[string]any{
-		"orderId":   fmt.Sprintf("%d", result.Id),
-		"symbol":    t.revertSymbol(symbol),
-		"status":    "FILLED",
-		"fillPrice": fillPrice,
-		"avgPrice":  fillPrice,
-	}, nil
+	resultMap, err := gateOpenResult(result, t.revertSymbol(symbol), quantoMultiplier)
+	if err != nil {
+		return nil, fmt.Errorf("failed to confirm position: %w", err)
+	}
+	logger.Infof("  [Gate] Opened short position: orderId=%v status=%v", resultMap["orderId"], resultMap["status"])
+	return resultMap, nil
 }
 
 // CloseLong closes a long position
@@ -526,16 +520,15 @@ func (t *GateTrader) GetOrderStatus(symbol string, orderID string) (map[string]a
 		}
 	}
 
-	// Map status
+	// Convert contract count to actual token quantity before mapping terminal state.
+	executedQty := math.Max(0, math.Abs(float64(order.Size))-math.Abs(float64(order.Left))) * quantoMultiplier
 	status := "NEW"
 	switch order.Status {
 	case "finished":
-		if order.FinishAs == "filled" {
-			status = "FILLED"
-		} else if order.FinishAs == "cancelled" {
-			status = "CANCELED"
+		if executedQty > 0 {
+			status = "FILLED" // IOC may finish with a partial fill; qty is authoritative.
 		} else {
-			status = "CLOSED"
+			status = "CANCELED"
 		}
 	case "open":
 		status = "NEW"
@@ -545,9 +538,6 @@ func (t *GateTrader) GetOrderStatus(symbol string, orderID string) (map[string]a
 	if order.Size < 0 {
 		side = "SELL"
 	}
-
-	// Convert contract count to actual token quantity
-	executedQty := math.Abs(float64(order.Size-order.Left)) * quantoMultiplier
 
 	return map[string]any{
 		"orderId":     orderID,
@@ -645,4 +635,36 @@ func (t *GateTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	}
 
 	return result, nil
+}
+
+// Gate IOC reports can be terminal with only part of the requested size filled.
+func gateOpenResult(result gateapi.FuturesOrder, symbol string, multiplier float64) (map[string]any, error) {
+	if result.Id <= 0 || !(multiplier > 0) || math.IsNaN(multiplier) || math.IsInf(multiplier, 0) {
+		return nil, fmt.Errorf("invalid order acknowledgement")
+	}
+	submittedContracts := math.Abs(float64(result.Size))
+	submitted := submittedContracts * multiplier
+	if !(submitted > 0) {
+		return nil, fmt.Errorf("order has no submitted quantity")
+	}
+	mapped := map[string]any{
+		"orderId":  strconv.FormatInt(result.Id, 10),
+		"symbol":   symbol,
+		"status":   "NEW",
+		"quantity": submitted,
+	}
+	if result.Status == "open" {
+		return mapped, nil
+	}
+	executedContracts := math.Max(0, submittedContracts-math.Abs(float64(result.Left)))
+	executed := executedContracts * multiplier
+	if !(executed > 0) {
+		return nil, fmt.Errorf("order finished without a fill")
+	}
+	avg, _ := strconv.ParseFloat(result.FillPrice, 64)
+	mapped["status"] = "FILLED"
+	mapped["executedQty"] = executed
+	mapped["avgPrice"] = avg
+	mapped["fillPrice"] = avg
+	return mapped, nil
 }

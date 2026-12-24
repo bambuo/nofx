@@ -52,6 +52,7 @@ type CreateOrderRequest struct {
 // OrderResponse Order response (Lighter API)
 // Field names must match Lighter API response exactly
 type OrderResponse struct {
+	FilledQuoteAmount   string `json:"filled_quote_amount"`
 	ClientOrderIndex    int64  `json:"client_order_index"`
 	OwnerAccountIndex   int64  `json:"owner_account_index"`
 	OrderID             string `json:"order_id"`

@@ -160,9 +160,11 @@ type AutoTrader struct {
 	lastResetTime         time.Time
 	stopUntil             time.Time
 	isRunning             bool
-	isRunningMutex        sync.RWMutex       // Mutex to protect isRunning flag
-	startTime             time.Time          // System start time
-	callCount             int                // AI call count
+	isRunningMutex        sync.RWMutex // Mutex to protect isRunning flag
+	startTime             time.Time    // System start time
+	callCount             int          // AI call count
+	openMu                sync.Mutex
+	pendingOpens          map[string]pendingOpen
 	positionFirstSeenTime map[string]int64   // Position first seen time (symbol_side -> timestamp in milliseconds)
 	stopMonitorCh         chan struct{}      // Used to stop monitoring goroutine
 	monitorWg             sync.WaitGroup     // Used to wait for monitoring goroutine to finish

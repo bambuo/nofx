@@ -1,6 +1,7 @@
 package types
 
 import (
+	"errors"
 	"fmt"
 	"nofx/logger"
 	"time"
@@ -37,6 +38,9 @@ type TradeRecord struct {
 	Fee          float64   // Trading fee/commission
 	Time         time.Time // Trade execution time
 }
+
+// ErrProtectionUnsupported marks exchanges that cannot place exchange-side stop orders.
+var ErrProtectionUnsupported = errors.New("exchange does not support protective orders")
 
 // Trader Unified trader interface
 // Supports multiple trading platforms (Binance, Hyperliquid, etc.)
@@ -132,14 +136,17 @@ type LimitOrderRequest struct {
 
 // LimitOrderResult represents the result of placing a limit order
 type LimitOrderResult struct {
-	OrderID      string  `json:"order_id"`
-	ClientID     string  `json:"client_id"`
-	Symbol       string  `json:"symbol"`
-	Side         string  `json:"side"`
-	PositionSide string  `json:"position_side"`
-	Price        float64 `json:"price"`
-	Quantity     float64 `json:"quantity"`
-	Status       string  `json:"status"` // NEW, PARTIALLY_FILLED, FILLED, CANCELED
+	ClientOrderIndex int64   `json:"client_order_index,omitempty"`
+	ExecutedQty      float64 `json:"executed_qty,omitempty"`
+	AvgPrice         float64 `json:"avg_price,omitempty"`
+	OrderID          string  `json:"order_id"`
+	ClientID         string  `json:"client_id"`
+	Symbol           string  `json:"symbol"`
+	Side             string  `json:"side"`
+	PositionSide     string  `json:"position_side"`
+	Price            float64 `json:"price"`
+	Quantity         float64 `json:"quantity"`
+	Status           string  `json:"status"` // NEW, PARTIALLY_FILLED, FILLED, CANCELED
 }
 
 // GridTrader extends Trader interface with limit order support for grid trading

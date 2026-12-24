@@ -30,6 +30,10 @@ func (t *KuCoinTrader) OpenLong(symbol string, quantity float64, leverage int) (
 	if err != nil {
 		return nil, fmt.Errorf("failed to calculate lots: %w", err)
 	}
+	contract, err := t.getContract(symbol)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get contract: %w", err)
+	}
 
 	body := map[string]any{
 		"clientOid":  fmt.Sprintf("nfx%d", time.Now().UnixNano()),
@@ -57,15 +61,7 @@ func (t *KuCoinTrader) OpenLong(symbol string, quantity float64, leverage int) (
 
 	logger.Infof("✓ KuCoin opened long position: %s, lots=%d, orderId=%s", symbol, lots, result.OrderId)
 
-	// Query order to get fill price
-	fillPrice := t.queryOrderFillPrice(result.OrderId)
-
-	return map[string]any{
-		"orderId":   result.OrderId,
-		"symbol":    symbol,
-		"status":    "FILLED",
-		"fillPrice": fillPrice,
-	}, nil
+	return t.openOrderResult(symbol, result.OrderId, lots, contract.Multiplier)
 }
 
 // OpenShort opens short position
@@ -86,6 +82,10 @@ func (t *KuCoinTrader) OpenShort(symbol string, quantity float64, leverage int) 
 	lots, err := t.quantityToLots(symbol, quantity)
 	if err != nil {
 		return nil, fmt.Errorf("failed to calculate lots: %w", err)
+	}
+	contract, err := t.getContract(symbol)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get contract: %w", err)
 	}
 
 	body := map[string]any{
@@ -114,41 +114,10 @@ func (t *KuCoinTrader) OpenShort(symbol string, quantity float64, leverage int) 
 
 	logger.Infof("✓ KuCoin opened short position: %s, lots=%d, orderId=%s", symbol, lots, result.OrderId)
 
-	// Query order to get fill price
-	fillPrice := t.queryOrderFillPrice(result.OrderId)
-
-	return map[string]any{
-		"orderId":   result.OrderId,
-		"symbol":    symbol,
-		"status":    "FILLED",
-		"fillPrice": fillPrice,
-	}, nil
+	return t.openOrderResult(symbol, result.OrderId, lots, contract.Multiplier)
 }
 
 // queryOrderFillPrice queries order status and returns fill price
-func (t *KuCoinTrader) queryOrderFillPrice(orderId string) float64 {
-	// Wait a bit for order to fill
-	time.Sleep(500 * time.Millisecond)
-
-	path := fmt.Sprintf("%s/%s", kucoinOrderPath, orderId)
-	data, err := t.doRequest("GET", path, nil)
-	if err != nil {
-		logger.Warnf("Failed to query order %s: %v", orderId, err)
-		return 0
-	}
-
-	var order struct {
-		DealAvgPrice float64 `json:"dealAvgPrice"`
-		Status       string  `json:"status"`
-		DealSize     int64   `json:"dealSize"`
-	}
-
-	if err := json.Unmarshal(data, &order); err != nil {
-		return 0
-	}
-
-	return order.DealAvgPrice
-}
 
 // CloseLong closes long position
 func (t *KuCoinTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
@@ -552,12 +521,10 @@ func (t *KuCoinTrader) FormatQuantity(symbol string, quantity float64) (string, 
 		return "", err
 	}
 
-	// Calculate lots
-	lots := quantity / contract.Multiplier
-
-	// Round to integer
-	lotsInt := int64(math.Round(lots))
-
+	lotsInt, err := floorLots(quantity, contract.Multiplier)
+	if err != nil {
+		return "", err
+	}
 	return strconv.FormatInt(lotsInt, 10), nil
 }
 
@@ -591,12 +558,20 @@ func (t *KuCoinTrader) GetOrderStatus(symbol string, orderID string) (map[string
 		status = "CANCELED"
 	}
 
+	contract, err := t.getContract(symbol)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get contract for order fill: %w", err)
+	}
+	executedQty, err := baseDealQuantity(order.DealSize, contract.Multiplier)
+	if err != nil {
+		return nil, err
+	}
 	return map[string]any{
 		"orderId":     order.Id,
 		"symbol":      t.convertSymbolBack(order.Symbol),
 		"status":      status,
 		"avgPrice":    order.DealAvgPrice,
-		"executedQty": order.DealSize,
+		"executedQty": executedQty,
 		"commission":  order.Fee,
 	}, nil
 }
@@ -782,4 +757,40 @@ func (t *KuCoinTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	}
 
 	return orders, nil
+}
+
+// Probe once after acceptance. Non-terminal orders stay pending and are
+// reconciled by order ID before any protection is attached.
+func (t *KuCoinTrader) openOrderResult(symbol, orderID string, lots int64, multiplier float64) (map[string]any, error) {
+	if orderID == "" || lots <= 0 || !(multiplier > 0) {
+		return nil, fmt.Errorf("invalid KuCoin order acknowledgement")
+	}
+	submitted := float64(lots) * multiplier
+	result := map[string]any{
+		"orderId":  orderID,
+		"symbol":   symbol,
+		"status":   "NEW",
+		"quantity": submitted,
+	}
+	status, err := t.GetOrderStatus(symbol, orderID)
+	if err != nil {
+		return result, nil
+	}
+	qty, _ := status["executedQty"].(float64)
+	state, _ := status["status"].(string)
+	if (state == "FILLED" || state == "CANCELED") && qty > 0 && qty <= submitted*1.000000001 {
+		result["status"] = state
+		result["executedQty"] = qty
+		if avg, ok := status["avgPrice"].(float64); ok && avg > 0 {
+			result["avgPrice"] = avg
+		}
+	}
+	return result, nil
+}
+
+func baseDealQuantity(lots int64, multiplier float64) (float64, error) {
+	if lots < 0 || !(multiplier > 0) || math.IsNaN(multiplier) || math.IsInf(multiplier, 0) {
+		return 0, fmt.Errorf("invalid fill: %d lots with multiplier %v", lots, multiplier)
+	}
+	return float64(lots) * multiplier, nil
 }

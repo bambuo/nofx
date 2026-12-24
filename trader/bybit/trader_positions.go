@@ -19,7 +19,11 @@ func (t *BybitTrader) GetPositions() ([]map[string]any, error) {
 		return positions, nil
 	}
 	t.positionsCacheMutex.RUnlock()
+	return t.GetFreshPositions()
+}
 
+// GetFreshPositions bypasses cached balances for order risk checks.
+func (t *BybitTrader) GetFreshPositions() ([]map[string]any, error) {
 	// Call API
 	params := map[string]any{
 		"category":   "linear",

@@ -11,6 +11,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/shopspring/decimal"
+	"github.com/sonirico/go-hyperliquid"
 )
 
 // GetBalance gets account balance
@@ -447,50 +450,50 @@ func (t *HyperliquidTrader) getXyzMarketPrice(coin string) (float64, error) {
 }
 
 // GetOrderStatus gets order status
-// Hyperliquid uses IOC orders, usually filled or cancelled immediately
-// For completed orders, need to query historical records
 func (t *HyperliquidTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
-	// Hyperliquid's IOC orders are completed almost immediately
-	// If order was placed through this system, returned status will be FILLED
-	// Try to query open orders to determine if still pending
-	coin := convertSymbolToHyperliquid(symbol)
-
-	// First check if in open orders
-	openOrders, err := t.exchange.Info().OpenOrders(t.ctx, t.walletAddr)
+	oid, err := strconv.ParseInt(orderID, 10, 64)
+	if err != nil || oid <= 0 {
+		return nil, fmt.Errorf("invalid order ID %q", orderID)
+	}
+	response, err := t.exchange.Info().QueryOrderByOid(t.ctx, t.walletAddr, oid)
 	if err != nil {
-		// If query fails, assume order is completed
-		return map[string]any{
-			"orderId":     orderID,
-			"status":      "FILLED",
-			"avgPrice":    0.0,
-			"executedQty": 0.0,
-			"commission":  0.0,
-		}, nil
+		return nil, fmt.Errorf("query order %d: %w", oid, err)
 	}
+	return gridOrderStatus(convertSymbolToHyperliquid(symbol), oid, response)
+}
 
-	// Check if order is in open orders list
-	for _, order := range openOrders {
-		if order.Coin == coin && fmt.Sprintf("%d", order.Oid) == orderID {
-			// Order is still pending
-			return map[string]any{
-				"orderId":     orderID,
-				"status":      "NEW",
-				"avgPrice":    0.0,
-				"executedQty": 0.0,
-				"commission":  0.0,
-			}, nil
+func gridOrderStatus(coin string, oid int64, response *hyperliquid.OrderQueryResult) (map[string]any, error) {
+	if response == nil || response.Status != hyperliquid.OrderQueryStatusSuccess || response.Order.Order.Oid != oid || response.Order.Order.Coin != coin {
+		return nil, fmt.Errorf("order %d not confirmed for %s", oid, coin)
+	}
+	order := response.Order.Order
+	original, err := decimal.NewFromString(order.OrigSz)
+	if err != nil || !original.IsPositive() {
+		return nil, fmt.Errorf("invalid original size for order %d", oid)
+	}
+	remaining, err := decimal.NewFromString(order.Sz)
+	if err != nil || remaining.IsNegative() || remaining.GreaterThan(original) {
+		return nil, fmt.Errorf("invalid remaining size for order %d", oid)
+	}
+	qty := original.Sub(remaining)
+	status := strings.ToUpper(string(response.Order.Status))
+	switch {
+	case status == "FILLED":
+		qty = original
+	case status == "OPEN":
+		status = "NEW"
+		if qty.IsPositive() {
+			status = "PARTIALLY_FILLED"
 		}
+	case strings.HasSuffix(status, "CANCELED") || status == "SCHEDULEDCANCEL":
+		status = "CANCELED"
+	case strings.HasSuffix(status, "REJECTED"):
+		status = "REJECTED"
+		qty = decimal.Zero
+	default:
+		return nil, fmt.Errorf("unconfirmed status %q for order %d", status, oid)
 	}
-
-	// Order not in open list, meaning completed or cancelled
-	// Hyperliquid IOC orders not in open list are usually filled
-	return map[string]any{
-		"orderId":     orderID,
-		"status":      "FILLED",
-		"avgPrice":    0.0, // Hyperliquid does not directly return execution price, need to get from position info
-		"executedQty": 0.0,
-		"commission":  0.0,
-	}, nil
+	return map[string]any{"orderId": strconv.FormatInt(oid, 10), "status": status, "executedQty": qty.InexactFloat64()}, nil
 }
 
 // GetClosedPnL gets recent closing trades from Hyperliquid

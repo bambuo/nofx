@@ -13,11 +13,16 @@ func (t *BitgetTrader) GetPositions() ([]map[string]any, error) {
 	// Check cache
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
+		cached := t.cachedPositions
 		t.positionsCacheMutex.RUnlock()
-		return t.cachedPositions, nil
+		return cached, nil
 	}
 	t.positionsCacheMutex.RUnlock()
+	return t.GetFreshPositions()
+}
 
+// GetFreshPositions bypasses cached balances for order risk checks.
+func (t *BitgetTrader) GetFreshPositions() ([]map[string]any, error) {
 	params := map[string]any{
 		"productType": "USDT-FUTURES",
 		"marginCoin":  "USDT",

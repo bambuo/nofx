@@ -65,7 +65,11 @@ func (t *GateTrader) GetPositions() ([]map[string]any, error) {
 		return cached, nil
 	}
 	t.positionsCacheMutex.RUnlock()
+	return t.GetFreshPositions()
+}
 
+// GetFreshPositions bypasses cached balances for order risk checks.
+func (t *GateTrader) GetFreshPositions() ([]map[string]any, error) {
 	// Fetch from API
 	positions, _, err := t.client.FuturesApi.ListPositions(t.ctx, "usdt", nil)
 	if err != nil {

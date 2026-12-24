@@ -134,7 +134,12 @@ func TestOKXOpenLongUsesConfiguredMarginMode(t *testing.T) {
 		t.Fatalf("OpenLong failed: %v", err)
 	}
 
-	orderRequests := rt.requestsForPath(okxOrderPath)
+	var orderRequests []capturedRequest
+	for _, req := range rt.requestsForPath(okxOrderPath) {
+		if req.Method == "POST" {
+			orderRequests = append(orderRequests, req)
+		}
+	}
 	if len(orderRequests) == 0 {
 		t.Fatal("expected at least one order request")
 	}
@@ -217,7 +222,12 @@ func TestOKXOpenShortUsesConfiguredMarginMode(t *testing.T) {
 		t.Fatalf("OpenShort failed: %v", err)
 	}
 
-	orderRequests := rt.requestsForPath(okxOrderPath)
+	var orderRequests []capturedRequest
+	for _, req := range rt.requestsForPath(okxOrderPath) {
+		if req.Method == "POST" {
+			orderRequests = append(orderRequests, req)
+		}
+	}
 	if len(orderRequests) == 0 {
 		t.Fatal("expected at least one order request")
 	}

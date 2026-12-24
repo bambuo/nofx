@@ -52,7 +52,7 @@ func (t *BybitTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 	// Clear cache
 	t.clearCache()
 
-	return t.parseOrderResult(result)
+	return t.parseOpenOrderResult(result, qtyStr)
 }
 
 // OpenShort opens a short position
@@ -95,7 +95,7 @@ func (t *BybitTrader) OpenShort(symbol string, quantity float64, leverage int) (
 	// Clear cache
 	t.clearCache()
 
-	return t.parseOrderResult(result)
+	return t.parseOpenOrderResult(result, qtyStr)
 }
 
 // CloseLong closes a long position

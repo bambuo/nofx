@@ -16,12 +16,17 @@ func (t *FuturesTrader) GetPositions() ([]map[string]any, error) {
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
 		cacheAge := time.Since(t.positionsCacheTime)
+		cached := t.cachedPositions
 		t.positionsCacheMutex.RUnlock()
 		logger.Infof("✓ Using cached position information (cache age: %.1f seconds ago)", cacheAge.Seconds())
-		return t.cachedPositions, nil
+		return cached, nil
 	}
 	t.positionsCacheMutex.RUnlock()
+	return t.GetFreshPositions()
+}
 
+// GetFreshPositions bypasses cached balances for order risk checks.
+func (t *FuturesTrader) GetFreshPositions() ([]map[string]any, error) {
 	// Cache expired or doesn't exist, call API
 	logger.Infof("🔄 Cache expired, calling Binance API to get position information...")
 	positions, err := t.client.NewGetPositionRiskService().Do(context.Background())

@@ -58,6 +58,8 @@ func TestSDKOrderSerialization(t *testing.T) {
 						t.Error("incorrect price lookup market")
 					}
 					fmt.Fprint(w, `{"code":200,"order_book_details":[{"symbol":"BTC","last_trade_price":100}]}`)
+				case "/api/v1/accountOrders":
+					fmt.Fprintf(w, `{"code":200,"orders":[{"market_index":300,"order_index":999,"client_order_index":%s,"status":"filled","filled_base_amount":"1.001","filled_quote_amount":"100.1"}]}`, r.URL.Query().Get("client_order_indexes"))
 				case "/api/v1/sendTx":
 					select {
 					case payload <- r.FormValue("tx_info"):
@@ -74,11 +76,11 @@ func TestSDKOrderSerialization(t *testing.T) {
 			var err error
 			switch tc.name {
 			case "market":
-				_, err = trader.CreateOrder("BTC", tc.isAsk, 1.25, 0, "market", false)
+				_, err = trader.CreateOrder("BTC", tc.isAsk, 1.001, 0, "market", false)
 			case "cancel":
 				err = trader.CancelOrder("BTC", "12345")
 			default:
-				_, err = trader.CreateStopOrder("BTC", tc.isAsk, 1.25, 100, tc.name)
+				_, err = trader.CreateStopOrder("BTC", tc.isAsk, 1.001, 100, tc.name)
 			}
 			require.NoError(t, err)
 			require.Len(t, payload, 1)
@@ -88,7 +90,7 @@ func TestSDKOrderSerialization(t *testing.T) {
 			if tc.name == "cancel" {
 				tx["Index"] = 12345
 			} else {
-				tx["BaseAmount"] = 1250
+				tx["BaseAmount"] = 1001
 				tx["Price"] = int64(tc.price)
 				tx["Type"] = int64(tc.orderType)
 				tx["TimeInForce"] = 0

@@ -10,11 +10,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"nofx/logger"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/shopspring/decimal"
 )
 
 // OKX API endpoints
@@ -286,24 +289,20 @@ func (t *OKXTrader) FormatQuantity(symbol string, quantity float64) (string, err
 	return t.formatSize(sz, inst), nil
 }
 
-// formatSize formats contract size
+// formatSize rounds contracts down to the venue lot size. Rounding up would
+// risk more than the requested amount, especially when lotSz is a whole contract.
 func (t *OKXTrader) formatSize(sz float64, inst *OKXInstrument) string {
-	// Determine precision based on lotSz
-	if inst.LotSz >= 1 {
-		return fmt.Sprintf("%.0f", sz)
+	if inst == nil || !(inst.LotSz > 0) || math.IsNaN(inst.LotSz) || math.IsInf(inst.LotSz, 0) || !(sz > 0) || math.IsNaN(sz) || math.IsInf(sz, 0) {
+		return "0"
 	}
-
-	// Calculate decimal places
-	lotSzStr := fmt.Sprintf("%f", inst.LotSz)
-	dotIndex := strings.Index(lotSzStr, ".")
-	if dotIndex == -1 {
-		return fmt.Sprintf("%.0f", sz)
+	lot := decimal.NewFromFloat(inst.LotSz)
+	ratio := decimal.NewFromFloat(sz).Div(lot)
+	units := ratio.Floor()
+	// Treat values within one billionth of a contract of an integer as the
+	// integer to avoid dropping a lot due to binary division noise.
+	nearest := ratio.Round(0)
+	if nearest.Sub(ratio).Abs().LessThan(decimal.NewFromFloat(1e-9)) {
+		units = nearest
 	}
-
-	// Remove trailing zeros
-	lotSzStr = strings.TrimRight(lotSzStr, "0")
-	precision := len(lotSzStr) - dotIndex - 1
-
-	format := fmt.Sprintf("%%.%df", precision)
-	return fmt.Sprintf(format, sz)
+	return units.Mul(lot).String()
 }

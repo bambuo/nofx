@@ -13,12 +13,17 @@ func (t *OKXTrader) GetPositions() ([]map[string]any, error) {
 	// Check cache
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
+		cached := t.cachedPositions
 		t.positionsCacheMutex.RUnlock()
 		logger.Infof("✓ Using cached OKX positions")
-		return t.cachedPositions, nil
+		return cached, nil
 	}
 	t.positionsCacheMutex.RUnlock()
+	return t.GetFreshPositions()
+}
 
+// GetFreshPositions bypasses cached balances for order risk checks.
+func (t *OKXTrader) GetFreshPositions() ([]map[string]any, error) {
 	logger.Infof("🔄 Calling OKX API to get positions...")
 	data, err := t.doRequest("GET", okxPositionPath+"?instType=SWAP", nil)
 	if err != nil {
@@ -63,12 +68,12 @@ func (t *OKXTrader) GetPositions() ([]map[string]any, error) {
 		symbol := t.convertSymbolBack(pos.InstId)
 		logger.Infof("🔍 OKX symbol conversion: %s → %s", pos.InstId, symbol)
 
-		// Determine direction and ensure contractCount is positive
+		// In net mode OKX reports posSide="net"; the sign of pos carries the
+		// direction. Preserve that direction before converting pos to a magnitude.
 		side := "long"
-		if pos.PosSide == "short" {
+		if pos.PosSide == "short" || contractCount < 0 {
 			side = "short"
 		}
-		// OKX short position's pos is negative, need to take absolute value
 		if contractCount < 0 {
 			contractCount = -contractCount
 		}

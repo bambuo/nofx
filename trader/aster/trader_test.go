@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/crypto"
@@ -23,12 +25,17 @@ import (
 type AsterTraderTestSuite struct {
 	*testutil.TraderTestSuite // Embeds base test suite
 	mockServer                *httptest.Server
+	deletes                   *atomic.Int32
 }
 
 // NewAsterTraderTestSuite creates Aster test suite
 func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
+	deletes := &atomic.Int32{}
 	// Create mock HTTP server
 	mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "DELETE" {
+			deletes.Add(1)
+		}
 		// Return different mock responses based on URL path
 		path := r.URL.Path
 
@@ -137,8 +144,13 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 		case (path == "/fapi/v1/order" || path == "/fapi/v3/order") && r.Method == "POST":
 			// Parse parameters from request to determine symbol
 			bodyBytes, _ := io.ReadAll(r.Body)
-			var orderParams map[string]any
-			json.Unmarshal(bodyBytes, &orderParams)
+			values, _ := url.ParseQuery(string(bodyBytes))
+			orderParams := make(map[string]any, len(values))
+			for key, entries := range values {
+				if len(entries) > 0 {
+					orderParams[key] = entries[0]
+				}
+			}
 
 			symbol := "BTCUSDT"
 			if s, ok := orderParams["symbol"].(string); ok {
@@ -146,11 +158,14 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 			}
 
 			respBody = map[string]any{
-				"orderId": 123456,
-				"symbol":  symbol,
-				"status":  "FILLED",
-				"side":    orderParams["side"],
-				"type":    orderParams["type"],
+				"orderId":     123456,
+				"symbol":      symbol,
+				"status":      "FILLED",
+				"side":        orderParams["side"],
+				"type":        orderParams["type"],
+				"origQty":     orderParams["quantity"],
+				"executedQty": orderParams["quantity"],
+				"avgPrice":    orderParams["price"],
 			}
 
 		// Mock CancelOrder - /fapi/v1/order (DELETE)
@@ -209,6 +224,7 @@ func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
 	return &AsterTraderTestSuite{
 		TraderTestSuite: baseSuite,
 		mockServer:      mockServer,
+		deletes:         deletes,
 	}
 }
 
@@ -297,5 +313,21 @@ func TestNewAsterTrader(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAsterCloseDoesNotCancelProtectionAfterFill(t *testing.T) {
+	suite := NewAsterTraderTestSuite(t)
+	defer suite.Cleanup()
+	suite.deletes.Store(0)
+	result, err := suite.Trader.CloseLong("BTCUSDT", 0.01)
+	if err != nil {
+		t.Fatalf("CloseLong failed: %v", err)
+	}
+	if result["status"] != "FILLED" {
+		t.Fatalf("unexpected close status: %#v", result["status"])
+	}
+	if got := suite.deletes.Load(); got != 0 {
+		t.Fatalf("close canceled %d other orders; remaining protection must stay live", got)
 	}
 }

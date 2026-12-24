@@ -3,10 +3,13 @@ package okx
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"nofx/logger"
 	"nofx/trader/types"
 	"strconv"
 	"strings"
+
+	"github.com/shopspring/decimal"
 )
 
 // OpenLong opens long position
@@ -43,17 +46,24 @@ func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map
 		szStr = t.formatSize(sz, inst)
 	}
 
+	submitted, err := baseQuantity(szStr, inst.CtVal)
+	if err != nil {
+		return nil, fmt.Errorf("invalid long order quantity: %w", err)
+	}
+
 	marginMode := t.marginMode()
 
 	body := map[string]any{
 		"instId":  instId,
 		"tdMode":  marginMode,
 		"side":    "buy",
-		"posSide": "long",
 		"ordType": "market",
 		"sz":      szStr,
 		"clOrdId": genOkxClOrdID(),
 		"tag":     okxTag,
+	}
+	if t.positionMode == "long_short_mode" {
+		body["posSide"] = "long"
 	}
 
 	data, err := t.doRequest("POST", okxOrderPath, body)
@@ -83,11 +93,7 @@ func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map
 	logger.Infof("✓ OKX opened long position successfully: %s size: %s", symbol, szStr)
 	logger.Infof("  Order ID: %s", orders[0].OrdId)
 
-	return map[string]any{
-		"orderId": orders[0].OrdId,
-		"symbol":  symbol,
-		"status":  "FILLED",
-	}, nil
+	return t.openAcknowledgement(symbol, orders[0].OrdId, submitted)
 }
 
 // OpenShort opens short position
@@ -124,17 +130,24 @@ func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (ma
 		szStr = t.formatSize(sz, inst)
 	}
 
+	submitted, err := baseQuantity(szStr, inst.CtVal)
+	if err != nil {
+		return nil, fmt.Errorf("invalid short order quantity: %w", err)
+	}
+
 	marginMode := t.marginMode()
 
 	body := map[string]any{
 		"instId":  instId,
 		"tdMode":  marginMode,
 		"side":    "sell",
-		"posSide": "short",
 		"ordType": "market",
 		"sz":      szStr,
 		"clOrdId": genOkxClOrdID(),
 		"tag":     okxTag,
+	}
+	if t.positionMode == "long_short_mode" {
+		body["posSide"] = "short"
 	}
 
 	data, err := t.doRequest("POST", okxOrderPath, body)
@@ -164,11 +177,34 @@ func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (ma
 	logger.Infof("✓ OKX opened short position successfully: %s size: %s", symbol, szStr)
 	logger.Infof("  Order ID: %s", orders[0].OrdId)
 
-	return map[string]any{
-		"orderId": orders[0].OrdId,
-		"symbol":  symbol,
-		"status":  "FILLED",
-	}, nil
+	return t.openAcknowledgement(symbol, orders[0].OrdId, submitted)
+}
+
+// A market acknowledgement only confirms acceptance. Probe once so a fast fill
+// can be protected immediately; otherwise leave the order ID for reconciliation.
+func (t *OKXTrader) openAcknowledgement(symbol, id string, submitted float64) (map[string]any, error) {
+	if id == "" {
+		return nil, fmt.Errorf("OKX open for %s missing order ID", symbol)
+	}
+	result := map[string]any{"orderId": id, "symbol": symbol, "status": "NEW", "quantity": submitted}
+	status, err := t.GetOrderStatus(symbol, id)
+	if err != nil {
+		return result, nil
+	}
+	qty, ok := status["executedQty"].(float64)
+	state, _ := status["status"].(string)
+	switch strings.ToUpper(state) {
+	case "FILLED", "CANCELED", "CANCELLED", "EXPIRED", "REJECTED":
+		if !ok || !(qty > 0) || qty > submitted {
+			return result, nil
+		}
+		result["status"] = strings.ToUpper(state)
+		result["executedQty"] = qty
+		if avg, ok := status["avgPrice"].(float64); ok && avg > 0 {
+			result["avgPrice"] = avg
+		}
+	}
+	return result, nil
 }
 
 // CloseLong closes long position
@@ -195,7 +231,7 @@ func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]any, 
 	logger.Infof("🔍 OKX CloseLong: searching for symbol=%s in %d positions", symbol, len(positions))
 	for _, pos := range positions {
 		logger.Infof("🔍 OKX position: symbol=%v, side=%v, positionAmt=%v, mgnMode=%v", pos["symbol"], pos["side"], pos["positionAmt"], pos["mgnMode"])
-		if pos["symbol"] == symbol {
+		if posSymbol, ok := pos["symbol"].(string); ok && t.convertSymbol(posSymbol) == instId {
 			side := pos["side"].(string)
 			// In net_mode, "long" means positive position
 			// In dual mode, check explicit "long" side
@@ -270,18 +306,7 @@ func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]any, 
 		return nil, fmt.Errorf("failed to close long position: %s", msg)
 	}
 
-	logger.Infof("✓ OKX closed long position successfully: %s", symbol)
-
-	// Cancel pending orders after closing position
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
-	}
-
-	return map[string]any{
-		"orderId": orders[0].OrdId,
-		"symbol":  symbol,
-		"status":  "FILLED",
-	}, nil
+	return t.closeAcknowledgement(symbol, orders[0].OrdId)
 }
 
 // CloseShort closes short position
@@ -309,7 +334,7 @@ func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]any,
 	for _, pos := range positions {
 		logger.Infof("🔍 OKX position: symbol=%v, side=%v, positionAmt=%v, mgnMode=%v",
 			pos["symbol"], pos["side"], pos["positionAmt"], pos["mgnMode"])
-		if pos["symbol"] == symbol && pos["side"] == "short" {
+		if posSymbol, ok := pos["symbol"].(string); ok && t.convertSymbol(posSymbol) == instId && pos["side"] == "short" {
 			actualQty = pos["positionAmt"].(float64)
 			posFound = true
 			if mgnMode, ok := pos["mgnMode"].(string); ok && mgnMode != "" {
@@ -386,18 +411,17 @@ func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]any,
 		return nil, fmt.Errorf("failed to close short position: %s", msg)
 	}
 
-	logger.Infof("✓ OKX closed short position successfully: %s, ordId=%s", symbol, orders[0].OrdId)
+	return t.closeAcknowledgement(symbol, orders[0].OrdId)
+}
 
-	// Cancel pending orders after closing position
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel pending orders: %v", err)
+// OKX sCode confirms acceptance only. Keep other orders live while the
+// caller tracks cumulative fills via GetOrderStatus.
+func (t *OKXTrader) closeAcknowledgement(symbol, id string) (map[string]any, error) {
+	t.InvalidatePositionCache()
+	if id == "" {
+		return nil, fmt.Errorf("OKX close for %s missing order ID", symbol)
 	}
-
-	return map[string]any{
-		"orderId": orders[0].OrdId,
-		"symbol":  symbol,
-		"status":  "FILLED",
-	}, nil
+	return map[string]any{"orderId": id, "symbol": symbol, "status": "NEW"}, nil
 }
 
 // SetStopLoss sets stop loss order
@@ -592,6 +616,18 @@ func (t *OKXTrader) CancelStopOrders(symbol string) error {
 	return t.cancelAlgoOrders(symbol, "")
 }
 
+// Use the same decimal conversion for the submitted and accumulated contract sizes.
+func baseQuantity(contracts string, ctVal float64) (float64, error) {
+	if ctVal <= 0 || math.IsNaN(ctVal) || math.IsInf(ctVal, 0) {
+		return 0, fmt.Errorf("invalid OKX contract value %v", ctVal)
+	}
+	size, err := decimal.NewFromString(contracts)
+	if err != nil || size.IsNegative() {
+		return 0, fmt.Errorf("invalid OKX contract size %q", contracts)
+	}
+	return size.Mul(decimal.NewFromFloat(ctVal)).InexactFloat64(), nil
+}
+
 // GetOrderStatus gets order status
 func (t *OKXTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
 	instId := t.convertSymbol(symbol)
@@ -624,18 +660,21 @@ func (t *OKXTrader) GetOrderStatus(symbol string, orderID string) (map[string]an
 
 	order := orders[0]
 	avgPrice, _ := strconv.ParseFloat(order.AvgPx, 64)
-	fillSz, _ := strconv.ParseFloat(order.AccFillSz, 64) // This is in contracts
+
 	fee, _ := strconv.ParseFloat(order.Fee, 64)
 	cTime, _ := strconv.ParseInt(order.CTime, 10, 64)
 	uTime, _ := strconv.ParseInt(order.UTime, 10, 64)
 
-	// Convert contract count to base asset quantity
-	// executedQty = contracts * ctVal
-	executedQty := fillSz
-	inst, err := t.getInstrument(symbol)
-	if err == nil && inst.CtVal > 0 {
-		executedQty = fillSz * inst.CtVal
-		logger.Debugf("  📊 OKX order %s: fillSz(contracts)=%.4f, ctVal=%.6f, executedQty=%.6f", orderID, fillSz, inst.CtVal, executedQty)
+	var executedQty float64
+	if order.AccFillSz != "" && order.AccFillSz != "0" {
+		inst, err := t.getInstrument(symbol)
+		if err != nil {
+			return nil, fmt.Errorf("get contract value for %s: %w", symbol, err)
+		}
+		executedQty, err = baseQuantity(order.AccFillSz, inst.CtVal)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// Status mapping
@@ -826,6 +865,10 @@ func (t *OKXTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitO
 	// Convert quantity to contract size
 	sz := req.Quantity / inst.CtVal
 	szStr := t.formatSize(sz, inst)
+	submitted, err := baseQuantity(szStr, inst.CtVal)
+	if err != nil {
+		return nil, err
+	}
 
 	// Determine side and position side
 	side := "buy"
@@ -841,12 +884,15 @@ func (t *OKXTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitO
 		"instId":  instId,
 		"tdMode":  marginMode,
 		"side":    side,
-		"posSide": posSide,
 		"ordType": "limit",
 		"sz":      szStr,
 		"px":      fmt.Sprintf("%.8f", req.Price),
 		"clOrdId": genOkxClOrdID(),
 		"tag":     okxTag,
+	}
+
+	if t.positionMode == "long_short_mode" {
+		body["posSide"] = posSide
 	}
 
 	// Add reduce only if specified
@@ -890,7 +936,7 @@ func (t *OKXTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitO
 		Side:         req.Side,
 		PositionSide: req.PositionSide,
 		Price:        req.Price,
-		Quantity:     req.Quantity,
+		Quantity:     submitted,
 		Status:       "NEW",
 	}, nil
 }

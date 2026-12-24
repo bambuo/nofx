@@ -2,6 +2,7 @@ package trader
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"nofx/kernel"
 	"nofx/logger"
@@ -17,7 +18,12 @@ import (
 
 // GridState holds the runtime state for grid trading
 type GridState struct {
-	mu sync.RWMutex
+	mu               sync.RWMutex
+	entryFillVersion uint64 // Invalidates position snapshots taken across a grid fill.
+
+	exposureFloor       [2]float64 // Minimum long/short quantities until the exchange reflects fills.
+	awaitingSnapshot    [2]bool
+	exposureStaleChecks [2]int
 
 	// Configuration
 	Config *store.GridStrategyConfig
@@ -218,37 +224,13 @@ func (at *AutoTrader) updateDailyPnL(realizedPnL float64) {
 
 // emergencyExit closes all positions and cancels all orders
 func (at *AutoTrader) emergencyExit(reason string) error {
-	gridConfig := at.config.StrategyConfig.GridConfig
-
 	logger.Errorf("[Grid] EMERGENCY EXIT: %s", reason)
-
-	// Cancel all orders
-	if err := at.cancelAllGridOrders(); err != nil {
-		logger.Errorf("[Grid] Failed to cancel orders in emergency: %v", err)
-	}
-
-	// Close all positions
-	positions, err := at.trader.GetPositions()
-	if err == nil {
-		for _, pos := range positions {
-			if sym, ok := pos["symbol"].(string); ok && sym == gridConfig.Symbol {
-				if size, ok := pos["positionAmt"].(float64); ok && size != 0 {
-					if size > 0 {
-						at.trader.CloseLong(gridConfig.Symbol, size)
-					} else {
-						at.trader.CloseShort(gridConfig.Symbol, -size)
-					}
-				}
-			}
-		}
-	}
-
-	// Pause grid
 	at.gridState.mu.Lock()
 	at.gridState.IsPaused = true
 	at.gridState.mu.Unlock()
-
-	return nil
+	cancelErr := at.cancelAllGridOrders()
+	closeErr := at.closeAllPositions()
+	return errors.Join(cancelErr, closeErr)
 }
 
 // handleBreakout handles price breakout from grid range
@@ -351,6 +333,10 @@ func (at *AutoTrader) InitializeGrid() error {
 
 // RunGridCycle executes one grid trading cycle
 func (at *AutoTrader) RunGridCycle() error {
+	return at.runGridCycle(at.runGridDecisionPhase)
+}
+
+func (at *AutoTrader) runGridCycle(decide func() error) error {
 	// Check if trader is stopped (early exit to prevent trades after Stop() is called)
 	at.isRunningMutex.RLock()
 	running := at.isRunning
@@ -365,6 +351,9 @@ func (at *AutoTrader) RunGridCycle() error {
 			return fmt.Errorf("failed to initialize grid: %w", err)
 		}
 	}
+
+	// Reconcile and protect exposure even when paused or the model is offline.
+	at.syncGridState()
 
 	// CRITICAL: Check for breakout before executing any trades
 	breakoutType, breakoutPct := at.checkBreakout()
@@ -390,6 +379,10 @@ func (at *AutoTrader) RunGridCycle() error {
 		return fmt.Errorf("daily loss limit exceeded: %.2f%%", dailyLossPct)
 	}
 
+	return decide()
+}
+
+func (at *AutoTrader) runGridDecisionPhase() error {
 	// Check multi-period box breakout
 	if err := at.checkBoxBreakout(); err != nil {
 		logger.Infof("Box breakout check error: %v", err)
@@ -429,7 +422,7 @@ func (at *AutoTrader) RunGridCycle() error {
 
 	// Check if trader is stopped before executing any decisions (prevent trades after Stop())
 	at.isRunningMutex.RLock()
-	running = at.isRunning
+	running := at.isRunning
 	at.isRunningMutex.RUnlock()
 	if !running {
 		logger.Infof("[Grid] Trader stopped before decision execution, aborting grid cycle")
@@ -452,8 +445,9 @@ func (at *AutoTrader) RunGridCycle() error {
 		}
 	}
 
-	// Sync state with exchange
+	// Include fills received while the model was running.
 	at.syncGridState()
+	at.autoAdjustGrid()
 
 	// Save decision record
 	at.saveGridDecisionRecord(decision)
@@ -489,7 +483,7 @@ func (at *AutoTrader) buildGridContext() (*kernel.GridContext, error) {
 
 	// Count active orders and filled levels
 	for _, level := range at.gridState.Levels {
-		if level.State == "pending" {
+		if level.HasWorkingEntry() {
 			ctx.ActiveOrderCount++
 		} else if level.State == "filled" {
 			ctx.FilledLevelCount++

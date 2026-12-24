@@ -93,7 +93,11 @@ func (t *IndodaxTrader) GetPositions() ([]map[string]any, error) {
 		return cached, nil
 	}
 	t.cacheMutex.RUnlock()
+	return t.GetFreshPositions()
+}
 
+// GetFreshPositions bypasses cached balances for order risk checks.
+func (t *IndodaxTrader) GetFreshPositions() ([]map[string]any, error) {
 	params := url.Values{}
 	params.Set("method", "getInfo")
 

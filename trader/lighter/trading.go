@@ -3,8 +3,10 @@ package lighter
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"nofx/logger"
@@ -13,89 +15,55 @@ import (
 	"time"
 
 	"github.com/elliottech/lighter-go/types"
+	"github.com/shopspring/decimal"
 	tradertypes "nofx/trader/types"
 )
 
-// OpenLong Open long position (implements Trader interface)
 func (t *LighterTraderV2) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	if t.txClient == nil {
-		return nil, fmt.Errorf("TxClient not initialized, please set API Key first")
-	}
-
-	logger.Infof("📈 LIGHTER opening long: %s, qty=%.4f, leverage=%dx", symbol, quantity, leverage)
-
-	// 1. First cancel all pending orders for this symbol (clean up old stop-loss and take-profit orders)
-	if err := t.CancelAllOrders(symbol); err != nil {
-		return nil, fmt.Errorf("cancel old pending orders before opening %s: %w", symbol, err)
-	}
-
-	// 2. Set leverage (if needed)
-	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("⚠️  Failed to set leverage: %v", err)
-	}
-
-	// 3. Get market price
-	marketPrice, err := t.GetMarketPrice(symbol)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get market price: %w", err)
-	}
-
-	// 4. Create market buy order (open long)
-	orderResult, err := t.CreateOrder(symbol, false, quantity, 0, "market", false)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open long: %w", err)
-	}
-
-	logger.Infof("✓ LIGHTER opened long successfully: %s @ %.2f", symbol, marketPrice)
-
-	return map[string]any{
-		"orderId": orderResult["orderId"],
-		"symbol":  symbol,
-		"side":    "long",
-		"status":  "FILLED",
-		"price":   marketPrice,
-	}, nil
+	return t.openPosition(symbol, quantity, leverage, "long")
 }
 
-// OpenShort Open short position (implements Trader interface)
 func (t *LighterTraderV2) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	if t.txClient == nil {
-		return nil, fmt.Errorf("TxClient not initialized, please set API Key first")
+	return t.openPosition(symbol, quantity, leverage, "short")
+}
+
+func (t *LighterTraderV2) openPosition(symbol string, quantity float64, leverage int, side string) (map[string]any, error) {
+	market, err := t.getMarketInfo(symbol)
+	if err != nil {
+		return nil, err
 	}
-
-	logger.Infof("📉 LIGHTER opening short: %s, qty=%.4f, leverage=%dx", symbol, quantity, leverage)
-
-	// 1. First cancel all pending orders for this symbol (clean up old stop-loss and take-profit orders)
+	if _, err := scaledQuantity(quantity, market.SizeDecimals); err != nil {
+		return nil, err
+	}
 	if err := t.CancelAllOrders(symbol); err != nil {
 		return nil, fmt.Errorf("cancel old pending orders before opening %s: %w", symbol, err)
 	}
-
-	// 2. Set leverage
 	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("⚠️  Failed to set leverage: %v", err)
+		logger.Warnf("Failed to set leverage: %v", err)
 	}
-
-	// 3. Get market price
-	marketPrice, err := t.GetMarketPrice(symbol)
+	result, err := t.CreateOrder(symbol, side == "short", quantity, 0, "market", false)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get market price: %w", err)
+		return result, fmt.Errorf("open %s: %w", side, err)
 	}
-
-	// 4. Create market sell order (open short)
-	orderResult, err := t.CreateOrder(symbol, true, quantity, 0, "market", false)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open short: %w", err)
+	result["symbol"] = symbol
+	result["side"] = side
+	if result["executedQty"].(float64) <= 0 {
+		return result, fmt.Errorf("open %s order %v ended %v without a fill", side, result["orderId"], result["status"])
 	}
+	result["price"] = result["avgPrice"]
+	return result, nil
+}
 
-	logger.Infof("✓ LIGHTER opened short successfully: %s @ %.2f", symbol, marketPrice)
-
-	return map[string]any{
-		"orderId": orderResult["orderId"],
-		"symbol":  symbol,
-		"side":    "short",
-		"status":  "FILLED",
-		"price":   marketPrice,
-	}, nil
+// Truncate only digits beyond the market precision, never a binary rounding artifact.
+func scaledQuantity(quantity float64, precision int) (int64, error) {
+	if quantity <= 0 || math.IsNaN(quantity) || math.IsInf(quantity, 0) || precision < 0 || precision > 18 {
+		return 0, fmt.Errorf("invalid quantity %v or precision %d", quantity, precision)
+	}
+	units := decimal.NewFromFloat(quantity).Shift(int32(precision)).BigInt()
+	if !units.IsInt64() || units.Sign() <= 0 {
+		return 0, fmt.Errorf("quantity %v outside market precision range", quantity)
+	}
+	return units.Int64(), nil
 }
 
 func (t *LighterTraderV2) CloseLong(symbol string, quantity float64) (map[string]any, error) {
@@ -127,7 +95,10 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 	}
 
 	// Convert quantity to LIGHTER base_amount format using dynamic precision from API
-	baseAmount := int64(quantity * float64(pow10(marketInfo.SizeDecimals)))
+	baseAmount, err := scaledQuantity(quantity, marketInfo.SizeDecimals)
+	if err != nil {
+		return nil, err
+	}
 	logger.Infof("🔸 Using size precision: %d decimals, quantity=%.4f → baseAmount=%d",
 		marketInfo.SizeDecimals, quantity, baseAmount)
 
@@ -213,9 +184,13 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 	// Debug: Log the tx_info content
 	logger.Debugf("tx_type: %d, tx_info: %s", tx.GetTxType(), txInfo)
 
-	// Submit order to LIGHTER API
+	// The signed client index remains usable even if sendTx loses its response.
+	submittedQty := decimal.New(baseAmount, -int32(marketInfo.SizeDecimals)).InexactFloat64()
 	orderResp, err := t.submitOrder(int(tx.GetTxType()), txInfo)
 	if err != nil {
+		if errors.Is(err, errSubmissionUnknown) {
+			return map[string]any{"client_order_index": clientOrderIndex, "quantity": submittedQty, "status": "pending_confirmation"}, fmt.Errorf("client_order_index %d: %w", clientOrderIndex, err)
+		}
 		return nil, fmt.Errorf("failed to submit order: %w", err)
 	}
 
@@ -223,20 +198,32 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 	if isAsk {
 		side = "sell"
 	}
-	logger.Infof("✓ LIGHTER order created: %s %s qty=%.4f", symbol, side, quantity)
+	logger.Infof("LIGHTER order submitted: %s %s qty=%.4f", symbol, side, quantity)
 
 	orderResp["client_order_index"] = clientOrderIndex
-	if orderType == "limit" || reduceOnly {
-		order, err := t.awaitOrder(marketInfo.MarketID, clientOrderIndex, orderType == "market")
-		if err != nil {
-			return orderResp, fmt.Errorf("submitted %s tx %v, client_order_index %d: %w; reconcile before retrying", symbol, orderResp["tx_hash"], clientOrderIndex, err)
-		}
-		orderResp["orderId"] = strconv.FormatInt(order.OrderIndex, 10)
-		orderResp["order_index"] = order.OrderIndex
-		orderResp["status"] = order.Status
-		orderResp["executedQty"] = order.FilledBaseAmount
+	orderResp["quantity"] = submittedQty
+	order, err := t.awaitOrder(marketInfo.MarketID, clientOrderIndex, orderType == "market")
+	if err != nil {
+		return orderResp, fmt.Errorf("submitted %s tx %v, client_order_index %d: %w; reconcile before retrying", symbol, orderResp["tx_hash"], clientOrderIndex, err)
 	}
-
+	fill, err := order.fillDetails()
+	if err != nil {
+		return orderResp, fmt.Errorf("order %d: %w", order.OrderIndex, err)
+	}
+	if fill.ExecutedQty > orderResp["quantity"].(float64) {
+		return orderResp, fmt.Errorf("order %d exceeds submitted size", order.OrderIndex)
+	}
+	if orderType == "market" && fill.ExecutedQty > 0 {
+		fill.Status = "FILLED"
+		if fill.ExecutedQty < orderResp["quantity"].(float64) {
+			fill.Status = "PARTIALLY_FILLED"
+		}
+	}
+	orderResp["orderId"] = fill.OrderID
+	orderResp["order_index"] = order.OrderIndex
+	orderResp["status"] = fill.Status
+	orderResp["executedQty"] = fill.ExecutedQty
+	orderResp["avgPrice"] = fill.AvgPrice
 	return orderResp, nil
 }
 
@@ -267,6 +254,19 @@ type CreateOrderTxInfoAPI struct {
 	Nonce            int64  `json:"Nonce"`
 	Sig              string `json:"Sig"` // Hex-encoded signature (string)
 }
+
+type pendingProtectionError struct {
+	index int64
+	err   error
+}
+
+func (e *pendingProtectionError) Error() string {
+	return fmt.Sprintf("protection order %d: %v", e.index, e.err)
+}
+func (e *pendingProtectionError) Unwrap() error             { return e.err }
+func (e *pendingProtectionError) PendingClientIndex() int64 { return e.index }
+
+var errSubmissionUnknown = errors.New("sendTx outcome unknown; reconcile before retrying")
 
 // submitOrder Submit signed order to LIGHTER API using multipart/form-data
 func (t *LighterTraderV2) submitOrder(txType int, txInfo string) (map[string]any, error) {
@@ -305,24 +305,17 @@ func (t *LighterTraderV2) submitOrder(txType int, txInfo string) (map[string]any
 
 	resp, err := t.client.Do(httpReq)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errSubmissionUnknown, err)
 	}
 	defer resp.Body.Close()
-
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errSubmissionUnknown, err)
 	}
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("sendTx HTTP %d", resp.StatusCode)
-	}
-	// Parse response
 	var sendResp SendTxResponse
-	if err := json.Unmarshal(respBody, &sendResp); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w, body: %s", err, string(respBody))
+	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusRequestTimeout || json.Unmarshal(respBody, &sendResp) != nil || sendResp.Code == 0 || (resp.StatusCode != http.StatusOK && sendResp.Code == 200) {
+		return nil, fmt.Errorf("%w (HTTP %d)", errSubmissionUnknown, resp.StatusCode)
 	}
-
 	// Log full response for debugging
 	logger.Debugf("API response: %s", string(respBody))
 
@@ -666,7 +659,10 @@ func (t *LighterTraderV2) CreateStopOrder(symbol string, isAsk bool, quantity fl
 	}
 
 	// Convert quantity to base amount using dynamic precision
-	baseAmount := int64(quantity * float64(pow10(marketInfo.SizeDecimals)))
+	baseAmount, err := scaledQuantity(quantity, marketInfo.SizeDecimals)
+	if err != nil {
+		return nil, err
+	}
 
 	// TriggerPrice: use dynamic price precision from API
 	triggerPriceValue := uint32(triggerPrice * float64(pow10(marketInfo.PriceDecimals)))
@@ -722,6 +718,9 @@ func (t *LighterTraderV2) CreateStopOrder(symbol string, isAsk bool, quantity fl
 	// Submit order
 	orderResp, err := t.submitOrder(int(tx.GetTxType()), txInfo)
 	if err != nil {
+		if errors.Is(err, errSubmissionUnknown) {
+			return nil, &pendingProtectionError{clientOrderIndex, err}
+		}
 		return nil, fmt.Errorf("failed to submit stop order: %w", err)
 	}
 
@@ -842,6 +841,10 @@ func (t *LighterTraderV2) PlaceLimitOrder(req *tradertypes.LimitOrderRequest) (*
 	// Create limit order using existing CreateOrder function
 	orderResult, err := t.CreateOrder(req.Symbol, isAsk, req.Quantity, req.Price, "limit", req.ReduceOnly)
 	if err != nil {
+		index, _ := orderResult["client_order_index"].(int64)
+		if index > 0 {
+			return &tradertypes.LimitOrderResult{ClientID: req.ClientID, ClientOrderIndex: index, Symbol: req.Symbol, Side: req.Side, Price: req.Price, Quantity: orderResult["quantity"].(float64), Status: "PENDING_CONFIRMATION"}, err
+		}
 		return nil, fmt.Errorf("failed to place limit order: %w", err)
 	}
 
@@ -851,13 +854,16 @@ func (t *LighterTraderV2) PlaceLimitOrder(req *tradertypes.LimitOrderRequest) (*
 		req.Symbol, req.Side, req.Price, orderID)
 
 	return &tradertypes.LimitOrderResult{
-		OrderID:      orderID,
-		ClientID:     req.ClientID,
-		Symbol:       req.Symbol,
-		Side:         req.Side,
-		PositionSide: req.PositionSide,
-		Price:        req.Price,
-		Quantity:     req.Quantity,
-		Status:       orderResult["status"].(string),
+		OrderID:          orderID,
+		ClientID:         req.ClientID,
+		Symbol:           req.Symbol,
+		Side:             req.Side,
+		PositionSide:     req.PositionSide,
+		Price:            req.Price,
+		Quantity:         orderResult["quantity"].(float64),
+		ClientOrderIndex: orderResult["client_order_index"].(int64),
+		ExecutedQty:      orderResult["executedQty"].(float64),
+		AvgPrice:         orderResult["avgPrice"].(float64),
+		Status:           orderResult["status"].(string),
 	}, nil
 }

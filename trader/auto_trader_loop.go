@@ -29,6 +29,8 @@ func (at *AutoTrader) runCycle() error {
 		return nil
 	}
 
+	at.reconcilePendingOpens()
+
 	if err := at.reloadStrategyConfigIfChanged(); err != nil {
 		at.logWarnf("⚠️ Strategy refresh failed, using current in-memory config: %v", err)
 	}

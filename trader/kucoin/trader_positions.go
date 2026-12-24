@@ -11,11 +11,16 @@ func (t *KuCoinTrader) GetPositions() ([]map[string]any, error) {
 	// Check cache
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
+		cached := t.cachedPositions
 		t.positionsCacheMutex.RUnlock()
-		return t.cachedPositions, nil
+		return cached, nil
 	}
 	t.positionsCacheMutex.RUnlock()
+	return t.GetFreshPositions()
+}
 
+// GetFreshPositions bypasses cached balances for order risk checks.
+func (t *KuCoinTrader) GetFreshPositions() ([]map[string]any, error) {
 	data, err := t.doRequest("GET", kucoinPositionPath, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)

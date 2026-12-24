@@ -199,3 +199,17 @@ func (t *BybitTrader) parseOrderResult(result *bybit.ServerResponse) (map[string
 		"status":  "NEW",
 	}, nil
 }
+
+// Preserve the venue-rounded submitted size for later fill reconciliation.
+func (t *BybitTrader) parseOpenOrderResult(result *bybit.ServerResponse, rawQuantity string) (map[string]any, error) {
+	mapped, err := t.parseOrderResult(result)
+	if err != nil {
+		return nil, err
+	}
+	quantity, err := strconv.ParseFloat(rawQuantity, 64)
+	if err != nil || !(quantity > 0) || math.IsNaN(quantity) || math.IsInf(quantity, 0) {
+		return nil, fmt.Errorf("invalid submitted quantity %q", rawQuantity)
+	}
+	mapped["quantity"] = quantity
+	return mapped, nil
+}

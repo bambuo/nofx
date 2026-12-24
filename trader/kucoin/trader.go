@@ -353,11 +353,10 @@ func (t *KuCoinTrader) quantityToLots(symbol string, quantity float64) (int64, e
 		return 0, err
 	}
 
-	// lots = quantity / multiplier
-	lots := quantity / contract.Multiplier
-
-	// Round to integer (KuCoin uses integer lots)
-	lotsInt := int64(math.Round(lots))
+	lotsInt, err := floorLots(quantity, contract.Multiplier)
+	if err != nil {
+		return 0, err
+	}
 
 	// Check max order quantity
 	if contract.MaxOrderQty > 0 && float64(lotsInt) > contract.MaxOrderQty {
@@ -366,4 +365,16 @@ func (t *KuCoinTrader) quantityToLots(symbol string, quantity float64) (int64, e
 	}
 
 	return lotsInt, nil
+}
+
+// KuCoin trades integer lots. Never round up beyond the requested risk amount.
+func floorLots(quantity, multiplier float64) (int64, error) {
+	if !(quantity > 0) || !(multiplier > 0) || math.IsNaN(quantity) || math.IsInf(quantity, 0) || math.IsNaN(multiplier) || math.IsInf(multiplier, 0) {
+		return 0, fmt.Errorf("invalid quantity %v or contract multiplier %v", quantity, multiplier)
+	}
+	lots := int64(math.Floor(quantity / multiplier))
+	if lots <= 0 {
+		return 0, fmt.Errorf("quantity %v is below one contract of %v", quantity, multiplier)
+	}
+	return lots, nil
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elliottech/lighter-go/types/txtypes"
+	"nofx/trader/types"
 )
 
 // Use a random starting offset across processes and a single sequence for all markets.
@@ -104,9 +105,6 @@ func (t *LighterTraderV2) closePosition(symbol string, quantity float64, side st
 		result["remainingQty"] = float64(0)
 	}
 	if result["status"] != "FILLED" {
-		if filled, _ := strconv.ParseFloat(result["executedQty"].(string), 64); filled > 0 {
-			result["status"] = "PARTIALLY_FILLED"
-		}
 		return result, fmt.Errorf("close order %v %v, remaining quantity %v", result["orderId"], result["status"], result["remainingQty"])
 	}
 	if after != nil {
@@ -137,4 +135,36 @@ func (t *LighterTraderV2) closePosition(symbol string, quantity float64, side st
 		return result, fmt.Errorf("position closed, only protective order cleanup failed: %w", err)
 	}
 	return result, nil
+}
+
+// OrderByClientIndex resolves a grid order even after it leaves the active book.
+func (t *LighterTraderV2) OrderByClientIndex(symbol string, index int64) (*types.LimitOrderResult, error) {
+	market, err := t.getMarketInfo(symbol)
+	if err != nil {
+		return nil, err
+	}
+	order, err := t.awaitOrder(market.MarketID, index, false)
+	if err != nil {
+		return nil, err
+	}
+	return order.fillDetails()
+}
+
+func (o OrderResponse) fillDetails() (*types.LimitOrderResult, error) {
+	fill := &types.LimitOrderResult{OrderID: strconv.FormatInt(o.OrderIndex, 10), ClientOrderIndex: o.ClientOrderIndex, Status: o.Status}
+	if o.FilledBaseAmount == "" && o.Status != "FILLED" && o.Status != "PARTIALLY_FILLED" {
+		return fill, nil
+	}
+	base, err := strconv.ParseFloat(o.FilledBaseAmount, 64)
+	if err != nil || base < 0 || math.IsNaN(base) || math.IsInf(base, 0) || (base == 0 && o.Status == "FILLED") {
+		return nil, fmt.Errorf("invalid fill quantity %q", o.FilledBaseAmount)
+	}
+	fill.ExecutedQty = base
+	if base > 0 {
+		quote, err := strconv.ParseFloat(o.FilledQuoteAmount, 64)
+		if err == nil && quote > 0 && !math.IsInf(quote/base, 0) {
+			fill.AvgPrice = quote / base
+		}
+	}
+	return fill, nil
 }

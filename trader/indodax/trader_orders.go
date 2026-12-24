@@ -45,12 +45,13 @@ func (t *IndodaxTrader) OpenLong(symbol string, quantity float64, leverage int) 
 	logger.Infof("[Indodax] Buy order placed: %s qty=%.8f price=%.0f", symbol, quantity, price)
 
 	return map[string]any{
-		"orderId": result["order_id"],
-		"symbol":  symbol,
-		"side":    "BUY",
-		"price":   price,
-		"qty":     quantity,
-		"status":  "NEW",
+		"orderId":  result["order_id"],
+		"symbol":   symbol,
+		"side":     "BUY",
+		"price":    price,
+		"qty":      quantity,
+		"quantity": quantity,
+		"status":   "NEW",
 	}, nil
 }
 
@@ -156,12 +157,12 @@ func (t *IndodaxTrader) GetMarketPrice(symbol string) (float64, error) {
 
 // SetStopLoss is not supported on Indodax (spot-only exchange)
 func (t *IndodaxTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
-	return fmt.Errorf("stop-loss orders are not supported on Indodax (spot-only exchange)")
+	return fmt.Errorf("%w: stop-loss orders are not supported on Indodax (spot-only exchange)", types.ErrProtectionUnsupported)
 }
 
 // SetTakeProfit is not supported on Indodax (spot-only exchange)
 func (t *IndodaxTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
-	return fmt.Errorf("take-profit orders are not supported on Indodax (spot-only exchange)")
+	return fmt.Errorf("%w: take-profit orders are not supported on Indodax (spot-only exchange)", types.ErrProtectionUnsupported)
 }
 
 // CancelStopLossOrders is a no-op for Indodax
@@ -287,13 +288,17 @@ func (t *IndodaxTrader) GetOrderStatus(symbol string, orderID string) (map[strin
 	}
 
 	price, _ := strconv.ParseFloat(result.Order.Price, 64)
+	returnedID := result.Order.OrderID
+	if returnedID == "" {
+		returnedID = orderID
+	}
 
 	return map[string]any{
 		"status":      status,
 		"avgPrice":    price,
 		"executedQty": 0.0, // Indodax doesn't return executed qty in getOrder
 		"commission":  0.0,
-		"orderId":     result.Order.OrderID,
+		"orderId":     returnedID,
 	}, nil
 }
 
