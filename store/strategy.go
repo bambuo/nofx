@@ -501,6 +501,9 @@ func (Strategy) TableName() string { return "strategies" }
 
 // StrategyConfig strategy configuration details (JSON structure)
 type StrategyConfig struct {
+	// SchemaVersion versions executable/persisted strategy semantics. Unversioned
+	// legacy payloads are migrated to the current version on decode.
+	SchemaVersion int `json:"-"`
 	// Strategy type: "ai_trading" (default) or "grid_trading"
 	StrategyType string `json:"strategy_type,omitempty"`
 
@@ -548,15 +551,20 @@ func (c StrategyConfig) MarshalJSON() ([]byte, error) {
 	}
 
 	out := struct {
+		SchemaVersion int                    `json:"schema_version"`
 		StrategyType  string                 `json:"strategy_type"`
 		Language      string                 `json:"language,omitempty"`
 		AIConfig      *AIStrategyConfig      `json:"ai_config,omitempty"`
 		GridConfig    *GridStrategyConfig    `json:"grid_config,omitempty"`
 		PublishConfig *PublishStrategyConfig `json:"publish_config,omitempty"`
 	}{
+		SchemaVersion: CurrentStrategySchemaVersion,
 		StrategyType:  strategyType,
 		Language:      c.Language,
 		PublishConfig: c.PublishConfig,
+	}
+	if c.SchemaVersion > 0 {
+		out.SchemaVersion = c.SchemaVersion
 	}
 
 	if strategyType == "grid_trading" {
@@ -578,6 +586,7 @@ func (c StrategyConfig) MarshalJSON() ([]byte, error) {
 // top-level AI fields are normalized into the Go compatibility fields.
 func (c *StrategyConfig) UnmarshalJSON(data []byte) error {
 	type rawStrategyConfig struct {
+		SchemaVersion int                    `json:"schema_version"`
 		StrategyType  string                 `json:"strategy_type"`
 		Language      string                 `json:"language"`
 		AIConfig      *AIStrategyConfig      `json:"ai_config"`
@@ -597,6 +606,13 @@ func (c *StrategyConfig) UnmarshalJSON(data []byte) error {
 	}
 
 	c.StrategyType = raw.StrategyType
+	c.SchemaVersion = raw.SchemaVersion
+	if c.SchemaVersion == 0 {
+		c.SchemaVersion = CurrentStrategySchemaVersion
+	}
+	if c.SchemaVersion > CurrentStrategySchemaVersion {
+		return fmt.Errorf("unsupported strategy schema_version %d", c.SchemaVersion)
+	}
 	c.Language = raw.Language
 	c.GridConfig = raw.GridConfig
 	c.PublishConfig = raw.PublishConfig
@@ -803,7 +819,8 @@ func GetDefaultStrategyConfig(lang string) StrategyConfig {
 	}
 
 	config := StrategyConfig{
-		Language: normalizedLang,
+		SchemaVersion: CurrentStrategySchemaVersion,
+		Language:      normalizedLang,
 		CoinSource: CoinSourceConfig{
 			SourceType:         "hyper_main",
 			UseHyperAll:        false,

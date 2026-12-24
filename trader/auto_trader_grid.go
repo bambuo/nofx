@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	griddomain "nofx/domain/grid"
 	"nofx/kernel"
 	"nofx/logger"
 	"nofx/market"
@@ -485,7 +486,7 @@ func (at *AutoTrader) buildGridContext() (*kernel.GridContext, error) {
 	for _, level := range at.gridState.Levels {
 		if level.HasWorkingEntry() {
 			ctx.ActiveOrderCount++
-		} else if level.State == "filled" {
+		} else if level.State == griddomain.LevelFilled {
 			ctx.FilledLevelCount++
 		}
 	}

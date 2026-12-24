@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"nofx/market"
 	"nofx/provider/hyperliquid"
@@ -124,13 +125,16 @@ type Decision struct {
 
 // FullDecision AI's complete decision (including chain of thought)
 type FullDecision struct {
-	SystemPrompt        string     `json:"system_prompt"`
-	UserPrompt          string     `json:"user_prompt"`
-	CoTTrace            string     `json:"cot_trace"`
-	Decisions           []Decision `json:"decisions"`
-	RawResponse         string     `json:"raw_response"`
-	Timestamp           time.Time  `json:"timestamp"`
-	AIRequestDurationMs int64      `json:"ai_request_duration_ms,omitempty"`
+	SystemPrompt string     `json:"system_prompt"`
+	UserPrompt   string     `json:"user_prompt"`
+	CoTTrace     string     `json:"cot_trace"`
+	Decisions    []Decision `json:"decisions"`
+	// Proposals is the validated executable form derived from Decisions. The
+	// flat DTO remains for prompts, audit payloads and the grid strategy.
+	Proposals           []tradingdomain.Proposal `json:"-"`
+	RawResponse         string                   `json:"raw_response"`
+	Timestamp           time.Time                `json:"timestamp"`
+	AIRequestDurationMs int64                    `json:"ai_request_duration_ms,omitempty"`
 }
 
 // ============================================================================

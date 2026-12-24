@@ -2,6 +2,7 @@ package trader
 
 import (
 	"fmt"
+	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 	"nofx/market"
 	"nofx/store"
@@ -72,22 +73,37 @@ func normalizedDecisionSymbol(symbol string) string {
 }
 
 func (at *AutoTrader) tradeThrottleReason(decision kernel.Decision, ctx *kernel.Context, opensQueuedThisCycle int) string {
+	action, err := tradingdomain.ParseAction(decision.Action)
+	if err != nil {
+		return ""
+	}
+	return at.throttleReasonFor(decision.Symbol, action, ctx, opensQueuedThisCycle)
+}
+
+func (at *AutoTrader) proposalThrottleReason(proposal tradingdomain.Proposal, ctx *kernel.Context, opensQueuedThisCycle int) string {
+	if proposal == nil {
+		return ""
+	}
+	return at.throttleReasonFor(proposal.Symbol(), proposal.Action(), ctx, opensQueuedThisCycle)
+}
+
+func (at *AutoTrader) throttleReasonFor(symbol string, action tradingdomain.Action, ctx *kernel.Context, opensQueuedThisCycle int) string {
 	if ctx == nil {
 		return ""
 	}
 
 	switch {
-	case isOpenAction(decision.Action):
-		return at.openThrottleReason(decision, ctx, opensQueuedThisCycle)
-	case isCloseAction(decision.Action):
-		return at.closeThrottleReason(decision, ctx)
+	case action.IsOpen():
+		return at.openThrottleReasonFor(symbol, ctx, opensQueuedThisCycle)
+	case action.IsClose():
+		return at.closeThrottleReasonFor(symbol, action, ctx)
 	default:
 		return ""
 	}
 }
 
-func (at *AutoTrader) openThrottleReason(decision kernel.Decision, ctx *kernel.Context, opensQueuedThisCycle int) string {
-	symbol := normalizedDecisionSymbol(decision.Symbol)
+func (at *AutoTrader) openThrottleReasonFor(rawSymbol string, ctx *kernel.Context, opensQueuedThisCycle int) string {
+	symbol := normalizedDecisionSymbol(rawSymbol)
 	if symbol == "" {
 		return ""
 	}
@@ -116,9 +132,9 @@ func (at *AutoTrader) openThrottleReason(decision kernel.Decision, ctx *kernel.C
 	return ""
 }
 
-func (at *AutoTrader) closeThrottleReason(decision kernel.Decision, ctx *kernel.Context) string {
-	symbol := normalizedDecisionSymbol(decision.Symbol)
-	side := closeActionSide(decision.Action)
+func (at *AutoTrader) closeThrottleReasonFor(rawSymbol string, action tradingdomain.Action, ctx *kernel.Context) string {
+	symbol := normalizedDecisionSymbol(rawSymbol)
+	side := closeActionSide(action.String())
 	if symbol == "" || side == "" {
 		return ""
 	}

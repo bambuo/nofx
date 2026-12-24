@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	griddomain "nofx/domain/grid"
+	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 	"nofx/logger"
 	"strings"
@@ -68,8 +70,8 @@ func (at *AutoTrader) gridPositions(symbol string) ([]map[string]any, error) {
 	return matched, nil
 }
 
-func exposureSide(side string) int {
-	if strings.EqualFold(side, "sell") || strings.EqualFold(side, "short") {
+func exposureSide(side griddomain.Side) int {
+	if side == griddomain.SideSell {
 		return 1
 	}
 	return 0
@@ -94,7 +96,7 @@ func (at *AutoTrader) gridExposure(symbol string) (sizes [2]float64, mark float6
 		if size < 0 && (side == "" || strings.EqualFold(side, "both")) {
 			side = "short"
 		}
-		sizes[exposureSide(side)] += math.Abs(size)
+		sizes[exposureSide(griddomain.ParseSide(side))] += math.Abs(size)
 		mark = max(mark, price)
 	}
 	return sizes, mark, nil
@@ -159,7 +161,7 @@ func (at *AutoTrader) reserveGridBudget(d *kernel.Decision, quantity float64) er
 	if version != g.entryFillVersion {
 		return errors.New("grid filled during position query, recheck exposure before placing order")
 	}
-	if g.IsPaused || d.LevelIndex >= len(g.Levels) || g.Levels[d.LevelIndex].State != "submitting" {
+	if g.IsPaused || d.LevelIndex >= len(g.Levels) || g.Levels[d.LevelIndex].State != griddomain.LevelSubmitting {
 		return errors.New("grid submission no longer active")
 	}
 	limit := cfg.TotalInvestment * float64(cfg.Leverage)
@@ -184,10 +186,15 @@ func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error
 		g.mu.Unlock()
 		return fmt.Errorf("grid level %d unavailable for new entry", d.LevelIndex)
 	}
+	reservedState, err := griddomain.Transition(previous.State, griddomain.EventReserve)
+	if err != nil {
+		g.mu.Unlock()
+		return err
+	}
 	// Reserve before any network calls. A rejection releases the original level;
 	// an ambiguous acknowledgement must remain reserved until reconciliation.
 	reserved := true
-	g.Levels[d.LevelIndex].State = "submitting"
+	g.Levels[d.LevelIndex].State = reservedState
 	g.Levels[d.LevelIndex].OrderPrice = d.Price
 	g.mu.Unlock()
 	defer func() {
@@ -196,7 +203,7 @@ func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error
 		}
 		g.mu.Lock()
 		defer g.mu.Unlock()
-		if d.LevelIndex < len(g.Levels) && g.Levels[d.LevelIndex].State == "submitting" {
+		if d.LevelIndex < len(g.Levels) && g.Levels[d.LevelIndex].State == griddomain.LevelSubmitting {
 			g.Levels[d.LevelIndex] = previous
 		}
 	}()
@@ -280,21 +287,21 @@ func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error
 	if result.Price > 0 {
 		level.OrderPrice = result.Price
 	}
-	level.Side = strings.ToLower(side)
+	level.Side = griddomain.ParseSide(side)
 	level.OrderID = result.OrderID
 	level.ClientOrderIndex = result.ClientOrderIndex
 	level.OrderQuantity = result.Quantity
 	level.PositionSize = 0
 	level.PositionEntry = 0
 	if uncertain {
-		level.State = "pending_confirmation"
+		level.State, _ = griddomain.Transition(griddomain.LevelSubmitting, griddomain.EventSubmissionUnknown)
 		g.mu.Unlock()
 		if err != nil {
 			return fmt.Errorf("grid entry awaiting confirmation: %w", err)
 		}
 		return fmt.Errorf("grid entry awaiting confirmation")
 	}
-	level.State = "pending"
+	level.State, _ = griddomain.Transition(griddomain.LevelSubmitting, griddomain.EventSubmissionAccepted)
 	if g.OrderBook == nil {
 		g.OrderBook = make(map[string]int)
 	}
@@ -429,8 +436,8 @@ func (at *AutoTrader) closeAllPositions() error {
 		g.exposureStaleChecks = [2]int{}
 		for i := range g.Levels {
 			l := &g.Levels[i]
-			if l.State == "filled" {
-				l.State = "stopped"
+			if l.State == griddomain.LevelFilled {
+				l.State, _ = griddomain.Transition(l.State, griddomain.EventStopTriggered)
 				l.PositionSize = 0
 				l.UnrealizedPnL = 0
 				l.CloseOrderID = ""
@@ -452,7 +459,7 @@ func (at *AutoTrader) checkAndExecuteStopLoss() {
 	levels := append([]kernel.GridLevelInfo(nil), g.Levels...)
 	g.mu.RUnlock()
 	for i, l := range levels {
-		if (l.State != "filled" && l.State != "pending") || l.PositionSize <= 0 {
+		if (l.State != griddomain.LevelFilled && l.State != griddomain.LevelPending) || l.PositionSize <= 0 {
 			continue
 		}
 		if l.CloseClientIndex != 0 || l.CloseOrderID != "" {
@@ -499,13 +506,13 @@ func (at *AutoTrader) checkAndExecuteStopLoss() {
 			continue
 		}
 		loss := (l.PositionEntry - price) / l.PositionEntry * 100
-		if l.Side != "buy" {
+		if l.Side != griddomain.SideBuy {
 			loss = -loss
 		}
 		if loss < cfg.StopLossPct {
 			continue
 		}
-		if l.State == "pending" {
+		if l.State == griddomain.LevelPending {
 			// Stop the outstanding entry before closing the filled part. It may fill
 			// further while cancellation is in flight.
 			if err := at.cancelGridOrder(&kernel.Decision{Symbol: cfg.Symbol, OrderID: l.OrderID}); err != nil {
@@ -514,14 +521,14 @@ func (at *AutoTrader) checkAndExecuteStopLoss() {
 			}
 		}
 		g.mu.Lock()
-		if i >= len(g.Levels) || g.Levels[i].State != "filled" || g.Levels[i].PositionSize <= 0 || g.Levels[i].CloseClientIndex != 0 || g.Levels[i].CloseOrderID != "" || g.Levels[i].Side != l.Side {
+		if i >= len(g.Levels) || g.Levels[i].State != griddomain.LevelFilled || g.Levels[i].PositionSize <= 0 || g.Levels[i].CloseClientIndex != 0 || g.Levels[i].CloseOrderID != "" || g.Levels[i].Side != l.Side {
 			g.mu.Unlock()
 			continue
 		}
 		level := &g.Levels[i]
 		var result map[string]any
 		var closeErr error
-		if level.Side == "buy" {
+		if level.Side == griddomain.SideBuy {
 			result, closeErr = at.trader.CloseLong(cfg.Symbol, level.PositionSize)
 		} else {
 			result, closeErr = at.trader.CloseShort(cfg.Symbol, level.PositionSize)
@@ -542,7 +549,7 @@ func (at *AutoTrader) checkAndExecuteStopLoss() {
 				level.CloseOrderID = fmt.Sprint(result["orderId"])
 			}
 		case status == "NO_POSITION":
-			level.State = "stopped"
+			level.State = griddomain.LevelStopped
 			level.PositionSize = 0
 		default:
 			if (status == "FILLED" || status == "") && (qtyErr != nil || !(qty > 0) || math.IsInf(qty, 0)) {
@@ -585,7 +592,7 @@ func (g *GridState) recordGridExit(level *kernel.GridLevelInfo, qty, avg, price 
 		price = avg
 	}
 	pnl := (price - level.PositionEntry) * qty
-	if level.Side != "buy" {
+	if level.Side != griddomain.SideBuy {
 		pnl = -pnl
 	}
 	i := exposureSide(level.Side)
@@ -593,7 +600,7 @@ func (g *GridState) recordGridExit(level *kernel.GridLevelInfo, qty, avg, price 
 	g.exposureStaleChecks[i] = 0
 	level.PositionSize = decimal.NewFromFloat(level.PositionSize).Sub(decimal.NewFromFloat(qty)).InexactFloat64()
 	if level.PositionSize == 0 {
-		level.State = "stopped"
+		level.State, _ = griddomain.Transition(level.State, griddomain.EventStopTriggered)
 	}
 	level.UnrealizedPnL = 0
 	g.TotalTrades++
@@ -606,17 +613,15 @@ func (g *GridState) recordGridExit(level *kernel.GridLevelInfo, qty, avg, price 
 func (g *GridState) applyGridFill(level *kernel.GridLevelInfo, result *LimitOrderResult) {
 	total := decimal.NewFromFloat(level.PositionSize).Add(decimal.NewFromFloat(level.OrderQuantity))
 	filled := snapGridQuantity(result.ExecutedQty, total.InexactFloat64())
-	terminal := false
-	switch strings.ToUpper(result.Status) {
-	case "FILLED":
-		terminal = true
+	orderState := tradingdomain.ParseOrderState(result.Status)
+	switch orderState {
+	case tradingdomain.OrderFilled:
 		if filled == 0 {
 			filled = total.InexactFloat64()
 		}
-	case "CANCELED", "CANCELLED", "EXPIRED", "REJECTED":
-		terminal = true
+	case tradingdomain.OrderCanceled, tradingdomain.OrderExpired, tradingdomain.OrderRejected:
 		filled = max(filled, level.PositionSize)
-	case "NEW", "OPEN", "PARTIALLY_FILLED":
+	case tradingdomain.OrderOpen, tradingdomain.OrderPartiallyFilled:
 	default:
 		return
 	}
@@ -648,7 +653,18 @@ func (g *GridState) applyGridFill(level *kernel.GridLevelInfo, result *LimitOrde
 		}
 	}
 	level.OrderQuantity = total.Sub(decimal.NewFromFloat(filled)).InexactFloat64()
-	if !terminal && level.OrderQuantity > 0 {
+	if orderState == tradingdomain.OrderPartiallyFilled && level.OrderQuantity == 0 {
+		orderState = tradingdomain.OrderFilled
+	}
+	filledQty, _ := tradingdomain.NewQuantity(decimal.NewFromFloat(filled))
+	nextState, err := griddomain.ApplyOrderReport(level.State, tradingdomain.OrderReport{
+		VenueOrderID: result.OrderID, State: orderState, FilledQuantity: filledQty,
+	})
+	if err != nil {
+		return
+	}
+	level.State = nextState
+	if level.State.HasWorkingEntry() && level.OrderQuantity > 0 {
 		return
 	}
 	delete(g.OrderBook, level.OrderID)
@@ -656,10 +672,6 @@ func (g *GridState) applyGridFill(level *kernel.GridLevelInfo, result *LimitOrde
 	level.ClientOrderIndex = 0
 	level.OrderQuantity = 0
 	level.OrderPrice = 0
-	level.State = "empty"
-	if filled > 0 {
-		level.State = "filled"
-	}
 }
 
 type clientIndexLookup interface {
@@ -701,7 +713,7 @@ func (at *AutoTrader) refreshGridOrders(onlyID string, expectTerminal bool) erro
 		if !l.HasWorkingEntry() || (onlyID != "" && l.OrderID != onlyID) {
 			continue
 		}
-		if l.State == "submitting" {
+		if l.State == griddomain.LevelSubmitting {
 			if expectTerminal {
 				failures = append(failures, fmt.Errorf("grid level %d still submitting", i))
 			}
@@ -718,8 +730,8 @@ func (at *AutoTrader) refreshGridOrders(onlyID string, expectTerminal bool) erro
 		}
 		g.mu.Lock()
 		if i < len(g.Levels) && g.Levels[i].State == l.State && g.Levels[i].OrderID == l.OrderID && g.Levels[i].ClientOrderIndex == l.ClientOrderIndex {
-			if l.State == "pending_confirmation" {
-				g.Levels[i].State = "pending"
+			if l.State == griddomain.LevelPendingConfirmation {
+				g.Levels[i].State, _ = griddomain.Transition(l.State, griddomain.EventConfirmationObserved)
 				g.Levels[i].OrderID = result.OrderID
 				if g.OrderBook == nil {
 					g.OrderBook = make(map[string]int)
@@ -727,7 +739,7 @@ func (at *AutoTrader) refreshGridOrders(onlyID string, expectTerminal bool) erro
 				g.OrderBook[result.OrderID] = i
 			}
 			g.applyGridFill(&g.Levels[i], result)
-			if expectTerminal && g.Levels[i].State == "pending" {
+			if expectTerminal && g.Levels[i].State == griddomain.LevelPending {
 				failures = append(failures, fmt.Errorf("order %s cancellation unconfirmed", l.OrderID))
 			}
 		}

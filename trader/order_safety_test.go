@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/stretchr/testify/require"
+	griddomain "nofx/domain/grid"
 	"nofx/kernel"
 	"nofx/store"
 	"sync/atomic"
@@ -142,7 +143,7 @@ func TestSafetyStopBeforeModelFailure(t *testing.T) {
 	offline := errors.New("model offline")
 	for i := 0; i < 2; i++ {
 		require.ErrorIs(t, at.runGridCycle(func() error {
-			require.Equal(t, "stopped", at.gridState.Levels[0].State)
+			require.Equal(t, griddomain.LevelStopped, at.gridState.Levels[0].State)
 			return offline
 		}), offline)
 	}

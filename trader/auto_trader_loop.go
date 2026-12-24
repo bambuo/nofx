@@ -1,8 +1,10 @@
 package trader
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 	"nofx/logger"
 	"nofx/market"
@@ -208,13 +210,17 @@ func (at *AutoTrader) runCycle() error {
 	// 8. Sort decisions: ensure close positions first, then open positions (prevent position stacking overflow)
 	logger.Info(strings.Repeat("-", 70))
 
-	// 8. Sort decisions: ensure close positions first, then open positions (prevent position stacking overflow)
-	sortedDecisions := sortDecisionsByPriority(aiDecision.Decisions)
-	sortedDecisions = at.filterDecisionsToStrategyUniverse(sortedDecisions, ctx)
+	if len(aiDecision.Proposals) != len(aiDecision.Decisions) {
+		return fmt.Errorf("AI decision contained %d wire decisions but %d validated proposals", len(aiDecision.Decisions), len(aiDecision.Proposals))
+	}
+
+	// 8. Sort proposals: close first, then open, finally hold/wait.
+	sortedProposals := tradingdomain.SortProposals(aiDecision.Proposals)
+	sortedProposals = at.filterProposalsToStrategyUniverse(sortedProposals, ctx)
 
 	logger.Info("🔄 Execution order (optimized): Close positions first → Open positions later")
-	for i, d := range sortedDecisions {
-		logger.Infof("  [%d] %s %s", i+1, d.Symbol, d.Action)
+	for i, proposal := range sortedProposals {
+		logger.Infof("  [%d] %s %s", i+1, proposal.Symbol(), proposal.Action())
 	}
 	logger.Info()
 
@@ -229,16 +235,16 @@ func (at *AutoTrader) runCycle() error {
 
 	// Safe mode: filter out open positions, only allow close/hold
 	if at.safeMode {
-		filtered := make([]kernel.Decision, 0)
-		for _, d := range sortedDecisions {
-			if d.Action == "open_long" || d.Action == "open_short" {
-				at.logWarnf("🛡️ Safe mode: BLOCKED %s %s (no new positions allowed)", d.Action, d.Symbol)
+		filtered := make([]tradingdomain.Proposal, 0, len(sortedProposals))
+		for _, proposal := range sortedProposals {
+			if proposal.Action().IsOpen() {
+				at.logWarnf("🛡️ Safe mode: BLOCKED %s %s (no new positions allowed)", proposal.Action(), proposal.Symbol())
 				continue
 			}
-			filtered = append(filtered, d)
+			filtered = append(filtered, proposal)
 		}
-		sortedDecisions = filtered
-		if len(sortedDecisions) == 0 {
+		sortedProposals = filtered
+		if len(sortedProposals) == 0 {
 			at.logInfof("🛡️ Safe mode: all decisions were open positions, nothing to execute")
 		}
 	}
@@ -246,7 +252,7 @@ func (at *AutoTrader) runCycle() error {
 	// Execute decisions and record results. Trade throttle is applied here,
 	// immediately before order placement, so AI churn cannot become live orders.
 	opensAllowedThisCycle := 0
-	for _, d := range sortedDecisions {
+	for _, proposal := range sortedProposals {
 		// Check if trader is stopped before each decision (allow immediate stop during execution)
 		at.isRunningMutex.RLock()
 		running = at.isRunning
@@ -256,38 +262,26 @@ func (at *AutoTrader) runCycle() error {
 			break
 		}
 
-		actionRecord := store.DecisionAction{
-			Action:     d.Action,
-			Symbol:     d.Symbol,
-			Quantity:   0,
-			Leverage:   d.Leverage,
-			Price:      0,
-			StopLoss:   d.StopLoss,
-			TakeProfit: d.TakeProfit,
-			Confidence: d.Confidence,
-			Reasoning:  d.Reasoning,
-			Timestamp:  time.Now().UTC(),
-			Success:    false,
-		}
+		actionRecord := decisionActionRecord(proposal)
 
-		if reason := at.tradeThrottleReason(d, ctx, opensAllowedThisCycle); reason != "" {
-			at.logWarnf("🧊 %s %s blocked: %s", d.Symbol, d.Action, reason)
+		if reason := at.proposalThrottleReason(proposal, ctx, opensAllowedThisCycle); reason != "" {
+			at.logWarnf("🧊 %s %s blocked: %s", proposal.Symbol(), proposal.Action(), reason)
 			actionRecord.Error = reason
-			record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("🧊 %s %s blocked: %s", d.Symbol, d.Action, reason))
+			record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("🧊 %s %s blocked: %s", proposal.Symbol(), proposal.Action(), reason))
 			record.Decisions = append(record.Decisions, actionRecord)
 			continue
 		}
-		if isOpenAction(d.Action) {
+		if proposal.Action().IsOpen() {
 			opensAllowedThisCycle++
 		}
 
-		if err := at.executeDecisionWithRecord(&d, &actionRecord); err != nil {
-			at.logErrorf("❌ Failed to execute decision (%s %s): %v", d.Symbol, d.Action, err)
+		if err := at.executeProposalWithRecord(proposal, &actionRecord); err != nil {
+			at.logErrorf("❌ Failed to execute decision (%s %s): %v", proposal.Symbol(), proposal.Action(), err)
 			actionRecord.Error = err.Error()
-			record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("❌ %s %s failed: %v", d.Symbol, d.Action, err))
+			record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("❌ %s %s failed: %v", proposal.Symbol(), proposal.Action(), err))
 		} else {
 			actionRecord.Success = true
-			record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("✓ %s %s succeeded", d.Symbol, d.Action))
+			record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("✓ %s %s succeeded", proposal.Symbol(), proposal.Action()))
 			// Brief delay after successful execution
 			time.Sleep(1 * time.Second)
 		}
@@ -331,20 +325,32 @@ func universeBaseKey(symbol string) string {
 	return hyperliquid.NormalizeXYZAlias(s)
 }
 
-func isOpenDecision(action string) bool {
-	a := strings.ToLower(strings.TrimSpace(action))
-	return a == "open_long" || a == "open_short"
+func decisionActionRecord(proposal tradingdomain.Proposal) store.DecisionAction {
+	record := store.DecisionAction{
+		Action: proposal.Action().String(), Symbol: proposal.Symbol(),
+		Confidence: proposal.Confidence(), Reasoning: proposal.Reasoning(),
+		Timestamp: time.Now().UTC(), Success: false,
+	}
+	if open, ok := proposal.(tradingdomain.OpenPosition); ok {
+		record.Leverage = open.Leverage()
+		record.StopLoss = open.StopLoss()
+		record.TakeProfit = open.TakeProfit()
+	}
+	return record
 }
 
-func (at *AutoTrader) filterDecisionsToStrategyUniverse(decisions []kernel.Decision, ctx *kernel.Context) []kernel.Decision {
-	if ctx == nil || len(decisions) == 0 {
-		return decisions
+func (at *AutoTrader) filterProposalsToStrategyUniverse(proposals []tradingdomain.Proposal, ctx *kernel.Context) []tradingdomain.Proposal {
+	if ctx == nil || len(proposals) == 0 {
+		return proposals
 	}
 
 	allowed := make(map[string]bool, len(ctx.CandidateCoins))
 	allowedBases := make(map[string]bool, len(ctx.CandidateCoins))
+	canonicalBySymbol := make(map[string]string, len(ctx.CandidateCoins)+len(ctx.Positions))
 	for _, coin := range ctx.CandidateCoins {
-		allowed[normalizeUniverseSymbol(coin.Symbol)] = true
+		normalized := normalizeUniverseSymbol(coin.Symbol)
+		allowed[normalized] = true
+		canonicalBySymbol[normalized] = coin.Symbol
 		if base := universeBaseKey(coin.Symbol); base != "" {
 			allowedBases[base] = true
 		}
@@ -353,42 +359,49 @@ func (at *AutoTrader) filterDecisionsToStrategyUniverse(decisions []kernel.Decis
 	positions := make(map[string]bool, len(ctx.Positions))
 	positionBases := make(map[string]bool, len(ctx.Positions))
 	for _, pos := range ctx.Positions {
-		positions[normalizeUniverseSymbol(pos.Symbol)] = true
+		normalized := normalizeUniverseSymbol(pos.Symbol)
+		positions[normalized] = true
+		if _, exists := canonicalBySymbol[normalized]; !exists {
+			canonicalBySymbol[normalized] = pos.Symbol
+		}
 		if base := universeBaseKey(pos.Symbol); base != "" {
 			positionBases[base] = true
 		}
 	}
 
-	filtered := make([]kernel.Decision, 0, len(decisions))
-	for _, d := range decisions {
-		sym := normalizeUniverseSymbol(d.Symbol)
+	filtered := make([]tradingdomain.Proposal, 0, len(proposals))
+	for _, proposal := range proposals {
+		sym := normalizeUniverseSymbol(proposal.Symbol())
 		if sym == "" || sym == "ALL" {
-			filtered = append(filtered, d)
+			filtered = append(filtered, proposal)
 			continue
 		}
 
 		if allowed[sym] || positions[sym] {
-			filtered = append(filtered, d)
+			if canonical := canonicalBySymbol[sym]; canonical != "" && canonical != proposal.Symbol() {
+				proposal = tradingdomain.RewriteSymbol(proposal, canonical)
+			}
+			filtered = append(filtered, proposal)
 			continue
 		}
 
 		// Fall back to base-level match so AI outputs like "QNTUSDC" still
 		// resolve to candidate "xyz:QNT". Rewrite the decision's symbol to
 		// the canonical form so downstream order placement works.
-		if base := universeBaseKey(d.Symbol); base != "" {
+		if base := universeBaseKey(proposal.Symbol()); base != "" {
 			if allowedBases[base] || positionBases[base] {
 				if canonical := canonicalUniverseSymbolForBase(ctx, base); canonical != "" {
-					d.Symbol = canonical
+					proposal = tradingdomain.RewriteSymbol(proposal, canonical)
 				}
-				filtered = append(filtered, d)
+				filtered = append(filtered, proposal)
 				continue
 			}
 		}
 
-		if isOpenDecision(d.Action) {
-			at.logWarnf("🚫 Blocked AI %s for %s: symbol is outside strategy candidate universe", d.Action, d.Symbol)
+		if proposal.Action().IsOpen() {
+			at.logWarnf("🚫 Blocked AI %s for %s: symbol is outside strategy candidate universe", proposal.Action(), proposal.Symbol())
 		} else {
-			at.logWarnf("🚫 Dropped AI decision for %s: symbol is outside strategy candidate universe", d.Symbol)
+			at.logWarnf("🚫 Dropped AI decision for %s: symbol is outside strategy candidate universe", proposal.Symbol())
 		}
 	}
 	return filtered
@@ -413,126 +426,72 @@ func canonicalUniverseSymbolForBase(ctx *kernel.Context, base string) string {
 
 // buildTradingContext builds trading context
 func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
-	// 1. Get account information
-	balance, err := at.trader.GetBalance()
+	// 1. Get canonical account and position snapshots from the execution port.
+	account, err := at.executionVenue().AccountSnapshot(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("failed to get account balance: %w", err)
 	}
+	totalEquity := account.TotalEquity.InexactFloat64()
+	totalUnrealizedProfit := account.UnrealizedPnL.InexactFloat64()
+	availableBalance := account.AvailableBalance.InexactFloat64()
 
-	// Get account fields
-	totalWalletBalance := 0.0
-	totalUnrealizedProfit := 0.0
-	availableBalance := 0.0
-	totalEquity := 0.0
-
-	if wallet, ok := balance["totalWalletBalance"].(float64); ok {
-		totalWalletBalance = wallet
-	}
-	if unrealized, ok := balance["totalUnrealizedProfit"].(float64); ok {
-		totalUnrealizedProfit = unrealized
-	}
-	if avail, ok := balance["availableBalance"].(float64); ok {
-		availableBalance = avail
-	}
-
-	// Use totalEquity directly if provided by trader (more accurate)
-	if eq, ok := balance["totalEquity"].(float64); ok && eq > 0 {
-		totalEquity = eq
-	} else {
-		// Fallback: Total Equity = Wallet balance + Unrealized profit
-		totalEquity = totalWalletBalance + totalUnrealizedProfit
-	}
-
-	// 2. Get position information
-	positions, err := at.trader.GetPositions()
+	positions, err := at.executionVenue().Positions(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
 
-	var positionInfos []kernel.PositionInfo
+	positionInfos := make([]kernel.PositionInfo, 0, len(positions))
 	totalMarginUsed := 0.0
-
-	// Current position key set (for cleaning up closed position records)
 	currentPositionKeys := make(map[string]bool)
-
 	for _, pos := range positions {
-		symbol := pos["symbol"].(string)
-		side := pos["side"].(string)
-		entryPrice := pos["entryPrice"].(float64)
-		markPrice := pos["markPrice"].(float64)
-		quantity := pos["positionAmt"].(float64)
-		if quantity < 0 {
-			quantity = -quantity // Short position quantity is negative, convert to positive
-		}
-
-		// Skip closed positions (quantity = 0), prevent "ghost positions" from being passed to AI
-		if quantity == 0 {
+		if pos.Quantity.IsZero() {
 			continue
 		}
-
-		unrealizedPnl := pos["unRealizedProfit"].(float64)
-		liquidationPrice := pos["liquidationPrice"].(float64)
-
-		// Calculate margin used (estimated)
-		leverage := 10 // Default value, should actually be fetched from position info
-		if lev, ok := pos["leverage"].(float64); ok {
-			leverage = int(lev)
+		symbol := pos.Instrument.Symbol
+		side := pos.Side.String()
+		quantity := pos.Quantity.Decimal().InexactFloat64()
+		entryPrice := pos.EntryPrice.Decimal().InexactFloat64()
+		markPrice := pos.MarkPrice.Decimal().InexactFloat64()
+		unrealizedPnl := pos.UnrealizedPnL.Amount().InexactFloat64()
+		liquidationPrice := pos.LiquidationPrice.Decimal().InexactFloat64()
+		leverage := pos.Leverage
+		if leverage <= 0 {
+			leverage = 10
 		}
-		marginUsed := (quantity * markPrice) / float64(leverage)
+		marginUsed := pos.MarginUsed.Amount().InexactFloat64()
+		if marginUsed <= 0 && markPrice > 0 {
+			marginUsed = quantity * markPrice / float64(leverage)
+		}
 		totalMarginUsed += marginUsed
-
-		// Calculate P&L percentage (based on margin, considering leverage)
 		pnlPct := calculatePnLPercentage(unrealizedPnl, marginUsed)
 
-		// Get position open time from exchange (preferred) or fallback to local tracking
 		posKey := symbol + "_" + side
 		currentPositionKeys[posKey] = true
-
 		var updateTime int64
-		// Priority 1: Get from database (trader_positions table) - most accurate
 		if at.store != nil {
-			if dbPos, err := at.store.Position().GetOpenPositionBySymbol(at.id, symbol, side); err == nil && dbPos != nil {
-				if dbPos.EntryTime > 0 {
-					updateTime = dbPos.EntryTime
-				}
+			if dbPos, err := at.store.Position().GetOpenPositionBySymbol(at.id, symbol, side); err == nil && dbPos != nil && dbPos.EntryTime > 0 {
+				updateTime = dbPos.EntryTime
 			}
 		}
-		// Priority 2: Get from exchange API (Bybit: createdTime, OKX: createdTime)
-		if updateTime == 0 {
-			if createdTime, ok := pos["createdTime"].(int64); ok && createdTime > 0 {
-				updateTime = createdTime
-			}
+		if updateTime == 0 && !pos.OpenedAt.IsZero() {
+			updateTime = pos.OpenedAt.UnixMilli()
 		}
-		// Priority 3: Fallback to local tracking
 		if updateTime == 0 {
 			if _, exists := at.positionFirstSeenTime[posKey]; !exists {
 				at.positionFirstSeenTime[posKey] = time.Now().UnixMilli()
 			}
 			updateTime = at.positionFirstSeenTime[posKey]
 		}
-
-		// Get peak profit rate for this position
 		at.peakPnLCacheMutex.RLock()
 		peakPnlPct := at.peakPnLCache[posKey]
 		at.peakPnLCacheMutex.RUnlock()
-
 		positionInfos = append(positionInfos, kernel.PositionInfo{
-			Symbol:           symbol,
-			Side:             side,
-			EntryPrice:       entryPrice,
-			MarkPrice:        markPrice,
-			Quantity:         quantity,
-			Leverage:         leverage,
-			UnrealizedPnL:    unrealizedPnl,
-			UnrealizedPnLPct: pnlPct,
-			PeakPnLPct:       peakPnlPct,
-			LiquidationPrice: liquidationPrice,
-			MarginUsed:       marginUsed,
-			UpdateTime:       updateTime,
+			Symbol: symbol, Side: side, EntryPrice: entryPrice, MarkPrice: markPrice,
+			Quantity: quantity, Leverage: leverage, UnrealizedPnL: unrealizedPnl,
+			UnrealizedPnLPct: pnlPct, PeakPnLPct: peakPnlPct,
+			LiquidationPrice: liquidationPrice, MarginUsed: marginUsed, UpdateTime: updateTime,
 		})
 	}
-
-	// Clean up closed position records
 	for key := range at.positionFirstSeenTime {
 		if !currentPositionKeys[key] {
 			delete(at.positionFirstSeenTime, key)
@@ -652,41 +611,4 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 	}
 
 	return ctx, nil
-}
-
-// sortDecisionsByPriority sorts decisions: close positions first, then open positions, finally hold/wait
-// This avoids position stacking overflow when changing positions
-func sortDecisionsByPriority(decisions []kernel.Decision) []kernel.Decision {
-	if len(decisions) <= 1 {
-		return decisions
-	}
-
-	// Define priority
-	getActionPriority := func(action string) int {
-		switch action {
-		case "close_long", "close_short":
-			return 1 // Highest priority: close positions first
-		case "open_long", "open_short":
-			return 2 // Second priority: open positions later
-		case "hold", "wait":
-			return 3 // Lowest priority: wait
-		default:
-			return 999 // Unknown actions at the end
-		}
-	}
-
-	// Copy decision list
-	sorted := make([]kernel.Decision, len(decisions))
-	copy(sorted, decisions)
-
-	// Sort by priority
-	for i := 0; i < len(sorted)-1; i++ {
-		for j := i + 1; j < len(sorted); j++ {
-			if getActionPriority(sorted[i].Action) > getActionPriority(sorted[j].Action) {
-				sorted[i], sorted[j] = sorted[j], sorted[i]
-			}
-		}
-	}
-
-	return sorted
 }

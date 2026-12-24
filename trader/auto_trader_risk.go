@@ -1,11 +1,11 @@
 package trader
 
 import (
+	"context"
 	"fmt"
 	"maps"
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
-	"nofx/market"
-	"strings"
 	"time"
 )
 
@@ -33,22 +33,17 @@ func (at *AutoTrader) startDrawdownMonitor() {
 // checkPositionDrawdown checks position drawdown situation
 func (at *AutoTrader) checkPositionDrawdown() {
 	// Get current positions
-	positions, err := at.trader.GetPositions()
+	positions, err := at.executionVenue().Positions(context.Background())
 	if err != nil {
 		logger.Infof("❌ Drawdown monitoring: failed to get positions: %v", err)
 		return
 	}
 
 	for _, pos := range positions {
-		symbol := pos["symbol"].(string)
-		side := pos["side"].(string)
-		entryPrice := pos["entryPrice"].(float64)
-		markPrice := pos["markPrice"].(float64)
-		quantity := pos["positionAmt"].(float64)
-		if quantity < 0 {
-			quantity = -quantity // Short position quantity is negative, convert to positive
-		}
-
+		symbol := pos.Instrument.Symbol
+		side := pos.Side.String()
+		entryPrice := pos.EntryPrice.Decimal().InexactFloat64()
+		markPrice := pos.MarkPrice.Decimal().InexactFloat64()
 		// Guard: skip if entry price is zero (prevents division by zero panic)
 		if entryPrice <= 0 {
 			logger.Warnf("⚠️ Drawdown monitoring: %s %s has zero entry price, skipping", symbol, side)
@@ -56,9 +51,9 @@ func (at *AutoTrader) checkPositionDrawdown() {
 		}
 
 		// Calculate current P&L percentage
-		leverage := 10 // Default value
-		if lev, ok := pos["leverage"].(float64); ok {
-			leverage = int(lev)
+		leverage := pos.Leverage
+		if leverage <= 0 {
+			leverage = 10
 		}
 
 		var currentPnLPct float64
@@ -175,97 +170,22 @@ func (at *AutoTrader) ClearPeakPnLCache(symbol, side string) {
 // Risk Control Helpers
 // ============================================================================
 
-// isBTCETH checks if a symbol is BTC or ETH
-func isBTCETH(symbol string) bool {
-	symbol = strings.ToUpper(symbol)
-	return strings.HasPrefix(symbol, "BTC") || strings.HasPrefix(symbol, "ETH")
-}
-
-// isMajorAsset returns true for assets that should use the BTC/ETH higher
-// position-value tier rather than the altcoin (1x equity) tier. This covers
-// BTC/ETH crypto perps AND Hyperliquid XYZ assets (US equities, commodities,
-// forex) — none of which are "altcoins" and all of which deserve the higher
-// per-position cap so the AI can actually take meaningful positions.
-func isMajorAsset(symbol string) bool {
-	if isBTCETH(symbol) {
-		return true
+func (at *AutoTrader) riskPolicy() tradingdomain.RiskPolicy {
+	if at.strategySpec != nil && at.strategySpec.AI() != nil {
+		return at.strategySpec.AI().RiskPolicy()
 	}
-	return market.IsXyzDexAsset(symbol)
-}
-
-// enforcePositionValueRatio checks and enforces position value ratio limits (CODE ENFORCED)
-// Returns the adjusted position size (capped if necessary) and whether the position was capped
-// positionSizeUSD: the original position size in USD
-// equity: the account equity
-// symbol: the trading symbol
-func (at *AutoTrader) enforcePositionValueRatio(positionSizeUSD float64, equity float64, symbol string) (float64, bool) {
-	if at.config.StrategyConfig == nil {
-		return positionSizeUSD, false
+	limits := tradingdomain.DefaultRiskLimits()
+	if at.config.StrategyConfig != nil {
+		rc := at.config.StrategyConfig.RiskControl
+		limits.MaxPositions = rc.MaxPositions
+		limits.MajorMaxLeverage = rc.BTCETHMaxLeverage
+		limits.AltcoinMaxLeverage = rc.AltcoinMaxLeverage
+		limits.MajorMaxPositionValueRatio = rc.BTCETHMaxPositionValueRatio
+		limits.AltcoinMaxPositionValueRatio = rc.AltcoinMaxPositionValueRatio
+		limits.MinPositionSizeUSD = rc.MinPositionSize
+		limits.MinRiskRewardRatio = rc.MinRiskRewardRatio
 	}
-
-	riskControl := at.config.StrategyConfig.RiskControl
-
-	// Get the appropriate position value ratio limit. BTC/ETH AND Hyperliquid
-	// XYZ assets (US stocks etc.) use the higher tier; pure altcoins use the
-	// lower tier.
-	var maxPositionValueRatio float64
-	if isMajorAsset(symbol) {
-		maxPositionValueRatio = riskControl.BTCETHMaxPositionValueRatio
-		if maxPositionValueRatio <= 0 {
-			maxPositionValueRatio = 5.0 // Default: 5x for BTC/ETH and XYZ assets
-		}
-	} else {
-		maxPositionValueRatio = riskControl.AltcoinMaxPositionValueRatio
-		if maxPositionValueRatio <= 0 {
-			maxPositionValueRatio = 1.0 // Default: 1x for altcoins
-		}
-	}
-
-	// Calculate max allowed position value = equity × ratio
-	maxPositionValue := equity * maxPositionValueRatio
-
-	// Check if position size exceeds limit
-	if positionSizeUSD > maxPositionValue {
-		logger.Infof("  ⚠️ [RISK CONTROL] Position %.2f USDT exceeds limit (equity %.2f × %.1fx = %.2f USDT max for %s), capping",
-			positionSizeUSD, equity, maxPositionValueRatio, maxPositionValue, symbol)
-		return maxPositionValue, true
-	}
-
-	return positionSizeUSD, false
-}
-
-// enforceMinPositionSize checks minimum position size (CODE ENFORCED)
-func (at *AutoTrader) enforceMinPositionSize(positionSizeUSD float64) error {
-	if at.config.StrategyConfig == nil {
-		return nil
-	}
-
-	minSize := at.config.StrategyConfig.RiskControl.MinPositionSize
-	if minSize <= 0 {
-		minSize = 12 // Default: 12 USDT
-	}
-
-	if positionSizeUSD < minSize {
-		return fmt.Errorf("❌ [RISK CONTROL] Position %.2f USDT below minimum (%.2f USDT)", positionSizeUSD, minSize)
-	}
-	return nil
-}
-
-// enforceMaxPositions checks maximum positions count (CODE ENFORCED)
-func (at *AutoTrader) enforceMaxPositions(currentPositionCount int) error {
-	if at.config.StrategyConfig == nil {
-		return nil
-	}
-
-	maxPositions := at.config.StrategyConfig.RiskControl.MaxPositions
-	if maxPositions <= 0 {
-		maxPositions = 3 // Default: 3 positions
-	}
-
-	if currentPositionCount >= maxPositions {
-		return fmt.Errorf("❌ [RISK CONTROL] Already at max positions (%d/%d)", currentPositionCount, maxPositions)
-	}
-	return nil
+	return tradingdomain.NewRiskPolicy(limits)
 }
 
 // getSideFromAction converts order action to side (BUY/SELL)

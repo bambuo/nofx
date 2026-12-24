@@ -2,6 +2,8 @@ package trader
 
 import (
 	"fmt"
+	strategyDomain "nofx/domain/strategy"
+	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 	"nofx/logger"
 	"nofx/mcp"
@@ -149,9 +151,11 @@ type AutoTrader struct {
 	showInCompetition     bool   // Whether to show in competition page
 	config                AutoTraderConfig
 	trader                Trader // Use Trader interface (supports multiple platforms)
+	execution             tradingdomain.ExecutionVenue
 	mcpClient             mcp.AIClient
 	store                 *store.Store           // Data storage (decision records, etc.)
 	strategyEngine        *kernel.StrategyEngine // Strategy engine (uses strategy configuration)
+	strategySpec          *strategyDomain.Spec   // Validated executable strategy configuration
 	cycleNumber           int                    // Current cycle number
 	initialBalance        float64
 	dailyPnL              float64
@@ -353,6 +357,10 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		return nil, fmt.Errorf("[%s] strategy not configured", config.Name)
 	}
 	strategyEngine := kernel.NewStrategyEngine(config.StrategyConfig)
+	strategySpec, err := config.StrategyConfig.Compile()
+	if err != nil {
+		return nil, fmt.Errorf("[%s] invalid strategy configuration: %w", config.Name, err)
+	}
 	logger.Infof("✓ [%s] Using strategy engine (strategy configuration loaded)", config.Name)
 
 	return &AutoTrader{
@@ -364,9 +372,11 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		showInCompetition:     config.ShowInCompetition,
 		config:                config,
 		trader:                trader,
+		execution:             newLegacyVenue(trader, config.Exchange),
 		mcpClient:             mcpClient,
 		store:                 st,
 		strategyEngine:        strategyEngine,
+		strategySpec:          strategySpec,
 		cycleNumber:           cycleNumber,
 		initialBalance:        config.InitialBalance,
 		lastResetTime:         time.Now(),
@@ -402,10 +412,15 @@ func (at *AutoTrader) reloadStrategyConfigIfChanged() error {
 		return fmt.Errorf("failed to parse strategy %s: %w", strategy.Name, err)
 	}
 	strategyConfig.ClampLimits()
+	strategySpec, err := strategyConfig.Compile()
+	if err != nil {
+		return fmt.Errorf("invalid strategy %s: %w", strategy.Name, err)
+	}
 
 	at.config.StrategyConfig = strategyConfig
 	at.config.StrategyConfigRaw = strategy.Config
 	at.strategyEngine = kernel.NewStrategyEngine(strategyConfig)
+	at.strategySpec = strategySpec
 	at.logInfof("🔄 Strategy config refreshed from DB: %s", strategy.Name)
 	return nil
 }

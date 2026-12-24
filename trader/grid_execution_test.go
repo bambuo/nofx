@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	griddomain "nofx/domain/grid"
 	"nofx/kernel"
 	"nofx/store"
 
@@ -67,15 +68,15 @@ func TestGridPlacementUsesConfirmedStatusAndCappedSize(t *testing.T) {
 	for _, tc := range []struct {
 		status              string
 		filled, submitted   float64
-		state               string
+		state               griddomain.LevelState
 		position, remaining float64
 	}{
-		{"FILLED", 0, 0, "filled", 1, 0},
-		{"CANCELED", 0, 0, "empty", 0, 0},
-		{"CANCELED", 0.4, 1, "filled", 0.4, 0},
-		{"NEW", 0, 0, "pending", 0, 1},
-		{"NEW", 0, 0.999, "pending", 0, 0.999},
-		{"PARTIALLY_FILLED", 0.4, 1, "pending", 0.4, 0.6},
+		{"FILLED", 0, 0, griddomain.LevelFilled, 1, 0},
+		{"CANCELED", 0, 0, griddomain.LevelEmpty, 0, 0},
+		{"CANCELED", 0.4, 1, griddomain.LevelFilled, 0.4, 0},
+		{"NEW", 0, 0, griddomain.LevelPending, 0, 1},
+		{"NEW", 0, 0.999, griddomain.LevelPending, 0, 0.999},
+		{"PARTIALLY_FILLED", 0.4, 1, griddomain.LevelPending, 0.4, 0.6},
 	} {
 		t.Run(tc.status, func(t *testing.T) {
 			stub := &executionStub{placed: LimitOrderResult{OrderID: "11", Status: tc.status, ExecutedQty: tc.filled, Quantity: tc.submitted, AvgPrice: 99}}
@@ -89,7 +90,7 @@ func TestGridPlacementUsesConfirmedStatusAndCappedSize(t *testing.T) {
 			if tc.position > 0 {
 				require.Equal(t, 99.0, l.PositionEntry)
 			}
-			if l.State == "pending" {
+			if l.State == griddomain.LevelPending {
 				require.Contains(t, at.gridState.OrderBook, "11")
 			} else {
 				require.Empty(t, at.gridState.OrderBook)
@@ -113,12 +114,12 @@ func TestGridSyncUsesPerOrderCumulativeFills(t *testing.T) {
 	require.Equal(t, 0.4, g.Levels[0].PositionSize)
 	require.Equal(t, 0.6, g.Levels[0].OrderQuantity)
 	require.Equal(t, 99.0, g.Levels[0].PositionEntry)
-	require.Equal(t, "empty", g.Levels[1].State)
-	require.Equal(t, "pending", g.Levels[2].State)
+	require.Equal(t, griddomain.LevelEmpty, g.Levels[1].State)
+	require.Equal(t, griddomain.LevelPending, g.Levels[2].State)
 	require.NotContains(t, g.OrderBook, "b")
 	s.statuses["a"] = map[string]any{"status": "FILLED", "executedQty": 1.0, "avgPrice": 98.5}
 	at.syncGridState()
-	require.Equal(t, "filled", g.Levels[0].State)
+	require.Equal(t, griddomain.LevelFilled, g.Levels[0].State)
 	require.Equal(t, 98.5, g.Levels[0].PositionEntry)
 	require.Equal(t, 1, g.TotalTrades)
 	require.Equal(t, map[string]int{"c": 2}, g.OrderBook)
@@ -132,13 +133,13 @@ func TestGridStopOnlyRetriesRemainingQuantity(t *testing.T) {
 	*level = kernel.GridLevelInfo{State: "filled", Side: "buy", PositionEntry: 100, PositionSize: 1}
 	at.checkAndExecuteStopLoss()
 	require.Equal(t, 0.6, level.PositionSize)
-	require.Equal(t, "filled", level.State)
+	require.Equal(t, griddomain.LevelFilled, level.State)
 	s.closeResult = map[string]any{"status": "FILLED", "executedQty": 0.6}
 	s.closeErr = errors.New("cleanup failed after fill")
 	at.checkAndExecuteStopLoss()
 	at.checkAndExecuteStopLoss()
 	require.Equal(t, []float64{1, 0.6}, s.closes)
-	require.Equal(t, "stopped", level.State)
+	require.Equal(t, griddomain.LevelStopped, level.State)
 	require.Zero(t, level.PositionSize)
 	require.Equal(t, -8.0, at.gridState.DailyPnL)
 }
@@ -194,11 +195,11 @@ func TestGridRebuildKeepsDistinctPositionsAndOutstandingStop(t *testing.T) {
 		{State: "filled", Side: "buy", PositionSize: 0.6, PositionEntry: 102},
 	}
 	at.rebuildGridLevelsLocked(105, cfg)
-	require.Equal(t, "sell", g.Levels[0].Side)
+	require.Equal(t, griddomain.SideSell, g.Levels[0].Side)
 	require.Equal(t, int64(123), g.Levels[0].CloseClientIndex)
 	require.Equal(t, 0.4, g.Levels[0].PositionSize)
 	require.Equal(t, 0.6, g.Levels[1].PositionSize)
-	require.Equal(t, "buy", g.Levels[1].Side)
+	require.Equal(t, griddomain.SideBuy, g.Levels[1].Side)
 	require.Error(t, at.placeGridLimitOrder(&kernel.Decision{Symbol: "BTC", Price: 100, Quantity: 1}, "BUY"))
 }
 

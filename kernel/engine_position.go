@@ -2,132 +2,111 @@ package kernel
 
 import (
 	"fmt"
+	"strings"
+
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"nofx/market"
+	"nofx/store"
 )
 
 // ============================================================================
-// Decision Validation
+// Decision Validation / Domain Proposal Construction
 // ============================================================================
 
 func validateDecisions(decisions []Decision, accountEquity float64, btcEthLeverage, altcoinLeverage int, btcEthPosRatio, altcoinPosRatio float64) error {
-	for i := range decisions {
-		if err := validateDecision(&decisions[i], accountEquity, btcEthLeverage, altcoinLeverage, btcEthPosRatio, altcoinPosRatio); err != nil {
-			return fmt.Errorf("decision #%d validation failed: %w", i+1, err)
-		}
-	}
-	return nil
+	_, err := buildDecisionProposals(decisions, accountEquity, preflightRiskPolicy(btcEthLeverage, altcoinLeverage, btcEthPosRatio, altcoinPosRatio))
+	return err
 }
 
 func validateDecision(d *Decision, accountEquity float64, btcEthLeverage, altcoinLeverage int, btcEthPosRatio, altcoinPosRatio float64) error {
-	validActions := map[string]bool{
-		"open_long":   true,
-		"open_short":  true,
-		"close_long":  true,
-		"close_short": true,
-		"hold":        true,
-		"wait":        true,
+	_, err := proposalFromDecision(d, accountEquity, preflightRiskPolicy(btcEthLeverage, altcoinLeverage, btcEthPosRatio, altcoinPosRatio))
+	return err
+}
+
+func preflightRiskPolicy(btcEthLeverage, altcoinLeverage int, btcEthPosRatio, altcoinPosRatio float64) tradingdomain.RiskPolicy {
+	limits := tradingdomain.DefaultRiskLimits()
+	limits.MajorMaxLeverage = btcEthLeverage
+	limits.AltcoinMaxLeverage = altcoinLeverage
+	limits.MajorMaxPositionValueRatio = btcEthPosRatio
+	limits.AltcoinMaxPositionValueRatio = altcoinPosRatio
+	return tradingdomain.NewRiskPolicy(limits)
+}
+
+func riskPolicyFromRiskControl(rc store.RiskControlConfig) tradingdomain.RiskPolicy {
+	limits := tradingdomain.DefaultRiskLimits()
+	limits.MaxPositions = rc.MaxPositions
+	limits.MajorMaxLeverage = rc.BTCETHMaxLeverage
+	limits.AltcoinMaxLeverage = rc.AltcoinMaxLeverage
+	limits.MajorMaxPositionValueRatio = rc.BTCETHMaxPositionValueRatio
+	limits.AltcoinMaxPositionValueRatio = rc.AltcoinMaxPositionValueRatio
+	limits.MinPositionSizeUSD = rc.MinPositionSize
+	limits.MinRiskRewardRatio = rc.MinRiskRewardRatio
+	return tradingdomain.NewRiskPolicy(limits)
+}
+
+// buildDecisionProposals is the single boundary where flat AI DTOs become
+// validated domain proposals. The DTO is adjusted in place only so existing
+// audit/API output reflects the leverage and notional that were accepted.
+func buildDecisionProposals(decisions []Decision, accountEquity float64, policy tradingdomain.RiskPolicy) ([]tradingdomain.Proposal, error) {
+	proposals := make([]tradingdomain.Proposal, 0, len(decisions))
+	for i := range decisions {
+		proposal, err := proposalFromDecision(&decisions[i], accountEquity, policy)
+		if err != nil {
+			return nil, fmt.Errorf("decision #%d validation failed: %w", i+1, err)
+		}
+		proposals = append(proposals, proposal)
 	}
+	return proposals, nil
+}
 
-	if !validActions[d.Action] {
-		return fmt.Errorf("invalid action: %s", d.Action)
+func proposalFromDecision(d *Decision, accountEquity float64, policy tradingdomain.RiskPolicy) (tradingdomain.Proposal, error) {
+	action, err := tradingdomain.ParseAction(d.Action)
+	if err != nil {
+		return nil, err
 	}
-
-	if d.Action == "open_long" || d.Action == "open_short" {
-		// Asset tiering for validation:
-		//   - BTC/ETH crypto perps use the BTC/ETH tier (typically 5x equity).
-		//   - Hyperliquid XYZ assets (US equities, commodities, forex) are
-		//     also treated as the higher tier — they are not crypto altcoins
-		//     and the user's quick-trade flow shows them at the higher cap,
-		//     so the validator must match.
-		//   - Everything else is altcoin (1x equity by default).
-		maxLeverage := altcoinLeverage
-		posRatio := altcoinPosRatio
-		maxPositionValue := accountEquity * posRatio
-		isMajor := d.Symbol == "BTCUSDT" || d.Symbol == "ETHUSDT" || market.IsXyzDexAsset(d.Symbol)
-		if isMajor {
-			maxLeverage = btcEthLeverage
-			posRatio = btcEthPosRatio
-			maxPositionValue = accountEquity * posRatio
+	switch action {
+	case tradingdomain.ActionOpenLong, tradingdomain.ActionOpenShort:
+		side := tradingdomain.PositionLong
+		if action == tradingdomain.ActionOpenShort {
+			side = tradingdomain.PositionShort
 		}
-
-		if d.Leverage <= 0 {
-			return fmt.Errorf("leverage must be greater than 0: %d", d.Leverage)
+		open, err := tradingdomain.NewOpenPosition(tradingdomain.OpenPositionInput{
+			Symbol: d.Symbol, Side: side, Leverage: d.Leverage, NotionalUSD: d.PositionSizeUSD,
+			StopLoss: d.StopLoss, TakeProfit: d.TakeProfit, Confidence: d.Confidence, Reasoning: d.Reasoning,
+		})
+		if err != nil {
+			return nil, err
 		}
-		if d.Leverage > maxLeverage {
-			logger.Infof("⚠️  [Leverage Fallback] %s leverage exceeded (%dx > %dx), auto-adjusting to limit %dx",
-				d.Symbol, d.Leverage, maxLeverage, maxLeverage)
-			d.Leverage = maxLeverage
+		class := tradingdomain.ClassifyAsset(d.Symbol, market.IsXyzDexAsset(d.Symbol))
+		review, err := policy.PreflightOpen(open, accountEquity, class)
+		if err != nil {
+			return nil, err
 		}
-		if d.PositionSizeUSD <= 0 {
-			return fmt.Errorf("position size must be greater than 0: %.2f", d.PositionSizeUSD)
-		}
-
-		const minPositionSizeGeneral = 12.0
-		const minPositionSizeBTCETH = 60.0
-
-		if d.Symbol == "BTCUSDT" || d.Symbol == "ETHUSDT" {
-			if d.PositionSizeUSD < minPositionSizeBTCETH {
-				return fmt.Errorf("%s opening amount too small (%.2f USDT), must be ≥%.2f USDT", d.Symbol, d.PositionSizeUSD, minPositionSizeBTCETH)
-			}
-		} else {
-			if d.PositionSizeUSD < minPositionSizeGeneral {
-				return fmt.Errorf("opening amount too small (%.2f USDT), must be ≥%.2f USDT", d.PositionSizeUSD, minPositionSizeGeneral)
+		for _, adjustment := range review.Adjustments {
+			if adjustment.Code == "leverage_clamped" {
+				logger.Infof("⚠️  [Leverage Fallback] %s %s", d.Symbol, adjustment.Message)
 			}
 		}
-
-		tolerance := maxPositionValue * 0.01
-		if d.PositionSizeUSD > maxPositionValue+tolerance {
-			switch {
-			case d.Symbol == "BTCUSDT" || d.Symbol == "ETHUSDT":
-				return fmt.Errorf("BTC/ETH single coin position value cannot exceed %.0f USDT (%.1fx account equity), actual: %.0f", maxPositionValue, posRatio, d.PositionSizeUSD)
-			case market.IsXyzDexAsset(d.Symbol):
-				return fmt.Errorf("%s position value cannot exceed %.0f USDT (%.1fx account equity), actual: %.0f", d.Symbol, maxPositionValue, posRatio, d.PositionSizeUSD)
-			default:
-				return fmt.Errorf("altcoin single coin position value cannot exceed %.0f USDT (%.1fx account equity), actual: %.0f", maxPositionValue, posRatio, d.PositionSizeUSD)
-			}
+		d.Leverage = review.Proposal.Leverage()
+		d.PositionSizeUSD = review.Proposal.NotionalUSD()
+		return review.Proposal, nil
+	case tradingdomain.ActionCloseLong, tradingdomain.ActionCloseShort:
+		side := tradingdomain.PositionLong
+		if action == tradingdomain.ActionCloseShort {
+			side = tradingdomain.PositionShort
 		}
-		if d.StopLoss <= 0 || d.TakeProfit <= 0 {
-			return fmt.Errorf("stop loss and take profit must be greater than 0")
+		return tradingdomain.NewClosePosition(tradingdomain.ClosePositionInput{
+			Symbol: d.Symbol, Side: side, Confidence: d.Confidence, Reasoning: d.Reasoning,
+		})
+	case tradingdomain.ActionHold, tradingdomain.ActionWait:
+		if strings.TrimSpace(d.Symbol) == "" {
+			d.Symbol = "ALL"
 		}
-
-		if d.Action == "open_long" {
-			if d.StopLoss >= d.TakeProfit {
-				return fmt.Errorf("for long positions, stop loss price must be less than take profit price")
-			}
-		} else {
-			if d.StopLoss <= d.TakeProfit {
-				return fmt.Errorf("for short positions, stop loss price must be greater than take profit price")
-			}
-		}
-
-		var entryPrice float64
-		if d.Action == "open_long" {
-			entryPrice = d.StopLoss + (d.TakeProfit-d.StopLoss)*0.2
-		} else {
-			entryPrice = d.StopLoss - (d.StopLoss-d.TakeProfit)*0.2
-		}
-
-		var riskPercent, rewardPercent, riskRewardRatio float64
-		if d.Action == "open_long" {
-			riskPercent = (entryPrice - d.StopLoss) / entryPrice * 100
-			rewardPercent = (d.TakeProfit - entryPrice) / entryPrice * 100
-			if riskPercent > 0 {
-				riskRewardRatio = rewardPercent / riskPercent
-			}
-		} else {
-			riskPercent = (d.StopLoss - entryPrice) / entryPrice * 100
-			rewardPercent = (entryPrice - d.TakeProfit) / entryPrice * 100
-			if riskPercent > 0 {
-				riskRewardRatio = rewardPercent / riskPercent
-			}
-		}
-
-		if riskRewardRatio < 3.0 {
-			return fmt.Errorf("risk/reward ratio too low (%.2f:1), must be ≥3.0:1 [risk: %.2f%% reward: %.2f%%] [stop loss: %.2f take profit: %.2f]",
-				riskRewardRatio, riskPercent, rewardPercent, d.StopLoss, d.TakeProfit)
-		}
+		return tradingdomain.NewHold(tradingdomain.HoldInput{
+			Symbol: d.Symbol, Wait: action == tradingdomain.ActionWait, Confidence: d.Confidence, Reasoning: d.Reasoning,
+		})
+	default:
+		return nil, fmt.Errorf("invalid action: %s", d.Action)
 	}
-
-	return nil
 }

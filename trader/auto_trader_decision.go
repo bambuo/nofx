@@ -1,6 +1,7 @@
 package trader
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"nofx/kernel"
@@ -96,68 +97,38 @@ func (at *AutoTrader) GetStatus() map[string]any {
 
 // GetAccountInfo gets account information (for API)
 func (at *AutoTrader) GetAccountInfo() (map[string]any, error) {
-	balance, err := at.trader.GetBalance()
+	account, err := at.executionVenue().AccountSnapshot(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("failed to get balance: %w", err)
 	}
-
-	// Get account fields
-	totalWalletBalance := 0.0
-	totalUnrealizedProfit := 0.0
-	availableBalance := 0.0
-	totalEquity := 0.0
-
-	if wallet, ok := balance["totalWalletBalance"].(float64); ok {
-		totalWalletBalance = wallet
-	}
-	if unrealized, ok := balance["totalUnrealizedProfit"].(float64); ok {
-		totalUnrealizedProfit = unrealized
-	}
-	if avail, ok := balance["availableBalance"].(float64); ok {
-		availableBalance = avail
-	}
-
-	// Use totalEquity directly if provided by trader (more accurate)
-	if eq, ok := balance["totalEquity"].(float64); ok && eq > 0 {
-		totalEquity = eq
-	} else {
-		// Fallback: Total Equity = Wallet balance + Unrealized profit
-		totalEquity = totalWalletBalance + totalUnrealizedProfit
-	}
-
-	// Get positions to calculate total margin
-	positions, err := at.trader.GetPositions()
+	positions, err := at.executionVenue().Positions(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
-
+	totalEquity := account.TotalEquity.InexactFloat64()
+	totalWalletBalance := account.WalletBalance.InexactFloat64()
+	totalUnrealizedProfit := account.UnrealizedPnL.InexactFloat64()
+	availableBalance := account.AvailableBalance.InexactFloat64()
 	totalMarginUsed := 0.0
 	totalUnrealizedPnLCalculated := 0.0
 	for _, pos := range positions {
-		markPrice := pos["markPrice"].(float64)
-		quantity := pos["positionAmt"].(float64)
-		if quantity < 0 {
-			quantity = -quantity
+		quantity := pos.Quantity.Decimal().InexactFloat64()
+		markPrice := pos.MarkPrice.Decimal().InexactFloat64()
+		totalUnrealizedPnLCalculated += pos.UnrealizedPnL.Amount().InexactFloat64()
+		leverage := pos.Leverage
+		if leverage <= 0 {
+			leverage = 10
 		}
-		unrealizedPnl := pos["unRealizedProfit"].(float64)
-		totalUnrealizedPnLCalculated += unrealizedPnl
-
-		leverage := 10
-		if lev, ok := pos["leverage"].(float64); ok {
-			leverage = int(lev)
+		marginUsed := pos.MarginUsed.Amount().InexactFloat64()
+		if marginUsed <= 0 {
+			marginUsed = (quantity * markPrice) / float64(leverage)
 		}
-		marginUsed := (quantity * markPrice) / float64(leverage)
 		totalMarginUsed += marginUsed
 	}
-
-	// Verify unrealized P&L consistency (API value vs calculated from positions)
-	// Note: Lighter API may return 0 for unrealized PnL, this is a known limitation
 	diff := math.Abs(totalUnrealizedProfit - totalUnrealizedPnLCalculated)
-	if diff > 5.0 { // Only warn if difference is significant (> 5 USDT)
-		logger.Infof("⚠️ Unrealized P&L inconsistency (Lighter API limitation): API=%.4f, Calculated=%.4f, Diff=%.4f",
-			totalUnrealizedProfit, totalUnrealizedPnLCalculated, diff)
+	if diff > 5.0 {
+		logger.Infof("⚠️ Unrealized P&L inconsistency: API=%.4f, Calculated=%.4f, Diff=%.4f", totalUnrealizedProfit, totalUnrealizedPnLCalculated, diff)
 	}
-
 	totalPnL := totalEquity - at.initialBalance
 	totalPnLPct := 0.0
 	if at.initialBalance > 0 {
@@ -165,77 +136,46 @@ func (at *AutoTrader) GetAccountInfo() (map[string]any, error) {
 	} else {
 		logger.Infof("⚠️ Initial Balance abnormal: %.2f, cannot calculate P&L percentage", at.initialBalance)
 	}
-
 	marginUsedPct := 0.0
 	if totalEquity > 0 {
 		marginUsedPct = (totalMarginUsed / totalEquity) * 100
 	}
-
 	return map[string]any{
-		// Core fields
-		"total_equity":      totalEquity,           // Account equity = wallet + unrealized
-		"wallet_balance":    totalWalletBalance,    // Wallet balance (excluding unrealized P&L)
-		"unrealized_profit": totalUnrealizedProfit, // Unrealized P&L (official value from exchange API)
-		"available_balance": availableBalance,      // Available balance
-
-		// P&L statistics
-		"total_pnl":       totalPnL,          // Total P&L = equity - initial
-		"total_pnl_pct":   totalPnLPct,       // Total P&L percentage
-		"initial_balance": at.initialBalance, // Initial balance
-		"daily_pnl":       at.dailyPnL,       // Daily P&L
-
-		// Position information
-		"position_count":  len(positions),  // Position count
-		"margin_used":     totalMarginUsed, // Margin used
-		"margin_used_pct": marginUsedPct,   // Margin usage rate
+		"total_equity": totalEquity, "wallet_balance": totalWalletBalance,
+		"unrealized_profit": totalUnrealizedProfit, "available_balance": availableBalance,
+		"total_pnl": totalPnL, "total_pnl_pct": totalPnLPct, "initial_balance": at.initialBalance,
+		"daily_pnl": at.dailyPnL, "position_count": len(positions),
+		"margin_used": totalMarginUsed, "margin_used_pct": marginUsedPct,
 	}, nil
 }
 
 // GetPositions gets position list (for API)
 func (at *AutoTrader) GetPositions() ([]map[string]any, error) {
-	positions, err := at.trader.GetPositions()
+	positions, err := at.executionVenue().Positions(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
-
-	var result []map[string]any
+	result := make([]map[string]any, 0, len(positions))
 	for _, pos := range positions {
-		symbol := pos["symbol"].(string)
-		side := pos["side"].(string)
-		entryPrice := pos["entryPrice"].(float64)
-		markPrice := pos["markPrice"].(float64)
-		quantity := pos["positionAmt"].(float64)
-		if quantity < 0 {
-			quantity = -quantity
+		quantity := pos.Quantity.Decimal().InexactFloat64()
+		markPrice := pos.MarkPrice.Decimal().InexactFloat64()
+		leverage := pos.Leverage
+		if leverage <= 0 {
+			leverage = 10
 		}
-		unrealizedPnl := pos["unRealizedProfit"].(float64)
-		liquidationPrice := pos["liquidationPrice"].(float64)
-
-		leverage := 10
-		if lev, ok := pos["leverage"].(float64); ok {
-			leverage = int(lev)
+		marginUsed := pos.MarginUsed.Amount().InexactFloat64()
+		if marginUsed <= 0 {
+			marginUsed = (quantity * markPrice) / float64(leverage)
 		}
-
-		// Calculate margin used
-		marginUsed := (quantity * markPrice) / float64(leverage)
-
-		// Calculate P&L percentage (based on margin)
-		pnlPct := calculatePnLPercentage(unrealizedPnl, marginUsed)
-
+		unrealizedPnl := pos.UnrealizedPnL.Amount().InexactFloat64()
 		result = append(result, map[string]any{
-			"symbol":             symbol,
-			"side":               side,
-			"entry_price":        entryPrice,
-			"mark_price":         markPrice,
-			"quantity":           quantity,
-			"leverage":           leverage,
-			"unrealized_pnl":     unrealizedPnl,
-			"unrealized_pnl_pct": pnlPct,
-			"liquidation_price":  liquidationPrice,
-			"margin_used":        marginUsed,
+			"symbol": pos.Instrument.Symbol, "side": pos.Side.String(),
+			"entry_price": pos.EntryPrice.Decimal().InexactFloat64(), "mark_price": markPrice,
+			"quantity": quantity, "leverage": leverage, "unrealized_pnl": unrealizedPnl,
+			"unrealized_pnl_pct": calculatePnLPercentage(unrealizedPnl, marginUsed),
+			"liquidation_price":  pos.LiquidationPrice.Decimal().InexactFloat64(), "margin_used": marginUsed,
 		})
 	}
-
 	return result, nil
 }
 

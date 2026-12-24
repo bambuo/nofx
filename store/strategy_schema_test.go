@@ -75,6 +75,28 @@ func TestStrategyConfigUnmarshalLegacyFlatAIConfig(t *testing.T) {
 	if _, ok := asMap["coin_source"]; ok {
 		t.Fatalf("did not expect legacy coin_source at top level: %s", string(normalized))
 	}
+	if got, _ := asMap["schema_version"].(float64); got != CurrentStrategySchemaVersion {
+		t.Fatalf("schema_version = %v, want %d", asMap["schema_version"], CurrentStrategySchemaVersion)
+	}
+	if cfg.SchemaVersion != CurrentStrategySchemaVersion {
+		t.Fatalf("legacy config was not migrated in memory: %d", cfg.SchemaVersion)
+	}
+}
+
+func TestStrategyConfigRejectsFutureSchemaVersion(t *testing.T) {
+	raw := []byte(`{"schema_version":999,"strategy_type":"ai_trading"}`)
+	var cfg StrategyConfig
+	if err := json.Unmarshal(raw, &cfg); err == nil {
+		t.Fatal("expected future schema version to be rejected")
+	}
+}
+
+func TestStrategyConfigCompileRejectsInvalidExecutableConfig(t *testing.T) {
+	cfg := GetDefaultStrategyConfig("zh")
+	cfg.CoinSource = CoinSourceConfig{SourceType: "static"} // no symbols
+	if _, err := cfg.Compile(); err == nil {
+		t.Fatal("expected static universe without symbols to fail compilation")
+	}
 }
 
 func TestStrategyConfigNormalizeProductSchemaForLLMLabels(t *testing.T) {

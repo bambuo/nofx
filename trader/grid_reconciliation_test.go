@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	griddomain "nofx/domain/grid"
 	"nofx/kernel"
 
 	"github.com/adshao/go-binance/v2/futures"
@@ -31,7 +32,7 @@ func TestGridBinanceStopAcknowledgement(t *testing.T) {
 			}
 			at.checkAndExecuteStopLoss()
 			require.Equal(t, []float64{1}, s.closes)
-			require.Equal(t, "stopped", l.State)
+			require.Equal(t, griddomain.LevelStopped, l.State)
 			require.Empty(t, l.CloseOrderID)
 			require.Zero(t, l.PositionSize)
 		})
@@ -44,14 +45,14 @@ func TestGridFillRoundingBoundary(t *testing.T) {
 		l := kernel.GridLevelInfo{State: "pending", OrderQuantity: 0.3, Price: 100}
 		g.applyGridFill(&l, &LimitOrderResult{Status: "FILLED", ExecutedQty: q})
 		if q == 0.3001 {
-			require.Equal(t, "pending", l.State)
+			require.Equal(t, griddomain.LevelPending, l.State)
 			require.Zero(t, l.PositionSize)
 			continue
 		}
-		require.Equal(t, "filled", l.State)
+		require.Equal(t, griddomain.LevelFilled, l.State)
 		require.Equal(t, 0.3, l.PositionSize)
 		g.recordGridExit(&l, q, 100, 100)
-		require.Equal(t, "stopped", l.State)
+		require.Equal(t, griddomain.LevelStopped, l.State)
 		require.Zero(t, l.PositionSize)
 	}
 }
@@ -104,7 +105,7 @@ func TestGridReconcilesUnknownEntryBeforeRetry(t *testing.T) {
 	s.placed = LimitOrderResult{Status: "PENDING_CONFIRMATION", ClientOrderIndex: 17, Quantity: 0.3, Price: 99}
 	require.ErrorContains(t, at.placeGridLimitOrder(d, "BUY"), "awaiting confirmation")
 	l := &at.gridState.Levels[0]
-	require.Equal(t, "pending_confirmation", l.State)
+	require.Equal(t, griddomain.LevelPendingConfirmation, l.State)
 	require.Equal(t, int64(17), l.ClientOrderIndex)
 	require.Empty(t, at.gridState.OrderBook)
 	require.Error(t, at.refreshGridOrders("", true))
@@ -116,7 +117,7 @@ func TestGridReconcilesUnknownEntryBeforeRetry(t *testing.T) {
 	require.InDelta(t, 29.7, current, 1e-10)
 	s.lookup = &LimitOrderResult{ClientOrderIndex: 17, OrderID: "778", Status: "PARTIALLY_FILLED", ExecutedQty: 0.1}
 	require.NoError(t, at.refreshGridOrders("", false))
-	require.Equal(t, "pending", l.State)
+	require.Equal(t, griddomain.LevelPending, l.State)
 	require.Equal(t, 0.2, l.OrderQuantity)
 	require.Equal(t, 0.1, l.PositionSize)
 	require.Equal(t, 99.0, l.PositionEntry)
@@ -124,7 +125,7 @@ func TestGridReconcilesUnknownEntryBeforeRetry(t *testing.T) {
 	s.lookup.Status = "FILLED"
 	s.lookup.ExecutedQty = 0.3
 	require.NoError(t, at.refreshGridOrders("", false))
-	require.Equal(t, "filled", l.State)
+	require.Equal(t, griddomain.LevelFilled, l.State)
 	require.Equal(t, 0.3, l.PositionSize)
 	require.Empty(t, at.gridState.OrderBook)
 }

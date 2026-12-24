@@ -2,6 +2,7 @@ package trader
 
 import (
 	"math"
+	griddomain "nofx/domain/grid"
 	"nofx/kernel"
 	"nofx/logger"
 	"nofx/market"
@@ -71,15 +72,15 @@ func (at *AutoTrader) initializeGridLevels(currentPrice float64, config *store.G
 		allocatedUSD := config.TotalInvestment * weights[i] / totalWeight
 
 		// Determine initial side (below current price = buy, above = sell)
-		side := "buy"
+		side := griddomain.SideBuy
 		if price > currentPrice {
-			side = "sell"
+			side = griddomain.SideSell
 		}
 
 		levels[i] = kernel.GridLevelInfo{
 			Index:        i,
 			Price:        price,
-			State:        "empty",
+			State:        griddomain.LevelEmpty,
 			Side:         side,
 			AllocatedUSD: allocatedUSD,
 		}
@@ -115,9 +116,9 @@ func (at *AutoTrader) applyGridDirection(currentPrice float64) {
 	if direction == market.GridDirectionNeutral {
 		for i := range at.gridState.Levels {
 			if at.gridState.Levels[i].Price <= currentPrice {
-				at.gridState.Levels[i].Side = "buy"
+				at.gridState.Levels[i].Side = griddomain.SideBuy
 			} else {
-				at.gridState.Levels[i].Side = "sell"
+				at.gridState.Levels[i].Side = griddomain.SideSell
 			}
 		}
 		return
@@ -129,13 +130,13 @@ func (at *AutoTrader) applyGridDirection(currentPrice float64) {
 	case market.GridDirectionLong:
 		// 100% buy - all levels are buy
 		for i := range at.gridState.Levels {
-			at.gridState.Levels[i].Side = "buy"
+			at.gridState.Levels[i].Side = griddomain.SideBuy
 		}
 
 	case market.GridDirectionShort:
 		// 100% sell - all levels are sell
 		for i := range at.gridState.Levels {
-			at.gridState.Levels[i].Side = "sell"
+			at.gridState.Levels[i].Side = griddomain.SideSell
 		}
 
 	case market.GridDirectionLongBias, market.GridDirectionShortBias:
@@ -152,25 +153,25 @@ func (at *AutoTrader) applyGridDirection(currentPrice float64) {
 			if at.gridState.Levels[i].Price <= currentPrice {
 				// Level below or at current price
 				if needMoreBuys {
-					at.gridState.Levels[i].Side = "buy"
+					at.gridState.Levels[i].Side = griddomain.SideBuy
 					buyCount++
 				} else {
-					at.gridState.Levels[i].Side = "sell"
+					at.gridState.Levels[i].Side = griddomain.SideSell
 					sellCount++
 				}
 			} else {
 				// Level above current price
 				if needMoreSells && direction == market.GridDirectionShortBias {
-					at.gridState.Levels[i].Side = "sell"
+					at.gridState.Levels[i].Side = griddomain.SideSell
 					sellCount++
 				} else if needMoreBuys && direction == market.GridDirectionLongBias {
-					at.gridState.Levels[i].Side = "buy"
+					at.gridState.Levels[i].Side = griddomain.SideBuy
 					buyCount++
 				} else if needMoreSells {
-					at.gridState.Levels[i].Side = "sell"
+					at.gridState.Levels[i].Side = griddomain.SideSell
 					sellCount++
 				} else {
-					at.gridState.Levels[i].Side = "buy"
+					at.gridState.Levels[i].Side = griddomain.SideBuy
 					buyCount++
 				}
 			}
@@ -193,16 +194,16 @@ func (at *AutoTrader) checkGridSkew() (bool, int, int) {
 	sellEmpty := 0
 
 	for _, level := range at.gridState.Levels {
-		if level.Side == "buy" {
-			if level.State == "filled" {
+		if level.Side == griddomain.SideBuy {
+			if level.State == griddomain.LevelFilled {
 				buyFilled++
-			} else if level.State == "empty" {
+			} else if level.State == griddomain.LevelEmpty {
 				buyEmpty++
 			}
 		} else {
-			if level.State == "filled" {
+			if level.State == griddomain.LevelFilled {
 				sellFilled++
-			} else if level.State == "empty" {
+			} else if level.State == griddomain.LevelEmpty {
 				sellEmpty++
 			}
 		}
@@ -307,13 +308,13 @@ func (at *AutoTrader) rebuildGridLevelsLocked(price float64, config *store.GridS
 	}
 	at.initializeGridLevelsLocked(price, config)
 	for _, old := range previous {
-		if old.State != "filled" {
+		if old.State != griddomain.LevelFilled {
 			continue
 		}
 		closest := -1
 		distance := math.MaxFloat64
 		for i, next := range at.gridState.Levels {
-			if next.State != "empty" {
+			if next.State != griddomain.LevelEmpty {
 				continue
 			}
 			if d := math.Abs(next.Price - old.PositionEntry); d < distance {
@@ -395,15 +396,15 @@ func (at *AutoTrader) initializeGridLevelsLocked(currentPrice float64, config *s
 		allocatedUSD := config.TotalInvestment * weights[i] / totalWeight
 
 		// Determine initial side (below current price = buy, above = sell)
-		side := "buy"
+		side := griddomain.SideBuy
 		if price > currentPrice {
-			side = "sell"
+			side = griddomain.SideSell
 		}
 
 		levels[i] = kernel.GridLevelInfo{
 			Index:        i,
 			Price:        price,
-			State:        "empty",
+			State:        griddomain.LevelEmpty,
 			Side:         side,
 			AllocatedUSD: allocatedUSD,
 		}
@@ -434,9 +435,9 @@ func (at *AutoTrader) applyGridDirectionLocked(currentPrice float64) {
 	if direction == market.GridDirectionNeutral {
 		for i := range at.gridState.Levels {
 			if at.gridState.Levels[i].Price <= currentPrice {
-				at.gridState.Levels[i].Side = "buy"
+				at.gridState.Levels[i].Side = griddomain.SideBuy
 			} else {
-				at.gridState.Levels[i].Side = "sell"
+				at.gridState.Levels[i].Side = griddomain.SideSell
 			}
 		}
 		return
@@ -448,12 +449,12 @@ func (at *AutoTrader) applyGridDirectionLocked(currentPrice float64) {
 	switch direction {
 	case market.GridDirectionLong:
 		for i := range at.gridState.Levels {
-			at.gridState.Levels[i].Side = "buy"
+			at.gridState.Levels[i].Side = griddomain.SideBuy
 		}
 
 	case market.GridDirectionShort:
 		for i := range at.gridState.Levels {
-			at.gridState.Levels[i].Side = "sell"
+			at.gridState.Levels[i].Side = griddomain.SideSell
 		}
 
 	case market.GridDirectionLongBias, market.GridDirectionShortBias:
@@ -466,24 +467,24 @@ func (at *AutoTrader) applyGridDirectionLocked(currentPrice float64) {
 
 			if at.gridState.Levels[i].Price <= currentPrice {
 				if needMoreBuys {
-					at.gridState.Levels[i].Side = "buy"
+					at.gridState.Levels[i].Side = griddomain.SideBuy
 					buyCount++
 				} else {
-					at.gridState.Levels[i].Side = "sell"
+					at.gridState.Levels[i].Side = griddomain.SideSell
 					sellCount++
 				}
 			} else {
 				if needMoreSells && direction == market.GridDirectionShortBias {
-					at.gridState.Levels[i].Side = "sell"
+					at.gridState.Levels[i].Side = griddomain.SideSell
 					sellCount++
 				} else if needMoreBuys && direction == market.GridDirectionLongBias {
-					at.gridState.Levels[i].Side = "buy"
+					at.gridState.Levels[i].Side = griddomain.SideBuy
 					buyCount++
 				} else if needMoreSells {
-					at.gridState.Levels[i].Side = "sell"
+					at.gridState.Levels[i].Side = griddomain.SideSell
 					sellCount++
 				} else {
-					at.gridState.Levels[i].Side = "buy"
+					at.gridState.Levels[i].Side = griddomain.SideBuy
 					buyCount++
 				}
 			}
