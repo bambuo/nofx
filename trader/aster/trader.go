@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	tradingdomain "nofx/domain/trading"
 	"nofx/hook"
 	"sort"
 	"strconv"
@@ -22,6 +23,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/shopspring/decimal"
 )
 
 // AsterTrader Aster 交易平台实现
@@ -185,15 +187,19 @@ func (t *AsterTrader) formatQuantity(symbol string, quantity float64) (float64, 
 	if err != nil {
 		return 0, err
 	}
-
-	// 优先使用 step size，确保数量是 step size 的整数倍
+	value := decimal.NewFromFloat(quantity)
 	if prec.StepSize > 0 {
-		return roundToTickSize(quantity, prec.StepSize), nil
+		precision, precisionErr := tradingdomain.NewPrecisionFromStep(decimal.NewFromFloat(prec.StepSize))
+		if precisionErr != nil {
+			return 0, precisionErr
+		}
+		return precision.Align(value, tradingdomain.RoundNearest).InexactFloat64(), nil
 	}
-
-	// 如果没有 step size，按精度舍入
-	multiplier := math.Pow10(prec.QuantityPrecision)
-	return math.Round(quantity*multiplier) / multiplier, nil
+	precision, err := tradingdomain.NewPrecisionFromDecimals(int32(prec.QuantityPrecision))
+	if err != nil {
+		return 0, err
+	}
+	return precision.Align(value, tradingdomain.RoundNearest).InexactFloat64(), nil
 }
 
 // formatFloatWithPrecision 将浮点数格式化为指定精度字符串（去除尾随零）
@@ -328,6 +334,13 @@ func (t *AsterTrader) sign(params map[string]any, nonce uint64) error {
 
 // request 发送 HTTP 请求（带重试机制）
 func (t *AsterTrader) request(method, endpoint string, params map[string]any) ([]byte, error) {
+	return t.requestContext(context.Background(), method, endpoint, params)
+}
+
+func (t *AsterTrader) requestContext(ctx context.Context, method, endpoint string, params map[string]any) ([]byte, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	const maxRetries = 3
 	var lastErr error
 
@@ -342,7 +355,7 @@ func (t *AsterTrader) request(method, endpoint string, params map[string]any) ([
 			return nil, err
 		}
 
-		body, err := t.doRequest(method, endpoint, paramsCopy)
+		body, err := t.doRequestContext(ctx, method, endpoint, paramsCopy)
 		if err == nil {
 			return body, nil
 		}
@@ -355,7 +368,13 @@ func (t *AsterTrader) request(method, endpoint string, params map[string]any) ([
 			strings.Contains(err.Error(), "EOF") {
 			if attempt < maxRetries {
 				waitTime := time.Duration(attempt) * time.Second
-				time.Sleep(waitTime)
+				timer := time.NewTimer(waitTime)
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return nil, ctx.Err()
+				case <-timer.C:
+				}
 				continue
 			}
 		}
@@ -369,6 +388,13 @@ func (t *AsterTrader) request(method, endpoint string, params map[string]any) ([
 
 // doRequest 执行实际 HTTP 请求
 func (t *AsterTrader) doRequest(method, endpoint string, params map[string]any) ([]byte, error) {
+	return t.doRequestContext(context.Background(), method, endpoint, params)
+}
+
+func (t *AsterTrader) doRequestContext(ctx context.Context, method, endpoint string, params map[string]any) ([]byte, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	fullURL := t.baseURL + endpoint
 	method = strings.ToUpper(method)
 
@@ -379,7 +405,7 @@ func (t *AsterTrader) doRequest(method, endpoint string, params map[string]any) 
 		for k, v := range params {
 			form.Set(k, fmt.Sprintf("%v", v))
 		}
-		req, err := http.NewRequest("POST", fullURL, strings.NewReader(form.Encode()))
+		req, err := http.NewRequestWithContext(ctx, "POST", fullURL, strings.NewReader(form.Encode()))
 		if err != nil {
 			return nil, err
 		}
@@ -406,7 +432,7 @@ func (t *AsterTrader) doRequest(method, endpoint string, params map[string]any) 
 		u, _ := url.Parse(fullURL)
 		u.RawQuery = q.Encode()
 
-		req, err := http.NewRequest(method, u.String(), nil)
+		req, err := http.NewRequestWithContext(ctx, method, u.String(), nil)
 		if err != nil {
 			return nil, err
 		}

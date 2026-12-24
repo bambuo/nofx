@@ -5,6 +5,9 @@ import (
 	"strconv"
 	"time"
 
+	tradingdomain "nofx/domain/trading"
+
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 )
 
@@ -126,6 +129,7 @@ func (s *OrderStore) InitTables() error {
 
 			// 确保索引存在
 			s.db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_exchange_unique ON trader_orders(exchange_id, exchange_order_id)`)
+			s.db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_client_unique ON trader_orders(trader_id, client_order_id) WHERE client_order_id <> ''`)
 			s.db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_fills_exchange_unique ON trader_fills(exchange_id, exchange_trade_id)`)
 			s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_orders_trader_id ON trader_orders(trader_id)`)
 			s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_orders_symbol ON trader_orders(symbol)`)
@@ -142,6 +146,7 @@ func (s *OrderStore) InitTables() error {
 
 	// 为 exchange_id + exchange_order_id 创建唯一复合索引
 	s.db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_exchange_unique ON trader_orders(exchange_id, exchange_order_id)`)
+	s.db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_client_unique ON trader_orders(trader_id, client_order_id) WHERE client_order_id <> ''`)
 	// 为 exchange_id + exchange_trade_id 创建唯一复合索引
 	s.db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_fills_exchange_unique ON trader_fills(exchange_id, exchange_trade_id)`)
 
@@ -167,6 +172,14 @@ func (s *OrderStore) CreateOrder(order *TraderOrder) error {
 
 // UpdateOrderStatus 更新订单状态
 func (s *OrderStore) UpdateOrderStatus(id int64, status string, filledQty, avgPrice, commission float64) error {
+	var existing TraderOrder
+	if err := s.db.First(&existing, id).Error; err != nil {
+		return fmt.Errorf("failed to load order before status update: %w", err)
+	}
+	if err := validateOrderTransition(existing.Status, status, existing.FilledQuantity, filledQty); err != nil {
+		return err
+	}
+	status = tradingdomain.ParseOrderState(status).String()
 	updates := map[string]any{
 		"status":          status,
 		"filled_quantity": filledQty,
@@ -222,6 +235,68 @@ func (s *OrderStore) GetOrderByExchangeID(exchangeID, exchangeOrderID string) (*
 		return nil, fmt.Errorf("failed to get order: %w", err)
 	}
 	return &order, nil
+}
+
+// GetOrderByClientOrderID 返回幂等键对应的订单记录。客户端订单号在交易员范围内唯一。
+func (s *OrderStore) GetOrderByClientOrderID(traderID, clientOrderID string) (*TraderOrder, error) {
+	if clientOrderID == "" {
+		return nil, nil
+	}
+	var order TraderOrder
+	err := s.db.Where("trader_id = ? AND client_order_id = ?", traderID, clientOrderID).First(&order).Error
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to get order by client order ID: %w", err)
+	}
+	return &order, nil
+}
+
+// UpdateOrderReceipt 将交易所回执归约到提交前持久化的订单记录。
+func (s *OrderStore) UpdateOrderReceipt(traderID, clientOrderID, exchangeOrderID, status string, filledQty, avgPrice, commission float64) error {
+	existing, err := s.GetOrderByClientOrderID(traderID, clientOrderID)
+	if err != nil {
+		return err
+	}
+	if existing == nil {
+		return fmt.Errorf("order with client order ID %s not found", clientOrderID)
+	}
+	if err := validateOrderTransition(existing.Status, status, existing.FilledQuantity, filledQty); err != nil {
+		return err
+	}
+	status = tradingdomain.ParseOrderState(status).String()
+	now := time.Now().UTC().UnixMilli()
+	updates := map[string]any{
+		"status": status, "filled_quantity": filledQty, "avg_fill_price": avgPrice,
+		"commission": commission, "updated_at": now,
+	}
+	if exchangeOrderID != "" {
+		updates["exchange_order_id"] = exchangeOrderID
+	}
+	if status == "FILLED" {
+		updates["filled_at"] = now
+	}
+	result := s.db.Model(&TraderOrder{}).Where("trader_id = ? AND client_order_id = ?", traderID, clientOrderID).Updates(updates)
+	if result.Error != nil {
+		return fmt.Errorf("failed to update order receipt: %w", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("order with client order ID %s not found", clientOrderID)
+	}
+	return nil
+}
+
+func validateOrderTransition(currentStatus, nextStatus string, currentFilled, nextFilled float64) error {
+	current := tradingdomain.ParseOrderState(currentStatus)
+	next := tradingdomain.ParseOrderState(nextStatus)
+	if _, err := tradingdomain.TransitionOrder(current, next); err != nil {
+		return fmt.Errorf("invalid persisted order transition from %s to %s: %w", current, next, err)
+	}
+	if decimal.NewFromFloat(nextFilled).LessThan(decimal.NewFromFloat(currentFilled)) {
+		return fmt.Errorf("persisted filled quantity cannot regress from %v to %v", currentFilled, nextFilled)
+	}
+	return nil
 }
 
 // GetTraderOrders 获取交易员的订单列表

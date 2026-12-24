@@ -1,6 +1,7 @@
 package aster
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -209,6 +210,10 @@ type AsterTradeRecord struct {
 
 // GetTrades 从 Aster 获取成交历史
 func (t *AsterTrader) GetTrades(startTime time.Time, limit int) ([]types.TradeRecord, error) {
+	return t.GetTradesContext(context.Background(), startTime, limit)
+}
+
+func (t *AsterTrader) GetTradesContext(ctx context.Context, startTime time.Time, limit int) ([]types.TradeRecord, error) {
 	if limit <= 0 {
 		limit = 500
 	}
@@ -220,8 +225,11 @@ func (t *AsterTrader) GetTrades(startTime time.Time, limit int) ([]types.TradeRe
 	}
 
 	// 使用现有带签名的请求方法
-	body, err := t.request("GET", "/fapi/v3/userTrades", params)
+	body, err := t.requestContext(ctx, "GET", "/fapi/v3/userTrades", params)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		logger.Infof("⚠️  Aster userTrades API 出错：%v", err)
 		return []types.TradeRecord{}, nil
 	}

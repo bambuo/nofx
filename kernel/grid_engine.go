@@ -1,6 +1,7 @@
 package kernel
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	griddomain "nofx/domain/grid"
@@ -452,6 +453,16 @@ func buildGridUserPromptEn(ctx *GridContext) string {
 
 // GetGridDecisions 获取网格交易的 AI 决策
 func GetGridDecisions(ctx *GridContext, mcpClient mcp.AIClient, config *store.GridStrategyConfig, lang string) (*FullDecision, error) {
+	return GetGridDecisionsContext(context.Background(), ctx, mcpClient, config, lang)
+}
+
+func GetGridDecisionsContext(requestCtx context.Context, ctx *GridContext, mcpClient mcp.AIClient, config *store.GridStrategyConfig, lang string) (*FullDecision, error) {
+	if requestCtx == nil {
+		requestCtx = context.Background()
+	}
+	if err := requestCtx.Err(); err != nil {
+		return nil, err
+	}
 	startTime := time.Now()
 
 	// 构建提示词
@@ -461,7 +472,7 @@ func GetGridDecisions(ctx *GridContext, mcpClient mcp.AIClient, config *store.Gr
 	logger.Infof("🤖 [Grid] 正在调用 AI 生成网格决策...")
 
 	// 调用 AI
-	response, err := mcpClient.CallWithMessages(systemPrompt, userPrompt)
+	response, err := mcp.CallWithMessagesContext(requestCtx, mcpClient, systemPrompt, userPrompt)
 	if err != nil {
 		return nil, fmt.Errorf("AI call failed: %w", err)
 	}

@@ -6,10 +6,13 @@ import (
 	"io"
 	"math"
 	"net/http"
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"nofx/trader/types"
 	"strconv"
 	"strings"
+
+	"github.com/shopspring/decimal"
 )
 
 // getFullAccountInfo 从 Lighter API 获取完整账户信息（包括余额和仓位）
@@ -374,9 +377,12 @@ func (t *LighterTraderV2) GetMarketPrice(symbol string) (float64, error) {
 
 // FormatQuantity 将数量格式化为正确精度（实现 Trader 接口）
 func (t *LighterTraderV2) FormatQuantity(symbol string, quantity float64) (string, error) {
-	// TODO：从 API 获取 symbol 精度
-	// 目前使用默认精度
-	return fmt.Sprintf("%.4f", quantity), nil
+	precision, err := tradingdomain.NewPrecisionFromDecimals(4)
+	if err != nil {
+		return "", err
+	}
+	value := decimal.NewFromFloat(quantity)
+	return precision.Format(precision.Align(value, tradingdomain.RoundNearest)), nil
 }
 
 // GetOrderBook 获取订单簿（实现 GridTrader 接口）

@@ -1,10 +1,12 @@
 package market
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"math"
+	"net/http"
 	"nofx/logger"
 	"nofx/provider/hyperliquid"
 	"slices"
@@ -33,6 +35,16 @@ func Get(symbol string) (*Data, error) {
 
 // GetWithExchange 使用交易所专用数据获取指定代币的市场数据
 func GetWithExchange(symbol, exchange string) (*Data, error) {
+	return GetWithExchangeContext(context.Background(), symbol, exchange)
+}
+
+func GetWithExchangeContext(ctx context.Context, symbol, exchange string) (*Data, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	var klines3m, klines4h []Kline
 	var err error
 	// 规范化交易符号
@@ -47,13 +59,13 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 	// 获取 3 分钟 K 线数据（xyz 资产可能没有 3 分钟周期，改用 5 分钟）
 	if useHyperliquidAPI {
 		// 对 xyz dex 资产使用 Hyperliquid API（因 3 分钟可能不可用而使用 5 分钟）
-		klines3m, err = getKlinesFromHyperliquid(symbol, "5m", 100)
+		klines3m, err = getKlinesFromHyperliquidContext(ctx, symbol, "5m", 100)
 		if err != nil {
 			return nil, fmt.Errorf("Failed to get 5-minute K-line from Hyperliquid: %v", err)
 		}
 	} else {
 		// 普通加密资产使用 CoinAnk，并按交易所获取数据
-		klines3m, err = getKlinesFromCoinAnk(symbol, "3m", exchange, 100)
+		klines3m, err = getKlinesFromCoinAnkContext(ctx, symbol, "3m", exchange, 100)
 		if err != nil {
 			return nil, fmt.Errorf("Failed to get 3-minute K-line from CoinAnk (%s): %v", exchange, err)
 		}
@@ -67,12 +79,12 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 
 	// 获取 4 小时 K 线数据
 	if useHyperliquidAPI {
-		klines4h, err = getKlinesFromHyperliquid(symbol, "4h", 100)
+		klines4h, err = getKlinesFromHyperliquidContext(ctx, symbol, "4h", 100)
 		if err != nil {
 			return nil, fmt.Errorf("Failed to get 4-hour K-line from Hyperliquid: %v", err)
 		}
 	} else {
-		klines4h, err = getKlinesFromCoinAnk(symbol, "4h", exchange, 100)
+		klines4h, err = getKlinesFromCoinAnkContext(ctx, symbol, "4h", exchange, 100)
 		if err != nil {
 			return nil, fmt.Errorf("Failed to get 4-hour K-line from CoinAnk (%s): %v", exchange, err)
 		}
@@ -112,14 +124,17 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 	}
 
 	// 获取 OI 数据
-	oiData, err := getOpenInterestData(symbol)
+	oiData, err := getOpenInterestDataContext(ctx, symbol)
 	if err != nil {
 		// OI 获取失败不影响整体结果，使用默认值
 		oiData = &OIData{Latest: 0, Average: 0}
 	}
 
 	// 获取资金费率
-	fundingRate, _ := getFundingRate(symbol)
+	fundingRate, _ := getFundingRateContext(ctx, symbol)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	// 计算日内序列数据
 	intradayData := calculateIntradaySeries(klines3m)
@@ -147,6 +162,14 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 // primaryTimeframe：主时间周期（用于计算当前指标），默认为 timeframes[0]
 // count：每个时间周期的 K 线数量
 func GetWithTimeframes(symbol string, timeframes []string, primaryTimeframe string, count int) (*Data, error) {
+	return GetWithTimeframesContext(context.Background(), symbol, timeframes, primaryTimeframe, count)
+}
+
+// GetWithTimeframesContext 在 K 线、持仓量和资金费率请求间传播取消信号。
+func GetWithTimeframesContext(ctx context.Context, symbol string, timeframes []string, primaryTimeframe string, count int) (*Data, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	symbol = Normalize(symbol)
 
 	if len(timeframes) == 0 {
@@ -173,19 +196,22 @@ func GetWithTimeframes(symbol string, timeframes []string, primaryTimeframe stri
 
 	// 获取每个时间周期的 K 线数据
 	for _, tf := range timeframes {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		var klines []Kline
 		var err error
 
 		if isXyzAsset {
 			// 对 xyz dex 资产使用 Hyperliquid API
-			klines, err = getKlinesFromHyperliquid(symbol, tf, 200)
+			klines, err = getKlinesFromHyperliquidContext(ctx, symbol, tf, 200)
 			if err != nil {
 				logger.Infof("⚠️ 从 Hyperliquid 获取 %s %s K 线失败：%v", symbol, tf, err)
 				continue
 			}
 		} else {
 			// 普通加密资产使用 CoinAnk（默认 Binance）
-			klines, err = getKlinesFromCoinAnk(symbol, tf, "binance", 200)
+			klines, err = getKlinesFromCoinAnkContext(ctx, symbol, tf, "binance", 200)
 			if err != nil {
 				logger.Infof("⚠️ 从 CoinAnk 获取 %s %s K 线失败：%v", symbol, tf, err)
 				continue
@@ -229,13 +255,16 @@ func GetWithTimeframes(symbol string, timeframes []string, primaryTimeframe stri
 	priceChange4h := calculatePriceChangeByBars(primaryKlines, primaryTimeframe, 240) // 4 小时
 
 	// 获取 OI 数据
-	oiData, err := getOpenInterestData(symbol)
+	oiData, err := getOpenInterestDataContext(ctx, symbol)
 	if err != nil {
 		oiData = &OIData{Latest: 0, Average: 0}
 	}
 
 	// 获取资金费率
-	fundingRate, _ := getFundingRate(symbol)
+	fundingRate, _ := getFundingRateContext(ctx, symbol)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	return &Data{
 		Symbol:        symbol,
@@ -253,10 +282,18 @@ func GetWithTimeframes(symbol string, timeframes []string, primaryTimeframe stri
 
 // getOpenInterestData 获取 OI 数据
 func getOpenInterestData(symbol string) (*OIData, error) {
+	return getOpenInterestDataContext(context.Background(), symbol)
+}
+
+func getOpenInterestDataContext(ctx context.Context, symbol string) (*OIData, error) {
 	url := fmt.Sprintf("https://fapi.binance.com/fapi/v1/openInterest?symbol=%s", symbol)
 
 	apiClient := NewAPIClient()
-	resp, err := apiClient.client.Get(url)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := apiClient.client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -287,6 +324,10 @@ func getOpenInterestData(symbol string) (*OIData, error) {
 
 // getFundingRate 获取资金费率（优化：使用 1 小时缓存）
 func getFundingRate(symbol string) (float64, error) {
+	return getFundingRateContext(context.Background(), symbol)
+}
+
+func getFundingRateContext(ctx context.Context, symbol string) (float64, error) {
 	// 检查缓存（有效期 1 小时）
 	// 资金费率每 8 小时才更新一次，1 小时缓存非常合理
 	if cached, ok := fundingRateMap.Load(symbol); ok {
@@ -301,7 +342,11 @@ func getFundingRate(symbol string) (float64, error) {
 	url := fmt.Sprintf("https://fapi.binance.com/fapi/v1/premiumIndex?symbol=%s", symbol)
 
 	apiClient := NewAPIClient()
-	resp, err := apiClient.client.Get(url)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return 0, err
+	}
+	resp, err := apiClient.client.Do(req)
 	if err != nil {
 		return 0, err
 	}

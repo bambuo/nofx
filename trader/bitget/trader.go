@@ -2,6 +2,7 @@ package bitget
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -10,11 +11,14 @@ import (
 	"io"
 	"math"
 	"net/http"
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/shopspring/decimal"
 )
 
 // Bitget API 端点（V2）
@@ -137,6 +141,13 @@ func (t *BitgetTrader) sign(timestamp, method, requestPath, body string) string 
 
 // doRequest 执行 HTTP 请求
 func (t *BitgetTrader) doRequest(method, path string, body any) ([]byte, error) {
+	return t.doRequestContext(context.Background(), method, path, body)
+}
+
+func (t *BitgetTrader) doRequestContext(ctx context.Context, method, path string, body any) ([]byte, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	var bodyBytes []byte
 	var err error
 	var queryString string
@@ -172,7 +183,7 @@ func (t *BitgetTrader) doRequest(method, path string, body any) ([]byte, error) 
 	signature := t.sign(timestamp, method, path, signBody)
 
 	url := bitgetBaseURL + path
-	req, err := http.NewRequest(method, url, bytes.NewReader(bodyBytes))
+	req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(bodyBytes))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -295,9 +306,12 @@ func (t *BitgetTrader) FormatQuantity(symbol string, quantity float64) (string, 
 		return fmt.Sprintf("%.4f", quantity), nil
 	}
 
-	// 按数量精度格式化
-	format := fmt.Sprintf("%%.%df", contract.VolumePlace)
-	return fmt.Sprintf(format, quantity), nil
+	precision, err := tradingdomain.NewPrecisionFromDecimals(int32(contract.VolumePlace))
+	if err != nil {
+		return "", err
+	}
+	value := decimal.NewFromFloat(quantity)
+	return precision.Format(precision.Align(value, tradingdomain.RoundNearest)), nil
 }
 
 // clearCache 清除所有缓存

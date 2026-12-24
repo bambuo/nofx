@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"math"
+	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 	"nofx/logger"
 	"nofx/market"
 	"nofx/store"
 	"nofx/telemetry"
+	"strings"
 	"time"
 )
 
@@ -97,11 +99,15 @@ func (at *AutoTrader) GetStatus() map[string]any {
 
 // GetAccountInfo 获取账户信息（供 API）
 func (at *AutoTrader) GetAccountInfo() (map[string]any, error) {
-	account, err := at.executionVenue().AccountSnapshot(context.Background())
+	return at.GetAccountInfoContext(context.Background())
+}
+
+func (at *AutoTrader) GetAccountInfoContext(ctx context.Context) (map[string]any, error) {
+	account, err := at.executionVenue().AccountSnapshot(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get balance: %w", err)
 	}
-	positions, err := at.executionVenue().Positions(context.Background())
+	positions, err := at.executionVenue().Positions(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
@@ -151,7 +157,11 @@ func (at *AutoTrader) GetAccountInfo() (map[string]any, error) {
 
 // GetPositions 获取仓位列表（供 API）
 func (at *AutoTrader) GetPositions() ([]map[string]any, error) {
-	positions, err := at.executionVenue().Positions(context.Background())
+	return at.GetPositionsContext(context.Background())
+}
+
+func (at *AutoTrader) GetPositionsContext(ctx context.Context) ([]map[string]any, error) {
+	positions, err := at.executionVenue().Positions(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
@@ -179,25 +189,17 @@ func (at *AutoTrader) GetPositions() ([]map[string]any, error) {
 	return result, nil
 }
 
-// recordAndConfirmOrder 轮询订单状态以获取实际成交数据并记录仓位
+// recordAndConfirmReportContext 使用规范订单回执轮询成交并记录仓位。
 // action 取值：open_long、open_short、close_long、close_short
 // entryPrice：平仓时的入场价（开仓时为 0）
-func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]any, symbol, action string, quantity float64, price float64, leverage int, entryPrice float64) {
+func (at *AutoTrader) recordAndConfirmReportContext(ctx context.Context, report tradingdomain.OrderReport, symbol, action string, quantity float64, price float64, leverage int, entryPrice float64) {
 	if at.store == nil {
 		return
 	}
 
-	// 获取订单 ID（支持多种类型）
-	var orderID string
-	switch v := orderResult["orderId"].(type) {
-	case int64:
-		orderID = fmt.Sprintf("%d", v)
-	case float64:
-		orderID = fmt.Sprintf("%.0f", v)
-	case string:
-		orderID = v
-	default:
-		orderID = fmt.Sprintf("%v", v)
+	orderID := strings.TrimSpace(report.VenueOrderID)
+	if orderID == "" && report.ClientOrderIndex > 0 {
+		orderID = fmt.Sprintf("%d", report.ClientOrderIndex)
 	}
 
 	if orderID == "" || orderID == "0" {
@@ -226,53 +228,60 @@ func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]any, symbol, 
 		return
 	}
 
-	// 对没有 OrderSync 的交易所（例如 Binance）：立即记录并轮询成交数据
+	// 对没有 OrderSync 的交易所立即记录并轮询成交数据。
 	orderRecord := at.createOrderRecord(orderID, symbol, action, positionSide, quantity, price, leverage)
+	orderRecord.ClientOrderID = report.ClientOrderID.String()
 	if err := at.store.Order().CreateOrder(orderRecord); err != nil {
 		logger.Infof("  ⚠️ 记录订单失败：%v", err)
 	} else {
 		logger.Infof("  📝 订单已记录：%s [%s] %s", orderID, action, symbol)
 	}
 
-	// 等待订单成交并获取实际成交数据
-	time.Sleep(500 * time.Millisecond)
-	for range 5 {
-		status, err := at.trader.GetOrderStatus(symbol, orderID)
-		if err == nil {
-			statusStr, _ := status["status"].(string)
-			if statusStr == "FILLED" {
-				// 获取实际成交价
-				if avgPrice, ok := status["avgPrice"].(float64); ok && avgPrice > 0 {
-					actualPrice = avgPrice
+	current := report
+	if current.State == "" {
+		current.State = tradingdomain.OrderUnknown
+	}
+	if !current.IsTerminal() {
+		if err := sleepWithTraderContext(ctx, 500*time.Millisecond); err != nil {
+			return
+		}
+		instrument, instrumentErr := tradingdomain.NewInstrumentID(at.executionVenueName(), symbol)
+		for attempt := 0; attempt < 5 && instrumentErr == nil; attempt++ {
+			next, err := at.executionVenue().Order(ctx, instrument, orderID)
+			if err == nil {
+				merged, mergeErr := tradingdomain.ApplyOrderReport(current, next)
+				if mergeErr == nil {
+					current = merged
+					_ = at.store.Order().UpdateOrderStatus(orderRecord.ID, current.State.String(), current.FilledQuantity.Decimal().InexactFloat64(), current.AverageFillPrice.Decimal().InexactFloat64(), current.Commission.InexactFloat64())
+					if current.IsTerminal() {
+						break
+					}
 				}
-				// 获取实际成交数量
-				if execQty, ok := status["executedQty"].(float64); ok && execQty > 0 {
-					actualQty = execQty
-				}
-				// 获取手续费
-				if commission, ok := status["commission"].(float64); ok {
-					fee = commission
-				}
-				logger.Infof("  ✅ 订单已成交：avgPrice=%.6f，qty=%.6f，fee=%.6f", actualPrice, actualQty, fee)
-
-				// 将订单状态更新为 FILLED
-				if err := at.store.Order().UpdateOrderStatus(orderRecord.ID, "FILLED", actualQty, actualPrice, fee); err != nil {
-					logger.Infof("  ⚠️ 更新订单状态失败：%v", err)
-				}
-
-				// 记录成交详情
-				at.recordOrderFill(orderRecord.ID, orderID, symbol, action, actualPrice, actualQty, fee)
-				break
-			} else if statusStr == "CANCELED" || statusStr == "EXPIRED" || statusStr == "REJECTED" {
-				logger.Infof("  ⚠️ 订单 %s，跳过仓位记录", statusStr)
-				// 更新订单状态
-				if err := at.store.Order().UpdateOrderStatus(orderRecord.ID, statusStr, 0, 0, 0); err != nil {
-					logger.Infof("  ⚠️ 更新订单状态失败：%v", err)
-				}
+			}
+			if err := sleepWithTraderContext(ctx, 500*time.Millisecond); err != nil {
 				return
 			}
 		}
-		time.Sleep(500 * time.Millisecond)
+	}
+	if current.State == tradingdomain.OrderFilled {
+		if current.AverageFillPrice.IsPositive() {
+			actualPrice = current.AverageFillPrice.Decimal().InexactFloat64()
+		}
+		if current.FilledQuantity.Decimal().IsPositive() {
+			actualQty = current.FilledQuantity.Decimal().InexactFloat64()
+		}
+		fee = current.Commission.InexactFloat64()
+		logger.Infof("  ✅ 订单已成交：avgPrice=%.6f，qty=%.6f，fee=%.6f", actualPrice, actualQty, fee)
+		if err := at.store.Order().UpdateOrderStatus(orderRecord.ID, tradingdomain.OrderFilled.String(), actualQty, actualPrice, fee); err != nil {
+			logger.Infof("  ⚠️ 更新订单状态失败：%v", err)
+		}
+		at.recordOrderFill(orderRecord.ID, orderID, symbol, action, actualPrice, actualQty, fee)
+	} else if current.IsTerminal() {
+		logger.Infof("  ⚠️ 订单 %s，跳过仓位记录", current.State)
+		if err := at.store.Order().UpdateOrderStatus(orderRecord.ID, current.State.String(), current.FilledQuantity.Decimal().InexactFloat64(), current.AverageFillPrice.Decimal().InexactFloat64(), current.Commission.InexactFloat64()); err != nil {
+			logger.Infof("  ⚠️ 更新订单状态失败：%v", err)
+		}
+		return
 	}
 
 	// 规范化 symbol 以保持仓位记录一致
@@ -464,5 +473,25 @@ func (at *AutoTrader) recordOrderFill(orderRecordID int64, exchangeOrderID, symb
 
 // GetOpenOrders 从交易所返回挂单（待触发 SL/TP）
 func (at *AutoTrader) GetOpenOrders(symbol string) ([]OpenOrder, error) {
-	return at.trader.GetOpenOrders(symbol)
+	return at.GetOpenOrdersContext(context.Background(), symbol)
+}
+
+func (at *AutoTrader) GetOpenOrdersContext(ctx context.Context, symbol string) ([]OpenOrder, error) {
+	instrument, err := tradingdomain.NewInstrumentID(at.executionVenueName(), symbol)
+	if err != nil {
+		return nil, err
+	}
+	orders, err := at.executionVenue().OpenOrders(ctx, instrument)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]OpenOrder, 0, len(orders))
+	for _, order := range orders {
+		result = append(result, OpenOrder{
+			OrderID: order.OrderID, Symbol: symbol, Side: order.Side.String(), PositionSide: strings.ToUpper(order.PositionSide.String()),
+			Type: order.Type.String(), Price: order.Price.Decimal().InexactFloat64(), StopPrice: order.TriggerPrice.Decimal().InexactFloat64(),
+			Quantity: order.Quantity.Decimal().InexactFloat64(), Status: order.State.String(),
+		})
+	}
+	return result, nil
 }

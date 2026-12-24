@@ -11,6 +11,10 @@ import (
 
 // startDrawdownMonitor 启动回撤监控
 func (at *AutoTrader) startDrawdownMonitor() {
+	at.startDrawdownMonitorContext(context.Background())
+}
+
+func (at *AutoTrader) startDrawdownMonitorContext(ctx context.Context) {
 	at.monitorWg.Go(func() {
 
 		ticker := time.NewTicker(1 * time.Minute) // 每分钟检查
@@ -21,8 +25,8 @@ func (at *AutoTrader) startDrawdownMonitor() {
 		for {
 			select {
 			case <-ticker.C:
-				at.checkPositionDrawdown()
-			case <-at.stopMonitorCh:
+				at.checkPositionDrawdownContext(ctx)
+			case <-ctx.Done():
 				logger.Info("⏹ 已停止仓位回撤监控")
 				return
 			}
@@ -32,8 +36,12 @@ func (at *AutoTrader) startDrawdownMonitor() {
 
 // checkPositionDrawdown 检查仓位回撤情况
 func (at *AutoTrader) checkPositionDrawdown() {
+	at.checkPositionDrawdownContext(context.Background())
+}
+
+func (at *AutoTrader) checkPositionDrawdownContext(ctx context.Context) {
 	// 获取当前仓位
-	positions, err := at.executionVenue().Positions(context.Background())
+	positions, err := at.executionVenue().Positions(ctx)
 	if err != nil {
 		logger.Infof("❌ 回撤监控：获取仓位失败：%v", err)
 		return
@@ -92,7 +100,7 @@ func (at *AutoTrader) checkPositionDrawdown() {
 				symbol, side, currentPnLPct, peakPnLPct, drawdownPct)
 
 			// 执行平仓
-			if err := at.emergencyClosePosition(symbol, side); err != nil {
+			if err := at.emergencyClosePositionContext(ctx, symbol, side); err != nil {
 				logger.Infof("❌ 回撤平仓失败（%s %s）：%v", symbol, side, err)
 			} else {
 				logger.Infof("✅ 回撤平仓成功：%s %s", symbol, side)
@@ -109,23 +117,28 @@ func (at *AutoTrader) checkPositionDrawdown() {
 
 // emergencyClosePosition 紧急平仓函数
 func (at *AutoTrader) emergencyClosePosition(symbol, side string) error {
-	switch side {
-	case "long":
-		order, err := at.trader.CloseLong(symbol, 0) // 0 = 全部平仓
-		if err != nil {
-			return err
-		}
-		logger.Infof("✅ 紧急平多成功，订单 ID：%v", order["orderId"])
-	case "short":
-		order, err := at.trader.CloseShort(symbol, 0) // 0 = 全部平仓
-		if err != nil {
-			return err
-		}
-		logger.Infof("✅ 紧急平空成功，订单 ID：%v", order["orderId"])
-	default:
-		return fmt.Errorf("unknown position direction: %s", side)
-	}
+	return at.emergencyClosePositionContext(context.Background(), symbol, side)
+}
 
+func (at *AutoTrader) emergencyClosePositionContext(ctx context.Context, symbol, side string) error {
+	positionSide, err := tradingdomain.ParsePositionSide(side)
+	if err != nil {
+		return fmt.Errorf("unknown position direction %q: %w", side, err)
+	}
+	key := tradingdomain.DeriveIdempotencyKey("emergency-close", at.id, symbol, side, fmt.Sprintf("%d", at.cycleNumber+1))
+	intent, err := tradingdomain.NewMarketCloseIntent(at.executionVenueName(), symbol, key.String(), positionSide, tradingdomain.ZeroQuantity())
+	if err != nil {
+		return err
+	}
+	report, err := at.submitOrder(ctx, intent)
+	if err != nil {
+		return err
+	}
+	if positionSide == tradingdomain.PositionLong {
+		logger.Infof("✅ 紧急平多成功，订单 ID：%s", report.VenueOrderID)
+	} else {
+		logger.Infof("✅ 紧急平空成功，订单 ID：%s", report.VenueOrderID)
+	}
 	return nil
 }
 

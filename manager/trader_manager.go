@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"nofx/logger"
@@ -94,12 +95,10 @@ func (tm *TraderManager) StartAll() {
 
 	logger.Info("🚀 正在启动所有交易员...")
 	for id, t := range tm.traders {
-		go func(traderID string, at *trader.AutoTrader) {
-			logger.Infof("%s ▶️ 正在启动交易员运行时", traderLogTag(traderID, at.GetName()))
-			if err := at.Run(); err != nil {
-				logger.Warnf("%s 运行时错误：%v", traderLogTag(traderID, at.GetName()), err)
-			}
-		}(id, t)
+		logger.Infof("%s ▶️ 正在启动交易员运行时", traderLogTag(id, t.GetName()))
+		if err := t.Start(context.Background()); err != nil {
+			logger.Warnf("%s 启动失败：%v", traderLogTag(id, t.GetName()), err)
+		}
 	}
 }
 
@@ -142,12 +141,10 @@ func (tm *TraderManager) AutoStartRunningTraders(st *store.Store) {
 	startedCount := 0
 	for id, t := range tm.traders {
 		if runningTraderIDs[id] {
-			go func(traderID string, at *trader.AutoTrader) {
-				logger.Infof("%s ▶️ 正在自动恢复交易员运行时", traderLogTag(traderID, at.GetName()))
-				if err := at.Run(); err != nil {
-					logger.Warnf("%s 运行时错误：%v", traderLogTag(traderID, at.GetName()), err)
-				}
-			}(id, t)
+			logger.Infof("%s ▶️ 正在自动恢复交易员运行时", traderLogTag(id, t.GetName()))
+			if err := t.Start(context.Background()); err != nil {
+				logger.Warnf("%s 启动失败：%v", traderLogTag(id, t.GetName()), err)
+			}
 			startedCount++
 		}
 	}
@@ -278,24 +275,11 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 
-			// 使用通道控制超时
-			accountChan := make(chan map[string]any, 1)
-			errorChan := make(chan error, 1)
-
-			go func() {
-				account, err := trader.GetAccountInfo()
-				if err != nil {
-					errorChan <- err
-				} else {
-					accountChan <- account
-				}
-			}()
-
 			status := trader.GetStatus()
+			account, accountErr := trader.GetAccountInfoContext(ctx)
 			var traderData map[string]any
-
-			select {
-			case account := <-accountChan:
+			switch {
+			case accountErr == nil:
 				// 成功获取账户信息
 				traderData = map[string]any{
 					"trader_id":              trader.GetID(),
@@ -310,9 +294,16 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 					"is_running":             status["is_running"],
 					"system_prompt_template": trader.GetSystemPromptTemplate(),
 				}
-			case err := <-errorChan:
+			case errors.Is(accountErr, context.DeadlineExceeded):
+				logger.Infof("⏰ 获取交易员 %s（%s/%s）的账户信息超时（10 秒）", trader.GetName(), trader.GetID(), trader.GetExchange())
+				traderData = map[string]any{
+					"trader_id": trader.GetID(), "trader_name": trader.GetName(), "ai_model": trader.GetAIModel(), "exchange": trader.GetExchange(),
+					"total_equity": 0.0, "total_pnl": 0.0, "total_pnl_pct": 0.0, "position_count": 0, "margin_used_pct": 0.0,
+					"is_running": status["is_running"], "system_prompt_template": trader.GetSystemPromptTemplate(), "error": "Request timeout",
+				}
+			default:
 				// 获取账户信息失败
-				logger.Infof("⚠️ 获取交易员 %s（%s/%s）的账户信息失败：%v", trader.GetName(), trader.GetID(), trader.GetExchange(), err)
+				logger.Infof("⚠️ 获取交易员 %s（%s/%s）的账户信息失败：%v", trader.GetName(), trader.GetID(), trader.GetExchange(), accountErr)
 				traderData = map[string]any{
 					"trader_id":              trader.GetID(),
 					"trader_name":            trader.GetName(),
@@ -326,23 +317,6 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 					"is_running":             status["is_running"],
 					"system_prompt_template": trader.GetSystemPromptTemplate(),
 					"error":                  "Failed to get account data",
-				}
-			case <-ctx.Done():
-				// Timeout
-				logger.Infof("⏰ 获取交易员 %s（%s/%s）的账户信息超时（10 秒）", trader.GetName(), trader.GetID(), trader.GetExchange())
-				traderData = map[string]any{
-					"trader_id":              trader.GetID(),
-					"trader_name":            trader.GetName(),
-					"ai_model":               trader.GetAIModel(),
-					"exchange":               trader.GetExchange(),
-					"total_equity":           0.0,
-					"total_pnl":              0.0,
-					"total_pnl_pct":          0.0,
-					"position_count":         0,
-					"margin_used_pct":        0.0,
-					"is_running":             status["is_running"],
-					"system_prompt_template": trader.GetSystemPromptTemplate(),
-					"error":                  "Request timeout",
 				}
 			}
 
@@ -762,16 +736,20 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 	// 如果交易员在停机前处于运行状态，则自动启动
 	if traderCfg.IsRunning {
 		logger.Infof("%s 🔄 正在自动启动交易员（停机前处于运行状态）...", traderLogTag(traderCfg.ID, traderCfg.Name))
-		go func(trader *trader.AutoTrader, traderName, traderID, userID string) {
-			if err := trader.Run(); err != nil {
-				logger.Warnf("%s 交易员因错误停止：%v", traderLogTag(traderID, traderName), err)
-				// 更新数据库以反映停止状态
-				if st != nil {
-					_ = st.Trader().UpdateStatus(userID, traderID, false)
+		exit, startErr := at.StartWithExit(context.Background())
+		if startErr != nil {
+			logger.Warnf("%s 自动启动失败：%v", traderLogTag(traderCfg.ID, traderCfg.Name), startErr)
+		} else {
+			go func(traderID, traderName, userID string) {
+				if err := <-exit; err != nil {
+					logger.Warnf("%s 交易员因错误停止：%v", traderLogTag(traderID, traderName), err)
+					if st != nil {
+						_ = st.Trader().UpdateStatus(userID, traderID, false)
+					}
 				}
-			}
-		}(at, traderCfg.Name, traderCfg.ID, traderCfg.UserID)
-		logger.Infof("%s ✅ 交易员自动启动成功", traderLogTag(traderCfg.ID, traderCfg.Name))
+			}(traderCfg.ID, traderCfg.Name, traderCfg.UserID)
+			logger.Infof("%s ✅ 交易员自动启动成功", traderLogTag(traderCfg.ID, traderCfg.Name))
+		}
 	}
 
 	return nil

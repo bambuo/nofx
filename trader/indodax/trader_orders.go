@@ -3,12 +3,14 @@ package indodax
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"net/url"
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"nofx/trader/types"
 	"strconv"
 	"strings"
+
+	"github.com/shopspring/decimal"
 )
 
 // OpenLong 开现货买单
@@ -239,11 +241,12 @@ func (t *IndodaxTrader) FormatQuantity(symbol string, quantity float64) (string,
 		precision = 8
 	}
 
-	// 向下舍入以避免超过余额
-	factor := math.Pow(10, float64(precision))
-	rounded := math.Floor(quantity*factor) / factor
-
-	return strconv.FormatFloat(rounded, 'f', precision, 64), nil
+	prec, err := tradingdomain.NewPrecisionFromDecimals(int32(precision))
+	if err != nil {
+		return "", err
+	}
+	value := decimal.NewFromFloat(quantity)
+	return prec.Format(prec.Align(value, tradingdomain.RoundDown)), nil
 }
 
 // GetOrderStatus 获取指定订单状态

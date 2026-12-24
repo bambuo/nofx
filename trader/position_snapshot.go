@@ -1,10 +1,13 @@
 package trader
 
 import (
+	"context"
 	"fmt"
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"nofx/market"
 	"nofx/store"
+	"strings"
 	"time"
 )
 
@@ -13,7 +16,7 @@ import (
 // 1. 从数据库删除所有旧的 OPEN 仓位
 // 2. 从交易所获取当前真实仓位
 // 3. 为每个真实仓位创建 "snapshot" 记录
-func CreatePositionSnapshot(traderID, exchangeID, exchangeType string, trader Trader, st *store.Store) error {
+func CreatePositionSnapshot(ctx context.Context, traderID, exchangeID, exchangeType string, venue tradingdomain.ExecutionVenue, st *store.Store) error {
 	logger.Infof("📸 正在为交易员 %s（%s）创建仓位快照...", traderID, exchangeType)
 
 	positionStore := st.Position()
@@ -27,7 +30,7 @@ func CreatePositionSnapshot(traderID, exchangeID, exchangeType string, trader Tr
 
 	// 步骤 2：从交易所获取当前仓位
 	logger.Infof("📡 正在从交易所获取当前仓位...")
-	positions, err := trader.GetPositions()
+	positions, err := venue.Positions(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to get positions from exchange: %w", err)
 	}
@@ -43,15 +46,12 @@ func CreatePositionSnapshot(traderID, exchangeID, exchangeType string, trader Tr
 	nowMs := time.Now().UnixMilli()
 	createdCount := 0
 
-	for _, posMap := range positions {
-		// 解析仓位数据
-		rawSymbol, _ := posMap["symbol"].(string)
-		symbol := market.Normalize(rawSymbol)
-		sideStr, _ := posMap["side"].(string)
-		positionAmt, _ := posMap["positionAmt"].(float64)
-		entryPrice, _ := posMap["entryPrice"].(float64)
-		markPrice, _ := posMap["markPrice"].(float64)
-		leverage, _ := posMap["leverage"].(float64)
+	for _, position := range positions {
+		symbol := market.Normalize(position.Instrument.Symbol)
+		positionAmt := position.Quantity.Decimal().InexactFloat64()
+		entryPrice := position.EntryPrice.Decimal().InexactFloat64()
+		markPrice := position.MarkPrice.Decimal().InexactFloat64()
+		leverage := position.Leverage
 
 		// 跳过数量为 0 的仓位
 		if positionAmt == 0 {
@@ -59,10 +59,7 @@ func CreatePositionSnapshot(traderID, exchangeID, exchangeType string, trader Tr
 		}
 
 		// 确定仓位方向
-		side := "LONG"
-		if sideStr == "short" {
-			side = "SHORT"
-		}
+		side := strings.ToUpper(position.Side.String())
 
 		// 使用当前标记价格作为入场价（近似）
 		// 如果 entryPrice 为 0，使用 markPrice
@@ -81,7 +78,7 @@ func CreatePositionSnapshot(traderID, exchangeID, exchangeType string, trader Tr
 			EntryPrice:         entryPrice,
 			EntryOrderID:       "snapshot", // 标记为快照
 			EntryTime:          nowMs,
-			Leverage:           int(leverage),
+			Leverage:           leverage,
 			Status:             "OPEN",
 			Source:             "snapshot", // 将 source 标记为 snapshot
 			CreatedAt:          nowMs,
@@ -94,7 +91,7 @@ func CreatePositionSnapshot(traderID, exchangeID, exchangeType string, trader Tr
 		}
 
 		logger.Infof("  ✅ 已创建快照：%s %s %.6f @ %.2f（杠杆：%dx）",
-			symbol, side, positionAmt, entryPrice, int(leverage))
+			symbol, side, positionAmt, entryPrice, leverage)
 		createdCount++
 	}
 

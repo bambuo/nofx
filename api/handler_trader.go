@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -477,16 +478,20 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 			return
 		} else if tempTrader != nil {
 			// 查询实际余额
-			balanceInfo, balanceErr := tempTrader.GetBalance()
+			account, balanceErr := tempTrader.AccountSnapshot(c.Request.Context())
 			if balanceErr != nil {
 				logger.Infof("⚠️ 查询交易所余额失败，初始余额使用用户输入：%v", balanceErr)
 			} else {
-				if extractedBalance, found := extractExchangeTotalEquity(balanceInfo); found {
+				extractedBalance := account.TotalEquity.InexactFloat64()
+				if extractedBalance <= 0 {
+					extractedBalance = account.WalletBalance.InexactFloat64() + account.UnrealizedPnL.InexactFloat64()
+				}
+				if extractedBalance > 0 {
 					actualBalance = extractedBalance
 					logger.Infof("✓ 已查询到交易所总净值：%.2f %s（用户输入：%.2f）",
 						actualBalance, accountAssetForExchange(exchangeCfg.ExchangeType), req.InitialBalance)
 				} else {
-					logger.Infof("⚠️ 无法从余额信息中提取总净值，balanceInfo=%v，初始余额使用用户输入", balanceInfo)
+					logger.Infof("⚠️ 无法从账户快照中提取总净值，account=%+v，初始余额使用用户输入", account)
 				}
 			}
 		}
@@ -716,12 +721,10 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 	// 如果交易员更新前正在运行，使用新配置重启
 	if wasRunning {
 		if reloadedTrader, getErr := s.traderManager.GetTrader(traderID); getErr == nil {
-			go func() {
-				logger.Infof("▶️ 正在使用新配置重启交易员 %s...", traderID)
-				if runErr := reloadedTrader.Run(); runErr != nil {
-					logger.Infof("❌ 交易员 %s 运行时错误：%v", traderID, runErr)
-				}
-			}()
+			logger.Infof("▶️ 正在使用新配置重启交易员 %s...", traderID)
+			if startErr := reloadedTrader.Start(context.Background()); startErr != nil {
+				logger.Infof("❌ 交易员 %s 启动失败：%v", traderID, startErr)
+			}
 		}
 	}
 
@@ -842,13 +845,12 @@ func (s *Server) handleStartTrader(c *gin.Context) {
 		return
 	}
 
-	// 启动交易员
-	go func() {
-		logger.Infof("▶️  正在启动交易员 %s（%s）", traderID, trader.GetName())
-		if err := trader.Run(); err != nil {
-			logger.Infof("❌ 交易员 %s 运行时错误：%v", trader.GetName(), err)
-		}
-	}()
+	// 先同步登记运行句柄，随后由 Start 启动后台循环，避免 stop 与启动竞态。
+	logger.Infof("▶️  正在启动交易员 %s（%s）", traderID, trader.GetName())
+	if err := trader.Start(context.Background()); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 
 	// 更新数据库中的运行状态
 	err = s.store.Trader().UpdateStatus(userID, traderID, true)

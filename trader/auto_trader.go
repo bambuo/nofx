@@ -1,6 +1,7 @@
 package trader
 
 import (
+	"context"
 	"fmt"
 	strategyDomain "nofx/domain/strategy"
 	tradingdomain "nofx/domain/trading"
@@ -150,7 +151,7 @@ type AutoTrader struct {
 	exchangeID            string // 交易所账户 UUID
 	showInCompetition     bool   // 是否在竞赛页面展示
 	config                AutoTraderConfig
-	trader                Trader // 使用 Trader 接口（支持多个平台）
+	client                *ExchangeClient
 	execution             tradingdomain.ExecutionVenue
 	mcpClient             mcp.AIClient
 	store                 *store.Store           // 数据存储（决策记录等）
@@ -169,9 +170,11 @@ type AutoTrader struct {
 	callCount             int          // AI 调用次数
 	openMu                sync.Mutex
 	pendingOpens          map[string]pendingOpen
-	positionFirstSeenTime map[string]int64   // 仓位首次出现时间（symbol_side -> 毫秒时间戳）
-	stopMonitorCh         chan struct{}      // 用于停止监控 goroutine
-	monitorWg             sync.WaitGroup     // 用于等待监控 goroutine 结束
+	positionFirstSeenTime map[string]int64 // 仓位首次出现时间（symbol_side -> 毫秒时间戳）
+	lifecycleMu           sync.Mutex
+	runCancel             context.CancelFunc
+	runDone               chan struct{}
+	monitorWg             sync.WaitGroup     // 等待回撤监控和订单同步循环退出
 	peakPnLCache          map[string]float64 // 峰值利润缓存（symbol -> 峰值盈亏百分比）
 	peakPnLCacheMutex     sync.RWMutex       // 缓存读写锁
 	lastBalanceSyncTime   time.Time          // 最近余额同步时间
@@ -247,7 +250,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	}
 
 	// 根据配置创建相应交易员
-	var trader Trader
+	var rawTrader LegacyTrader
 	var err error
 
 	// 记录持仓模式（通用）
@@ -260,31 +263,31 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	switch config.Exchange {
 	case "binance":
 		logger.Infof("🏦 [%s] 正在使用 Binance 期货交易", config.Name)
-		trader = binance.NewFuturesTrader(config.BinanceAPIKey, config.BinanceSecretKey, userID)
+		rawTrader = binance.NewFuturesTrader(config.BinanceAPIKey, config.BinanceSecretKey, userID)
 	case "bybit":
 		logger.Infof("🏦 [%s] 正在使用 Bybit 期货交易", config.Name)
-		trader = bybit.NewBybitTrader(config.BybitAPIKey, config.BybitSecretKey)
+		rawTrader = bybit.NewBybitTrader(config.BybitAPIKey, config.BybitSecretKey)
 	case "okx":
 		logger.Infof("🏦 [%s] 正在使用 OKX 期货交易", config.Name)
-		trader = okx.NewOKXTrader(config.OKXAPIKey, config.OKXSecretKey, config.OKXPassphrase)
+		rawTrader = okx.NewOKXTrader(config.OKXAPIKey, config.OKXSecretKey, config.OKXPassphrase)
 	case "bitget":
 		logger.Infof("🏦 [%s] 正在使用 Bitget 期货交易", config.Name)
-		trader = bitget.NewBitgetTrader(config.BitgetAPIKey, config.BitgetSecretKey, config.BitgetPassphrase)
+		rawTrader = bitget.NewBitgetTrader(config.BitgetAPIKey, config.BitgetSecretKey, config.BitgetPassphrase)
 	case "gate":
 		logger.Infof("🏦 [%s] 正在使用 Gate.io 期货交易", config.Name)
-		trader = gate.NewGateTrader(config.GateAPIKey, config.GateSecretKey)
+		rawTrader = gate.NewGateTrader(config.GateAPIKey, config.GateSecretKey)
 	case "kucoin":
 		logger.Infof("🏦 [%s] 正在使用 KuCoin 期货交易", config.Name)
-		trader = kucoin.NewKuCoinTrader(config.KuCoinAPIKey, config.KuCoinSecretKey, config.KuCoinPassphrase)
+		rawTrader = kucoin.NewKuCoinTrader(config.KuCoinAPIKey, config.KuCoinSecretKey, config.KuCoinPassphrase)
 	case "hyperliquid":
 		logger.Infof("🏦 [%s] 正在使用 Hyperliquid 交易", config.Name)
-		trader, err = hyperliquid.NewHyperliquidTrader(config.HyperliquidPrivateKey, config.HyperliquidWalletAddr, config.HyperliquidTestnet, config.HyperliquidUnifiedAcct)
+		rawTrader, err = hyperliquid.NewHyperliquidTrader(config.HyperliquidPrivateKey, config.HyperliquidWalletAddr, config.HyperliquidTestnet, config.HyperliquidUnifiedAcct)
 		if err != nil {
 			return nil, fmt.Errorf("failed to initialize Hyperliquid trader: %w", err)
 		}
 	case "aster":
 		logger.Infof("🏦 [%s] 正在使用 Aster 交易", config.Name)
-		trader, err = aster.NewAsterTrader(config.AsterUser, config.AsterSigner, config.AsterPrivateKey)
+		rawTrader, err = aster.NewAsterTrader(config.AsterUser, config.AsterSigner, config.AsterPrivateKey)
 		if err != nil {
 			return nil, fmt.Errorf("failed to initialize Aster trader: %w", err)
 		}
@@ -296,7 +299,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		}
 
 		// Lighter 仅支持主网（测试网已禁用）
-		trader, err = lighter.NewLighterTraderV2(
+		rawTrader, err = lighter.NewLighterTraderV2(
 			config.LighterWalletAddr,
 			config.LighterAPIKeyPrivateKey,
 			config.LighterAPIKeyIndex,
@@ -308,7 +311,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		logger.Infof("✓ LIGHTER 交易员初始化成功")
 	case "indodax":
 		logger.Infof("🏦 [%s] 正在使用 Indodax 现货交易", config.Name)
-		trader = indodax.NewIndodaxTrader(config.IndodaxAPIKey, config.IndodaxSecretKey)
+		rawTrader = indodax.NewIndodaxTrader(config.IndodaxAPIKey, config.IndodaxSecretKey)
 	default:
 		return nil, fmt.Errorf("unsupported trading platform: %s", config.Exchange)
 	}
@@ -316,18 +319,16 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	// 校验初始余额配置，为 0 时从交易所自动获取
 	if config.InitialBalance <= 0 {
 		logger.Infof("📊 [%s] 未设置初始余额，正在尝试从交易所获取当前余额...", config.Name)
-		account, err := trader.GetBalance()
+		account, err := newLegacyVenue(rawTrader, config.Exchange).AccountSnapshot(context.Background())
 		if err != nil {
 			return nil, fmt.Errorf("initial balance not set and unable to fetch balance from exchange: %w", err)
 		}
-		// 尝试多个余额字段名（不同交易所返回不同格式）
-		balanceKeys := []string{"total_equity", "totalWalletBalance", "wallet_balance", "totalEq", "balance"}
-		var foundBalance float64
-		for _, key := range balanceKeys {
-			if balance, ok := account[key].(float64); ok && balance > 0 {
-				foundBalance = balance
-				break
-			}
+		foundBalance := account.TotalEquity.InexactFloat64()
+		if foundBalance <= 0 {
+			foundBalance = account.WalletBalance.InexactFloat64()
+		}
+		if foundBalance <= 0 {
+			foundBalance = account.AvailableBalance.InexactFloat64()
 		}
 		if foundBalance > 0 {
 			config.InitialBalance = foundBalance
@@ -363,6 +364,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	}
 	logger.Infof("✓ [%s] 正在使用策略引擎（策略配置已加载）", config.Name)
 
+	client := NewExchangeClient(rawTrader, config.Exchange)
 	return &AutoTrader{
 		id:                    config.ID,
 		name:                  config.Name,
@@ -371,8 +373,8 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		exchangeID:            config.ExchangeID,
 		showInCompetition:     config.ShowInCompetition,
 		config:                config,
-		trader:                trader,
-		execution:             newLegacyVenue(trader, config.Exchange),
+		client:                client,
+		execution:             client,
 		mcpClient:             mcpClient,
 		store:                 st,
 		strategyEngine:        strategyEngine,
@@ -384,7 +386,6 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		callCount:             0,
 		isRunning:             false,
 		positionFirstSeenTime: make(map[string]int64),
-		stopMonitorCh:         make(chan struct{}),
 		monitorWg:             sync.WaitGroup{},
 		peakPnLCache:          make(map[string]float64),
 		peakPnLCacheMutex:     sync.RWMutex{},
@@ -427,101 +428,106 @@ func (at *AutoTrader) reloadStrategyConfigIfChanged() error {
 
 // Run 运行自动交易主循环
 func (at *AutoTrader) Run() error {
+	return at.RunContext(context.Background())
+}
+
+// RunContext 运行自动交易主循环。停止信号、父 context 取消、回撤监控和订单同步
+// 共享同一生命周期；返回前会等待全部后台循环退出，避免 Stop 返回后仍继续交易。
+func (at *AutoTrader) RunContext(parent context.Context) error {
+	ctx, cancel, runDone, err := at.beginRun(parent)
+	if err != nil {
+		return err
+	}
+	return at.runManaged(ctx, cancel, runDone)
+}
+
+// Start 同步登记运行实例后启动后台循环。调用返回后 Stop 立即具有可取消和可等待的句柄，
+// 消除了 go Run() 与 Stop() 并发时可能错过停止信号的竞态。
+func (at *AutoTrader) Start(parent context.Context) error {
+	_, err := at.StartWithExit(parent)
+	return err
+}
+
+// StartWithExit 返回运行结果通道，便于调用方在后台循环异常结束时同步持久化状态。
+func (at *AutoTrader) StartWithExit(parent context.Context) (<-chan error, error) {
+	ctx, cancel, runDone, err := at.beginRun(parent)
+	if err != nil {
+		return nil, err
+	}
+	result := make(chan error, 1)
+	go func() {
+		runErr := at.runManaged(ctx, cancel, runDone)
+		result <- runErr
+		close(result)
+		if runErr != nil && ctx.Err() == nil {
+			at.logErrorf("❌ 交易员运行时错误：%v", runErr)
+		}
+	}()
+	return result, nil
+}
+
+func (at *AutoTrader) beginRun(parent context.Context) (context.Context, context.CancelFunc, chan struct{}, error) {
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parent)
+	runDone := make(chan struct{})
+
+	at.lifecycleMu.Lock()
+	if at.runCancel != nil {
+		at.lifecycleMu.Unlock()
+		cancel()
+		return nil, nil, nil, fmt.Errorf("trader %s is already running", at.id)
+	}
+	at.runCancel = cancel
+	at.runDone = runDone
 	at.isRunningMutex.Lock()
 	at.isRunning = true
-	at.isRunningMutex.Unlock()
-
-	at.stopMonitorCh = make(chan struct{})
 	at.startTime = time.Now()
+	at.isRunningMutex.Unlock()
+	at.lifecycleMu.Unlock()
+	return ctx, cancel, runDone, nil
+}
+
+func (at *AutoTrader) runManaged(ctx context.Context, cancel context.CancelFunc, runDone chan struct{}) error {
+	defer func() {
+		cancel()
+		at.monitorWg.Wait()
+		at.isRunningMutex.Lock()
+		at.isRunning = false
+		at.isRunningMutex.Unlock()
+		at.lifecycleMu.Lock()
+		if at.runDone == runDone {
+			at.runCancel = nil
+			at.runDone = nil
+		}
+		at.lifecycleMu.Unlock()
+		close(runDone)
+	}()
 
 	logger.Info("🚀 AI 驱动的自动交易系统已启动")
 	at.logInfof("💰 初始余额：%.2f USDT", at.initialBalance)
 	at.logInfof("⚙️  扫描间隔：%v", at.config.ScanInterval)
 	logger.Info("🤖 AI 将自行决定杠杆、仓位规模、止损/止盈等全部交易参数。")
 
-	at.monitorWg.Add(1)
-	defer at.monitorWg.Done()
+	// 回撤监控观察同一 context，Stop/RunContext 返回前会等待它退出。
+	at.startDrawdownMonitorContext(ctx)
 
-	// 启动回撤监控
-	at.startDrawdownMonitor()
-
-	// 使用 Lighter 交易所时启动 Lighter 订单同步
-	if at.exchange == "lighter" {
-		if lighterTrader, ok := at.trader.(*lighter.LighterTraderV2); ok && at.store != nil {
-			lighterTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 已启用 Lighter 订单与仓位同步（每 30 秒）")
-		}
-	}
-
-	// 使用 Hyperliquid 交易所时启动 Hyperliquid 订单同步
-	if at.exchange == "hyperliquid" {
-		if hyperliquidTrader, ok := at.trader.(*hyperliquid.HyperliquidTrader); ok && at.store != nil {
-			hyperliquidTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 已启用 Hyperliquid 订单与仓位同步（每 30 秒）")
-		}
-	}
-
-	// 使用 Bybit 交易所时启动 Bybit 订单同步
-	if at.exchange == "bybit" {
-		if bybitTrader, ok := at.trader.(*bybit.BybitTrader); ok && at.store != nil {
-			bybitTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 已启用 Bybit 订单与仓位同步（每 30 秒）")
-		}
-	}
-
-	// 使用 OKX 交易所时启动 OKX 订单同步
-	if at.exchange == "okx" {
-		if okxTrader, ok := at.trader.(*okx.OKXTrader); ok && at.store != nil {
-			okxTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 已启用 OKX 订单与仓位同步（每 30 秒）")
-		}
-	}
-
-	// 使用 Bitget 交易所时启动 Bitget 订单同步
-	if at.exchange == "bitget" {
-		if bitgetTrader, ok := at.trader.(*bitget.BitgetTrader); ok && at.store != nil {
-			bitgetTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 已启用 Bitget 订单与仓位同步（每 30 秒）")
-		}
-	}
-
-	// 使用 Aster 交易所时启动 Aster 订单同步
-	if at.exchange == "aster" {
-		if asterTrader, ok := at.trader.(*aster.AsterTrader); ok && at.store != nil {
-			asterTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 已启用 Aster 订单与仓位同步（每 30 秒）")
-		}
-	}
-
-	// 使用 Binance 交易所时启动 Binance 订单同步
-	if at.exchange == "binance" {
-		if binanceTrader, ok := at.trader.(*binance.FuturesTrader); ok && at.store != nil {
-			binanceTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 已启用 Binance 订单与仓位同步（每 30 秒）")
-		}
-	}
-
-	// 使用 Gate 交易所时启动 Gate 订单同步
-	if at.exchange == "gate" {
-		if gateTrader, ok := at.trader.(*gate.GateTrader); ok && at.store != nil {
-			gateTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 已启用 Gate 订单与仓位同步（每 30 秒）")
-		}
-	}
-
-	// 使用 KuCoin 交易所时启动 KuCoin 订单同步
-	if at.exchange == "kucoin" {
-		if kucoinTrader, ok := at.trader.(*kucoin.KuCoinTrader); ok && at.store != nil {
-			kucoinTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 已启用 KuCoin 订单与仓位同步（每 30 秒）")
-		}
+	// 订单同步器同样由 WaitGroup 跟踪，Cancel 会中止在途同步并等待退出。
+	if at.client != nil && at.store != nil && at.client.SupportsOrderSync() {
+		at.monitorWg.Go(func() {
+			at.logInfof("🔄 已启用 %s 订单与仓位同步（每 30 秒）", at.exchange)
+			if err := at.client.RunOrderSync(ctx, at.id, at.exchangeID, at.exchange, at.store, 30*time.Second); err != nil && ctx.Err() == nil {
+				at.logErrorf("❌ 订单同步异常退出：%v", err)
+			}
+		})
 	}
 
 	// 检查是否为网格交易策略
 	isGridStrategy := at.IsGridStrategy()
 	if isGridStrategy {
 		at.logInfof("🔲 检测到网格交易策略，正在初始化网格...")
-		if err := at.InitializeGrid(); err != nil {
+		if err := at.initializeGridContext(ctx); err != nil {
 			at.logErrorf("❌ 初始化网格失败：%v", err)
 			return fmt.Errorf("grid initialization failed: %w", err)
 		}
@@ -530,59 +536,57 @@ func (at *AutoTrader) Run() error {
 	// 首次运行时立即执行
 	at.logInfof("▶️ 立即运行首个交易周期；下个周期将在 %v 后开始", at.config.ScanInterval)
 	if isGridStrategy {
-		if err := at.RunGridCycle(); err != nil {
+		if err := at.RunGridCycleContext(ctx); err != nil && ctx.Err() == nil {
 			at.logErrorf("❌ 网格执行失败：%v", err)
 		}
 	} else {
-		if err := at.runCycle(); err != nil {
+		if err := at.runCycleContext(ctx); err != nil && ctx.Err() == nil {
 			at.logErrorf("❌ 执行失败：%v", err)
 		}
+	}
+	if ctx.Err() != nil {
+		at.logInfof("⏹ 收到停止信号，退出自动交易主循环")
+		return nil
 	}
 
 	ticker := time.NewTicker(at.config.ScanInterval)
 	defer ticker.Stop()
 
 	for {
-		at.isRunningMutex.RLock()
-		running := at.isRunning
-		at.isRunningMutex.RUnlock()
-
-		if !running {
-			break
-		}
-
 		select {
 		case <-ticker.C:
 			if isGridStrategy {
-				if err := at.RunGridCycle(); err != nil {
+				if err := at.RunGridCycleContext(ctx); err != nil && ctx.Err() == nil {
 					at.logErrorf("❌ 网格执行失败：%v", err)
 				}
 			} else {
-				if err := at.runCycle(); err != nil {
+				if err := at.runCycleContext(ctx); err != nil && ctx.Err() == nil {
 					at.logErrorf("❌ 执行失败：%v", err)
 				}
 			}
-		case <-at.stopMonitorCh:
+		case <-ctx.Done():
 			at.logInfof("⏹ 收到停止信号，退出自动交易主循环")
 			return nil
 		}
 	}
-
-	return nil
 }
 
 // Stop 停止自动交易
 func (at *AutoTrader) Stop() {
-	at.isRunningMutex.Lock()
-	if !at.isRunning {
-		at.isRunningMutex.Unlock()
+	at.lifecycleMu.Lock()
+	cancel := at.runCancel
+	done := at.runDone
+	if cancel == nil || done == nil {
+		at.lifecycleMu.Unlock()
 		return
 	}
+	cancel()
+	at.isRunningMutex.Lock()
 	at.isRunning = false
 	at.isRunningMutex.Unlock()
+	at.lifecycleMu.Unlock()
 
-	close(at.stopMonitorCh) // 通知监控 goroutine 停止
-	at.monitorWg.Wait()     // 等待监控 goroutine 结束
+	<-done // 等待主循环、回撤监控和订单同步全部退出
 	logger.Info("⏹ 自动交易系统已停止")
 }
 
@@ -591,10 +595,9 @@ func (at *AutoTrader) GetID() string {
 	return at.id
 }
 
-// GetUnderlyingTrader 返回底层 Trader 接口实现
-// 供网格交易及其他需要直接访问交易所的组件使用
-func (at *AutoTrader) GetUnderlyingTrader() Trader {
-	return at.trader
+// GetExchangeClient 返回只暴露类型化端口和受管同步器的交易所客户端。
+func (at *AutoTrader) GetExchangeClient() *ExchangeClient {
+	return at.client
 }
 
 // GetName 获取交易员名称

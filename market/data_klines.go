@@ -16,6 +16,13 @@ import (
 
 // getKlinesFromCoinAnk 从 CoinAnk API 获取 K 线数据（替代 WSMonitorCli）
 func getKlinesFromCoinAnk(symbol, interval, exchange string, limit int) ([]Kline, error) {
+	return getKlinesFromCoinAnkContext(context.Background(), symbol, interval, exchange, limit)
+}
+
+func getKlinesFromCoinAnkContext(ctx context.Context, symbol, interval, exchange string, limit int) ([]Kline, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	// 将 interval 字符串映射到 coinank 枚举
 	var coinankInterval coinank_enum.Interval
 	switch interval {
@@ -74,7 +81,6 @@ func getKlinesFromCoinAnk(symbol, interval, exchange string, limit int) ([]Kline
 	}
 
 	// 调用 CoinAnk 免费/开放 API（无需身份验证）
-	ctx := context.Background()
 	ts := time.Now().UnixMilli()
 	// 使用 "To" 侧从当前时间向前查找（获取历史 K 线）
 	coinankKlines, err := coinank_api.Kline(ctx, symbol, coinankExchange, ts, coinank_enum.To, limit, coinankInterval)
@@ -114,6 +120,13 @@ func getKlinesFromCoinAnk(symbol, interval, exchange string, limit int) ([]Kline
 
 // getKlinesFromHyperliquid 从 Hyperliquid API 获取 xyz dex 资产的 K 线数据
 func getKlinesFromHyperliquid(symbol, interval string, limit int) ([]Kline, error) {
+	return getKlinesFromHyperliquidContext(context.Background(), symbol, interval, limit)
+}
+
+func getKlinesFromHyperliquidContext(ctx context.Context, symbol, interval string, limit int) ([]Kline, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	// 将 symbol 原样传给 GetCandles。它内部会调用 FormatCoinForAPI，
 	// 以正确处理 xyz: 前缀。此前在此处去掉前缀是一个
 	// 缺陷：如果基础 symbol（例如 "QNT"）不在硬编码的
@@ -123,7 +136,6 @@ func getKlinesFromHyperliquid(symbol, interval string, limit int) ([]Kline, erro
 	hlInterval := hyperliquid.MapTimeframe(interval)
 
 	client := hyperliquid.NewClient()
-	ctx := context.Background()
 	candles, err := client.GetCandles(ctx, symbol, hlInterval, limit)
 	if err != nil {
 		return nil, fmt.Errorf("Hyperliquid API error: %w", err)

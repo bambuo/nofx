@@ -1,6 +1,7 @@
 package kernel
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	tradingdomain "nofx/domain/trading"
@@ -37,13 +38,29 @@ var (
 // GetFullDecision 获取 AI 完整交易决策（批量分析所有币种和仓位）
 // 使用默认策略配置 —— 生产环境请使用带显式配置的 GetFullDecisionWithStrategy
 func GetFullDecision(ctx *Context, mcpClient mcp.AIClient) (*FullDecision, error) {
+	return GetFullDecisionContext(context.Background(), ctx, mcpClient)
+}
+
+func GetFullDecisionContext(requestCtx context.Context, ctx *Context, mcpClient mcp.AIClient) (*FullDecision, error) {
 	defaultConfig := store.GetDefaultStrategyConfig("en")
 	engine := NewStrategyEngine(&defaultConfig)
-	return GetFullDecisionWithStrategy(ctx, mcpClient, engine, "")
+	return GetFullDecisionWithStrategyContext(requestCtx, ctx, mcpClient, engine, "")
 }
 
 // GetFullDecisionWithStrategy 使用 StrategyEngine 获取 AI 决策（统一提示词生成）
 func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *StrategyEngine, variant string) (*FullDecision, error) {
+	return GetFullDecisionWithStrategyContext(context.Background(), ctx, mcpClient, engine, variant)
+}
+
+// GetFullDecisionWithStrategyContext 是可取消的 AI 决策入口。市场数据收集和模型请求
+// 都观察同一 context；交易员停止时会立即中止在途 HTTP 请求并等待周期退出。
+func GetFullDecisionWithStrategyContext(requestCtx context.Context, ctx *Context, mcpClient mcp.AIClient, engine *StrategyEngine, variant string) (*FullDecision, error) {
+	if requestCtx == nil {
+		requestCtx = context.Background()
+	}
+	if err := requestCtx.Err(); err != nil {
+		return nil, err
+	}
 	if ctx == nil {
 		return nil, fmt.Errorf("context is nil")
 	}
@@ -81,7 +98,7 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 
 	// 1. 使用策略配置获取市场数据
 	if len(ctx.MarketDataMap) == 0 {
-		if err := fetchMarketDataWithStrategy(ctx, engine); err != nil {
+		if err := fetchMarketDataWithStrategy(requestCtx, ctx, engine); err != nil {
 			return nil, fmt.Errorf("failed to fetch market data: %w", err)
 		}
 	}
@@ -96,7 +113,7 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 
 	// 4. 调用 AI API
 	aiCallStart := time.Now()
-	aiResponse, err := mcpClient.CallWithMessages(systemPrompt, userPrompt)
+	aiResponse, err := mcp.CallWithMessagesContext(requestCtx, mcpClient, systemPrompt, userPrompt)
 	aiCallDuration := time.Since(aiCallStart)
 	if err != nil {
 		return nil, fmt.Errorf("AI API call failed: %w", err)
@@ -129,7 +146,7 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 // ============================================================================
 
 // fetchMarketDataWithStrategy 使用策略配置获取市场数据（多个时间周期）
-func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
+func fetchMarketDataWithStrategy(requestCtx context.Context, ctx *Context, engine *StrategyEngine) error {
 	config := engine.GetConfig()
 	ctx.MarketDataMap = make(map[string]*market.Data)
 
@@ -159,7 +176,10 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 
 	// 1. 先获取持仓币种数据（必须获取）
 	for _, pos := range ctx.Positions {
-		data, err := market.GetWithTimeframes(pos.Symbol, timeframes, primaryTimeframe, klineCount)
+		if err := requestCtx.Err(); err != nil {
+			return err
+		}
+		data, err := market.GetWithTimeframesContext(requestCtx, pos.Symbol, timeframes, primaryTimeframe, klineCount)
 		if err != nil {
 			logger.Infof("⚠️  获取仓位 %s 的市场数据失败：%v", pos.Symbol, err)
 			continue
@@ -176,11 +196,14 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 	const minOIThresholdMillions = 15.0 // 最低未平仓合约价值 1500 万美元
 
 	for _, coin := range ctx.CandidateCoins {
+		if err := requestCtx.Err(); err != nil {
+			return err
+		}
 		if _, exists := ctx.MarketDataMap[coin.Symbol]; exists {
 			continue
 		}
 
-		data, err := market.GetWithTimeframes(coin.Symbol, timeframes, primaryTimeframe, klineCount)
+		data, err := market.GetWithTimeframesContext(requestCtx, coin.Symbol, timeframes, primaryTimeframe, klineCount)
 		if err != nil {
 			logger.Infof("⚠️  获取 %s 的市场数据失败：%v", coin.Symbol, err)
 			continue

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"time"
 )
 
@@ -25,4 +26,29 @@ type AIClient interface {
 	// 纯文本（LLMResponse.Content）或工具调用
 	// （LLMResponse.ToolCalls），但不会同时返回二者。
 	CallWithRequestFull(req *Request) (*LLMResponse, error)
+}
+
+// ContextAIClient 是支持请求级取消的 AI 客户端能力。保留 AIClient 的旧方法
+// 供既有调用者平滑迁移；交易运行时必须优先使用带 context 的入口。
+type ContextAIClient interface {
+	CallWithMessagesContext(ctx context.Context, systemPrompt, userPrompt string) (string, error)
+}
+
+// CallWithMessagesContext 调用支持取消的客户端；旧测试桩未实现该能力时，
+// 在调用前检查 context，并在返回后优先报告取消原因。
+func CallWithMessagesContext(ctx context.Context, client AIClient, systemPrompt, userPrompt string) (string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if contextual, ok := client.(ContextAIClient); ok {
+		return contextual.CallWithMessagesContext(ctx, systemPrompt, userPrompt)
+	}
+	result, err := client.CallWithMessages(systemPrompt, userPrompt)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return "", ctxErr
+	}
+	return result, err
 }

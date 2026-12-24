@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"fmt"
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	hlprovider "nofx/provider/hyperliquid"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/shopspring/decimal"
 	"github.com/sonirico/go-hyperliquid"
 )
 
@@ -207,11 +209,12 @@ func NewHyperliquidTrader(privateKeyHex string, walletAddr string, testnet bool,
 // FormatQuantity 按正确精度格式化数量
 func (t *HyperliquidTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
 	coin := convertSymbolToHyperliquid(symbol)
-	szDecimals := t.getSzDecimals(coin)
-
-	// 使用 szDecimals 格式化数量
-	formatStr := fmt.Sprintf("%%.%df", szDecimals)
-	return fmt.Sprintf(formatStr, quantity), nil
+	precision, err := tradingdomain.NewPrecisionFromDecimals(int32(t.getSzDecimals(coin)))
+	if err != nil {
+		return "", err
+	}
+	value := decimal.NewFromFloat(quantity)
+	return precision.Format(precision.Align(value, tradingdomain.RoundNearest)), nil
 }
 
 // getSzDecimals 获取币种的数量精度

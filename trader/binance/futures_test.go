@@ -307,7 +307,7 @@ func (s *BinanceFuturesTestSuite) Cleanup() {
 
 // TestFuturesTrader_InterfaceCompliance 测试接口合规性
 func TestFuturesTrader_InterfaceCompliance(t *testing.T) {
-	var _ types.Trader = (*FuturesTrader)(nil)
+	var _ types.LegacyTrader = (*FuturesTrader)(nil)
 }
 
 // TestFuturesTrader_CommonInterface 使用测试套件运行所有通用接口测试

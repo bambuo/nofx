@@ -1,10 +1,12 @@
 package trader
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	griddomain "nofx/domain/grid"
+	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 	"nofx/logger"
 	"nofx/market"
@@ -20,7 +22,8 @@ import (
 // GridState 保存网格交易的运行时状态
 type GridState struct {
 	mu               sync.RWMutex
-	entryFillVersion uint64 // 用于使跨越网格成交取得的仓位快照失效。
+	entryFillVersion uint64         // 用于使跨越网格成交取得的仓位快照失效。
+	closeAttempts    map[int]uint64 // 每个网格层级已确认失败的止损尝试次数，用于生成新幂等键。
 
 	exposureFloor       [2]float64 // 交易所反映成交前的最小多头/空头数量。
 	awaitingSnapshot    [2]bool
@@ -104,9 +107,13 @@ const (
 // checkBreakout 检测价格是否突破网格范围
 // 返回突破类型及超出边界的百分比
 func (at *AutoTrader) checkBreakout() (BreakoutType, float64) {
+	return at.checkBreakoutContext(context.Background())
+}
+
+func (at *AutoTrader) checkBreakoutContext(ctx context.Context) (BreakoutType, float64) {
 	gridConfig := at.config.StrategyConfig.GridConfig
 
-	currentPrice, err := at.trader.GetMarketPrice(gridConfig.Symbol)
+	currentPrice, err := at.marketPrice(ctx, gridConfig.Symbol)
 	if err != nil {
 		return BreakoutNone, 0
 	}
@@ -138,24 +145,24 @@ func (at *AutoTrader) checkBreakout() (BreakoutType, float64) {
 // checkMaxDrawdown 检查当前回撤是否超过允许上限
 // 返回：(exceeded bool, currentDrawdown float64)
 func (at *AutoTrader) checkMaxDrawdown() (bool, float64) {
+	return at.checkMaxDrawdownContext(context.Background())
+}
+
+func (at *AutoTrader) checkMaxDrawdownContext(ctx context.Context) (bool, float64) {
 	gridConfig := at.config.StrategyConfig.GridConfig
 	if gridConfig.MaxDrawdownPct <= 0 {
 		return false, 0
 	}
 
 	// 获取当前净值
-	balance, err := at.trader.GetBalance()
+	account, err := at.executionVenue().AccountSnapshot(ctx)
 	if err != nil {
 		return false, 0
 	}
 
-	currentEquity := 0.0
-	if equity, ok := balance["total_equity"].(float64); ok {
-		currentEquity = equity
-	} else if total, ok := balance["totalWalletBalance"].(float64); ok {
-		if unrealized, ok := balance["totalUnrealizedProfit"].(float64); ok {
-			currentEquity = total + unrealized
-		}
+	currentEquity := account.TotalEquity.InexactFloat64()
+	if currentEquity <= 0 {
+		currentEquity = account.WalletBalance.InexactFloat64() + account.UnrealizedPnL.InexactFloat64()
 	}
 
 	if currentEquity <= 0 {
@@ -225,17 +232,25 @@ func (at *AutoTrader) updateDailyPnL(realizedPnL float64) {
 
 // emergencyExit 平掉所有仓位并撤销所有订单
 func (at *AutoTrader) emergencyExit(reason string) error {
+	return at.emergencyExitContext(context.Background(), reason)
+}
+
+func (at *AutoTrader) emergencyExitContext(ctx context.Context, reason string) error {
 	logger.Errorf("[Grid] 紧急退出：%s", reason)
 	at.gridState.mu.Lock()
 	at.gridState.IsPaused = true
 	at.gridState.mu.Unlock()
-	cancelErr := at.cancelAllGridOrders()
-	closeErr := at.closeAllPositions()
+	cancelErr := at.cancelAllGridOrdersContext(ctx)
+	closeErr := at.closeAllPositionsContext(ctx)
 	return errors.Join(cancelErr, closeErr)
 }
 
 // handleBreakout 处理价格突破网格范围
 func (at *AutoTrader) handleBreakout(breakoutType BreakoutType, breakoutPct float64) error {
+	return at.handleBreakoutContext(context.Background(), breakoutType, breakoutPct)
+}
+
+func (at *AutoTrader) handleBreakoutContext(ctx context.Context, breakoutType BreakoutType, breakoutPct float64) error {
 	logger.Warnf("[Grid] 检测到突破：%s，超出边界 %.2f%%", breakoutType, breakoutPct)
 
 	// 如果突破超过 2%，暂停网格并撤销订单
@@ -243,7 +258,7 @@ func (at *AutoTrader) handleBreakout(breakoutType BreakoutType, breakoutPct floa
 		logger.Warnf("[Grid] 突破幅度较大（%.2f%%），暂停网格并撤销订单", breakoutPct)
 
 		// 撤销所有挂单以防进一步亏损
-		if err := at.cancelAllGridOrders(); err != nil {
+		if err := at.cancelAllGridOrdersContext(ctx); err != nil {
 			logger.Errorf("[Grid] 突破后撤销订单失败：%v", err)
 		}
 
@@ -270,6 +285,10 @@ func (at *AutoTrader) handleBreakout(breakoutType BreakoutType, breakoutPct floa
 
 // InitializeGrid 初始化网格状态并计算价位
 func (at *AutoTrader) InitializeGrid() error {
+	return at.initializeGridContext(context.Background())
+}
+
+func (at *AutoTrader) initializeGridContext(ctx context.Context) error {
 	if at.config.StrategyConfig == nil || at.config.StrategyConfig.GridConfig == nil {
 		return fmt.Errorf("grid configuration not found")
 	}
@@ -278,7 +297,7 @@ func (at *AutoTrader) InitializeGrid() error {
 	at.gridState = NewGridState(gridConfig)
 
 	// 获取当前市场价格
-	price, err := at.trader.GetMarketPrice(gridConfig.Symbol)
+	price, err := at.marketPrice(ctx, gridConfig.Symbol)
 	if err != nil {
 		return fmt.Errorf("failed to get market price: %w", err)
 	}
@@ -286,7 +305,7 @@ func (at *AutoTrader) InitializeGrid() error {
 	// 计算网格边界
 	if gridConfig.UseATRBounds {
 		// 获取用于计算边界的 ATR
-		mktData, err := market.GetWithTimeframes(gridConfig.Symbol, []string{"4h"}, "4h", 20)
+		mktData, err := market.GetWithTimeframesContext(ctx, gridConfig.Symbol, []string{"4h"}, "4h", 20)
 		if err != nil {
 			logger.Warnf("获取 ATR 市场数据失败：%v，使用默认边界", err)
 			at.calculateDefaultBounds(price, gridConfig)
@@ -308,18 +327,22 @@ func (at *AutoTrader) InitializeGrid() error {
 	at.gridState.IsInitialized = true
 
 	// 保持网格订单与交易员配置的全仓/逐仓模式一致。
-	if err := at.trader.SetMarginMode(gridConfig.Symbol, at.config.IsCrossMargin); err != nil {
+	instrument, err := tradingdomain.NewInstrumentID(at.executionVenueName(), gridConfig.Symbol)
+	if err != nil {
+		return err
+	}
+	marginMode := tradingdomain.MarginIsolated
+	if at.config.IsCrossMargin {
+		marginMode = tradingdomain.MarginCross
+	}
+	if err := at.executionVenue().SetMarginMode(ctx, instrument, marginMode); err != nil {
 		logger.Warnf("[Grid] 为 %s 设置保证金模式失败：%v", gridConfig.Symbol, err)
 	} else {
-		marginMode := "cross"
-		if !at.config.IsCrossMargin {
-			marginMode = "isolated"
-		}
 		logger.Infof("[Grid] 保证金模式已设为 %s（标的：%s）", marginMode, gridConfig.Symbol)
 	}
 
 	// 关键：交易前在交易所设置杠杆
-	if err := at.trader.SetLeverage(gridConfig.Symbol, gridConfig.Leverage); err != nil {
+	if err := at.executionVenue().SetLeverage(ctx, instrument, gridConfig.Leverage); err != nil {
 		logger.Warnf("[Grid] 在交易所设置 %dx 杠杆失败：%v", gridConfig.Leverage, err)
 		// 非致命 —— 使用默认杠杆继续
 	} else {
@@ -334,10 +357,19 @@ func (at *AutoTrader) InitializeGrid() error {
 
 // RunGridCycle 执行一次网格交易周期
 func (at *AutoTrader) RunGridCycle() error {
-	return at.runGridCycle(at.runGridDecisionPhase)
+	return at.RunGridCycleContext(context.Background())
 }
 
+func (at *AutoTrader) RunGridCycleContext(ctx context.Context) error {
+	return at.runGridCycleContext(ctx, at.runGridDecisionPhase)
+}
+
+// runGridCycle 保留给已有内部测试的同步调用形式。
 func (at *AutoTrader) runGridCycle(decide func() error) error {
+	return at.runGridCycleContext(context.Background(), func(context.Context) error { return decide() })
+}
+
+func (at *AutoTrader) runGridCycleContext(ctx context.Context, decide func(context.Context) error) error {
 	// 检查交易员是否已停止（提前退出，防止调用 Stop() 后仍交易）
 	at.isRunningMutex.RLock()
 	running := at.isRunning
@@ -348,26 +380,26 @@ func (at *AutoTrader) runGridCycle(decide func() error) error {
 	}
 
 	if at.gridState == nil || !at.gridState.IsInitialized {
-		if err := at.InitializeGrid(); err != nil {
+		if err := at.initializeGridContext(ctx); err != nil {
 			return fmt.Errorf("failed to initialize grid: %w", err)
 		}
 	}
 
 	// 即使暂停或模型离线，也要对账并保护风险敞口。
-	at.syncGridState()
+	at.syncGridStateContext(ctx)
 
 	// 关键：执行任何交易前检查突破
-	breakoutType, breakoutPct := at.checkBreakout()
+	breakoutType, breakoutPct := at.checkBreakoutContext(ctx)
 	if breakoutType != BreakoutNone {
-		if err := at.handleBreakout(breakoutType, breakoutPct); err != nil {
+		if err := at.handleBreakoutContext(ctx, breakoutType, breakoutPct); err != nil {
 			return err // 因突破而暂停网格
 		}
 	}
 
 	// 关键：检查最大回撤
-	exceeded, drawdown := at.checkMaxDrawdown()
+	exceeded, drawdown := at.checkMaxDrawdownContext(ctx)
 	if exceeded {
-		return at.emergencyExit(fmt.Sprintf("max drawdown exceeded: %.2f%%", drawdown))
+		return at.emergencyExitContext(ctx, fmt.Sprintf("max drawdown exceeded: %.2f%%", drawdown))
 	}
 
 	// 关键：检查当日亏损限额
@@ -380,17 +412,17 @@ func (at *AutoTrader) runGridCycle(decide func() error) error {
 		return fmt.Errorf("daily loss limit exceeded: %.2f%%", dailyLossPct)
 	}
 
-	return decide()
+	return decide(ctx)
 }
 
-func (at *AutoTrader) runGridDecisionPhase() error {
+func (at *AutoTrader) runGridDecisionPhase(ctx context.Context) error {
 	// 检查多周期箱体突破
-	if err := at.checkBoxBreakout(); err != nil {
+	if err := at.checkBoxBreakout(ctx); err != nil {
 		logger.Infof("箱体突破检查出错：%v", err)
 	}
 
 	// 检查假突破恢复
-	if err := at.checkFalseBreakoutRecovery(); err != nil {
+	if err := at.checkFalseBreakoutRecovery(ctx); err != nil {
 		logger.Infof("假突破恢复检查出错：%v", err)
 	}
 
@@ -410,13 +442,13 @@ func (at *AutoTrader) runGridDecisionPhase() error {
 	}
 
 	// 构建网格上下文
-	gridCtx, err := at.buildGridContext()
+	gridCtx, err := at.buildGridContext(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to build grid context: %w", err)
 	}
 
 	// 获取 AI 决策
-	decision, err := kernel.GetGridDecisions(gridCtx, at.mcpClient, gridConfig, lang)
+	decision, err := kernel.GetGridDecisionsContext(ctx, gridCtx, at.mcpClient, gridConfig, lang)
 	if err != nil {
 		return fmt.Errorf("failed to get grid decisions: %w", err)
 	}
@@ -441,14 +473,14 @@ func (at *AutoTrader) runGridDecisionPhase() error {
 			break
 		}
 
-		if err := at.executeGridDecision(&d); err != nil {
+		if err := at.executeGridDecisionContext(ctx, &d); err != nil {
 			logger.Warnf("[Grid] 执行决策 %s 失败：%v", d.Action, err)
 		}
 	}
 
 	// 包含模型运行期间收到的成交。
-	at.syncGridState()
-	at.autoAdjustGrid()
+	at.syncGridStateContext(ctx)
+	at.autoAdjustGridContext(ctx)
 
 	// 保存决策记录
 	at.saveGridDecisionRecord(decision)
@@ -457,11 +489,11 @@ func (at *AutoTrader) runGridDecisionPhase() error {
 }
 
 // buildGridContext 构建 AI 网格决策上下文
-func (at *AutoTrader) buildGridContext() (*kernel.GridContext, error) {
+func (at *AutoTrader) buildGridContext(requestCtx context.Context) (*kernel.GridContext, error) {
 	gridConfig := at.config.StrategyConfig.GridConfig
 
 	// 获取市场数据
-	mktData, err := market.GetWithTimeframes(gridConfig.Symbol, []string{"5m", "4h"}, "5m", 50)
+	mktData, err := market.GetWithTimeframesContext(requestCtx, gridConfig.Symbol, []string{"5m", "4h"}, "5m", 50)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get market data: %w", err)
 	}
@@ -493,27 +525,23 @@ func (at *AutoTrader) buildGridContext() (*kernel.GridContext, error) {
 	at.gridState.mu.RUnlock()
 
 	// 获取账户信息
-	balance, err := at.trader.GetBalance()
+	account, err := at.executionVenue().AccountSnapshot(requestCtx)
 	if err == nil {
-		if equity, ok := balance["total_equity"].(float64); ok {
-			ctx.TotalEquity = equity
-		}
-		if available, ok := balance["availableBalance"].(float64); ok {
-			ctx.AvailableBalance = available
-		}
-		if unrealized, ok := balance["totalUnrealizedProfit"].(float64); ok {
-			ctx.UnrealizedPnL = unrealized
-		}
+		ctx.TotalEquity = account.TotalEquity.InexactFloat64()
+		ctx.AvailableBalance = account.AvailableBalance.InexactFloat64()
+		ctx.UnrealizedPnL = account.UnrealizedPnL.InexactFloat64()
 	}
 
 	// 获取当前仓位
-	positions, err := at.trader.GetPositions()
+	positions, err := at.executionVenue().Positions(requestCtx)
 	if err == nil {
 		for _, pos := range positions {
-			if sym, ok := pos["symbol"].(string); ok && sym == gridConfig.Symbol {
-				if size, ok := pos["positionAmt"].(float64); ok {
-					ctx.CurrentPosition = size
+			if sameTradingSymbol(pos.Instrument.Symbol, gridConfig.Symbol) {
+				size := pos.Quantity.Decimal().InexactFloat64()
+				if pos.Side == tradingdomain.PositionShort {
+					size = -size
 				}
+				ctx.CurrentPosition = size
 			}
 		}
 	}
@@ -523,6 +551,10 @@ func (at *AutoTrader) buildGridContext() (*kernel.GridContext, error) {
 
 // executeGridDecision 执行单个网格决策
 func (at *AutoTrader) executeGridDecision(d *kernel.Decision) error {
+	return at.executeGridDecisionContext(context.Background(), d)
+}
+
+func (at *AutoTrader) executeGridDecisionContext(ctx context.Context, d *kernel.Decision) error {
 	switch d.Action {
 	case "place_buy_limit":
 		return at.placeGridLimitOrder(d, "BUY")
@@ -543,11 +575,9 @@ func (at *AutoTrader) executeGridDecision(d *kernel.Decision) error {
 		return nil
 	// 支持用于平仓的标准动作
 	case "close_long":
-		_, err := at.trader.CloseLong(d.Symbol, d.Quantity)
-		return err
+		return at.submitGridClose(ctx, d.Symbol, "long", d.Quantity)
 	case "close_short":
-		_, err := at.trader.CloseShort(d.Symbol, d.Quantity)
-		return err
+		return at.submitGridClose(ctx, d.Symbol, "short", d.Quantity)
 	default:
 		logger.Warnf("[Grid] 未知动作：%s", d.Action)
 		return nil

@@ -449,6 +449,16 @@ func (t *LighterTraderV2) GetClosedPnL(startTime time.Time, limit int) ([]trader
 
 // GetTrades 从 Lighter 获取成交历史
 func (t *LighterTraderV2) GetTrades(startTime time.Time, limit int) ([]tradertypes.TradeRecord, error) {
+	return t.GetTradesContext(context.Background(), startTime, limit)
+}
+
+func (t *LighterTraderV2) GetTradesContext(ctx context.Context, startTime time.Time, limit int) ([]tradertypes.TradeRecord, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	// 确保已有账户索引
 	if t.accountIndex == 0 {
 		if err := t.initializeAccount(); err != nil {
@@ -473,7 +483,7 @@ func (t *LighterTraderV2) GetTrades(startTime time.Time, limit int) ([]tradertyp
 
 	logger.Infof("🔍 正在调用 Lighter GetTrades API：%s", endpoint[:min(len(endpoint), 150)]+"...")
 
-	req, err := http.NewRequest("GET", endpoint, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", endpoint, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}

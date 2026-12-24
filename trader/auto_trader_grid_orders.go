@@ -1,6 +1,7 @@
 package trader
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -9,7 +10,6 @@ import (
 	"nofx/kernel"
 	"nofx/logger"
 	"strings"
-	"time"
 
 	"github.com/shopspring/decimal"
 )
@@ -36,34 +36,25 @@ func sameTradingSymbol(a, b string) bool {
 	return x != "" && x == y && (q == r || q == "" || r == "")
 }
 
-func (at *AutoTrader) freshPositions() ([]map[string]any, error) {
-	if reader, ok := at.trader.(interface {
-		GetFreshPositions() ([]map[string]any, error)
-	}); ok {
-		return reader.GetFreshPositions()
-	}
-	return at.trader.GetPositions()
+func (at *AutoTrader) freshPositions() ([]tradingdomain.PositionSnapshot, error) {
+	return at.executionVenue().Positions(context.Background())
 }
 
-func (at *AutoTrader) gridPositions(symbol string) ([]map[string]any, error) {
-	positions, err := at.freshPositions()
+func (at *AutoTrader) gridPositionsContext(ctx context.Context, symbol string) ([]tradingdomain.PositionSnapshot, error) {
+	positions, err := at.executionVenue().Positions(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("query grid positions: %w", err)
 	}
-	var matched []map[string]any
+	matched := make([]tradingdomain.PositionSnapshot, 0, len(positions))
 	for _, pos := range positions {
-		sym, _ := pos["symbol"].(string)
+		sym := pos.Instrument.Symbol
 		if strings.TrimSpace(sym) == "" {
 			return nil, errors.New("missing position symbol")
 		}
 		if !sameTradingSymbol(sym, symbol) {
 			continue
 		}
-		size, err := SafeFloat64(pos, "positionAmt")
-		if err != nil || math.IsNaN(size) || math.IsInf(size, 0) {
-			return nil, fmt.Errorf("invalid position amount for %s", sym)
-		}
-		if size != 0 {
+		if !pos.Quantity.IsZero() {
 			matched = append(matched, pos)
 		}
 	}
@@ -78,25 +69,21 @@ func exposureSide(side griddomain.Side) int {
 }
 
 // 比较数量而非名义价值：价格变化不是成交证据。
-func (at *AutoTrader) gridExposure(symbol string) (sizes [2]float64, mark float64, err error) {
-	positions, err := at.gridPositions(symbol)
+func (at *AutoTrader) gridExposureContext(ctx context.Context, symbol string) (sizes [2]float64, mark float64, err error) {
+	positions, err := at.gridPositionsContext(ctx, symbol)
 	if err != nil {
 		return sizes, 0, err
 	}
 	for _, pos := range positions {
-		size, _ := SafeFloat64(pos, "positionAmt")
-		price, e := SafeFloat64(pos, "markPrice")
-		if e != nil || price <= 0 {
-			price, e = SafeFloat64(pos, "entryPrice")
+		size := pos.Quantity.Decimal().InexactFloat64()
+		price := pos.MarkPrice.Decimal().InexactFloat64()
+		if price <= 0 {
+			price = pos.EntryPrice.Decimal().InexactFloat64()
 		}
-		if e != nil || !(price > 0) || math.IsInf(price, 0) {
+		if !(price > 0) || math.IsInf(price, 0) || math.IsNaN(price) {
 			return sizes, 0, fmt.Errorf("invalid position price for %s", symbol)
 		}
-		side, _ := pos["side"].(string)
-		if size < 0 && (side == "" || strings.EqualFold(side, "both")) {
-			side = "short"
-		}
-		sizes[exposureSide(griddomain.ParseSide(side))] += math.Abs(size)
+		sizes[exposureSide(griddomain.ParseSide(pos.Side.String()))] += math.Abs(size)
 		mark = max(mark, price)
 	}
 	return sizes, mark, nil
@@ -144,6 +131,10 @@ func (g *GridState) pendingValueLocked() float64 {
 }
 
 func (at *AutoTrader) reserveGridBudget(d *kernel.Decision, quantity float64) error {
+	return at.reserveGridBudgetContext(context.Background(), d, quantity)
+}
+
+func (at *AutoTrader) reserveGridBudgetContext(ctx context.Context, d *kernel.Decision, quantity float64) error {
 	cfg := at.config.StrategyConfig.GridConfig
 	if !sameTradingSymbol(cfg.Symbol, d.Symbol) || !(quantity > 0) || !(d.Price > 0) || math.IsInf(quantity*d.Price, 0) {
 		return errors.New("invalid grid order symbol, quantity or price")
@@ -152,7 +143,7 @@ func (at *AutoTrader) reserveGridBudget(d *kernel.Decision, quantity float64) er
 	g.mu.RLock()
 	version := g.entryFillVersion
 	g.mu.RUnlock()
-	sizes, mark, err := at.gridExposure(cfg.Symbol)
+	sizes, mark, err := at.gridExposureContext(ctx, cfg.Symbol)
 	if err != nil {
 		return err
 	}
@@ -175,6 +166,10 @@ func (at *AutoTrader) reserveGridBudget(d *kernel.Decision, quantity float64) er
 
 // placeGridLimitOrder 为网格交易下限价单
 func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error {
+	return at.placeGridLimitOrderContext(context.Background(), d, side)
+}
+
+func (at *AutoTrader) placeGridLimitOrderContext(ctx context.Context, d *kernel.Decision, side string) error {
 	g := at.gridState
 	g.mu.Lock()
 	if d.LevelIndex < 0 || d.LevelIndex >= len(g.Levels) {
@@ -207,13 +202,6 @@ func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error
 			g.Levels[d.LevelIndex] = previous
 		}
 	}()
-
-	// 检查交易员是否支持 GridTrader 接口
-	gridTrader, ok := at.trader.(GridTrader)
-	if !ok {
-		// 回退到适配器
-		gridTrader = NewGridTraderAdapter(at.trader)
-	}
 
 	gridConfig := at.config.StrategyConfig.GridConfig
 
@@ -255,42 +243,53 @@ func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error
 		}
 	}
 
-	if err := at.reserveGridBudget(d, quantity); err != nil {
+	if err := at.reserveGridBudgetContext(ctx, d, quantity); err != nil {
 		return err
 	}
 
-	req := &LimitOrderRequest{
-		Symbol:     d.Symbol,
-		Side:       side,
-		Price:      d.Price,
-		Quantity:   quantity, // 使用已校验/限制后的数量
-		Leverage:   gridConfig.Leverage,
-		PostOnly:   gridConfig.UseMakerOnly,
-		ReduceOnly: false,
-		ClientID:   fmt.Sprintf("grid-%d-%d", d.LevelIndex, time.Now().UnixNano()%1000000),
+	instrument, err := at.instrument(d.Symbol)
+	if err != nil {
+		return err
 	}
-
-	result, err := gridTrader.PlaceLimitOrder(req)
-	uncertain := result != nil && result.Status == "PENDING_CONFIRMATION" && result.ClientOrderIndex > 0
+	quantityValue, err := tradingdomain.NewQuantity(decimal.NewFromFloat(quantity))
+	if err != nil {
+		return err
+	}
+	priceValue, err := tradingdomain.NewPrice(decimal.NewFromFloat(d.Price))
+	if err != nil {
+		return err
+	}
+	orderSide := tradingdomain.OrderBuy
+	positionSide := tradingdomain.PositionLong
+	if strings.EqualFold(side, "SELL") {
+		orderSide = tradingdomain.OrderSell
+		positionSide = tradingdomain.PositionShort
+	}
+	key := tradingdomain.DeriveIdempotencyKey("grid", at.id, d.Symbol, strings.ToUpper(side), fmt.Sprintf("%d", d.LevelIndex), fmt.Sprintf("%d", at.cycleNumber+1), fmt.Sprintf("%.12g", d.Price))
+	intent := tradingdomain.OrderIntent{
+		ClientOrderID: key, Instrument: instrument, Effect: tradingdomain.EffectOpen,
+		PositionSide: positionSide, Side: orderSide, Type: tradingdomain.OrderTypeLimit,
+		TimeInForce: tradingdomain.TimeInForceGTC, Quantity: quantityValue,
+		Leverage: gridConfig.Leverage, Price: priceValue, PostOnly: gridConfig.UseMakerOnly,
+	}
+	report, err := at.submitOrder(ctx, intent)
+	uncertain := err != nil && report.State == tradingdomain.OrderPendingConfirmation && report.ClientOrderIndex > 0
 	if err != nil && !uncertain {
 		return fmt.Errorf("failed to place limit order: %w", err)
 	}
-	if result == nil {
-		return fmt.Errorf("missing limit order result")
-	}
-	if result.Quantity <= 0 || math.IsNaN(result.Quantity) || math.IsInf(result.Quantity, 0) {
-		result.Quantity = quantity
+	if report.RequestedQuantity.IsZero() {
+		report.RequestedQuantity = quantityValue
 	}
 	g.mu.Lock()
 	reserved = false
 	level := &g.Levels[d.LevelIndex]
-	if result.Price > 0 {
-		level.OrderPrice = result.Price
+	if report.LimitPrice.IsPositive() {
+		level.OrderPrice = report.LimitPrice.Decimal().InexactFloat64()
 	}
 	level.Side = griddomain.ParseSide(side)
-	level.OrderID = result.OrderID
-	level.ClientOrderIndex = result.ClientOrderIndex
-	level.OrderQuantity = result.Quantity
+	level.OrderID = report.VenueOrderID
+	level.ClientOrderIndex = report.ClientOrderIndex
+	level.OrderQuantity = report.RequestedQuantity.Decimal().InexactFloat64()
 	level.PositionSize = 0
 	level.PositionEntry = 0
 	if uncertain {
@@ -305,41 +304,63 @@ func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error
 	if g.OrderBook == nil {
 		g.OrderBook = make(map[string]int)
 	}
-	g.OrderBook[result.OrderID] = d.LevelIndex
-	g.applyGridFill(level, result)
+	g.OrderBook[report.VenueOrderID] = d.LevelIndex
+	g.applyGridFill(level, &report)
 	g.mu.Unlock()
-	logger.Infof("[Grid] %s %s 数量=%.8f，层级=%d，订单=%s，状态=%s", side, d.Symbol, result.Quantity, d.LevelIndex, result.OrderID, result.Status)
+	logger.Infof("[Grid] %s %s 数量=%.8f，层级=%d，订单=%s，状态=%s", side, d.Symbol, level.OrderQuantity, d.LevelIndex, report.VenueOrderID, report.State)
 	return nil
 }
 
 // cancelGridOrder 撤销指定网格订单
 func (at *AutoTrader) cancelGridOrder(d *kernel.Decision) error {
-	gridTrader, ok := at.trader.(GridTrader)
-	if !ok {
-		gridTrader = NewGridTraderAdapter(at.trader)
-	}
+	return at.cancelGridOrderContext(context.Background(), d)
+}
 
-	if err := gridTrader.CancelOrder(d.Symbol, d.OrderID); err != nil {
+func (at *AutoTrader) cancelGridOrderContext(ctx context.Context, d *kernel.Decision) error {
+	instrument, err := at.instrument(d.Symbol)
+	if err != nil {
+		return err
+	}
+	request, err := tradingdomain.NewCancelOrderRequest(tradingdomain.CancelSingle, instrument, d.OrderID)
+	if err != nil {
+		return err
+	}
+	if err := at.executionVenue().CancelOrders(ctx, request); err != nil {
 		return fmt.Errorf("failed to cancel order: %w", err)
 	}
 
-	return at.refreshGridOrders(d.OrderID, true)
+	return at.refreshGridOrdersContext(ctx, d.OrderID, true)
 }
 
 // cancelAllGridOrders 撤销所有网格订单
 func (at *AutoTrader) cancelAllGridOrders() error {
-	gridConfig := at.config.StrategyConfig.GridConfig
+	return at.cancelAllGridOrdersContext(context.Background())
+}
 
-	if err := at.trader.CancelAllOrders(gridConfig.Symbol); err != nil {
+func (at *AutoTrader) cancelAllGridOrdersContext(ctx context.Context) error {
+	gridConfig := at.config.StrategyConfig.GridConfig
+	instrument, err := at.instrument(gridConfig.Symbol)
+	if err != nil {
+		return err
+	}
+	request, err := tradingdomain.NewCancelOrderRequest(tradingdomain.CancelAll, instrument, "")
+	if err != nil {
+		return err
+	}
+	if err := at.executionVenue().CancelOrders(ctx, request); err != nil {
 		return fmt.Errorf("failed to cancel all orders: %w", err)
 	}
 
-	return at.refreshGridOrders("", true)
+	return at.refreshGridOrdersContext(ctx, "", true)
 }
 
 // pauseGrid 暂停网格交易
 func (at *AutoTrader) pauseGrid(reason string) error {
-	err := at.cancelAllGridOrders()
+	return at.pauseGridContext(context.Background(), reason)
+}
+
+func (at *AutoTrader) pauseGridContext(ctx context.Context, reason string) error {
+	err := at.cancelAllGridOrdersContext(ctx)
 
 	at.gridState.mu.Lock()
 	at.gridState.IsPaused = true
@@ -361,15 +382,19 @@ func (at *AutoTrader) resumeGrid() error {
 
 // adjustGrid 调整网格参数
 func (at *AutoTrader) adjustGrid(d *kernel.Decision) error {
+	return at.adjustGridContext(context.Background(), d)
+}
+
+func (at *AutoTrader) adjustGridContext(ctx context.Context, d *kernel.Decision) error {
 	// 先撤销现有订单
-	if err := at.cancelAllGridOrders(); err != nil {
+	if err := at.cancelAllGridOrdersContext(ctx); err != nil {
 		return err
 	}
 
 	gridConfig := at.config.StrategyConfig.GridConfig
 
 	// 获取当前价格
-	price, err := at.trader.GetMarketPrice(gridConfig.Symbol)
+	price, err := at.marketPrice(ctx, gridConfig.Symbol)
 	if err != nil {
 		return fmt.Errorf("failed to get market price: %w", err)
 	}
@@ -385,45 +410,38 @@ func (at *AutoTrader) adjustGrid(d *kernel.Decision) error {
 
 // syncGridState 将网格状态与交易所同步
 func (at *AutoTrader) syncGridState() {
-	if err := at.refreshGridOrders("", false); err != nil {
+	at.syncGridStateContext(context.Background())
+}
+
+func (at *AutoTrader) syncGridStateContext(ctx context.Context) {
+	if err := at.refreshGridOrdersContext(ctx, "", false); err != nil {
 		logger.Warnf("[网格] %v", err)
 	}
 	// 检查止损
-	at.checkAndExecuteStopLoss()
+	at.checkAndExecuteStopLossContext(ctx)
 }
 
 // 即使某个平仓分支失败也要尝试每个分支。仅凭确认
 // 不能证明账户已空仓。
 func (at *AutoTrader) closeAllPositions() error {
+	return at.closeAllPositionsContext(context.Background())
+}
+
+func (at *AutoTrader) closeAllPositionsContext(ctx context.Context) error {
 	symbol := at.config.StrategyConfig.GridConfig.Symbol
-	positions, err := at.gridPositions(symbol)
+	positions, err := at.gridPositionsContext(ctx, symbol)
 	if err != nil {
 		return err
 	}
 	var failures []error
 	for _, pos := range positions {
-		size, _ := SafeFloat64(pos, "positionAmt")
-		side, _ := pos["side"].(string)
-		side = strings.ToLower(strings.TrimSpace(side))
-		if side == "" || side == "both" {
-			side = "long"
-			if size < 0 {
-				side = "short"
-			}
-		}
-		switch side {
-		case "long":
-			_, err = at.trader.CloseLong(symbol, math.Abs(size))
-		case "short":
-			_, err = at.trader.CloseShort(symbol, math.Abs(size))
-		default:
-			err = fmt.Errorf("unknown position side %q", side)
-		}
+		side := pos.Side.String()
+		err = at.submitGridClose(ctx, symbol, side, pos.Quantity.Decimal().InexactFloat64())
 		if err != nil {
 			failures = append(failures, fmt.Errorf("close %s %s: %w", symbol, side, err))
 		}
 	}
-	remaining, err := at.gridPositions(symbol)
+	remaining, err := at.gridPositionsContext(ctx, symbol)
 	if err != nil {
 		failures = append(failures, err)
 	} else if len(remaining) > 0 {
@@ -451,6 +469,10 @@ func (at *AutoTrader) closeAllPositions() error {
 
 // checkAndExecuteStopLoss 检查是否有已成交价位触发止损并平仓
 func (at *AutoTrader) checkAndExecuteStopLoss() {
+	at.checkAndExecuteStopLossContext(context.Background())
+}
+
+func (at *AutoTrader) checkAndExecuteStopLossContext(ctx context.Context) {
 	cfg := at.config.StrategyConfig.GridConfig
 	var price float64
 	var priceChecked bool
@@ -464,27 +486,25 @@ func (at *AutoTrader) checkAndExecuteStopLoss() {
 		}
 		if l.CloseClientIndex != 0 || l.CloseOrderID != "" {
 			// 对原订单对账；超时时绝不重复下止损单。
-			order, err := at.gridOrderStatus(cfg.Symbol, kernel.GridLevelInfo{OrderID: l.CloseOrderID, ClientOrderIndex: l.CloseClientIndex})
-			if err != nil || order == nil || (l.CloseOrderID != "" && order.OrderID != l.CloseOrderID) || (l.CloseClientIndex != 0 && order.ClientOrderIndex != l.CloseClientIndex) {
+			order, err := at.gridOrderStatusContext(ctx, cfg.Symbol, kernel.GridLevelInfo{OrderID: l.CloseOrderID, ClientOrderIndex: l.CloseClientIndex})
+			if err != nil || order == nil || (l.CloseOrderID != "" && order.VenueOrderID != l.CloseOrderID) || (l.CloseClientIndex != 0 && order.ClientOrderIndex != l.CloseClientIndex) {
 				continue
 			}
-			switch order.Status {
-			case "FILLED", "CANCELED", "CANCELLED", "EXPIRED", "REJECTED":
-			default:
+			if !order.IsTerminal() {
 				continue
 			}
 			g.mu.Lock()
 			if i < len(g.Levels) && g.Levels[i].CloseClientIndex == l.CloseClientIndex && g.Levels[i].CloseOrderID == l.CloseOrderID {
 				level := &g.Levels[i]
-				qty := order.ExecutedQty
-				if order.Status == "FILLED" && qty == 0 {
+				qty := order.FilledQuantity.Decimal().InexactFloat64()
+				if order.State == tradingdomain.OrderFilled && qty == 0 {
 					g.mu.Unlock()
 					continue
 				}
 				if qty >= 0 && qty <= math.Nextafter(level.PositionSize, math.Inf(1)) {
 					level.CloseClientIndex = 0
 					level.CloseOrderID = ""
-					g.recordGridExit(level, qty, order.AvgPrice, level.PositionEntry)
+					g.recordGridExit(level, qty, order.AverageFillPrice.Decimal().InexactFloat64(), level.PositionEntry)
 				}
 			}
 			g.mu.Unlock()
@@ -495,7 +515,7 @@ func (at *AutoTrader) checkAndExecuteStopLoss() {
 		}
 		if !priceChecked {
 			priceChecked = true
-			current, err := at.trader.GetMarketPrice(cfg.Symbol)
+			current, err := at.marketPrice(ctx, cfg.Symbol)
 			if err != nil || !(current > 0) || math.IsInf(current, 0) {
 				logger.Warnf("[Grid] 止损价格不可用：%v", err)
 			} else {
@@ -515,7 +535,7 @@ func (at *AutoTrader) checkAndExecuteStopLoss() {
 		if l.State == griddomain.LevelPending {
 			// 平掉已成交部分前先停止未成交入场单。撤销过程中它仍可能
 			// 继续成交。
-			if err := at.cancelGridOrder(&kernel.Decision{Symbol: cfg.Symbol, OrderID: l.OrderID}); err != nil {
+			if err := at.cancelGridOrderContext(ctx, &kernel.Decision{Symbol: cfg.Symbol, OrderID: l.OrderID}); err != nil {
 				logger.Errorf("[Grid] 止损前无法确认撤单：%v", err)
 				continue
 			}
@@ -526,42 +546,80 @@ func (at *AutoTrader) checkAndExecuteStopLoss() {
 			continue
 		}
 		level := &g.Levels[i]
-		var result map[string]any
-		var closeErr error
+		attempt := uint64(0)
+		if g.closeAttempts != nil {
+			attempt = g.closeAttempts[i]
+		}
+		side := "long"
 		if level.Side == griddomain.SideBuy {
-			result, closeErr = at.trader.CloseLong(cfg.Symbol, level.PositionSize)
+			result, closeErr := at.submitGridStopCloseContext(ctx, cfg.Symbol, side, level.PositionSize, i, attempt)
+			if closeErr != nil {
+				logger.Errorf("[Grid] 止损价位 %d：%v", i, closeErr)
+			}
+			at.applyGridCloseReport(g, i, level, result, closeErr, price)
 		} else {
-			result, closeErr = at.trader.CloseShort(cfg.Symbol, level.PositionSize)
-		}
-		if closeErr != nil {
-			logger.Errorf("[Grid] 止损价位 %d：%v", i, closeErr)
-		}
-		qty, qtyErr := SafeFloat64(result, "executedQty")
-		avg, _ := SafeFloat64(result, "avgPrice")
-		status := normalizedOrderStatus(result["status"])
-		index, _ := result["client_order_index"].(int64)
-		switch {
-		case status == "SUBMITTED" || status == "PENDING_CONFIRMATION":
-			level.CloseClientIndex = index
-		case status == "NEW" || status == "OPEN" || (status == "PARTIALLY_FILLED" && index == 0 && result["orderId"] != nil && closeErr == nil):
-			// 活跃订单报告累计成交。仅在终态应用一次。
-			if result["orderId"] != nil {
-				level.CloseOrderID = fmt.Sprint(result["orderId"])
+			side = "short"
+			result, closeErr := at.submitGridStopCloseContext(ctx, cfg.Symbol, side, level.PositionSize, i, attempt)
+			if closeErr != nil {
+				logger.Errorf("[Grid] 止损价位 %d：%v", i, closeErr)
 			}
-		case status == "NO_POSITION":
-			level.State = griddomain.LevelStopped
-			level.PositionSize = 0
-		default:
-			if (status == "FILLED" || status == "") && (qtyErr != nil || !(qty > 0) || math.IsInf(qty, 0)) {
-				if result["orderId"] != nil {
-					level.CloseOrderID = fmt.Sprint(result["orderId"])
-				} else if index > 0 {
-					level.CloseClientIndex = index
-				}
-			}
-			g.recordGridExit(level, qty, avg, price)
+			at.applyGridCloseReport(g, i, level, result, closeErr, price)
 		}
 		g.mu.Unlock()
+	}
+}
+
+// applyGridCloseReport 把一次平仓回执归约到已成交网格层级。调用方持有网格锁。
+func (at *AutoTrader) applyGridCloseReport(g *GridState, levelIndex int, level *kernel.GridLevelInfo, report tradingdomain.OrderReport, closeErr error, fallbackPrice float64) {
+	index := report.ClientOrderIndex
+	qty := report.FilledQuantity.Decimal().InexactFloat64()
+	avg := report.AverageFillPrice.Decimal().InexactFloat64()
+	switch report.State {
+	case tradingdomain.OrderPendingSubmission:
+		return
+	case tradingdomain.OrderPendingConfirmation, tradingdomain.OrderSubmitted:
+		if index > 0 {
+			level.CloseClientIndex = index
+		} else if report.VenueOrderID != "" {
+			level.CloseOrderID = report.VenueOrderID
+		}
+	case tradingdomain.OrderOpen:
+		level.CloseOrderID = report.VenueOrderID
+	case tradingdomain.OrderPartiallyFilled:
+		if index == 0 && report.VenueOrderID != "" && closeErr == nil {
+			level.CloseOrderID = report.VenueOrderID
+		} else {
+			g.recordGridExit(level, qty, avg, fallbackPrice)
+		}
+	case tradingdomain.OrderUnknown:
+		if strings.EqualFold(report.Reason, "NO_POSITION") {
+			level.State = griddomain.LevelStopped
+			level.PositionSize = 0
+			return
+		}
+		if report.VenueOrderID != "" {
+			level.CloseOrderID = report.VenueOrderID
+		} else if index > 0 {
+			level.CloseClientIndex = index
+		} else {
+			return
+		}
+		return
+	default:
+		if report.State == tradingdomain.OrderFilled && !(qty > 0) {
+			if report.VenueOrderID != "" {
+				level.CloseOrderID = report.VenueOrderID
+			} else if index > 0 {
+				level.CloseClientIndex = index
+			}
+		}
+		g.recordGridExit(level, qty, avg, fallbackPrice)
+		if !(qty > 0) && report.State != tradingdomain.OrderFilled {
+			if g.closeAttempts == nil {
+				g.closeAttempts = make(map[int]uint64)
+			}
+			g.closeAttempts[levelIndex]++
+		}
 	}
 }
 
@@ -610,10 +668,10 @@ func (g *GridState) recordGridExit(level *kernel.GridLevelInfo, qty, avg, price 
 
 // applyGridFill 消耗累计数量，因此重放状态不会
 // 重复计算成交。调用方持有网格锁。
-func (g *GridState) applyGridFill(level *kernel.GridLevelInfo, result *LimitOrderResult) {
+func (g *GridState) applyGridFill(level *kernel.GridLevelInfo, result *tradingdomain.OrderReport) {
 	total := decimal.NewFromFloat(level.PositionSize).Add(decimal.NewFromFloat(level.OrderQuantity))
-	filled := snapGridQuantity(result.ExecutedQty, total.InexactFloat64())
-	orderState := tradingdomain.ParseOrderState(result.Status)
+	filled := snapGridQuantity(result.FilledQuantity.Decimal().InexactFloat64(), total.InexactFloat64())
+	orderState := result.State
 	switch orderState {
 	case tradingdomain.OrderFilled:
 		if filled == 0 {
@@ -640,10 +698,10 @@ func (g *GridState) applyGridFill(level *kernel.GridLevelInfo, result *LimitOrde
 			g.TotalTrades++
 		}
 		level.PositionSize = filled
-		if result.AvgPrice > 0 {
-			level.PositionEntry = result.AvgPrice
+		if result.AverageFillPrice.IsPositive() {
+			level.PositionEntry = result.AverageFillPrice.Decimal().InexactFloat64()
 		} else if level.PositionEntry <= 0 {
-			level.PositionEntry = result.Price
+			level.PositionEntry = result.LimitPrice.Decimal().InexactFloat64()
 			if level.PositionEntry <= 0 {
 				level.PositionEntry = level.OrderPrice
 				if level.PositionEntry <= 0 {
@@ -657,9 +715,10 @@ func (g *GridState) applyGridFill(level *kernel.GridLevelInfo, result *LimitOrde
 		orderState = tradingdomain.OrderFilled
 	}
 	filledQty, _ := tradingdomain.NewQuantity(decimal.NewFromFloat(filled))
-	nextState, err := griddomain.ApplyOrderReport(level.State, tradingdomain.OrderReport{
-		VenueOrderID: result.OrderID, State: orderState, FilledQuantity: filledQty,
-	})
+	report := *result
+	report.State = orderState
+	report.FilledQuantity = filledQty
+	nextState, err := griddomain.ApplyOrderReport(level.State, report)
 	if err != nil {
 		return
 	}
@@ -674,36 +733,39 @@ func (g *GridState) applyGridFill(level *kernel.GridLevelInfo, result *LimitOrde
 	level.OrderPrice = 0
 }
 
-type clientIndexLookup interface {
-	OrderByClientIndex(string, int64) (*LimitOrderResult, error)
+func (at *AutoTrader) gridOrderStatus(symbol string, level kernel.GridLevelInfo) (*tradingdomain.OrderReport, error) {
+	return at.gridOrderStatusContext(context.Background(), symbol, level)
 }
 
-func (at *AutoTrader) gridOrderStatus(symbol string, level kernel.GridLevelInfo) (*LimitOrderResult, error) {
-	if lookup, ok := at.trader.(clientIndexLookup); ok && level.ClientOrderIndex > 0 {
-		return lookup.OrderByClientIndex(symbol, level.ClientOrderIndex)
-	}
-	data, err := at.trader.GetOrderStatus(symbol, level.OrderID)
+func (at *AutoTrader) gridOrderStatusContext(ctx context.Context, symbol string, level kernel.GridLevelInfo) (*tradingdomain.OrderReport, error) {
+	instrument, err := at.instrument(symbol)
 	if err != nil {
 		return nil, err
 	}
-	status := normalizedOrderStatus(data["status"])
-	if status == "" {
+	var report tradingdomain.OrderReport
+	if level.ClientOrderIndex > 0 {
+		report, err = at.executionVenue().OrderByClientIndex(ctx, instrument, level.ClientOrderIndex)
+	} else {
+		if level.OrderID == "" {
+			return nil, fmt.Errorf("missing order ID for %s", symbol)
+		}
+		report, err = at.executionVenue().Order(ctx, instrument, level.OrderID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if report.State == tradingdomain.OrderUnknown && report.Reason == "" {
 		return nil, fmt.Errorf("missing status for %s", level.OrderID)
 	}
-	qty, err := SafeFloat64(data, "executedQty")
-	if data["executedQty"] != nil && (err != nil || qty < 0 || math.IsNaN(qty) || math.IsInf(qty, 0)) {
-		return nil, fmt.Errorf("invalid executedQty for %s", level.OrderID)
-	}
-	price, _ := SafeFloat64(data, "avgPrice")
-	id := level.OrderID
-	if data["orderId"] != nil {
-		id = fmt.Sprint(data["orderId"])
-	}
-	return &LimitOrderResult{OrderID: id, Status: status, ExecutedQty: qty, AvgPrice: price}, nil
+	return &report, nil
 }
 
 // 绝不将聚合仓位变化归因于单个网格订单。
 func (at *AutoTrader) refreshGridOrders(onlyID string, expectTerminal bool) error {
+	return at.refreshGridOrdersContext(context.Background(), onlyID, expectTerminal)
+}
+
+func (at *AutoTrader) refreshGridOrdersContext(ctx context.Context, onlyID string, expectTerminal bool) error {
 	g := at.gridState
 	g.mu.RLock()
 	levels := append([]kernel.GridLevelInfo(nil), g.Levels...)
@@ -719,12 +781,12 @@ func (at *AutoTrader) refreshGridOrders(onlyID string, expectTerminal bool) erro
 			}
 			continue
 		}
-		result, err := at.gridOrderStatus(at.config.StrategyConfig.GridConfig.Symbol, l)
+		result, err := at.gridOrderStatusContext(ctx, at.config.StrategyConfig.GridConfig.Symbol, l)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("query grid level %d order %s client index %d: %w", i, l.OrderID, l.ClientOrderIndex, err))
 			continue
 		}
-		if result == nil || result.OrderID == "" || (l.OrderID != "" && result.OrderID != l.OrderID) || (l.ClientOrderIndex != 0 && result.ClientOrderIndex != l.ClientOrderIndex) {
+		if result == nil || result.VenueOrderID == "" || (l.OrderID != "" && result.VenueOrderID != l.OrderID) || (l.ClientOrderIndex != 0 && result.ClientOrderIndex != l.ClientOrderIndex) {
 			failures = append(failures, fmt.Errorf("grid order %s not confirmed", l.OrderID))
 			continue
 		}
@@ -732,11 +794,11 @@ func (at *AutoTrader) refreshGridOrders(onlyID string, expectTerminal bool) erro
 		if i < len(g.Levels) && g.Levels[i].State == l.State && g.Levels[i].OrderID == l.OrderID && g.Levels[i].ClientOrderIndex == l.ClientOrderIndex {
 			if l.State == griddomain.LevelPendingConfirmation {
 				g.Levels[i].State, _ = griddomain.Transition(l.State, griddomain.EventConfirmationObserved)
-				g.Levels[i].OrderID = result.OrderID
+				g.Levels[i].OrderID = result.VenueOrderID
 				if g.OrderBook == nil {
 					g.OrderBook = make(map[string]int)
 				}
-				g.OrderBook[result.OrderID] = i
+				g.OrderBook[result.VenueOrderID] = i
 			}
 			g.applyGridFill(&g.Levels[i], result)
 			if expectTerminal && g.Levels[i].State == griddomain.LevelPending {

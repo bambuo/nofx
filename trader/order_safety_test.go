@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/stretchr/testify/require"
 	griddomain "nofx/domain/grid"
+	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 	"nofx/store"
 	"sync/atomic"
@@ -49,8 +50,7 @@ func (s *safetyStub) OpenShort(string, float64, int) (map[string]any, error) {
 }
 func safetyTrader() (*AutoTrader, *safetyStub) {
 	s := &safetyStub{executionStub: &executionStub{}, positions: []map[string]any{{"symbol": "BTC", "side": "short", "positionAmt": 0.6, "markPrice": 100.0}}}
-	at := executionTrader(s.executionStub)
-	at.trader = s
+	at := executionTrader(s)
 	at.config.StrategyConfig.GridConfig.Symbol = "BTCUSDT"
 	return at, s
 }
@@ -196,7 +196,7 @@ func TestSafetyFillDuringExposureQuery(t *testing.T) {
 	}()
 	<-s.ready
 	g.mu.Lock()
-	g.applyGridFill(&g.Levels[1], &LimitOrderResult{OrderID: "other", Status: "FILLED", ExecutedQty: 0.3})
+	g.applyGridFill(&g.Levels[1], &tradingdomain.OrderReport{VenueOrderID: "other", State: tradingdomain.OrderFilled, FilledQuantity: testTradingQuantity(t, 0.3)})
 	g.mu.Unlock()
 	close(s.release)
 	require.ErrorContains(t, <-done, "during position query")

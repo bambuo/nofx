@@ -1,6 +1,7 @@
 package trader
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"nofx/logger"
@@ -13,7 +14,7 @@ import (
 // ============================================================================
 
 // checkBoxBreakout 检查多周期箱体突破并采取相应动作
-func (at *AutoTrader) checkBoxBreakout() error {
+func (at *AutoTrader) checkBoxBreakout(ctx context.Context) error {
 	gridConfig := at.config.StrategyConfig.GridConfig
 	if gridConfig == nil {
 		return nil
@@ -69,14 +70,14 @@ func (at *AutoTrader) checkBoxBreakout() error {
 	if action == BreakoutActionAdjustDirection {
 		box, _ := market.GetBoxData(gridConfig.Symbol)
 		newDirection := determineGridDirection(box, at.gridState.CurrentDirection, breakoutLevel, direction)
-		return at.executeDirectionAdjustment(newDirection)
+		return at.executeDirectionAdjustment(ctx, newDirection)
 	}
 
-	return at.executeBreakoutAction(action)
+	return at.executeBreakoutAction(ctx, action)
 }
 
 // executeBreakoutAction 执行突破的相应动作
-func (at *AutoTrader) executeBreakoutAction(action BreakoutAction) error {
+func (at *AutoTrader) executeBreakoutAction(ctx context.Context, action BreakoutAction) error {
 	switch action {
 	case BreakoutActionReducePosition:
 		// 短期箱体突破：仓位降至 50%
@@ -92,7 +93,7 @@ func (at *AutoTrader) executeBreakoutAction(action BreakoutAction) error {
 		at.gridState.mu.Lock()
 		at.gridState.IsPaused = true
 		at.gridState.mu.Unlock()
-		return at.cancelAllGridOrders()
+		return at.cancelAllGridOrdersContext(ctx)
 
 	case BreakoutActionCloseAll:
 		// 长期箱体突破：暂停 + 撤单 + 全部平仓
@@ -100,10 +101,10 @@ func (at *AutoTrader) executeBreakoutAction(action BreakoutAction) error {
 		at.gridState.mu.Lock()
 		at.gridState.IsPaused = true
 		at.gridState.mu.Unlock()
-		if err := at.cancelAllGridOrders(); err != nil {
+		if err := at.cancelAllGridOrdersContext(ctx); err != nil {
 			logger.Infof("撤销订单失败：%v", err)
 		}
-		return at.closeAllPositions()
+		return at.closeAllPositionsContext(ctx)
 
 	case BreakoutActionAdjustDirection:
 		// 方向调整通过 executeDirectionAdjustment 单独处理
@@ -116,7 +117,7 @@ func (at *AutoTrader) executeBreakoutAction(action BreakoutAction) error {
 }
 
 // executeDirectionAdjustment 根据箱体突破处理网格方向变化
-func (at *AutoTrader) executeDirectionAdjustment(newDirection market.GridDirection) error {
+func (at *AutoTrader) executeDirectionAdjustment(ctx context.Context, newDirection market.GridDirection) error {
 	at.gridState.mu.RLock()
 	oldDirection := at.gridState.CurrentDirection
 	at.gridState.mu.RUnlock()
@@ -128,16 +129,16 @@ func (at *AutoTrader) executeDirectionAdjustment(newDirection market.GridDirecti
 	logger.Infof("[Grid] 方向调整：%s -> %s", oldDirection, newDirection)
 
 	// 调整前撤销现有订单
-	if err := at.cancelAllGridOrders(); err != nil {
+	if err := at.cancelAllGridOrdersContext(ctx); err != nil {
 		logger.Warnf("[Grid] 方向调整期间撤销订单失败：%v", err)
 	}
 
 	// 应用新方向
-	return at.adjustGridDirection(newDirection)
+	return at.adjustGridDirection(ctx, newDirection)
 }
 
 // adjustGridDirection 在检测到突破时处理运行时方向调整
-func (at *AutoTrader) adjustGridDirection(newDirection market.GridDirection) error {
+func (at *AutoTrader) adjustGridDirection(ctx context.Context, newDirection market.GridDirection) error {
 	at.gridState.mu.Lock()
 	defer at.gridState.mu.Unlock()
 
@@ -154,7 +155,7 @@ func (at *AutoTrader) adjustGridDirection(newDirection market.GridDirection) err
 		oldDirection, newDirection, at.gridState.DirectionChangeCount)
 
 	// 获取当前价格以重新计算
-	currentPrice, err := at.trader.GetMarketPrice(at.gridState.Config.Symbol)
+	currentPrice, err := at.marketPrice(ctx, at.gridState.Config.Symbol)
 	if err != nil {
 		return fmt.Errorf("failed to get market price: %w", err)
 	}
@@ -166,7 +167,7 @@ func (at *AutoTrader) adjustGridDirection(newDirection market.GridDirection) err
 }
 
 // checkFalseBreakoutRecovery 检查突破后价格是否回到箱体内
-func (at *AutoTrader) checkFalseBreakoutRecovery() error {
+func (at *AutoTrader) checkFalseBreakoutRecovery(ctx context.Context) error {
 	gridConfig := at.config.StrategyConfig.GridConfig
 	if gridConfig == nil {
 		return nil
@@ -215,7 +216,7 @@ func (at *AutoTrader) checkFalseBreakoutRecovery() error {
 			if newDirection != currentDirection {
 				logger.Infof("[Grid] 方向恢复：%s -> %s（价格回到短期箱体）",
 					currentDirection, newDirection)
-				at.adjustGridDirection(newDirection)
+				at.adjustGridDirection(ctx, newDirection)
 			}
 		}
 	}
@@ -234,20 +235,23 @@ func (at *AutoTrader) GetGridRiskInfo() *GridRiskInfo {
 	defer at.gridState.mu.RUnlock()
 
 	// 获取当前价格
-	currentPrice, _ := at.trader.GetMarketPrice(gridConfig.Symbol)
+	currentPrice, _ := at.marketPrice(context.Background(), gridConfig.Symbol)
 
 	// 计算有效杠杆
 	totalInvestment := gridConfig.TotalInvestment
 	leverage := gridConfig.Leverage
 
 	// 获取当前仓位价值
-	positions, _ := at.trader.GetPositions()
+	positions, _ := at.executionVenue().Positions(context.Background())
 	var currentPositionValue float64
 	var currentPositionSize float64
 	for _, pos := range positions {
-		if sym, _ := pos["symbol"].(string); sym == gridConfig.Symbol {
-			size, _ := pos["positionAmt"].(float64)
-			entry, _ := pos["entryPrice"].(float64)
+		if sameTradingSymbol(pos.Instrument.Symbol, gridConfig.Symbol) {
+			size := pos.Quantity.Decimal().InexactFloat64()
+			if pos.Side.String() == "short" {
+				size = -size
+			}
+			entry := pos.EntryPrice.Decimal().InexactFloat64()
 			currentPositionValue = math.Abs(size * entry)
 			currentPositionSize = size
 			break

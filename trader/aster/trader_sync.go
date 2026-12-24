@@ -1,6 +1,7 @@
 package aster
 
 import (
+	"context"
 	"fmt"
 	"nofx/logger"
 	"nofx/market"
@@ -16,6 +17,16 @@ import (
 // exchangeID：交易所账户 UUID（来自 exchanges.id）
 // exchangeType：交易所类型（"aster"）
 func (t *AsterTrader) SyncOrdersFromAster(traderID string, exchangeID string, exchangeType string, st *store.Store) error {
+	return t.SyncOrdersFromAsterContext(context.Background(), traderID, exchangeID, exchangeType, st)
+}
+
+func (t *AsterTrader) SyncOrdersFromAsterContext(ctx context.Context, traderID string, exchangeID string, exchangeType string, st *store.Store) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if st == nil {
 		return fmt.Errorf("store is nil")
 	}
@@ -26,7 +37,7 @@ func (t *AsterTrader) SyncOrdersFromAster(traderID string, exchangeID string, ex
 	logger.Infof("🔄 正在从 %s 同步 Aster 交易", startTime.Format(time.RFC3339))
 
 	// 使用 GetTrades 方法获取成交记录
-	trades, err := t.GetTrades(startTime, 500)
+	trades, err := t.GetTradesContext(ctx, startTime, 500)
 	if err != nil {
 		return fmt.Errorf("failed to get trades: %w", err)
 	}
@@ -45,6 +56,9 @@ func (t *AsterTrader) SyncOrdersFromAster(traderID string, exchangeID string, ex
 	syncedCount := 0
 
 	for _, trade := range trades {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		// 检查成交是否已存在（使用 UUID 形式的 exchangeID，而非交易所类型）
 		existing, err := orderStore.GetOrderByExchangeID(exchangeID, trade.TradeID)
 		if err == nil && existing != nil {
@@ -180,9 +194,9 @@ func deriveAsterOrderAction(side, positionSide string, realizedPnL float64) stri
 	}
 }
 
-// StartOrderSync 为 Aster 启动后台订单同步任务
-func (t *AsterTrader) StartOrderSync(traderID string, exchangeID string, exchangeType string, st *store.Store, interval time.Duration, stop <-chan struct{}) {
-	syncloop.Run(stop, interval, "Aster", func() error {
-		return t.SyncOrdersFromAster(traderID, exchangeID, exchangeType, st)
+// RunOrderSync 在当前调用方 goroutine 中运行同步循环并在退出前等待在途同步。
+func (t *AsterTrader) RunOrderSync(ctx context.Context, traderID string, exchangeID string, exchangeType string, st *store.Store, interval time.Duration) error {
+	return syncloop.RunContext(ctx, interval, "Aster", func(ctx context.Context) error {
+		return t.SyncOrdersFromAsterContext(ctx, traderID, exchangeID, exchangeType, st)
 	})
 }

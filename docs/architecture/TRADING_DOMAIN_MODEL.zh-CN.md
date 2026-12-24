@@ -81,11 +81,55 @@ AI 文本
 - `OrderReport` 通过统一归约函数映射到层级状态，未知状态保持原有保留状态，撤销但已有部分成交的记录会进入 `filled`。
 - 网格价格、仓位和预算计算保持原行为，原有恢复/并发/部分成交测试继续通过。
 
-## 仍保留在边界层的内容
+## 第二阶段：强类型交易所边界与受管生命周期
 
-- 各交易所实现仍在 `Trader` 的 `map[string]any` 后面，后续新实现可以直接实现 `ExecutionVenue`，旧实现无需一次性重写。
-- 保护单、网格限价单和交易所自身订单同步仍使用旧接口；网格状态迁移已完成，但网格下单尚未全部改造成 `OrderIntent`。
-- `Fill` 领域模型已建立，现有 OrderSync 批量成交落库仍沿用各交易所同步代码，后续可逐家改为产生 `Fill`。
-- 交易提议和风控仍使用 `float64` 以兼容 AI 协议和既有风控数值；账户、仓位、订单与成交规范边界已使用十进制类型。
-- 客户端订单号已进入 `OrderIntent`/`OrderReport`，但旧交易所方法本身不接受客户端订单号，因此提交前持久化与跨重启防重复仍属于下一阶段。
-- 数据库表、HTTP 响应视图和交易所原始载荷保持原结构，由边界适配器转换。
+公开的 `types.Trader` 接口现在直接嵌入 `domain/trading.ExecutionVenue`，不再返回 `map[string]any`。
+各交易所的旧实现只满足包内 `LegacyTrader` 接口，由 `trader.ExchangeClient` 中的
+`legacyVenue` 适配为规范类型。`AutoTrader`、网格执行、手动平仓、余额探针和仓位快照
+均只持有类型化端口，应用层不再读取交易所原始字段。
+
+### 金额、精度与订单状态
+
+- `AccountSnapshot` 的权益、钱包余额、可用余额、未实现盈亏和保证金全部改为带币种的 `Money`；
+  仓位、订单与成交继续使用 `Price`、`Quantity`、`Money` 十进制值类型。
+- `Precision` 提供步长或小数位构造、十进制向下/最近/向上对齐与固定精度格式化，
+  并提供 `InstrumentRules.Normalize` 统一检查最小/最大数量和最小名义价值。
+  十家交易所的 `FormatQuantity` 均已改用该领域规则，去掉各自的 `math.Floor`/浮点乘法。
+- `OrderStateMachine` 定义完整迁移表。`ApplyOrderReport` 拒绝终态回退、对象身份变化、
+  累计成交量减少和未知态覆盖已知状态；仓储层 `UpdateOrderStatus`/`UpdateOrderReceipt`
+  在写数据库前执行同一规则。
+
+### 幂等键与持久化留痕
+
+- `IdempotencyKey` 是受校验的值类型（最长 32 个交易所安全字符），
+  `DeriveIdempotencyKey` 用带长度前缀的 SHA-256 从交易员、周期、标的和动作生成稳定键。
+- 自动开仓、平仓、网格与保护单均使用确定性键。`submitOrder` 在调用交易所前把订单意图
+  以 `PENDING_SUBMISSION` 写入订单表，再回写 `OrderReport` 的规范状态、成交量、均价和手续费。
+- 订单表为 `(trader_id, client_order_id)` 建立非空唯一索引。相同键的终态请求直接重放已持久化回执；
+  结果未知但已获得客户端索引的订单先按索引查询恢复；没有交易所引用的未知订单返回
+  `ErrIdempotentOrderPending`，不会自动重复提交。
+
+### Context 取消与等待
+
+- `AutoTrader.RunContext`、`Start`、`StartWithExit` 和 `Stop` 管理同一运行句柄。
+  `Start` 在返回前登记取消函数和完成通道，消除 `go Run()` 与 `Stop()` 的竞态；`Stop` 取消后
+  等待主周期、回撤监控和订单同步全部退出。
+- 交易、网格、风控、保护单、账户查询和行情预取都沿调用链传递 `context`；轮询和短延迟改用
+  可取消等待。`market.GetWithExchangeContext` 与 `GetWithTimeframesContext` 把取消传播至 K 线、
+  OI、资金费率和 Hyperliquid/CoinAnk 请求。
+- `mcp.ContextAIClient.CallWithMessagesContext` 绑定 HTTP 请求 context，并让重试等待随取消立即返回；
+  `kernel.GetFullDecisionWithStrategyContext` 与 `GetGridDecisionsContext` 把它用于交易 AI 调用。
+  Google ADK 对话助手继续直接使用请求 context。
+- `syncloop.RunContext` 不再自行创建无法等待的 goroutine，而是由调用方在 `WaitGroup` 中跟踪；
+  九家支持订单同步的交易所都实现阻塞式 `RunOrderSync`，同步查询使用带 context 的 HTTP/SDK 方法。
+
+## 边界内保留的实现细节
+
+- 数据库表、HTTP 响应视图保持原结构，由领域对象与 DTO 显式转换；持久化数值仍按既有列类型存储。
+- 旧交易所 SDK 适配实现保留 `LegacyTrader` 的同步 map 方法作为协议转换层；它不暴露给交易核心，
+  新交易所应直接实现 `ExecutionVenue`。同步旧调用在类型化端口处观察取消，底层 HTTP 客户端仍保留
+  原有超时上限。
+- `Fill` 仍由各交易所 OrderSync 解析后落库，订单同步查询已经接收 context，但尚未统一改造成
+  单一批量 `Fill` 写入服务。
+- AI 协议 DTO 和提示词/风控计算仍使用 `float64` 以保持协议兼容；凡进入执行或持久化边界的
+  金额、数量、价格和幂等键都先转换为领域值。

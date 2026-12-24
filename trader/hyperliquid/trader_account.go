@@ -2,6 +2,7 @@ package hyperliquid
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -551,9 +552,16 @@ func (t *HyperliquidTrader) GetClosedPnL(startTime time.Time, limit int) ([]type
 
 // GetTrades 从 Hyperliquid 获取成交历史
 func (t *HyperliquidTrader) GetTrades(startTime time.Time, limit int) ([]types.TradeRecord, error) {
+	return t.GetTradesContext(context.Background(), startTime, limit)
+}
+
+func (t *HyperliquidTrader) GetTradesContext(ctx context.Context, startTime time.Time, limit int) ([]types.TradeRecord, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	// 使用 UserFillsByTime API
 	startTimeMs := startTime.UnixMilli()
-	fills, err := t.exchange.Info().UserFillsByTime(t.ctx, t.walletAddr, startTimeMs, nil, nil, nil)
+	fills, err := t.exchange.Info().UserFillsByTime(ctx, t.walletAddr, startTimeMs, nil, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user fills: %w", err)
 	}

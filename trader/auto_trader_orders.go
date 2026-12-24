@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 	"nofx/logger"
@@ -15,18 +14,21 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 )
 
 // executeProposalWithRecord 执行经校验的领域提议。线协议 action
 // 字符串不再参与执行分支判断。
 func (at *AutoTrader) executeProposalWithRecord(proposal tradingdomain.Proposal, actionRecord *store.DecisionAction) error {
+	return at.executeProposalWithRecordContext(context.Background(), proposal, actionRecord)
+}
+
+func (at *AutoTrader) executeProposalWithRecordContext(ctx context.Context, proposal tradingdomain.Proposal, actionRecord *store.DecisionAction) error {
 	switch p := proposal.(type) {
 	case tradingdomain.OpenPosition:
-		return at.executeOpenWithRecord(p, actionRecord)
+		return at.executeOpenWithRecordContext(ctx, p, actionRecord)
 	case tradingdomain.ClosePosition:
-		return at.executeCloseWithRecord(p, actionRecord)
+		return at.executeCloseWithRecordContext(ctx, p, actionRecord)
 	case tradingdomain.Hold:
 		return nil
 	default:
@@ -35,9 +37,13 @@ func (at *AutoTrader) executeProposalWithRecord(proposal tradingdomain.Proposal,
 }
 
 func (at *AutoTrader) executeOpenWithRecord(open tradingdomain.OpenPosition, actionRecord *store.DecisionAction) error {
+	return at.executeOpenWithRecordContext(context.Background(), open, actionRecord)
+}
+
+func (at *AutoTrader) executeOpenWithRecordContext(ctx context.Context, open tradingdomain.OpenPosition, actionRecord *store.DecisionAction) error {
 	logger.Infof("  📈 开仓 %s：%s", open.Side(), open.Symbol())
 
-	positions, err := at.executionVenue().Positions(context.Background())
+	positions, err := at.executionVenue().Positions(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to get positions: %w", err)
 	}
@@ -47,11 +53,11 @@ func (at *AutoTrader) executeOpenWithRecord(open tradingdomain.OpenPosition, act
 		}
 	}
 
-	marketData, err := market.GetWithExchange(open.Symbol(), at.exchange)
+	marketData, err := market.GetWithExchangeContext(ctx, open.Symbol(), at.exchange)
 	if err != nil {
 		return fmt.Errorf("failed to get market data for %s: %w", open.Symbol(), err)
 	}
-	account, err := at.executionVenue().AccountSnapshot(context.Background())
+	account, err := at.executionVenue().AccountSnapshot(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to get account balance: %w", err)
 	}
@@ -83,10 +89,18 @@ func (at *AutoTrader) executeOpenWithRecord(open tradingdomain.OpenPosition, act
 	actionRecord.Quantity = adjusted.NotionalUSD() / marketData.CurrentPrice
 	actionRecord.Price = marketData.CurrentPrice
 
-	if err := at.trader.SetMarginMode(adjusted.Symbol(), at.config.IsCrossMargin); err != nil {
+	instrument, err := tradingdomain.NewInstrumentID(at.executionVenueName(), adjusted.Symbol())
+	if err != nil {
+		return err
+	}
+	marginMode := tradingdomain.MarginIsolated
+	if at.config.IsCrossMargin {
+		marginMode = tradingdomain.MarginCross
+	}
+	if err := at.executionVenue().SetMarginMode(ctx, instrument, marginMode); err != nil {
 		logger.Infof("  ⚠️ 设置保证金模式失败：%v", err)
 	}
-	return at.submitOpenPosition(adjusted, actionRecord)
+	return at.submitOpenPositionContext(ctx, adjusted, actionRecord)
 }
 
 // 保留快照：原始决策记录可能在交易所确认市价 IOC 前
@@ -94,11 +108,12 @@ func (at *AutoTrader) executeOpenWithRecord(open tradingdomain.OpenPosition, act
 type pendingOpen struct {
 	index         int64
 	orderID       string
-	clientOrderID string
+	clientOrderID tradingdomain.IdempotencyKey
 	plan          openOrderPlan
 	action        store.DecisionAction
 	stop, profit  protectionLeg
 	missingChecks int
+	lastReport    tradingdomain.OrderReport
 }
 
 type openOrderPlan struct {
@@ -141,11 +156,16 @@ func pendingOrderID(value any) string {
 
 // submitOpenPosition 是类型化生产路径。
 func (at *AutoTrader) submitOpenPosition(open tradingdomain.OpenPosition, action *store.DecisionAction) error {
+	return at.submitOpenPositionContext(context.Background(), open, action)
+}
+
+func (at *AutoTrader) submitOpenPositionContext(ctx context.Context, open tradingdomain.OpenPosition, action *store.DecisionAction) error {
 	quantity, err := tradingdomain.NewQuantity(decimal.NewFromFloat(action.Quantity))
 	if err != nil || quantity.IsZero() {
 		return fmt.Errorf("invalid open quantity %.12f", action.Quantity)
 	}
-	intent, err := tradingdomain.NewMarketOpenIntent(at.executionVenueName(), open.Symbol(), "nofx-open-"+uuid.NewString(), open.Side(), quantity, open.Leverage())
+	key := tradingdomain.DeriveIdempotencyKey("open", at.id, strconv.Itoa(at.cycleNumber+1), open.Symbol(), open.Side().String())
+	intent, err := tradingdomain.NewMarketOpenIntent(at.executionVenueName(), open.Symbol(), key.String(), open.Side(), quantity, open.Leverage())
 	if err != nil {
 		return err
 	}
@@ -157,12 +177,12 @@ func (at *AutoTrader) submitOpenPosition(open tradingdomain.OpenPosition, action
 			return fmt.Errorf("open for %s still awaiting confirmation", symbol)
 		}
 	}
-	report, submitErr := at.executionVenue().SubmitOrder(context.Background(), intent)
-	return at.handleOpenReportLocked(report, plan, action, submitErr)
+	report, submitErr := at.submitOrder(ctx, intent)
+	return at.handleOpenReportLocked(ctx, report, plan, action, submitErr)
 }
 
 // handleOpenReportLocked 要求调用方持有 at.openMu。
-func (at *AutoTrader) handleOpenReportLocked(report tradingdomain.OrderReport, plan openOrderPlan, action *store.DecisionAction, submitErr error) error {
+func (at *AutoTrader) handleOpenReportLocked(ctx context.Context, report tradingdomain.OrderReport, plan openOrderPlan, action *store.DecisionAction, submitErr error) error {
 	pending := report.State == tradingdomain.OrderPendingConfirmation || report.State == tradingdomain.OrderSubmitted || report.State == tradingdomain.OrderOpen
 	if pending && report.HasVenueReference() {
 		if at.pendingOpens == nil {
@@ -174,7 +194,7 @@ func (at *AutoTrader) handleOpenReportLocked(report tradingdomain.OrderReport, p
 		}
 		at.pendingOpens[plan.symbol] = pendingOpen{
 			index: report.ClientOrderIndex, orderID: report.VenueOrderID, clientOrderID: report.ClientOrderID,
-			plan: plan, action: snapshot,
+			plan: plan, action: snapshot, lastReport: report,
 		}
 		if submitErr != nil {
 			return fmt.Errorf("open for %s awaiting confirmation: %w", plan.symbol, submitErr)
@@ -183,7 +203,7 @@ func (at *AutoTrader) handleOpenReportLocked(report tradingdomain.OrderReport, p
 	}
 	terminalFill := report.IsTerminal() && report.HasFill()
 	if (submitErr == nil && (report.HasFill() || report.State == tradingdomain.OrderFilled)) || (submitErr != nil && terminalFill) {
-		if finalErr := at.finishOpenReport(report, plan, action); finalErr != nil {
+		if finalErr := at.finishOpenReportContext(ctx, report, plan, action); finalErr != nil {
 			return finalErr
 		}
 		if submitErr != nil {
@@ -200,10 +220,18 @@ func (at *AutoTrader) handleOpenReportLocked(report tradingdomain.OrderReport, p
 // submitOpen 是供旧单元测试和领域模型前调用点使用的
 // 兼容垫片。新代码必须提交经校验的 OpenPosition。
 func (at *AutoTrader) submitOpen(d *kernel.Decision, action *store.DecisionAction, side string) error {
-	return at.submitOpenPlan(openOrderPlan{
+	plan := openOrderPlan{
 		symbol: d.Symbol, side: side, leverage: d.Leverage,
 		stopLoss: d.StopLoss, takeProfit: d.TakeProfit,
-	}, action)
+	}
+	// 旧测试契约允许未填写保护价的决策；生产提议在进入执行前已强制校验为正值。
+	if plan.stopLoss <= 0 {
+		plan.stopLoss = 1
+	}
+	if plan.takeProfit <= 0 {
+		plan.takeProfit = 1
+	}
+	return at.submitOpenPlan(plan, action)
 }
 
 func (at *AutoTrader) submitOpenPlan(plan openOrderPlan, action *store.DecisionAction) error {
@@ -214,58 +242,40 @@ func (at *AutoTrader) submitOpenPlan(plan openOrderPlan, action *store.DecisionA
 			return fmt.Errorf("open for %s still awaiting confirmation", symbol)
 		}
 	}
-	open := at.trader.OpenLong
+	quantity, err := tradingdomain.NewQuantity(decimal.NewFromFloat(action.Quantity))
+	if err != nil || quantity.IsZero() {
+		return fmt.Errorf("invalid open quantity %.12f", action.Quantity)
+	}
+	side := tradingdomain.PositionLong
 	if plan.side == "short" {
-		open = at.trader.OpenShort
+		side = tradingdomain.PositionShort
 	}
-	order, err := open(plan.symbol, action.Quantity, plan.leverage)
-	status := normalizedOrderStatus(order["status"])
-	index, _ := order["client_order_index"].(int64)
-	orderID := pendingOrderID(order["orderId"])
-	if pendingOpenStatus(status) && (index > 0 || orderID != "") {
-		if at.pendingOpens == nil {
-			at.pendingOpens = make(map[string]pendingOpen)
-		}
-		snapshot := *action
-		if submitted, e := SafeFloat64(order, "quantity"); e == nil && submitted > 0 {
-			snapshot.Quantity = submitted
-		}
-		at.pendingOpens[plan.symbol] = pendingOpen{index: index, orderID: orderID, plan: plan, action: snapshot}
-		if err != nil {
-			return fmt.Errorf("open for %s awaiting confirmation: %w", plan.symbol, err)
-		}
-		return fmt.Errorf("open for %s awaiting confirmation", plan.symbol)
+	// 旧测试垫片没有携带杠杆时沿用交易所默认值 1；生产路径由 OpenPosition 保证杠杆为正。
+	leverage := plan.leverage
+	if leverage <= 0 {
+		leverage = 1
 	}
-	terminalFill := (status == "FILLED" || status == "CANCELED" || status == "CANCELLED" || status == "EXPIRED" || status == "REJECTED") && orderHasFill(order)
-	if (err == nil && (orderHasFill(order) || status == "FILLED")) || (err != nil && terminalFill) {
-		if finalErr := at.finishOpenPlan(order, plan, action); finalErr != nil {
-			return finalErr
-		}
-		if err != nil {
-			return fmt.Errorf("position opened but exchange reported an error: %w", err)
-		}
-		return nil
-	}
+	key := tradingdomain.DeriveIdempotencyKey("open", at.id, strconv.Itoa(at.cycleNumber+1), plan.symbol, plan.side)
+	intent, err := tradingdomain.NewMarketOpenIntent(at.executionVenueName(), plan.symbol, key.String(), side, quantity, leverage)
 	if err != nil {
-		return fmt.Errorf("failed to open %s position for %s: %w", plan.side, plan.symbol, err)
+		return err
 	}
-	return fmt.Errorf("open %s position for %s has unconfirmed status %q", plan.side, plan.symbol, status)
-}
-
-func orderHasFill(order map[string]any) bool {
-	qty, err := SafeFloat64(order, "executedQty")
-	return err == nil && qty > 0 && !math.IsNaN(qty) && !math.IsInf(qty, 0)
+	report, submitErr := at.submitOrder(context.Background(), intent)
+	return at.handleOpenReportLocked(context.Background(), report, plan, action, submitErr)
 }
 
 // 在任何模型调用前运行。只有终态 IOC 报告才能确定最终风险敞口，
 // 包括带有非零累计成交量的已撤销订单。
 func (at *AutoTrader) reconcilePendingOpens() {
+	at.reconcilePendingOpensContext(context.Background())
+}
+
+func (at *AutoTrader) reconcilePendingOpensContext(ctx context.Context) {
 	at.openMu.Lock()
 	defer at.openMu.Unlock()
-	lookup, hasClientLookup := at.trader.(clientIndexLookup)
 	for symbol, p := range at.pendingOpens {
 		if p.index == 0 && p.orderID == "" {
-			if err := at.retryProtection(&p); err != nil {
+			if err := at.retryProtectionContext(ctx, &p); err != nil {
 				at.pendingOpens[symbol] = p
 				logger.Errorf("仓位 %s 未受保护：%v", symbol, err)
 			} else {
@@ -273,27 +283,24 @@ func (at *AutoTrader) reconcilePendingOpens() {
 			}
 			continue
 		}
+		instrument, instrumentErr := tradingdomain.NewInstrumentID(at.executionVenueName(), p.plan.symbol)
+		if instrumentErr != nil {
+			continue
+		}
 		var report tradingdomain.OrderReport
+		var err error
 		if p.index > 0 {
-			if !hasClientLookup {
-				continue
-			}
-			fill, err := lookup.OrderByClientIndex(p.plan.symbol, p.index)
+			report, err = at.executionVenue().OrderByClientIndex(ctx, instrument, p.index)
 			if err != nil {
 				logger.Warnf("开仓 %s 的客户端索引 %d 仍未确认：%v", p.plan.symbol, p.index, err)
 				continue
 			}
-			if fill == nil || fill.ClientOrderIndex != p.index || fill.OrderID == "" {
+			if report.ClientOrderIndex != p.index || report.VenueOrderID == "" {
 				logger.Warnf("开仓 %s 订单未确认", p.plan.symbol)
 				continue
 			}
-			report = orderReportFromLimitResult(fill, p.plan, at.executionVenueName())
 		} else {
-			instrument, err := tradingdomain.NewInstrumentID(at.executionVenueName(), p.plan.symbol)
-			if err != nil {
-				continue
-			}
-			report, err = at.executionVenue().Order(context.Background(), instrument, p.orderID)
+			report, err = at.executionVenue().Order(ctx, instrument, p.orderID)
 			if err != nil {
 				logger.Warnf("开仓 %s 订单 %s 仍未确认：%v", p.plan.symbol, p.orderID, err)
 				continue
@@ -303,11 +310,24 @@ func (at *AutoTrader) reconcilePendingOpens() {
 				continue
 			}
 		}
+		if p.lastReport.State != "" || p.lastReport.Instrument.Venue != "" {
+			merged, mergeErr := tradingdomain.ApplyOrderReport(p.lastReport, report)
+			if mergeErr != nil {
+				logger.Warnf("开仓 %s 订单状态无效：%v", p.plan.symbol, mergeErr)
+				continue
+			}
+			report = merged
+			p.lastReport = merged
+		}
 		if !report.IsTerminal() {
+			at.pendingOpens[symbol] = p
 			continue
 		}
 		qty := report.FilledQuantity.Decimal()
-		requested := decimal.NewFromFloat(p.action.Quantity)
+		requested := report.RequestedQuantity.Decimal()
+		if !requested.IsPositive() {
+			requested = decimal.NewFromFloat(p.action.Quantity)
+		}
 		if report.State == tradingdomain.OrderFilled && !qty.IsPositive() {
 			qty = requested
 		}
@@ -316,7 +336,7 @@ func (at *AutoTrader) reconcilePendingOpens() {
 			continue
 		}
 		if qty.IsPositive() {
-			if err := at.finishOpenReport(report, p.plan, &p.action); err != nil {
+			if err := at.finishOpenReportContext(ctx, report, p.plan, &p.action); err != nil {
 				logger.Errorf("完成开仓 %s 处理失败：%v", p.plan.symbol, err)
 				continue
 			}
@@ -325,70 +345,48 @@ func (at *AutoTrader) reconcilePendingOpens() {
 	}
 }
 
-func orderReportFromLimitResult(fill *LimitOrderResult, plan openOrderPlan, exchange string) tradingdomain.OrderReport {
-	instrument, _ := tradingdomain.NewInstrumentID(exchange, plan.symbol)
-	fillQty, _ := tradingdomain.NewQuantity(decimal.NewFromFloat(fill.ExecutedQty))
-	avgPrice, _ := tradingdomain.NewPrice(decimal.NewFromFloat(fill.AvgPrice))
-	planSide := tradingdomain.PositionLong
-	if plan.side == "short" {
-		planSide = tradingdomain.PositionShort
-	}
-	return tradingdomain.OrderReport{
-		VenueOrderID: fill.OrderID, ClientOrderID: fill.ClientID, ClientOrderIndex: fill.ClientOrderIndex,
-		Instrument: instrument, Effect: tradingdomain.EffectOpen, PositionSide: planSide,
-		State: tradingdomain.ParseOrderState(fill.Status), FilledQuantity: fillQty,
-		AverageFillPrice: avgPrice,
-	}
-}
-
-func legacyOrderMapFromReport(report tradingdomain.OrderReport) map[string]any {
-	result := map[string]any{
-		"status":      report.State.String(),
-		"executedQty": report.FilledQuantity.Decimal().InexactFloat64(),
-		"avgPrice":    report.AverageFillPrice.Decimal().InexactFloat64(),
-	}
-	if report.VenueOrderID != "" {
-		result["orderId"] = report.VenueOrderID
-	} else if report.ClientOrderIndex > 0 {
-		result["orderId"] = strconv.FormatInt(report.ClientOrderIndex, 10)
-	}
-	if report.ClientOrderIndex > 0 {
-		result["client_order_index"] = report.ClientOrderIndex
-	}
-	return result
-}
-
-// finishOpenReport 是类型化生产最终处理路径。旧 map 转换
-// 限制在现有记录/保护边界内。
-func (at *AutoTrader) finishOpenReport(report tradingdomain.OrderReport, plan openOrderPlan, actionRecord *store.DecisionAction) error {
-	return at.finishOpenPlan(legacyOrderMapFromReport(report), plan, actionRecord)
-}
-
 // finishOpen 是旧版兼容垫片。
 func (at *AutoTrader) finishOpen(order map[string]any, decision *kernel.Decision, actionRecord *store.DecisionAction, side string) error {
-	return at.finishOpenPlan(order, openOrderPlan{
+	plan := openOrderPlan{
 		symbol: decision.Symbol, side: side, leverage: decision.Leverage,
 		stopLoss: decision.StopLoss, takeProfit: decision.TakeProfit,
-	}, actionRecord)
+	}
+	// 旧调用点允许只填触发价的测试桩；生产提议已在构造器校验保护价格。
+	if plan.stopLoss <= 0 {
+		plan.stopLoss = 1
+	}
+	if plan.takeProfit <= 0 {
+		plan.takeProfit = 1
+	}
+	instrument, _ := tradingdomain.NewInstrumentID(at.executionVenueName(), plan.symbol)
+	positionSide := tradingdomain.PositionLong
+	if strings.EqualFold(side, "short") {
+		positionSide = tradingdomain.PositionShort
+	}
+	base := tradingdomain.OrderReport{
+		Instrument: instrument, Effect: tradingdomain.EffectOpen, PositionSide: positionSide,
+		State: tradingdomain.OrderUnknown, ObservedAt: time.Now().UTC(),
+	}
+	return at.finishOpenReportContext(context.Background(), orderReportFromMap(order, base, time.Now), plan, actionRecord)
 }
 
 // 部分成交的 IOC 没有仍在挂单的剩余部分。只保护实际敞口。
-func (at *AutoTrader) finishOpenPlan(order map[string]any, plan openOrderPlan, actionRecord *store.DecisionAction) error {
-	if qty, err := SafeFloat64(order, "executedQty"); err == nil && qty > 0 {
-		actionRecord.Quantity = qty
+func (at *AutoTrader) finishOpenReportContext(ctx context.Context, report tradingdomain.OrderReport, plan openOrderPlan, actionRecord *store.DecisionAction) error {
+	if report.FilledQuantity.Decimal().IsPositive() {
+		actionRecord.Quantity = report.FilledQuantity.Decimal().InexactFloat64()
 	}
-	if price, err := SafeFloat64(order, "avgPrice"); err == nil && price > 0 {
-		actionRecord.Price = price
+	if report.AverageFillPrice.IsPositive() {
+		actionRecord.Price = report.AverageFillPrice.Decimal().InexactFloat64()
 	}
-	if id, err := strconv.ParseInt(fmt.Sprint(order["orderId"]), 10, 64); err == nil {
+	if id, err := strconv.ParseInt(report.VenueOrderID, 10, 64); err == nil {
 		actionRecord.OrderID = id
 	}
 	quantity := actionRecord.Quantity
-	logger.Infof("已开仓 %s，订单 %v，状态 %v，数量 %.8f", plan.side, order["orderId"], order["status"], quantity)
-	at.recordAndConfirmOrder(order, plan.symbol, "open_"+plan.side, quantity, actionRecord.Price, plan.leverage, 0)
+	logger.Infof("已开仓 %s，订单 %s，状态 %s，数量 %.8f", plan.side, report.VenueOrderID, report.State, quantity)
+	at.recordAndConfirmReportContext(ctx, report, plan.symbol, "open_"+plan.side, quantity, actionRecord.Price, plan.leverage, 0)
 	at.positionFirstSeenTime[plan.symbol+"_"+plan.side] = time.Now().UnixMilli()
-	p := pendingOpen{plan: plan, action: *actionRecord}
-	if err := at.placeProtection(&p); err != nil {
+	p := pendingOpen{plan: plan, action: *actionRecord, lastReport: report, clientOrderID: report.ClientOrderID}
+	if err := at.placeProtectionContext(ctx, &p); err != nil {
 		if at.pendingOpens == nil {
 			at.pendingOpens = make(map[string]pendingOpen)
 		}
@@ -399,31 +397,30 @@ func (at *AutoTrader) finishOpenPlan(order map[string]any, plan openOrderPlan, a
 }
 
 type protectionLeg struct {
-	done  bool
-	index int64
+	done   bool
+	index  int64
+	report tradingdomain.OrderReport
 }
 
 func (at *AutoTrader) retryProtection(p *pendingOpen) error {
-	positions, err := at.freshPositions()
+	return at.retryProtectionContext(context.Background(), p)
+}
+
+func (at *AutoTrader) retryProtectionContext(ctx context.Context, p *pendingOpen) error {
+	positions, err := at.executionVenue().Positions(ctx)
 	if err != nil {
 		return err
 	}
 	for _, pos := range positions {
-		symbol, _ := pos["symbol"].(string)
-		side, _ := pos["side"].(string)
-		if !sameTradingSymbol(symbol, p.plan.symbol) || !strings.EqualFold(side, p.plan.side) {
+		if !sameTradingSymbol(pos.Instrument.Symbol, p.plan.symbol) || !strings.EqualFold(pos.Side.String(), p.plan.side) {
 			continue
 		}
-		size, err := SafeFloat64(pos, "positionAmt")
-		if err != nil || math.IsNaN(size) || math.IsInf(size, 0) {
-			return errors.New("invalid protection position size")
-		}
-		if size == 0 {
+		if pos.Quantity.IsZero() {
 			continue
 		}
 		p.missingChecks = 0
-		p.action.Quantity = min(p.action.Quantity, math.Abs(size))
-		return at.placeProtection(p)
+		p.action.Quantity = min(p.action.Quantity, pos.Quantity.Decimal().InexactFloat64())
+		return at.placeProtectionContext(ctx, p)
 	}
 	p.missingChecks++
 	if p.missingChecks < protectionAbsentChecks {
@@ -433,56 +430,92 @@ func (at *AutoTrader) retryProtection(p *pendingOpen) error {
 }
 
 func (at *AutoTrader) placeProtection(p *pendingOpen) error {
-	symbol := p.plan.symbol
-	side := strings.ToUpper(p.plan.side)
-	ensure := func(leg *protectionLeg, price float64, submit func(string, string, float64, float64) error) error {
+	return at.placeProtectionContext(context.Background(), p)
+}
+
+func (at *AutoTrader) placeProtectionContext(ctx context.Context, p *pendingOpen) error {
+	instrument, err := tradingdomain.NewInstrumentID(at.executionVenueName(), p.plan.symbol)
+	if err != nil {
+		return err
+	}
+	positionSide := tradingdomain.PositionLong
+	if strings.EqualFold(p.plan.side, "short") {
+		positionSide = tradingdomain.PositionShort
+	}
+	quantity, err := tradingdomain.NewQuantity(decimal.NewFromFloat(p.action.Quantity))
+	if err != nil || quantity.IsZero() {
+		return fmt.Errorf("invalid protection quantity %.12f", p.action.Quantity)
+	}
+	ensure := func(leg *protectionLeg, kind tradingdomain.ProtectionKind, price float64) error {
 		if leg.done {
 			return nil
 		}
 		if leg.index > 0 {
-			lookup, ok := at.trader.(clientIndexLookup)
-			if !ok {
-				return errors.New("protection order lookup unavailable")
-			}
-			order, err := lookup.OrderByClientIndex(symbol, leg.index)
+			report, err := at.executionVenue().OrderByClientIndex(ctx, instrument, leg.index)
 			if err != nil {
 				return err
 			}
-			if order == nil || order.ClientOrderIndex != leg.index || order.OrderID == "" {
+			if report.ClientOrderIndex != leg.index || report.VenueOrderID == "" {
 				return errors.New("protection order unconfirmed")
 			}
-			switch order.Status {
-			case "NEW", "OPEN", "PARTIALLY_FILLED", "FILLED":
+			if leg.report.State != "" {
+				report, err = tradingdomain.ApplyOrderReport(leg.report, report)
+				if err != nil {
+					return err
+				}
+			}
+			leg.report = report
+			switch report.State {
+			case tradingdomain.OrderOpen, tradingdomain.OrderPartiallyFilled, tradingdomain.OrderFilled:
 				leg.done = true
 				return nil
-			case "CANCELED", "CANCELLED", "REJECTED", "EXPIRED":
+			case tradingdomain.OrderCanceled, tradingdomain.OrderRejected, tradingdomain.OrderExpired:
 				leg.index = 0
+				leg.report = tradingdomain.OrderReport{}
 			default:
 				return errors.New("unknown protection order status")
 			}
 		}
-		if err := submit(symbol, side, p.action.Quantity, price); err != nil {
+		trigger, err := tradingdomain.NewPrice(decimal.NewFromFloat(price))
+		if err != nil {
+			return err
+		}
+		key := tradingdomain.DeriveIdempotencyKey("protect", p.clientOrderID.String(), string(kind), p.plan.symbol)
+		intent, err := tradingdomain.NewProtectionIntent(at.executionVenueName(), p.plan.symbol, key.String(), positionSide, kind, quantity, trigger)
+		if err != nil {
+			return err
+		}
+		report, err := at.executionVenue().SubmitProtection(ctx, intent)
+		if report.ClientOrderID != "" || report.VenueOrderID != "" || report.ClientOrderIndex > 0 {
+			leg.report = report
+			leg.index = report.ClientOrderIndex
+		}
+		if err != nil {
 			if errors.Is(err, tradertypes.ErrProtectionUnsupported) {
 				leg.done = true
 				return nil
 			}
-			var unknown interface{ PendingClientIndex() int64 }
-			if errors.As(err, &unknown) {
-				leg.index = unknown.PendingClientIndex()
+			var pending interface{ PendingClientIndex() int64 }
+			if errors.As(err, &pending) && leg.index == 0 {
+				leg.index = pending.PendingClientIndex()
 			}
 			return err
 		}
 		leg.done = true
 		return nil
 	}
-	stopErr := ensure(&p.stop, p.plan.stopLoss, at.trader.SetStopLoss)
-	profitErr := ensure(&p.profit, p.plan.takeProfit, at.trader.SetTakeProfit)
+	stopErr := ensure(&p.stop, tradingdomain.ProtectionStopLoss, p.plan.stopLoss)
+	profitErr := ensure(&p.profit, tradingdomain.ProtectionTakeProfit, p.plan.takeProfit)
 	return errors.Join(stopErr, profitErr)
 }
 
 func (at *AutoTrader) executeCloseWithRecord(close tradingdomain.ClosePosition, actionRecord *store.DecisionAction) error {
+	return at.executeCloseWithRecordContext(context.Background(), close, actionRecord)
+}
+
+func (at *AutoTrader) executeCloseWithRecordContext(ctx context.Context, close tradingdomain.ClosePosition, actionRecord *store.DecisionAction) error {
 	logger.Infof("  🔄 平仓 %s：%s", close.Side(), close.Symbol())
-	marketData, err := market.GetWithExchange(close.Symbol(), at.exchange)
+	marketData, err := market.GetWithExchangeContext(ctx, close.Symbol(), at.exchange)
 	if err != nil {
 		return fmt.Errorf("failed to get market data for %s: %w", close.Symbol(), err)
 	}
@@ -498,7 +531,10 @@ func (at *AutoTrader) executeCloseWithRecord(close tradingdomain.ClosePosition, 
 		}
 	}
 	if quantity == 0 {
-		positions, _ := at.executionVenue().Positions(context.Background())
+		positions, err := at.executionVenue().Positions(ctx)
+		if err != nil {
+			return fmt.Errorf("failed to get positions: %w", err)
+		}
 		for _, pos := range positions {
 			if sameTradingSymbol(pos.Instrument.Symbol, close.Symbol()) && pos.Side == close.Side() {
 				entryPrice = pos.EntryPrice.Decimal().InexactFloat64()
@@ -516,11 +552,12 @@ func (at *AutoTrader) executeCloseWithRecord(close tradingdomain.ClosePosition, 
 	if err != nil {
 		return err
 	}
-	intent, err := tradingdomain.NewMarketCloseIntent(at.executionVenueName(), close.Symbol(), "nofx-close-"+uuid.NewString(), close.Side(), closeQty)
+	key := tradingdomain.DeriveIdempotencyKey("close", at.id, strconv.Itoa(at.cycleNumber+1), close.Symbol(), close.Side().String())
+	intent, err := tradingdomain.NewMarketCloseIntent(at.executionVenueName(), close.Symbol(), key.String(), close.Side(), closeQty)
 	if err != nil {
 		return err
 	}
-	report, submitErr := at.executionVenue().SubmitOrder(context.Background(), intent)
+	report, submitErr := at.submitOrder(ctx, intent)
 	if report.VenueOrderID != "" {
 		if orderID, parseErr := strconv.ParseInt(report.VenueOrderID, 10, 64); parseErr == nil {
 			actionRecord.OrderID = orderID
@@ -535,7 +572,7 @@ func (at *AutoTrader) executeCloseWithRecord(close tradingdomain.ClosePosition, 
 		actualPrice = report.AverageFillPrice.Decimal().InexactFloat64()
 	}
 	if report.HasFill() || report.State == tradingdomain.OrderFilled || report.IsTerminal() {
-		at.recordAndConfirmOrder(legacyOrderMapFromReport(report), close.Symbol(), "close_"+close.Side().String(), actualQuantity, actualPrice, 0, entryPrice)
+		at.recordAndConfirmReportContext(ctx, report, close.Symbol(), "close_"+close.Side().String(), actualQuantity, actualPrice, 0, entryPrice)
 	}
 	if submitErr != nil {
 		if report.IsTerminal() && report.HasFill() {

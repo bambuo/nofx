@@ -118,6 +118,10 @@ func (t *FuturesTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.Cl
 // GetTrades 使用 Income API 从 Binance Futures 获取成交历史
 // 注意：Income API 有延迟（约数分钟），实时场景请改用 GetTradesForSymbol
 func (t *FuturesTrader) GetTrades(startTime time.Time, limit int) ([]types.TradeRecord, error) {
+	return t.GetTradesContext(context.Background(), startTime, limit)
+}
+
+func (t *FuturesTrader) GetTradesContext(ctx context.Context, startTime time.Time, limit int) ([]types.TradeRecord, error) {
 	if limit <= 0 {
 		limit = 100
 	}
@@ -130,7 +134,7 @@ func (t *FuturesTrader) GetTrades(startTime time.Time, limit int) ([]types.Trade
 		IncomeType("REALIZED_PNL").
 		StartTime(startTime.UnixMilli()).
 		Limit(int64(limit)).
-		Do(context.Background())
+		Do(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get income history: %w", err)
 	}
@@ -161,6 +165,10 @@ func (t *FuturesTrader) GetTrades(startTime time.Time, limit int) ([]types.Trade
 // GetTradesForSymbol 获取指定 symbol 的成交历史
 // 这比可能延迟的 Income API 更可靠
 func (t *FuturesTrader) GetTradesForSymbol(symbol string, startTime time.Time, limit int) ([]types.TradeRecord, error) {
+	return t.GetTradesForSymbolContext(context.Background(), symbol, startTime, limit)
+}
+
+func (t *FuturesTrader) GetTradesForSymbolContext(ctx context.Context, symbol string, startTime time.Time, limit int) ([]types.TradeRecord, error) {
 	if limit <= 0 {
 		limit = 100
 	}
@@ -172,7 +180,7 @@ func (t *FuturesTrader) GetTradesForSymbol(symbol string, startTime time.Time, l
 		Symbol(symbol).
 		StartTime(startTime.UnixMilli()).
 		Limit(limit).
-		Do(context.Background())
+		Do(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get trade history for %s: %w", symbol, err)
 	}
@@ -204,6 +212,10 @@ func (t *FuturesTrader) GetTradesForSymbol(symbol string, startTime time.Time, l
 // GetTradesForSymbolFromID 从给定成交 ID 开始获取指定 symbol 的成交历史
 // 用于增量同步 —— 仅获取上次同步以来的新成交
 func (t *FuturesTrader) GetTradesForSymbolFromID(symbol string, fromID int64, limit int) ([]types.TradeRecord, error) {
+	return t.GetTradesForSymbolFromIDContext(context.Background(), symbol, fromID, limit)
+}
+
+func (t *FuturesTrader) GetTradesForSymbolFromIDContext(ctx context.Context, symbol string, fromID int64, limit int) ([]types.TradeRecord, error) {
 	if limit <= 0 {
 		limit = 100
 	}
@@ -215,7 +227,7 @@ func (t *FuturesTrader) GetTradesForSymbolFromID(symbol string, fromID int64, li
 		Symbol(symbol).
 		FromID(fromID).
 		Limit(limit).
-		Do(context.Background())
+		Do(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get trade history for %s from ID %d: %w", symbol, fromID, err)
 	}
@@ -247,11 +259,15 @@ func (t *FuturesTrader) GetTradesForSymbolFromID(symbol string, fromID int64, li
 // GetCommissionSymbols 返回自 lastSyncTime 以来有新佣金记录的 symbol
 // 每笔成交都会生成 COMMISSION 收入，因此比 REALIZED_PNL 更可靠
 func (t *FuturesTrader) GetCommissionSymbols(lastSyncTime time.Time) ([]string, error) {
+	return t.GetCommissionSymbolsContext(context.Background(), lastSyncTime)
+}
+
+func (t *FuturesTrader) GetCommissionSymbolsContext(ctx context.Context, lastSyncTime time.Time) ([]string, error) {
 	incomes, err := t.client.NewGetIncomeHistoryService().
 		IncomeType("COMMISSION").
 		StartTime(lastSyncTime.UnixMilli()).
 		Limit(1000).
-		Do(context.Background())
+		Do(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get commission history: %w", err)
 	}
@@ -274,11 +290,15 @@ func (t *FuturesTrader) GetCommissionSymbols(lastSyncTime time.Time) ([]string, 
 // GetPnLSymbols 返回自 lastSyncTime 以来有 REALIZED_PNL 记录的 symbol
 // 在 COMMISSION 检测失败时作为回退（VIP 用户、BNB 手续费折扣）
 func (t *FuturesTrader) GetPnLSymbols(lastSyncTime time.Time) ([]string, error) {
+	return t.GetPnLSymbolsContext(context.Background(), lastSyncTime)
+}
+
+func (t *FuturesTrader) GetPnLSymbolsContext(ctx context.Context, lastSyncTime time.Time) ([]string, error) {
 	incomes, err := t.client.NewGetIncomeHistoryService().
 		IncomeType("REALIZED_PNL").
 		StartTime(lastSyncTime.UnixMilli()).
 		Limit(1000).
-		Do(context.Background())
+		Do(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get PnL history: %w", err)
 	}

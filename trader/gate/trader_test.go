@@ -174,7 +174,7 @@ func (s *GateTraderTestSuite) Cleanup() {
 
 // TestGateTrader_InterfaceCompliance 测试接口合规性
 func TestGateTrader_InterfaceCompliance(t *testing.T) {
-	var _ types.Trader = (*GateTrader)(nil)
+	var _ types.LegacyTrader = (*GateTrader)(nil)
 }
 
 // ============================================================

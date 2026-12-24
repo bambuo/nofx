@@ -3,15 +3,21 @@ package binance
 import (
 	"context"
 	"fmt"
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"strconv"
 	"time"
 
 	"github.com/adshao/go-binance/v2/futures"
+	"github.com/shopspring/decimal"
 )
 
 // GetPositions 获取所有仓位（带缓存）
 func (t *FuturesTrader) GetPositions() ([]map[string]any, error) {
+	return t.GetPositionsContext(context.Background())
+}
+
+func (t *FuturesTrader) GetPositionsContext(ctx context.Context) ([]map[string]any, error) {
 	// 先检查缓存是否有效
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
@@ -22,14 +28,18 @@ func (t *FuturesTrader) GetPositions() ([]map[string]any, error) {
 		return cached, nil
 	}
 	t.positionsCacheMutex.RUnlock()
-	return t.GetFreshPositions()
+	return t.GetFreshPositionsContext(ctx)
 }
 
 // GetFreshPositions 绕过缓存，用于订单风险检查。
 func (t *FuturesTrader) GetFreshPositions() ([]map[string]any, error) {
+	return t.GetFreshPositionsContext(context.Background())
+}
+
+func (t *FuturesTrader) GetFreshPositionsContext(ctx context.Context) ([]map[string]any, error) {
 	// 缓存已过期或不存在时调用 API
 	logger.Infof("🔄 缓存已过期，正在调用 Binance API 获取仓位信息...")
-	positions, err := t.client.NewGetPositionRiskService().Do(context.Background())
+	positions, err := t.client.NewGetPositionRiskService().Do(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
@@ -249,12 +259,15 @@ func (t *FuturesTrader) GetSymbolPrecision(symbol string) (int, error) {
 func (t *FuturesTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
 	precision, err := t.GetSymbolPrecision(symbol)
 	if err != nil {
-		// 如果获取失败，使用默认格式
-		return fmt.Sprintf("%.3f", quantity), nil
+		precision, _ := tradingdomain.NewPrecisionFromDecimals(3)
+		return precision.Format(precision.Align(decimal.NewFromFloat(quantity), tradingdomain.RoundNearest)), nil
 	}
-
-	format := fmt.Sprintf("%%.%df", precision)
-	return fmt.Sprintf(format, quantity), nil
+	valuePrecision, precisionErr := tradingdomain.NewPrecisionFromDecimals(int32(precision))
+	if precisionErr != nil {
+		return "", precisionErr
+	}
+	value := decimal.NewFromFloat(quantity)
+	return valuePrecision.Format(valuePrecision.Align(value, tradingdomain.RoundNearest)), nil
 }
 
 // GetSymbolPricePrecision 获取交易对的价格精度

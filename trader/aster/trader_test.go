@@ -242,7 +242,7 @@ func (s *AsterTraderTestSuite) Cleanup() {
 
 // TestAsterTrader_InterfaceCompliance 测试接口合规性
 func TestAsterTrader_InterfaceCompliance(t *testing.T) {
-	var _ types.Trader = (*AsterTrader)(nil)
+	var _ types.LegacyTrader = (*AsterTrader)(nil)
 }
 
 // TestAsterTrader_CommonInterface 使用测试套件运行所有通用接口测试

@@ -2,6 +2,7 @@ package okx
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -12,6 +13,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"strings"
 	"sync"
@@ -208,6 +210,13 @@ func (t *OKXTrader) sign(timestamp, method, requestPath, body string) string {
 
 // doRequest 执行 HTTP 请求
 func (t *OKXTrader) doRequest(method, path string, body any) ([]byte, error) {
+	return t.doRequestContext(context.Background(), method, path, body)
+}
+
+func (t *OKXTrader) doRequestContext(ctx context.Context, method, path string, body any) ([]byte, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	var bodyBytes []byte
 	var err error
 
@@ -221,7 +230,7 @@ func (t *OKXTrader) doRequest(method, path string, body any) ([]byte, error) {
 	timestamp := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 	signature := t.sign(timestamp, method, path, string(bodyBytes))
 
-	req, err := http.NewRequest(method, okxBaseURL+path, bytes.NewReader(bodyBytes))
+	req, err := http.NewRequestWithContext(ctx, method, okxBaseURL+path, bytes.NewReader(bodyBytes))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -295,14 +304,9 @@ func (t *OKXTrader) formatSize(sz float64, inst *OKXInstrument) string {
 	if inst == nil || !(inst.LotSz > 0) || math.IsNaN(inst.LotSz) || math.IsInf(inst.LotSz, 0) || !(sz > 0) || math.IsNaN(sz) || math.IsInf(sz, 0) {
 		return "0"
 	}
-	lot := decimal.NewFromFloat(inst.LotSz)
-	ratio := decimal.NewFromFloat(sz).Div(lot)
-	units := ratio.Floor()
-	// 将距整数不足十亿分之一张合约的值视为该整数，
-	// 避免因二进制除法噪声而丢掉一手。
-	nearest := ratio.Round(0)
-	if nearest.Sub(ratio).Abs().LessThan(decimal.NewFromFloat(1e-9)) {
-		units = nearest
+	precision, err := tradingdomain.NewPrecisionFromStep(decimal.NewFromFloat(inst.LotSz))
+	if err != nil {
+		return "0"
 	}
-	return units.Mul(lot).String()
+	return precision.Align(decimal.NewFromFloat(sz), tradingdomain.RoundDown).String()
 }

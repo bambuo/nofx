@@ -140,7 +140,7 @@ func (s *Server) handleAccount(c *gin.Context) {
 	}
 
 	logger.Infof("📊 收到账户信息请求 [%s]", trader.GetName())
-	account, err := trader.GetAccountInfo()
+	account, err := trader.GetAccountInfoContext(c.Request.Context())
 	if err != nil {
 		SafeInternalError(c, "Get account info", err)
 		return
@@ -169,7 +169,7 @@ func (s *Server) handlePositions(c *gin.Context) {
 		return
 	}
 
-	positions, err := trader.GetPositions()
+	positions, err := trader.GetPositionsContext(c.Request.Context())
 	if err != nil {
 		SafeInternalError(c, "Get positions", err)
 		return
@@ -209,7 +209,8 @@ func (s *Server) handlePositionHistory(c *gin.Context) {
 	userID := c.GetString("user_id")
 	if fullCfg, cfgErr := s.store.Trader().GetFullConfig(userID, traderID); cfgErr == nil && fullCfg.Exchange != nil {
 		if syncErr := s.syncOrdersFromExchange(
-			trader.GetUnderlyingTrader(),
+			c.Request.Context(),
+			trader.GetExchangeClient(),
 			trader.GetID(),
 			fullCfg.Exchange.ID,
 			fullCfg.Exchange.ExchangeType,
@@ -407,7 +408,7 @@ func (s *Server) handleOpenOrders(c *gin.Context) {
 	symbol = market.Normalize(symbol)
 
 	// 从交易所获取挂单
-	openOrders, err := trader.GetOpenOrders(symbol)
+	openOrders, err := trader.GetOpenOrdersContext(c.Request.Context(), symbol)
 	if err != nil {
 		SafeInternalError(c, "Get open orders", err)
 		return

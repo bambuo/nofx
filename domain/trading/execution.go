@@ -1,7 +1,7 @@
 package trading
 
 import (
-	"context"
+	"crypto/sha256"
 	"fmt"
 	"strings"
 	"time"
@@ -40,6 +40,7 @@ func ZeroMoney(currency Currency) Money { return NewMoney(decimal.Zero, currency
 func (m Money) Amount() decimal.Decimal { return m.amount }
 func (m Money) Currency() Currency      { return m.currency }
 func (m Money) String() string          { return m.amount.String() + " " + string(m.currency) }
+func (m Money) InexactFloat64() float64 { return m.amount.InexactFloat64() }
 
 func (m Money) Add(other Money) (Money, error) {
 	if m.currency != other.currency {
@@ -102,14 +103,59 @@ func NewInstrumentID(venue, symbol string) (InstrumentID, error) {
 
 func (i InstrumentID) Key() string { return i.Venue + ":" + strings.ToUpper(i.Symbol) }
 
+// IdempotencyKey 是提交订单时使用的稳定幂等键。交易所通常将其作为客户端订单号，
+// 因此限制为不超过 32 个 ASCII 字母、数字、连字符或下划线，避免 OKX 等场所截断后碰撞。
+type IdempotencyKey string
+
+const MaxIdempotencyKeyLength = 32
+
+func NewIdempotencyKey(value string) (IdempotencyKey, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", fmt.Errorf("idempotency key is required")
+	}
+	if len(value) > MaxIdempotencyKeyLength {
+		return "", fmt.Errorf("idempotency key exceeds %d characters", MaxIdempotencyKeyLength)
+	}
+	for _, r := range value {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+			continue
+		}
+		return "", fmt.Errorf("idempotency key contains unsupported character %q", r)
+	}
+	return IdempotencyKey(value), nil
+}
+
+func (k IdempotencyKey) String() string { return string(k) }
+
+// DeriveIdempotencyKey 根据稳定业务输入生成确定性键。哈希输入带长度前缀，
+// 避免类似 ("ab", "c") 与 ("a", "bc") 的拼接歧义。
+func DeriveIdempotencyKey(namespace string, parts ...string) IdempotencyKey {
+	h := sha256.New()
+	writePart := func(part string) {
+		fmt.Fprintf(h, "%d:%s|", len(part), part)
+	}
+	writePart(namespace)
+	for _, part := range parts {
+		writePart(part)
+	}
+	sum := h.Sum(nil)
+	prefix := "nfx"
+	if namespace == "grid" {
+		prefix = "grid"
+	}
+	return IdempotencyKey(fmt.Sprintf("%s-%x", prefix, sum[:12]))
+}
+
 // AccountSnapshot 是交易所观测到的账户状态，属于只读快照，不应被原地修改。
+// 所有金额都携带相同结算币种，禁止把不同币种的数值直接相加。
 type AccountSnapshot struct {
 	Currency         Currency
-	TotalEquity      decimal.Decimal
-	WalletBalance    decimal.Decimal
-	AvailableBalance decimal.Decimal
-	UnrealizedPnL    decimal.Decimal
-	MarginUsed       decimal.Decimal
+	TotalEquity      Money
+	WalletBalance    Money
+	AvailableBalance Money
+	UnrealizedPnL    Money
+	MarginUsed       Money
 	ObservedAt       time.Time
 }
 
@@ -136,14 +182,18 @@ const (
 	OrderSell OrderSide = "SELL"
 )
 
-func (s OrderSide) Valid() bool { return s == OrderBuy || s == OrderSell }
+func (s OrderSide) Valid() bool    { return s == OrderBuy || s == OrderSell }
+func (s OrderSide) String() string { return string(s) }
 
 type OrderEffect string
 
 const (
-	EffectOpen  OrderEffect = "open"
-	EffectClose OrderEffect = "close"
+	EffectOpen    OrderEffect = "open"
+	EffectClose   OrderEffect = "close"
+	EffectProtect OrderEffect = "protect"
 )
+
+func (e OrderEffect) String() string { return string(e) }
 
 type OrderType string
 
@@ -154,6 +204,8 @@ const (
 	OrderTypeTakeProfitMarket OrderType = "TAKE_PROFIT_MARKET"
 )
 
+func (t OrderType) String() string { return string(t) }
+
 type TimeInForce string
 
 const (
@@ -162,9 +214,11 @@ const (
 	TimeInForceFOK TimeInForce = "FOK"
 )
 
+func (t TimeInForce) String() string { return string(t) }
+
 // OrderIntent 是发送到执行场所的规范指令，对调用方保持不可变，并携带幂等键。
 type OrderIntent struct {
-	ClientOrderID string
+	ClientOrderID IdempotencyKey
 	Instrument    InstrumentID
 	Effect        OrderEffect
 	PositionSide  PositionSide
@@ -188,12 +242,16 @@ func NewMarketOpenIntent(venue, symbol, clientOrderID string, side PositionSide,
 	if !side.Valid() || quantity.IsZero() || quantity.Decimal().IsNegative() || leverage <= 0 {
 		return OrderIntent{}, fmt.Errorf("invalid market open intent")
 	}
+	key, err := NewIdempotencyKey(clientOrderID)
+	if err != nil {
+		return OrderIntent{}, fmt.Errorf("invalid market open intent: %w", err)
+	}
 	orderSide := OrderBuy
 	if side == PositionShort {
 		orderSide = OrderSell
 	}
 	return OrderIntent{
-		ClientOrderID: strings.TrimSpace(clientOrderID), Instrument: instrument,
+		ClientOrderID: key, Instrument: instrument,
 		Effect: EffectOpen, PositionSide: side, Side: orderSide,
 		Type: OrderTypeMarket, TimeInForce: TimeInForceIOC,
 		Quantity: quantity, Leverage: leverage,
@@ -208,12 +266,16 @@ func NewMarketCloseIntent(venue, symbol, clientOrderID string, side PositionSide
 	if !side.Valid() || quantity.Decimal().IsNegative() {
 		return OrderIntent{}, fmt.Errorf("invalid market close intent")
 	}
+	key, err := NewIdempotencyKey(clientOrderID)
+	if err != nil {
+		return OrderIntent{}, fmt.Errorf("invalid market close intent: %w", err)
+	}
 	orderSide := OrderSell
 	if side == PositionShort {
 		orderSide = OrderBuy
 	}
 	return OrderIntent{
-		ClientOrderID: strings.TrimSpace(clientOrderID), Instrument: instrument,
+		ClientOrderID: key, Instrument: instrument,
 		Effect: EffectClose, PositionSide: side, Side: orderSide,
 		Type: OrderTypeMarket, TimeInForce: TimeInForceIOC,
 		Quantity: quantity, ReduceOnly: true, CloseAll: quantity.IsZero(),
@@ -226,6 +288,7 @@ type OrderState string
 
 const (
 	OrderUnknown             OrderState = "UNKNOWN"
+	OrderPendingSubmission   OrderState = "PENDING_SUBMISSION"
 	OrderPendingConfirmation OrderState = "PENDING_CONFIRMATION"
 	OrderSubmitted           OrderState = "SUBMITTED"
 	OrderOpen                OrderState = "OPEN"
@@ -241,6 +304,8 @@ func (s OrderState) String() string { return string(s) }
 func ParseOrderState(value string) OrderState {
 	v := strings.ToUpper(strings.TrimSpace(value))
 	switch v {
+	case "PENDING_SUBMISSION":
+		return OrderPendingSubmission
 	case "PENDING_CONFIRMATION", "PENDING", "SUBMITTED":
 		return OrderPendingConfirmation
 	case "NEW", "OPEN", "LIVE", "ACCEPTED":
@@ -273,7 +338,7 @@ func (s OrderState) IsTerminal() bool {
 // FILLED、CANCELED 或 EXPIRED，并携带非零累计成交量；调用方必须同时检查 State 和 FilledQuantity。
 type OrderReport struct {
 	VenueOrderID      string
-	ClientOrderID     string
+	ClientOrderID     IdempotencyKey
 	ClientOrderIndex  int64
 	Instrument        InstrumentID
 	Effect            OrderEffect
@@ -283,6 +348,7 @@ type OrderReport struct {
 	RequestedQuantity Quantity
 	FilledQuantity    Quantity
 	AverageFillPrice  Price
+	LimitPrice        Price
 	Commission        Money
 	Reason            string
 	ObservedAt        time.Time
@@ -291,7 +357,7 @@ type OrderReport struct {
 func (r OrderReport) HasFill() bool    { return r.FilledQuantity.Decimal().IsPositive() }
 func (r OrderReport) IsTerminal() bool { return r.State.IsTerminal() }
 func (r OrderReport) HasVenueReference() bool {
-	return strings.TrimSpace(r.VenueOrderID) != "" || strings.TrimSpace(r.ClientOrderID) != "" || r.ClientOrderIndex > 0
+	return strings.TrimSpace(r.VenueOrderID) != "" || strings.TrimSpace(string(r.ClientOrderID)) != "" || r.ClientOrderIndex > 0
 }
 
 // Fill 是一次增量成交。ExchangeTradeID 是成交落库的幂等键；
@@ -299,7 +365,7 @@ func (r OrderReport) HasVenueReference() bool {
 type Fill struct {
 	ExchangeTradeID string
 	OrderID         string
-	ClientOrderID   string
+	ClientOrderID   IdempotencyKey
 	Instrument      InstrumentID
 	Side            OrderSide
 	PositionSide    PositionSide
@@ -310,13 +376,4 @@ type Fill struct {
 	RealizedPnL     Money
 	IsMaker         bool
 	ExecutedAt      time.Time
-}
-
-// ExecutionVenue 是 AI 交易路径使用的类型化端口。现有交易所实现通过适配器接入，
-// 原生 SDK 与 map 格式保持在适配器内部。
-type ExecutionVenue interface {
-	AccountSnapshot(context.Context) (AccountSnapshot, error)
-	Positions(context.Context) ([]PositionSnapshot, error)
-	SubmitOrder(context.Context, OrderIntent) (OrderReport, error)
-	Order(context.Context, InstrumentID, string) (OrderReport, error)
 }

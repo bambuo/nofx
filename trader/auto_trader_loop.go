@@ -16,6 +16,16 @@ import (
 
 // runCycle 运行一个交易周期（使用 AI 完整决策）
 func (at *AutoTrader) runCycle() error {
+	return at.runCycleContext(context.Background())
+}
+
+func (at *AutoTrader) runCycleContext(requestCtx context.Context) error {
+	if requestCtx == nil {
+		requestCtx = context.Background()
+	}
+	if err := requestCtx.Err(); err != nil {
+		return err
+	}
 	at.callCount++
 
 	logger.Info("\n" + strings.Repeat("=", 70) + "\n")
@@ -31,7 +41,7 @@ func (at *AutoTrader) runCycle() error {
 		return nil
 	}
 
-	at.reconcilePendingOpens()
+	at.reconcilePendingOpensContext(requestCtx)
 
 	if err := at.reloadStrategyConfigIfChanged(); err != nil {
 		at.logWarnf("⚠️ 策略刷新失败，使用当前内存中的配置：%v", err)
@@ -63,8 +73,11 @@ func (at *AutoTrader) runCycle() error {
 	}
 
 	// 4. 收集交易上下文
-	ctx, err := at.buildTradingContext()
+	tradeCtx, err := at.buildTradingContextWith(requestCtx)
 	if err != nil {
+		if requestCtx.Err() != nil {
+			return requestCtx.Err()
+		}
 		at.logErrorf("构建交易上下文失败：%v", err)
 		record.Success = false
 		record.ErrorMessage = fmt.Sprintf("Failed to build trading context: %v", err)
@@ -76,18 +89,18 @@ func (at *AutoTrader) runCycle() error {
 
 	// 独立保存净值快照（与 AI 决策解耦，用于绘制收益曲线）
 	// 注意：必须在检查候选币种前调用，确保净值始终被记录
-	at.saveEquitySnapshot(ctx)
+	at.saveEquitySnapshot(tradeCtx)
 
 	// 如果没有可用候选币种，记录日志但不报错
-	if len(ctx.CandidateCoins) == 0 {
+	if len(tradeCtx.CandidateCoins) == 0 {
 		at.logInfof("ℹ️ 没有可用候选币种，跳过本周期")
 		record.Success = true // 不是错误，只是暂无候选币种
 		record.ExecutionLog = append(record.ExecutionLog, "No candidate coins available, cycle skipped")
 		record.AccountState = store.AccountSnapshot{
-			TotalBalance:          ctx.Account.TotalEquity,
-			AvailableBalance:      ctx.Account.AvailableBalance,
-			TotalUnrealizedProfit: ctx.Account.UnrealizedPnL,
-			PositionCount:         ctx.Account.PositionCount,
+			TotalBalance:          tradeCtx.Account.TotalEquity,
+			AvailableBalance:      tradeCtx.Account.AvailableBalance,
+			TotalUnrealizedProfit: tradeCtx.Account.UnrealizedPnL,
+			PositionCount:         tradeCtx.Account.PositionCount,
 			InitialBalance:        at.initialBalance,
 		}
 		if err := at.saveDecision(record); err != nil {
@@ -97,16 +110,19 @@ func (at *AutoTrader) runCycle() error {
 	}
 
 	logger.Info(strings.Repeat("=", 70))
-	for _, coin := range ctx.CandidateCoins {
+	for _, coin := range tradeCtx.CandidateCoins {
 		record.CandidateCoins = append(record.CandidateCoins, coin.Symbol)
 	}
 
 	at.logInfof("📊 账户净值：%.2f USDT | 可用余额：%.2f USDT | 仓位数：%d",
-		ctx.Account.TotalEquity, ctx.Account.AvailableBalance, ctx.Account.PositionCount)
+		tradeCtx.Account.TotalEquity, tradeCtx.Account.AvailableBalance, tradeCtx.Account.PositionCount)
 
 	// 5. 使用策略引擎调用 AI 决策
 	at.logInfof("🤖 正在请求 AI 分析与决策... [Strategy Engine]")
-	aiDecision, err := kernel.GetFullDecisionWithStrategy(ctx, at.mcpClient, at.strategyEngine, "balanced")
+	aiDecision, err := kernel.GetFullDecisionWithStrategyContext(requestCtx, tradeCtx, at.mcpClient, at.strategyEngine, "balanced")
+	if requestCtx.Err() != nil {
+		return requestCtx.Err()
+	}
 
 	if aiDecision != nil && aiDecision.AIRequestDurationMs > 0 {
 		record.AIRequestDurationMs = aiDecision.AIRequestDurationMs
@@ -216,7 +232,7 @@ func (at *AutoTrader) runCycle() error {
 
 	// 8. 排序提议：先平仓，再开仓，最后 hold/wait。
 	sortedProposals := tradingdomain.SortProposals(aiDecision.Proposals)
-	sortedProposals = at.filterProposalsToStrategyUniverse(sortedProposals, ctx)
+	sortedProposals = at.filterProposalsToStrategyUniverse(sortedProposals, tradeCtx)
 
 	logger.Info("🔄 执行顺序（已优化）：先平仓 → 后开仓")
 	for i, proposal := range sortedProposals {
@@ -264,7 +280,7 @@ func (at *AutoTrader) runCycle() error {
 
 		actionRecord := decisionActionRecord(proposal)
 
-		if reason := at.proposalThrottleReason(proposal, ctx, opensAllowedThisCycle); reason != "" {
+		if reason := at.proposalThrottleReason(proposal, tradeCtx, opensAllowedThisCycle); reason != "" {
 			at.logWarnf("🧊 %s %s 已阻止：%s", proposal.Symbol(), proposal.Action(), reason)
 			actionRecord.Error = reason
 			record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("🧊 %s %s blocked: %s", proposal.Symbol(), proposal.Action(), reason))
@@ -275,7 +291,7 @@ func (at *AutoTrader) runCycle() error {
 			opensAllowedThisCycle++
 		}
 
-		if err := at.executeProposalWithRecord(proposal, &actionRecord); err != nil {
+		if err := at.executeProposalWithRecordContext(requestCtx, proposal, &actionRecord); err != nil {
 			at.logErrorf("❌ 执行决策（%s %s）失败：%v", proposal.Symbol(), proposal.Action(), err)
 			actionRecord.Error = err.Error()
 			record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("❌ %s %s failed: %v", proposal.Symbol(), proposal.Action(), err))
@@ -283,7 +299,9 @@ func (at *AutoTrader) runCycle() error {
 			actionRecord.Success = true
 			record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("✓ %s %s succeeded", proposal.Symbol(), proposal.Action()))
 			// 成功执行后短暂延迟
-			time.Sleep(1 * time.Second)
+			if waitErr := sleepWithTraderContext(requestCtx, time.Second); waitErr != nil {
+				break
+			}
 		}
 
 		record.Decisions = append(record.Decisions, actionRecord)
@@ -426,8 +444,18 @@ func canonicalUniverseSymbolForBase(ctx *kernel.Context, base string) string {
 
 // buildTradingContext 构建交易上下文
 func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
+	return at.buildTradingContextWith(context.Background())
+}
+
+func (at *AutoTrader) buildTradingContextWith(requestCtx context.Context) (*kernel.Context, error) {
+	if requestCtx == nil {
+		requestCtx = context.Background()
+	}
+	if err := requestCtx.Err(); err != nil {
+		return nil, err
+	}
 	// 1. 从执行端口获取规范账户和仓位快照。
-	account, err := at.executionVenue().AccountSnapshot(context.Background())
+	account, err := at.executionVenue().AccountSnapshot(requestCtx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get account balance: %w", err)
 	}
@@ -435,7 +463,7 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 	totalUnrealizedProfit := account.UnrealizedPnL.InexactFloat64()
 	availableBalance := account.AvailableBalance.InexactFloat64()
 
-	positions, err := at.executionVenue().Positions(context.Background())
+	positions, err := at.executionVenue().Positions(requestCtx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
@@ -503,7 +531,7 @@ func (at *AutoTrader) buildTradingContext() (*kernel.Context, error) {
 	if at.strategyEngine == nil {
 		at.logWarnf("⚠️ 未配置策略引擎，跳过候选币种")
 	} else {
-		coins, err := at.strategyEngine.GetCandidateCoins()
+		coins, err := at.strategyEngine.GetCandidateCoinsContext(requestCtx)
 		if err != nil {
 			// 记录警告但不失败 —— 净值快照仍应保存
 			at.logWarnf("⚠️ 获取候选币种失败：%v（将使用空列表）", err)

@@ -57,9 +57,9 @@ func (s *executionStub) SetTakeProfit(_, _ string, qty, _ float64) error {
 	return nil
 }
 
-func executionTrader(s *executionStub) *AutoTrader {
+func executionTrader(s LegacyTrader) *AutoTrader {
 	cfg := &store.GridStrategyConfig{TotalInvestment: 100, GridCount: 1, Leverage: 1, Symbol: "BTC"}
-	return &AutoTrader{trader: s, config: AutoTraderConfig{StrategyConfig: &store.StrategyConfig{GridConfig: cfg}},
+	return &AutoTrader{execution: newLegacyVenue(s, "unknown"), config: AutoTraderConfig{StrategyConfig: &store.StrategyConfig{GridConfig: cfg}},
 		gridState:             &GridState{Levels: []kernel.GridLevelInfo{{Price: 100}}, OrderBook: map[string]int{}},
 		positionFirstSeenTime: map[string]int64{}}
 }

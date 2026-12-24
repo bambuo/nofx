@@ -29,6 +29,34 @@ type venueMapStub struct {
 	protections  []float64
 }
 
+type blockingSubmitLegacy struct {
+	GridTrader
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (s *blockingSubmitLegacy) OpenLong(string, float64, int) (map[string]any, error) {
+	close(s.entered)
+	<-s.release
+	return map[string]any{"orderId": "late", "status": "FILLED", "executedQty": 1.0, "avgPrice": 100.0}, nil
+}
+
+func TestLegacyVenueHonorsContextAtTypedBoundary(t *testing.T) {
+	stub := &blockingSubmitLegacy{entered: make(chan struct{}), release: make(chan struct{})}
+	at := &AutoTrader{id: "ctx-trader", exchange: "binance", execution: newLegacyVenue(stub, "binance")}
+	quantity, _ := tradingdomain.NewQuantity(decimal.RequireFromString("1"))
+	intent, err := tradingdomain.NewMarketOpenIntent("binance", "BTCUSDT", "ctx-timeout", tradingdomain.PositionLong, quantity, 2)
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	report, err := at.submitOrder(ctx, intent)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Equal(t, tradingdomain.OrderUnknown, report.State)
+	require.Less(t, time.Since(start), 500*time.Millisecond)
+	close(stub.release)
+}
+
 func (s *venueMapStub) GetBalance() (map[string]any, error)          { return s.balance, nil }
 func (s *venueMapStub) GetPositions() ([]map[string]any, error)      { return s.positions, nil }
 func (s *venueMapStub) GetFreshPositions() ([]map[string]any, error) { return s.fresh, nil }
@@ -78,8 +106,8 @@ func TestLegacyVenueAccountAndPositionsUseCanonicalValues(t *testing.T) {
 	account, err := venue.AccountSnapshot(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, tradingdomain.Currency("USDT"), account.Currency)
-	require.Equal(t, "1012.45", account.TotalEquity.String())
-	require.Equal(t, "800.5", account.AvailableBalance.String())
+	require.Equal(t, "1012.45", account.TotalEquity.Amount().String())
+	require.Equal(t, "800.5", account.AvailableBalance.Amount().String())
 
 	positions, err := venue.Positions(context.Background())
 	require.NoError(t, err)
@@ -144,7 +172,7 @@ func TestTypedOpenSubmissionPreservesPartialFillAndProtectionSize(t *testing.T) 
 		submitErr:    errors.New("cleanup warning"),
 	}
 	at := &AutoTrader{
-		trader: stub, exchange: "binance",
+		execution: newLegacyVenue(stub, "binance"), exchange: "binance",
 		config:                AutoTraderConfig{StrategyConfig: &store.StrategyConfig{}},
 		positionFirstSeenTime: map[string]int64{}, peakPnLCache: map[string]float64{},
 	}
@@ -165,7 +193,7 @@ func TestAutoTraderPublicSnapshotsUseTypedVenue(t *testing.T) {
 		balance: map[string]any{"totalWalletBalance": "100.5", "totalUnrealizedProfit": "1.5", "availableBalance": "80", "currency": "USDT"},
 		fresh:   []map[string]any{{"symbol": "ETHUSDT", "side": "long", "positionAmt": 2, "entryPrice": 100, "markPrice": 110, "leverage": 5, "unRealizedProfit": 20}},
 	}
-	at := &AutoTrader{trader: stub, exchange: "okx", initialBalance: 100, positionFirstSeenTime: map[string]int64{}}
+	at := &AutoTrader{execution: newLegacyVenue(stub, "okx"), exchange: "okx", initialBalance: 100, positionFirstSeenTime: map[string]int64{}}
 	account, err := at.GetAccountInfo()
 	require.NoError(t, err)
 	require.Equal(t, 102.0, account["total_equity"])

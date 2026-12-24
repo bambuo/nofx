@@ -53,7 +53,7 @@ func (s *recoveryStub) PlaceLimitOrder(r *LimitOrderRequest) (*LimitOrderResult,
 func recoveryTrader() (*AutoTrader, *recoveryStub) {
 	at, base := safetyTrader()
 	s := &recoveryStub{safetyStub: base, fresh: base.positions}
-	at.trader = s
+	at.execution = newLegacyVenue(s, "unknown")
 	return at, s
 }
 

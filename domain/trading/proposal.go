@@ -52,6 +52,17 @@ func (s PositionSide) Valid() bool {
 
 func (s PositionSide) String() string { return string(s) }
 
+func ParsePositionSide(value string) (PositionSide, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "long", "buy", "open_long":
+		return PositionLong, nil
+	case "short", "sell", "open_short":
+		return PositionShort, nil
+	default:
+		return "", fmt.Errorf("invalid position side %q", value)
+	}
+}
+
 // Proposal 是封闭的可执行 AI 交易意图集合，未导出方法可防止外部包添加未知变体。
 type Proposal interface {
 	Action() Action

@@ -115,4 +115,4 @@ func (t *GateTrader) clearCache() {
 }
 
 // 确保 GateTrader 实现 Trader 接口
-var _ types.Trader = (*GateTrader)(nil)
+var _ types.LegacyTrader = (*GateTrader)(nil)

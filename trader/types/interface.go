@@ -3,6 +3,7 @@ package types
 import (
 	"errors"
 	"fmt"
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"time"
 )
@@ -42,9 +43,15 @@ type TradeRecord struct {
 // ErrProtectionUnsupported 标记不支持在交易所侧提交止损单的交易所。
 var ErrProtectionUnsupported = errors.New("exchange does not support protective orders")
 
-// Trader 统一交易接口
-// 支持多个交易平台（Binance、Hyperliquid 等）
+// Trader 是应用层使用的强类型交易边界。账户、仓位、订单、保护单、精度与
+// 生命周期均使用 domain/trading 值与 context 控制，不再暴露 map。
 type Trader interface {
+	tradingdomain.ExecutionVenue
+}
+
+// LegacyTrader 是各交易所原始 SDK 适配代码使用的旧接口，仅由包内
+// ExchangeClient 的 legacyVenue 适配器消费。新调用方不得直接依赖。
+type LegacyTrader interface {
 	// GetBalance 获取账户余额
 	GetBalance() (map[string]any, error)
 
@@ -152,7 +159,7 @@ type LimitOrderResult struct {
 // GridTrader 在 Trader 接口上增加网格交易所需的限价单能力
 // 支持网格交易的交易所应实现该接口
 type GridTrader interface {
-	Trader
+	LegacyTrader
 
 	// PlaceLimitOrder 按指定价格提交限价单
 	// 返回订单 ID 和状态
@@ -169,12 +176,12 @@ type GridTrader interface {
 // GridTraderAdapter 包装基础 Trader，使其提供 GridTrader 接口
 // 当交易所不直接支持限价单时，使用条件单作为回退方案
 type GridTraderAdapter struct {
-	Trader
+	LegacyTrader
 }
 
 // NewGridTraderAdapter 为基础 Trader 创建适配器
-func NewGridTraderAdapter(t Trader) *GridTraderAdapter {
-	return &GridTraderAdapter{Trader: t}
+func NewGridTraderAdapter(t LegacyTrader) *GridTraderAdapter {
+	return &GridTraderAdapter{LegacyTrader: t}
 }
 
 // PlaceLimitOrder 使用现有方法模拟限价单
@@ -182,7 +189,7 @@ func NewGridTraderAdapter(t Trader) *GridTraderAdapter {
 func (a *GridTraderAdapter) PlaceLimitOrder(req *LimitOrderRequest) (*LimitOrderResult, error) {
 	// 关键修复：下单前设置杠杆
 	if req.Leverage > 0 {
-		if err := a.Trader.SetLeverage(req.Symbol, req.Leverage); err != nil {
+		if err := a.LegacyTrader.SetLeverage(req.Symbol, req.Leverage); err != nil {
 			logger.Warnf("[Grid] 设置 %dx 杠杆失败：%v", req.Leverage, err)
 			// 即使失败也继续，部分交易所不要求显式设置杠杆
 		}
@@ -193,9 +200,9 @@ func (a *GridTraderAdapter) PlaceLimitOrder(req *LimitOrderRequest) (*LimitOrder
 	// 高于现价的卖单使用止盈机制实现
 	var err error
 	if req.Side == "BUY" {
-		err = a.Trader.SetStopLoss(req.Symbol, "SHORT", req.Quantity, req.Price)
+		err = a.LegacyTrader.SetStopLoss(req.Symbol, "SHORT", req.Quantity, req.Price)
 	} else {
-		err = a.Trader.SetTakeProfit(req.Symbol, "LONG", req.Quantity, req.Price)
+		err = a.LegacyTrader.SetTakeProfit(req.Symbol, "LONG", req.Quantity, req.Price)
 	}
 	if err != nil {
 		return nil, err
@@ -215,7 +222,7 @@ func (a *GridTraderAdapter) PlaceLimitOrder(req *LimitOrderRequest) (*LimitOrder
 // CancelOrder 撤销指定订单
 func (a *GridTraderAdapter) CancelOrder(symbol, orderID string) error {
 	// 如果 Trader 直接支持 CancelOrder，则优先调用
-	if canceler, ok := a.Trader.(interface {
+	if canceler, ok := a.LegacyTrader.(interface {
 		CancelOrder(symbol, orderID string) error
 	}); ok {
 		return canceler.CancelOrder(symbol, orderID)

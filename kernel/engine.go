@@ -191,6 +191,17 @@ func (e *StrategyEngine) GetConfig() *store.StrategyConfig {
 
 // GetCandidateCoins 根据策略配置获取候选币种
 func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
+	return e.GetCandidateCoinsContext(context.Background())
+}
+
+// GetCandidateCoinsContext 在候选币种远程发现期间传播调用方取消信号。
+func (e *StrategyEngine) GetCandidateCoinsContext(ctx context.Context) ([]CandidateCoin, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	var candidates []CandidateCoin
 	symbolSources := make(map[string][]string)
 
@@ -221,7 +232,7 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 			}
 			return e.filterExcludedCoins(candidates), nil
 		}
-		coins, err := e.getHyperAllCoins()
+		coins, err := e.getHyperAllCoinsContext(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -240,14 +251,14 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 			}
 			return e.filterExcludedCoins(candidates), nil
 		}
-		coins, err := e.getHyperMainCoins(coinSource.HyperMainLimit)
+		coins, err := e.getHyperMainCoinsContext(ctx, coinSource.HyperMainLimit)
 		if err != nil {
 			return nil, err
 		}
 		return e.filterExcludedCoins(coins), nil
 
 	case "hyper_rank":
-		coins, err := e.getHyperRankCoins(coinSource.HyperRankCategory, coinSource.HyperRankDirection, coinSource.HyperRankLimit)
+		coins, err := e.getHyperRankCoinsContext(ctx, coinSource.HyperRankCategory, coinSource.HyperRankDirection, coinSource.HyperRankLimit)
 		if err != nil {
 			return nil, err
 		}
@@ -255,7 +266,7 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 
 	case "mixed":
 		if coinSource.UseHyperAll {
-			hyperCoins, err := e.getHyperAllCoins()
+			hyperCoins, err := e.getHyperAllCoinsContext(ctx)
 			if err != nil {
 				logger.Infof("⚠️  获取 Hyperliquid All 币种失败：%v", err)
 			} else {
@@ -266,7 +277,7 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 		}
 
 		if coinSource.UseHyperMain {
-			hyperMainCoins, err := e.getHyperMainCoins(coinSource.HyperMainLimit)
+			hyperMainCoins, err := e.getHyperMainCoinsContext(ctx, coinSource.HyperMainLimit)
 			if err != nil {
 				logger.Infof("⚠️  获取 Hyperliquid Main 币种失败：%v", err)
 			} else {
@@ -326,7 +337,10 @@ func (e *StrategyEngine) filterExcludedCoins(candidates []CandidateCoin) []Candi
 
 // getHyperAllCoins 返回所有可用的 Hyperliquid 永续合约币种
 func (e *StrategyEngine) getHyperAllCoins() ([]CandidateCoin, error) {
-	ctx := context.Background()
+	return e.getHyperAllCoinsContext(context.Background())
+}
+
+func (e *StrategyEngine) getHyperAllCoinsContext(ctx context.Context) ([]CandidateCoin, error) {
 	symbols, err := hyperliquid.GetAllCoinSymbols(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get Hyperliquid coins: %w", err)
@@ -347,11 +361,14 @@ func (e *StrategyEngine) getHyperAllCoins() ([]CandidateCoin, error) {
 
 // getHyperMainCoins 返回 24 小时成交量前 N 的 Hyperliquid 币种
 func (e *StrategyEngine) getHyperMainCoins(limit int) ([]CandidateCoin, error) {
+	return e.getHyperMainCoinsContext(context.Background(), limit)
+}
+
+func (e *StrategyEngine) getHyperMainCoinsContext(ctx context.Context, limit int) ([]CandidateCoin, error) {
 	if limit <= 0 {
 		limit = 20
 	}
 
-	ctx := context.Background()
 	symbols, err := hyperliquid.GetMainCoinSymbols(ctx, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get Hyperliquid main coins: %w", err)
@@ -381,6 +398,10 @@ func clampHyperRankLimit(limit int) int {
 }
 
 func (e *StrategyEngine) getHyperRankCoins(category, direction string, limit int) ([]CandidateCoin, error) {
+	return e.getHyperRankCoinsContext(context.Background(), category, direction, limit)
+}
+
+func (e *StrategyEngine) getHyperRankCoinsContext(ctx context.Context, category, direction string, limit int) ([]CandidateCoin, error) {
 	category = strings.ToLower(strings.TrimSpace(category))
 	if category == "" {
 		category = "stock"
@@ -391,7 +412,6 @@ func (e *StrategyEngine) getHyperRankCoins(category, direction string, limit int
 	}
 	limit = clampHyperRankLimit(limit)
 
-	ctx := context.Background()
 	var ranked []struct {
 		symbol string
 		info   hyperliquid.CoinInfo

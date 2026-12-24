@@ -8,11 +8,20 @@ import (
 	"time"
 
 	griddomain "nofx/domain/grid"
+	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 
 	"github.com/adshao/go-binance/v2/futures"
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 )
+
+func testTradingQuantity(t *testing.T, value float64) tradingdomain.Quantity {
+	t.Helper()
+	quantity, err := tradingdomain.NewQuantity(decimal.NewFromFloat(value))
+	require.NoError(t, err)
+	return quantity
+}
 
 func TestGridBinanceStopAcknowledgement(t *testing.T) {
 	for _, status := range []futures.OrderStatusType{futures.OrderStatusTypeFilled, futures.OrderStatusTypeNew} {
@@ -43,7 +52,7 @@ func TestGridFillRoundingBoundary(t *testing.T) {
 	for _, q := range []float64{math.Nextafter(0.3, 1), math.Nextafter(0.3, 0), 0.3001} {
 		g := &GridState{}
 		l := kernel.GridLevelInfo{State: "pending", OrderQuantity: 0.3, Price: 100}
-		g.applyGridFill(&l, &LimitOrderResult{Status: "FILLED", ExecutedQty: q})
+		g.applyGridFill(&l, &tradingdomain.OrderReport{State: tradingdomain.OrderFilled, FilledQuantity: testTradingQuantity(t, q)})
 		if q == 0.3001 {
 			require.Equal(t, griddomain.LevelPending, l.State)
 			require.Zero(t, l.PositionSize)
@@ -76,8 +85,7 @@ func (s *reservedEntryStub) PlaceLimitOrder(req *LimitOrderRequest) (*LimitOrder
 
 func TestGridReservationPreventsConcurrentEntry(t *testing.T) {
 	s := &reservedEntryStub{executionStub: &executionStub{placed: LimitOrderResult{OrderID: "a", Status: "NEW"}}, entered: make(chan struct{}), release: make(chan struct{})}
-	at := executionTrader(s.executionStub)
-	at.trader = s
+	at := executionTrader(s)
 	d := &kernel.Decision{Symbol: "BTC", Quantity: 0.1, Price: 100}
 	done := make(chan error, 1)
 	go func() { done <- at.placeGridLimitOrder(d, "BUY") }()
@@ -96,8 +104,7 @@ func TestGridReservationPreventsConcurrentEntry(t *testing.T) {
 
 func TestGridReconcilesUnknownEntryBeforeRetry(t *testing.T) {
 	s := &reservedEntryStub{executionStub: &executionStub{}, err: errors.New("rejected")}
-	at := executionTrader(s.executionStub)
-	at.trader = s
+	at := executionTrader(s)
 	d := &kernel.Decision{Symbol: "BTC", Price: 99, Quantity: 0.3}
 	require.ErrorContains(t, at.placeGridLimitOrder(d, "BUY"), "rejected")
 	require.False(t, at.gridState.Levels[0].HasWorkingEntry())

@@ -1,6 +1,7 @@
 package binance
 
 import (
+	"context"
 	"fmt"
 	"nofx/logger"
 	"nofx/market"
@@ -23,6 +24,16 @@ var (
 // 使用 COMMISSION 检测和 fromId 实现高效增量同步
 // 同时创建或更新仓位记录，确保订单、成交和仓位数据一致
 func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string, exchangeType string, st *store.Store) error {
+	return t.SyncOrdersFromBinanceContext(context.Background(), traderID, exchangeID, exchangeType, st)
+}
+
+func (t *FuturesTrader) SyncOrdersFromBinanceContext(ctx context.Context, traderID string, exchangeID string, exchangeType string, st *store.Store) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if st == nil {
 		return fmt.Errorf("store is nil")
 	}
@@ -74,7 +85,7 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 	lastSyncTime := time.UnixMilli(lastSyncTimeMs) // 转换为 time.Time 用于 API 调用
 
 	// 方法 1：COMMISSION 收入检测
-	commissionSymbols, err := t.GetCommissionSymbols(lastSyncTime)
+	commissionSymbols, err := t.GetCommissionSymbolsContext(ctx, lastSyncTime)
 	if err != nil {
 		logger.Infof("  ⚠️ 获取 COMMISSION symbol 失败：%v", err)
 	} else {
@@ -85,7 +96,7 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 	}
 
 	// 方法 2：始终包含活跃仓位（捕获 COMMISSION 漏掉的成交）
-	positionSymbols := t.getPositionSymbols()
+	positionSymbols := t.getPositionSymbolsContext(ctx)
 	logger.Infof("  📋 找到持仓 symbol：%d 个 - %v", len(positionSymbols), positionSymbols)
 	for _, s := range positionSymbols {
 		symbolMap[s] = true
@@ -102,7 +113,7 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 	// 这可捕获 COMMISSION 漏掉的成交（VIP 用户、BNB 手续费折扣）
 	// 重要：必须始终运行，而不仅在 symbolMap 为空时运行，
 	// 因为仓位可能已完全平仓（无活跃仓位）但存在 PnL
-	pnlSymbols, err := t.GetPnLSymbols(lastSyncTime)
+	pnlSymbols, err := t.GetPnLSymbolsContext(ctx, lastSyncTime)
 	if err != nil {
 		logger.Infof("  ⚠️ 获取 PnL symbol 失败：%v", err)
 	} else {
@@ -137,10 +148,10 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 
 		if lastID, ok := maxTradeIDs[symbol]; ok && lastID > 0 {
 			// 增量同步：从上次已知成交 ID 开始查询
-			trades, queryErr = t.GetTradesForSymbolFromID(symbol, lastID+1, 500)
+			trades, queryErr = t.GetTradesForSymbolFromIDContext(ctx, symbol, lastID+1, 500)
 		} else {
 			// 新 symbol 或首次同步：按时间查询
-			trades, queryErr = t.GetTradesForSymbol(symbol, lastSyncTime, 500)
+			trades, queryErr = t.GetTradesForSymbolContext(ctx, symbol, lastSyncTime, 500)
 		}
 		apiCalls++
 
@@ -175,6 +186,9 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 
 	skippedCount := 0
 	for _, trade := range allTrades {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		// 检查成交是否已存在
 		existing, err := orderStore.GetOrderByExchangeID(exchangeID, trade.TradeID)
 		if err == nil && existing != nil {
@@ -294,7 +308,11 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 // getPositionSymbols 返回具有活跃仓位的 symbol 列表
 // 在 COMMISSION 检测失败时作为回退
 func (t *FuturesTrader) getPositionSymbols() []string {
-	positions, err := t.GetPositions()
+	return t.getPositionSymbolsContext(context.Background())
+}
+
+func (t *FuturesTrader) getPositionSymbolsContext(ctx context.Context) []string {
+	positions, err := t.GetPositionsContext(ctx)
 	if err != nil {
 		return nil
 	}
@@ -349,18 +367,14 @@ func (t *FuturesTrader) determineOrderAction(side, positionSide string, realized
 	return "open_short"
 }
 
-// StartOrderSync 为 Binance 启动后台订单同步任务
-func (t *FuturesTrader) StartOrderSync(traderID string, exchangeID string, exchangeType string, st *store.Store, interval time.Duration, stop <-chan struct{}) {
-	// 立即运行首次同步
-	go func() {
-		logger.Infof("🔄 正在执行首次 Binance 订单同步...")
-		if err := t.SyncOrdersFromBinance(traderID, exchangeID, exchangeType, st); err != nil {
-			logger.Infof("⚠️  首次 Binance 订单同步失败：%v", err)
-		}
-	}()
-
-	// 随后定期运行
-	syncloop.Run(stop, interval, "Binance", func() error {
-		return t.SyncOrdersFromBinance(traderID, exchangeID, exchangeType, st)
+// RunOrderSync 在当前调用方 goroutine 中运行同步循环并在退出前等待在途同步。
+func (t *FuturesTrader) RunOrderSync(ctx context.Context, traderID string, exchangeID string, exchangeType string, st *store.Store, interval time.Duration) error {
+	// 首次同步立即运行，但由同一个受管 context 控制。
+	logger.Infof("🔄 正在执行首次 Binance 订单同步...")
+	if err := t.SyncOrdersFromBinanceContext(ctx, traderID, exchangeID, exchangeType, st); err != nil && ctx.Err() == nil {
+		logger.Infof("⚠️  首次 Binance 订单同步失败：%v", err)
+	}
+	return syncloop.RunContext(ctx, interval, "Binance", func(ctx context.Context) error {
+		return t.SyncOrdersFromBinanceContext(ctx, traderID, exchangeID, exchangeType, st)
 	})
 }

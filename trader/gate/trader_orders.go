@@ -3,6 +3,7 @@ package gate
 import (
 	"fmt"
 	"math"
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"nofx/trader/types"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/antihax/optional"
 	"github.com/gateio/gateapi-go/v6"
+	"github.com/shopspring/decimal"
 )
 
 // SetLeverage 设置 symbol 的杠杆
@@ -488,12 +490,19 @@ func (t *GateTrader) FormatQuantity(symbol string, quantity float64) (string, er
 	// Gate 使用 quanto_multiplier 计算合约规模
 	quantoMultiplier, _ := strconv.ParseFloat(contract.QuantoMultiplier, 64)
 	if quantoMultiplier > 0 {
-		// 计算合约张数
-		numContracts := quantity / quantoMultiplier
-		return fmt.Sprintf("%.0f", math.Floor(numContracts)), nil
+		integerPrecision, precisionErr := tradingdomain.NewPrecisionFromDecimals(0)
+		if precisionErr != nil {
+			return "", precisionErr
+		}
+		contracts := decimal.NewFromFloat(quantity).Div(decimal.NewFromFloat(quantoMultiplier))
+		return integerPrecision.Format(integerPrecision.Align(contracts, tradingdomain.RoundDown)), nil
 	}
-
-	return fmt.Sprintf("%.4f", quantity), nil
+	precision, err := tradingdomain.NewPrecisionFromDecimals(4)
+	if err != nil {
+		return "", err
+	}
+	value := decimal.NewFromFloat(quantity)
+	return precision.Format(precision.Align(value, tradingdomain.RoundNearest)), nil
 }
 
 // GetOrderStatus 获取订单状态

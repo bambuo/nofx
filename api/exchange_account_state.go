@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"net/http"
@@ -171,7 +172,7 @@ func probeExchangeAccountState(exchangeCfg *store.Exchange, userID string) Excha
 		return state
 	}
 
-	balanceInfo, err := tempTrader.GetBalance()
+	account, err := tempTrader.AccountSnapshot(context.Background())
 	if err != nil {
 		status, code, message := classifyExchangeProbeError(err)
 		state.Status = status
@@ -181,10 +182,16 @@ func probeExchangeAccountState(exchangeCfg *store.Exchange, userID string) Excha
 		return state
 	}
 
-	totalEquity, totalFound := extractFirstNumeric(balanceInfo,
-		"total_equity", "totalEquity", "totalWalletBalance", "wallet_balance", "totalEq", "balance")
-	availableBalance, availableFound := extractFirstNumeric(balanceInfo,
-		"available_balance", "availableBalance", "available")
+	totalEquity := account.TotalEquity.InexactFloat64()
+	if totalEquity <= 0 {
+		totalEquity = account.WalletBalance.InexactFloat64() + account.UnrealizedPnL.InexactFloat64()
+	}
+	if totalEquity <= 0 {
+		totalEquity = account.AvailableBalance.InexactFloat64()
+	}
+	availableBalance := account.AvailableBalance.InexactFloat64()
+	totalFound := totalEquity > 0
+	availableFound := availableBalance > 0
 
 	if !totalFound && availableFound {
 		totalEquity = availableBalance
@@ -218,79 +225,57 @@ func probeExchangeAccountState(exchangeCfg *store.Exchange, userID string) Excha
 	return state
 }
 
-func buildExchangeProbeTrader(exchangeCfg *store.Exchange, userID string) (trader.Trader, error) {
+func buildExchangeProbeTrader(exchangeCfg *store.Exchange, userID string) (*trader.ExchangeClient, error) {
 	switch exchangeCfg.ExchangeType {
 	case "binance":
-		return binance.NewFuturesTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey), userID), nil
+		return trader.NewExchangeClient(binance.NewFuturesTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey), userID), "binance"), nil
 	case "bybit":
-		return bybit.NewBybitTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey)), nil
+		return trader.NewExchangeClient(bybit.NewBybitTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey)), "bybit"), nil
 	case "okx":
-		return okx.NewOKXTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey), string(exchangeCfg.Passphrase)), nil
+		return trader.NewExchangeClient(okx.NewOKXTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey), string(exchangeCfg.Passphrase)), "okx"), nil
 	case "bitget":
-		return bitget.NewBitgetTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey), string(exchangeCfg.Passphrase)), nil
+		return trader.NewExchangeClient(bitget.NewBitgetTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey), string(exchangeCfg.Passphrase)), "bitget"), nil
 	case "gate":
-		return gate.NewGateTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey)), nil
+		return trader.NewExchangeClient(gate.NewGateTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey)), "gate"), nil
 	case "kucoin":
-		return kucoin.NewKuCoinTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey), string(exchangeCfg.Passphrase)), nil
+		return trader.NewExchangeClient(kucoin.NewKuCoinTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey), string(exchangeCfg.Passphrase)), "kucoin"), nil
 	case "indodax":
-		return indodax.NewIndodaxTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey)), nil
+		return trader.NewExchangeClient(indodax.NewIndodaxTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey)), "indodax"), nil
 	case "hyperliquid":
-		return hyperliquidtrader.NewHyperliquidTrader(
+		raw, err := hyperliquidtrader.NewHyperliquidTrader(
 			string(exchangeCfg.APIKey),
 			exchangeCfg.HyperliquidWalletAddr,
 			exchangeCfg.Testnet,
 			exchangeCfg.HyperliquidUnifiedAcct,
 		)
+		if err != nil {
+			return nil, err
+		}
+		return trader.NewExchangeClient(raw, "hyperliquid"), nil
 	case "aster":
-		return aster.NewAsterTrader(
+		raw, err := aster.NewAsterTrader(
 			exchangeCfg.AsterUser,
 			exchangeCfg.AsterSigner,
 			string(exchangeCfg.AsterPrivateKey),
 		)
+		if err != nil {
+			return nil, err
+		}
+		return trader.NewExchangeClient(raw, "aster"), nil
 	case "lighter":
-		return lighter.NewLighterTraderV2(
+		raw, err := lighter.NewLighterTraderV2(
 			exchangeCfg.LighterWalletAddr,
 			string(exchangeCfg.LighterAPIKeyPrivateKey),
 			exchangeCfg.LighterAPIKeyIndex,
 			false,
 		)
+		if err != nil {
+			return nil, err
+		}
+		return trader.NewExchangeClient(raw, "lighter"), nil
 	default:
 		return nil, fmt.Errorf("unsupported exchange type: %s", exchangeCfg.ExchangeType)
 	}
-}
-
-func extractExchangeTotalEquity(balanceInfo map[string]any) (float64, bool) {
-	return extractFirstNumeric(balanceInfo,
-		"total_equity", "totalEquity", "totalWalletBalance", "wallet_balance", "totalEq", "balance")
-}
-
-func extractFirstNumeric(values map[string]any, keys ...string) (float64, bool) {
-	for _, key := range keys {
-		raw, ok := values[key]
-		if !ok {
-			continue
-		}
-
-		switch v := raw.(type) {
-		case float64:
-			return v, true
-		case float32:
-			return float64(v), true
-		case int:
-			return float64(v), true
-		case int64:
-			return float64(v), true
-		case int32:
-			return float64(v), true
-		case string:
-			parsed, err := strconv.ParseFloat(v, 64)
-			if err == nil {
-				return parsed, true
-			}
-		}
-	}
-
-	return 0, false
 }
 
 func formatDisplayBalance(value float64, asset string) string {

@@ -6,13 +6,14 @@ import (
 	"io"
 	"math"
 	"net/http"
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	bybit "github.com/bybit-exchange/bybit.go.api"
+	"github.com/shopspring/decimal"
 )
 
 // BybitTrader Bybit USDT 永续合约交易员
@@ -148,26 +149,13 @@ func (t *BybitTrader) getQtyStep(symbol string) float64 {
 
 // FormatQuantity 格式化数量
 func (t *BybitTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
-	// 获取此 symbol 的 qtyStep
 	qtyStep := t.getQtyStep(symbol)
-
-	// 根据 qtyStep 对齐数量（向下舍入到最近步长）
-	alignedQty := math.Floor(quantity/qtyStep) * qtyStep
-
-	// 计算所需小数位数
-	decimals := 0
-	if qtyStep < 1 {
-		stepStr := strconv.FormatFloat(qtyStep, 'f', -1, 64)
-		if idx := strings.Index(stepStr, "."); idx >= 0 {
-			decimals = len(stepStr) - idx - 1
-		}
+	precision, err := tradingdomain.NewPrecisionFromStep(decimal.NewFromFloat(qtyStep))
+	if err != nil {
+		return "", err
 	}
-
-	// Format
-	format := fmt.Sprintf("%%.%df", decimals)
-	formatted := fmt.Sprintf(format, alignedQty)
-
-	return formatted, nil
+	value := decimal.NewFromFloat(quantity)
+	return precision.Format(precision.Align(value, tradingdomain.RoundDown)), nil
 }
 
 // 辅助方法

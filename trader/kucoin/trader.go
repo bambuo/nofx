@@ -2,6 +2,7 @@ package kucoin
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -10,11 +11,14 @@ import (
 	"io"
 	"math"
 	"net/http"
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/shopspring/decimal"
 )
 
 // KuCoin Futures API 端点
@@ -194,6 +198,13 @@ func (t *KuCoinTrader) signPartner(timestamp string) string {
 
 // doRequest 执行 HTTP 请求
 func (t *KuCoinTrader) doRequest(method, path string, body any) ([]byte, error) {
+	return t.doRequestContext(context.Background(), method, path, body)
+}
+
+func (t *KuCoinTrader) doRequestContext(ctx context.Context, method, path string, body any) ([]byte, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	var bodyBytes []byte
 	var err error
 
@@ -208,7 +219,7 @@ func (t *KuCoinTrader) doRequest(method, path string, body any) ([]byte, error) 
 	signature := t.sign(timestamp, method, path, string(bodyBytes))
 	signedPassphrase := t.signPassphrase(t.passphrase)
 
-	req, err := http.NewRequest(method, kucoinBaseURL+path, bytes.NewReader(bodyBytes))
+	req, err := http.NewRequestWithContext(ctx, method, kucoinBaseURL+path, bytes.NewReader(bodyBytes))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -372,7 +383,12 @@ func floorLots(quantity, multiplier float64) (int64, error) {
 	if !(quantity > 0) || !(multiplier > 0) || math.IsNaN(quantity) || math.IsInf(quantity, 0) || math.IsNaN(multiplier) || math.IsInf(multiplier, 0) {
 		return 0, fmt.Errorf("invalid quantity %v or contract multiplier %v", quantity, multiplier)
 	}
-	lots := int64(math.Floor(quantity / multiplier))
+	precision, err := tradingdomain.NewPrecisionFromStep(decimal.NewFromFloat(multiplier))
+	if err != nil {
+		return 0, fmt.Errorf("invalid contract multiplier %v", multiplier)
+	}
+	aligned := precision.Align(decimal.NewFromFloat(quantity), tradingdomain.RoundDown)
+	lots := aligned.Div(decimal.NewFromFloat(multiplier)).IntPart()
 	if lots <= 0 {
 		return 0, fmt.Errorf("quantity %v is below one contract of %v", quantity, multiplier)
 	}

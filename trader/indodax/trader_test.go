@@ -28,7 +28,7 @@ func createIndodaxTestTrader(t *testing.T) *IndodaxTrader {
 
 // TestIndodaxTrader_InterfaceCompliance 测试 IndodaxTrader 实现 types.Trader
 func TestIndodaxTrader_InterfaceCompliance(t *testing.T) {
-	var _ types.Trader = (*IndodaxTrader)(nil)
+	var _ types.LegacyTrader = (*IndodaxTrader)(nil)
 }
 
 // TestNewIndodaxTrader 测试创建 Indodax 交易员实例

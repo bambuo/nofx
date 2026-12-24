@@ -157,6 +157,18 @@ func (client *Client) SetTimeout(timeout time.Duration) {
 
 // CallWithMessages 模板方法 —— 固定重试流程（不可重写）
 func (client *Client) CallWithMessages(systemPrompt, userPrompt string) (string, error) {
+	return client.CallWithMessagesContext(context.Background(), systemPrompt, userPrompt)
+}
+
+// CallWithMessagesContext 与 CallWithMessages 执行相同的多协议请求与重试流程，
+// 但 HTTP 请求、重试等待和流式响应都可随调用方 context 立即取消。
+func (client *Client) CallWithMessagesContext(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if client.APIKey == "" {
 		return "", fmt.Errorf("AI API key not set, please call SetAPIKey first")
 	}
@@ -171,7 +183,7 @@ func (client *Client) CallWithMessages(systemPrompt, userPrompt string) (string,
 		}
 
 		// 调用固定的单次请求流程
-		result, err := client.Hooks.Call(systemPrompt, userPrompt)
+		result, err := client.callWithContext(ctx, systemPrompt, userPrompt)
 		if err == nil {
 			if attempt > 1 {
 				client.Log.Infof("✓ AI API 重试成功")
@@ -180,6 +192,9 @@ func (client *Client) CallWithMessages(systemPrompt, userPrompt string) (string,
 		}
 
 		lastErr = err
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return "", ctxErr
+		}
 		// 通过 hooks 检查错误是否可重试（支持自定义重试策略）
 		if !client.Hooks.IsRetryableError(err) {
 			return "", err
@@ -189,7 +204,7 @@ func (client *Client) CallWithMessages(systemPrompt, userPrompt string) (string,
 		if attempt < maxRetries {
 			waitTime := client.Cfg.RetryWaitBase * time.Duration(attempt)
 			client.Log.Infof("⏳ 重试前等待 %v...", waitTime)
-			if err := sleepWithContext(context.Background(), waitTime); err != nil {
+			if err := sleepWithContext(ctx, waitTime); err != nil {
 				return "", err
 			}
 		}
@@ -362,6 +377,13 @@ func sleepWithContext(ctx context.Context, d time.Duration) error {
 
 // 执行单次 AI API 调用（固定流程，不可重写）
 func (client *Client) Call(systemPrompt, userPrompt string) (string, error) {
+	return client.callWithContext(context.Background(), systemPrompt, userPrompt)
+}
+
+func (client *Client) callWithContext(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
+	if err := contextErr(ctx); err != nil {
+		return "", err
+	}
 	// 输出当前 AI 配置
 	client.Log.Infof("📡 [%s] 请求 AI 服务器：BaseURL：%s", client.String(), client.BaseURL)
 	client.Log.Debugf("[%s] 使用完整 URL：%v", client.String(), client.UseFullURL)
@@ -382,8 +404,8 @@ func (client *Client) Call(systemPrompt, userPrompt string) (string, error) {
 	url := client.Hooks.BuildUrl()
 	client.Log.Infof("📡 [MCP %s] 请求 URL：%s", client.String(), url)
 
-	// 步骤 4：创建 HTTP 请求（固定逻辑）
-	req, err := client.Hooks.BuildRequest(url, jsonData)
+	// 步骤 4：创建绑定调用方 context 的 HTTP 请求（固定逻辑）
+	req, err := client.buildHTTPRequestWithContext(ctx, url, jsonData)
 	if err != nil {
 		return "", fmt.Errorf("failed to create request: %w", err)
 	}
@@ -398,6 +420,9 @@ func (client *Client) Call(systemPrompt, userPrompt string) (string, error) {
 	// 步骤 6：读取响应体（固定逻辑）
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return "", ctxErr
+		}
 		return "", fmt.Errorf("failed to read response: %w", err)
 	}
 
@@ -413,6 +438,15 @@ func (client *Client) Call(systemPrompt, userPrompt string) (string, error) {
 	}
 
 	return result, nil
+}
+
+func contextErr(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	default:
+		return nil
+	}
 }
 
 func (client *Client) String() string {

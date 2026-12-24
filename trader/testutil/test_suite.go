@@ -17,12 +17,12 @@ import (
 //  3. 调用 RunAllTests() 运行所有通用测试
 type TraderTestSuite struct {
 	T       *testing.T
-	Trader  types.Trader
+	Trader  types.LegacyTrader
 	Patches *gomonkey.Patches
 }
 
 // NewTraderTestSuite 创建新的基础测试套件
-func NewTraderTestSuite(t *testing.T, trader types.Trader) *TraderTestSuite {
+func NewTraderTestSuite(t *testing.T, trader types.LegacyTrader) *TraderTestSuite {
 	return &TraderTestSuite{
 		T:       t,
 		Trader:  trader,

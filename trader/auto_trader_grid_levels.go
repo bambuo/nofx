@@ -1,6 +1,7 @@
 package trader
 
 import (
+	"context"
 	"math"
 	griddomain "nofx/domain/grid"
 	"nofx/kernel"
@@ -227,6 +228,10 @@ func (at *AutoTrader) checkGridSkew() (bool, int, int) {
 
 // autoAdjustGrid 在严重偏斜时自动调整网格
 func (at *AutoTrader) autoAdjustGrid() {
+	at.autoAdjustGridContext(context.Background())
+}
+
+func (at *AutoTrader) autoAdjustGridContext(ctx context.Context) {
 	skewed, buyFilled, sellFilled := at.checkGridSkew()
 	if !skewed {
 		return
@@ -238,7 +243,7 @@ func (at *AutoTrader) autoAdjustGrid() {
 	gridConfig := at.config.StrategyConfig.GridConfig
 
 	// 获取当前价格
-	currentPrice, err := at.trader.GetMarketPrice(gridConfig.Symbol)
+	currentPrice, err := at.marketPrice(ctx, gridConfig.Symbol)
 	if err != nil {
 		logger.Errorf("[Grid] 获取自动调整所需价格失败：%v", err)
 		return
@@ -262,7 +267,7 @@ func (at *AutoTrader) autoAdjustGrid() {
 	logger.Infof("[Grid] 正在围绕新价格 $%.2f 调整网格", currentPrice)
 
 	// 先撤销现有订单（在获取状态修改锁之前）
-	if err := at.cancelAllGridOrders(); err != nil {
+	if err := at.cancelAllGridOrdersContext(ctx); err != nil {
 		logger.Errorf("[Grid] 自动调整期间撤销订单失败：%v", err)
 		return
 	}
@@ -275,7 +280,7 @@ func (at *AutoTrader) autoAdjustGrid() {
 	// 使用与 InitializeGrid() 相同的逻辑 —— 基于 ATR 或默认百分比
 	if gridConfig.UseATRBounds {
 		// 尝试获取用于计算边界的 ATR
-		mktData, err := market.GetWithTimeframes(gridConfig.Symbol, []string{"4h"}, "4h", 20)
+		mktData, err := market.GetWithTimeframesContext(ctx, gridConfig.Symbol, []string{"4h"}, "4h", 20)
 		if err != nil {
 			logger.Warnf("[Grid] 调整期间获取 ATR 市场数据失败：%v，使用默认边界", err)
 			at.calculateDefaultBoundsLocked(currentPrice, gridConfig)
