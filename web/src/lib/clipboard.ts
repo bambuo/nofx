@@ -21,7 +21,7 @@ export async function copyWithToast(text: string, successMsg = 'Copied') {
     notify.success(successMsg)
     return true
   } catch (err) {
-    console.error('Clipboard copy failed:', err)
+    console.error('复制到剪贴板失败：', err)
     notify.error('Copy failed')
     return false
   }

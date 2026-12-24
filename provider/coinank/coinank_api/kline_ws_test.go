@@ -19,42 +19,42 @@ func TestKlineWs(t *testing.T) {
 		for tickers := range ws.TickersCh {
 			msg, err := json.Marshal(tickers)
 			if err != nil {
-				fmt.Println("json err:", err)
+				fmt.Println("JSON 错误：", err)
 			}
 			fmt.Println(string(msg))
 		}
-		fmt.Println("tickersCh closed")
+		fmt.Println("tickersCh 已关闭")
 	}()
 	go func() {
 		for kline := range ws.KlineCh {
 			msg, err := json.Marshal(kline)
 			if err != nil {
-				fmt.Println("json err:", err)
+				fmt.Println("JSON 错误：", err)
 			}
 			fmt.Println(string(msg))
 		}
-		fmt.Println("kline closed")
+		fmt.Println("kline 已关闭")
 	}()
 	err = ws.Subscribe("BTCUSDT", coinank_enum.Binance, coinank_enum.Minute1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	fmt.Println("sub success")
+	fmt.Println("订阅成功")
 	time.Sleep(10 * time.Second)
 	err = ws.UnSubscribe("BTCUSDT", coinank_enum.Binance, coinank_enum.Minute1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	fmt.Println("unsub success")
+	fmt.Println("取消订阅成功")
 	time.Sleep(10 * time.Second)
 	err = ws.Subscribe("BTCUSDT", coinank_enum.Binance, coinank_enum.Hour1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	fmt.Println("resub success")
+	fmt.Println("重新订阅成功")
 	time.Sleep(10 * time.Second)
 	ws.Close()
-	fmt.Println("cancel success")
+	fmt.Println("取消成功")
 	time.Sleep(10 * time.Second)
-	fmt.Println("all success")
+	fmt.Println("全部成功")
 }

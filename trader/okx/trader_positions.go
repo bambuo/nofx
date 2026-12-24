@@ -15,7 +15,7 @@ func (t *OKXTrader) GetPositions() ([]map[string]any, error) {
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
 		cached := t.cachedPositions
 		t.positionsCacheMutex.RUnlock()
-		logger.Infof("✓ Using cached OKX positions")
+		logger.Infof("✓ 使用缓存的 OKX 仓位")
 		return cached, nil
 	}
 	t.positionsCacheMutex.RUnlock()
@@ -24,7 +24,7 @@ func (t *OKXTrader) GetPositions() ([]map[string]any, error) {
 
 // GetFreshPositions 绕过缓存，用于订单风险检查。
 func (t *OKXTrader) GetFreshPositions() ([]map[string]any, error) {
-	logger.Infof("🔄 Calling OKX API to get positions...")
+	logger.Infof("🔄 正在调用 OKX API 获取仓位...")
 	data, err := t.doRequest("GET", okxPositionPath+"?instType=SWAP", nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
@@ -49,10 +49,10 @@ func (t *OKXTrader) GetFreshPositions() ([]map[string]any, error) {
 		return nil, fmt.Errorf("failed to parse position data: %w", err)
 	}
 
-	logger.Infof("🔍 OKX raw positions response: %d positions", len(positions))
+	logger.Infof("🔍 OKX 原始仓位响应：%d 个仓位", len(positions))
 	var result []map[string]any
 	for _, pos := range positions {
-		logger.Infof("🔍 OKX raw position: instId=%s, posSide=%s, pos=%s, mgnMode=%s", pos.InstId, pos.PosSide, pos.Pos, pos.MgnMode)
+		logger.Infof("🔍 OKX 原始仓位：instId=%s，posSide=%s，pos=%s，mgnMode=%s", pos.InstId, pos.PosSide, pos.Pos, pos.MgnMode)
 		contractCount, _ := strconv.ParseFloat(pos.Pos, 64)
 		if contractCount == 0 {
 			continue
@@ -66,7 +66,7 @@ func (t *OKXTrader) GetFreshPositions() ([]map[string]any, error) {
 
 		// 转换 symbol 格式
 		symbol := t.convertSymbolBack(pos.InstId)
-		logger.Infof("🔍 OKX symbol conversion: %s → %s", pos.InstId, symbol)
+		logger.Infof("🔍 OKX symbol 转换：%s → %s", pos.InstId, symbol)
 
 		// 净持仓模式下 OKX 报告 posSide="net"；pos 的符号表示
 		// 方向。在将 pos 转为绝对值前保留该方向。
@@ -84,7 +84,7 @@ func (t *OKXTrader) GetFreshPositions() ([]map[string]any, error) {
 		posAmt := contractCount
 		if err == nil && inst.CtVal > 0 {
 			posAmt = contractCount * inst.CtVal
-			logger.Debugf("  📊 OKX position %s: contracts=%.4f, ctVal=%.6f, posAmt=%.6f", symbol, contractCount, inst.CtVal, posAmt)
+			logger.Debugf("  📊 OKX 仓位 %s：contracts=%.4f，ctVal=%.6f，posAmt=%.6f", symbol, contractCount, inst.CtVal, posAmt)
 		}
 
 		// 解析时间戳

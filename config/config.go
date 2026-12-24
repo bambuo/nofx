@@ -68,7 +68,7 @@ func Init() {
 	if err := initConfig(); err != nil {
 		// 对测试、工具等非 main 调用方保留历史上的软失败行为；
 		// 调用方仍可通过 Get() 返回 nil 感知错误。
-		fmt.Fprintf(os.Stderr, "config init failed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "配置初始化失败：%v\n", err)
 	}
 }
 

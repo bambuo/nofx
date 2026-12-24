@@ -195,7 +195,7 @@ func (t *IndodaxTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.Cl
 
 	if err := json.Unmarshal(data, &result); err != nil {
 		// 成交历史可能为空，这没问题
-		logger.Infof("[Indodax] Trade history parse note: %v", err)
+		logger.Infof("[Indodax] 交易历史解析提示：%v", err)
 		return nil, nil
 	}
 

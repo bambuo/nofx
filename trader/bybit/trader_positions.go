@@ -88,7 +88,7 @@ func (t *BybitTrader) GetFreshPositions() ([]map[string]any, error) {
 		positionSide, _ := pos["side"].(string) // Buy = 多头，Sell = 空头
 
 		// 记录原始仓位数据以供调试
-		logger.Infof("[Bybit] GetPositions raw: symbol=%v, side=%s, size=%v", pos["symbol"], positionSide, sizeStr)
+		logger.Infof("[Bybit] GetPositions 原始仓位：symbol=%v，side=%s，size=%v", pos["symbol"], positionSide, sizeStr)
 
 		// 转换为统一格式（使用小写以与其他交易所一致）
 		// Bybit 对多头返回 "Buy"，对空头返回 "Sell"
@@ -100,7 +100,7 @@ func (t *BybitTrader) GetFreshPositions() ([]map[string]any, error) {
 			positionAmt = -size
 		}
 
-		logger.Infof("[Bybit] GetPositions converted: symbol=%v, rawSide=%s -> side=%s", pos["symbol"], positionSide, side)
+		logger.Infof("[Bybit] GetPositions 转换后：symbol=%v，rawSide=%s -> side=%s", pos["symbol"], positionSide, side)
 
 		position := map[string]any{
 			"symbol":           pos["symbol"],

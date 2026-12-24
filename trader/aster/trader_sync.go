@@ -23,7 +23,7 @@ func (t *AsterTrader) SyncOrdersFromAster(traderID string, exchangeID string, ex
 	// 获取最近 24 小时的成交记录
 	startTime := time.Now().Add(-24 * time.Hour)
 
-	logger.Infof("🔄 Syncing Aster trades from: %s", startTime.Format(time.RFC3339))
+	logger.Infof("🔄 正在从 %s 同步 Aster 交易", startTime.Format(time.RFC3339))
 
 	// 使用 GetTrades 方法获取成交记录
 	trades, err := t.GetTrades(startTime, 500)
@@ -31,7 +31,7 @@ func (t *AsterTrader) SyncOrdersFromAster(traderID string, exchangeID string, ex
 		return fmt.Errorf("failed to get trades: %w", err)
 	}
 
-	logger.Infof("📥 Received %d trades from Aster", len(trades))
+	logger.Infof("📥 从 Aster 收到 %d 笔交易", len(trades))
 
 	// 按时间升序排列成交记录（最早优先），以便正确重建仓位
 	sort.Slice(trades, func(i, j int) bool {
@@ -94,7 +94,7 @@ func (t *AsterTrader) SyncOrdersFromAster(traderID string, exchangeID string, ex
 
 		// 插入订单记录
 		if err := orderStore.CreateOrder(orderRecord); err != nil {
-			logger.Infof("  ⚠️ Failed to sync trade %s: %v", trade.TradeID, err)
+			logger.Infof("  ⚠️ 同步交易 %s 失败：%v", trade.TradeID, err)
 			continue
 		}
 
@@ -119,7 +119,7 @@ func (t *AsterTrader) SyncOrdersFromAster(traderID string, exchangeID string, ex
 		}
 
 		if err := orderStore.CreateFill(fillRecord); err != nil {
-			logger.Infof("  ⚠️ Failed to sync fill for trade %s: %v", trade.TradeID, err)
+			logger.Infof("  ⚠️ 同步交易 %s 的成交失败：%v", trade.TradeID, err)
 		}
 
 		// 使用 PositionBuilder 创建或更新仓位记录
@@ -129,17 +129,17 @@ func (t *AsterTrader) SyncOrdersFromAster(traderID string, exchangeID string, ex
 			trade.Quantity, trade.Price, trade.Fee, trade.RealizedPnL,
 			tradeTimeMs, trade.TradeID,
 		); err != nil {
-			logger.Infof("  ⚠️ Failed to sync position for trade %s: %v", trade.TradeID, err)
+			logger.Infof("  ⚠️ 同步交易 %s 的仓位失败：%v", trade.TradeID, err)
 		} else {
-			logger.Infof("  📍 Position updated for trade: %s (action: %s, qty: %.6f)", trade.TradeID, orderAction, trade.Quantity)
+			logger.Infof("  📍 已更新交易对应仓位：%s（action：%s，qty：%.6f）", trade.TradeID, orderAction, trade.Quantity)
 		}
 
 		syncedCount++
-		logger.Infof("  ✅ Synced trade: %s %s %s qty=%.6f price=%.6f pnl=%.2f fee=%.6f action=%s",
+		logger.Infof("  ✅ 已同步交易：%s %s %s qty=%.6f price=%.6f pnl=%.2f fee=%.6f action=%s",
 			trade.TradeID, symbol, side, trade.Quantity, trade.Price, trade.RealizedPnL, trade.Fee, orderAction)
 	}
 
-	logger.Infof("✅ Aster order sync completed: %d new trades synced", syncedCount)
+	logger.Infof("✅ Aster 订单同步完成：共同步 %d 笔新交易", syncedCount)
 	return nil
 }
 

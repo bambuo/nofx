@@ -82,9 +82,9 @@ func getKlinesFromCoinAnk(symbol, interval, exchange string, limit int) ([]Kline
 		// 如果交易所专用数据失败或为空，回退到 Binance
 		if coinankExchange != coinank_enum.Binance {
 			if err != nil {
-				logger.Warnf("⚠️ CoinAnk %s data failed, falling back to Binance: %v", exchange, err)
+				logger.Warnf("⚠️ CoinAnk %s 数据获取失败，回退到 Binance：%v", exchange, err)
 			} else {
-				logger.Warnf("⚠️ CoinAnk %s %s data empty for %s, falling back to Binance", exchange, interval, symbol)
+				logger.Warnf("⚠️ CoinAnk %s %s 的 %s 数据为空，回退到 Binance", exchange, interval, symbol)
 			}
 			coinankKlines, err = coinank_api.Kline(ctx, symbol, coinank_enum.Binance, ts, coinank_enum.To, limit, coinankInterval)
 			if err != nil {

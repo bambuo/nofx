@@ -21,7 +21,7 @@ func (t *LighterTraderV2) SetStopLoss(symbol string, positionSide string, quanti
 		return fmt.Errorf("TxClient not initialized")
 	}
 
-	logger.Infof("🛑 LIGHTER Setting stop-loss: %s %s qty=%.4f, trigger=%.2f", symbol, positionSide, quantity, stopPrice)
+	logger.Infof("🛑 LIGHTER 正在设置止损：%s %s qty=%.4f，trigger=%.2f", symbol, positionSide, quantity, stopPrice)
 
 	// 确定订单方向（多头仓位用卖单，空头仓位用买单）
 	isAsk := (positionSide == "LONG" || positionSide == "long")
@@ -32,7 +32,7 @@ func (t *LighterTraderV2) SetStopLoss(symbol string, positionSide string, quanti
 		return fmt.Errorf("failed to set stop-loss: %w", err)
 	}
 
-	logger.Infof("✓ LIGHTER stop-loss set: trigger=%.2f", stopPrice)
+	logger.Infof("✓ LIGHTER 止损已设置：trigger=%.2f", stopPrice)
 	return nil
 }
 
@@ -43,7 +43,7 @@ func (t *LighterTraderV2) SetTakeProfit(symbol string, positionSide string, quan
 		return fmt.Errorf("TxClient not initialized")
 	}
 
-	logger.Infof("🎯 LIGHTER Setting take-profit: %s %s qty=%.4f, trigger=%.2f", symbol, positionSide, quantity, takeProfitPrice)
+	logger.Infof("🎯 LIGHTER 正在设置止盈：%s %s qty=%.4f，trigger=%.2f", symbol, positionSide, quantity, takeProfitPrice)
 
 	// 确定订单方向（多头仓位用卖单，空头仓位用买单）
 	isAsk := (positionSide == "LONG" || positionSide == "long")
@@ -54,7 +54,7 @@ func (t *LighterTraderV2) SetTakeProfit(symbol string, positionSide string, quan
 		return fmt.Errorf("failed to set take-profit: %w", err)
 	}
 
-	logger.Infof("✓ LIGHTER take-profit set: trigger=%.2f", takeProfitPrice)
+	logger.Infof("✓ LIGHTER 止盈已设置：trigger=%.2f", takeProfitPrice)
 	return nil
 }
 
@@ -251,7 +251,7 @@ func (t *LighterTraderV2) CancelOrder(symbol, orderID string) error {
 	orderIndex, err := strconv.ParseInt(orderID, 10, 64)
 	if err != nil {
 		// orderID 是 tx_hash，需要查询订单以获得数字 order_index
-		logger.Debugf("📋 LIGHTER CancelOrder: orderID is tx_hash, querying order...")
+		logger.Debugf("📋 LIGHTER CancelOrder：orderID 为 tx_hash，正在查询订单...")
 		orderIndex, err = t.getOrderIndexByTxHash(symbol, orderID)
 		if err != nil {
 			return fmt.Errorf("failed to get order index from tx_hash: %w", err)
@@ -289,7 +289,7 @@ func (t *LighterTraderV2) CancelOrder(symbol, orderID string) error {
 		return fmt.Errorf("failed to submit cancel order: %w", err)
 	}
 
-	logger.Infof("✓ LIGHTER order canceled - ID: %s", orderID)
+	logger.Infof("✓ LIGHTER 订单已撤销 - ID：%s", orderID)
 	return nil
 }
 
@@ -304,7 +304,7 @@ func (t *LighterTraderV2) getOrderIndexByTxHash(symbol, txHash string) (int64, e
 	// 搜索 tx_hash（order_id）匹配的订单
 	for _, order := range orders {
 		if order.OrderID == txHash {
-			logger.Debugf("📋 LIGHTER Found order_index %d for tx_hash %s", order.OrderIndex, txHash)
+			logger.Debugf("📋 LIGHTER 找到 order_index %d（tx_hash：%s）", order.OrderIndex, txHash)
 			return order.OrderIndex, nil
 		}
 	}

@@ -149,7 +149,7 @@ func (t *apiCallTool) execute(req *apiRequest) string {
 		pathOnly = pathOnly[:i]
 	}
 	if !isPathAllowed(method, pathOnly) {
-		logger.Warnf("Agent: blocked disallowed tool call %s %s (path not in botAPIAllowlist)", method, pathOnly)
+		logger.Warnf("Agent：已阻止不允许的工具调用 %s %s（路径不在 botAPIAllowlist 中）", method, pathOnly)
 		return fmt.Sprintf(
 			`{"error":"endpoint not allowed for the chat agent","method":%q,"path":%q,"hint":"ask the user to perform this action in the web UI"}`,
 			method, pathOnly,
@@ -183,7 +183,7 @@ func (t *apiCallTool) execute(req *apiRequest) string {
 		return fmt.Sprintf("error reading response: %v", err)
 	}
 
-	logger.Infof("Agent api_call: %s %s -> %d", req.Method, req.Path, resp.StatusCode)
+	logger.Infof("Agent API 调用：%s %s -> %d", req.Method, req.Path, resp.StatusCode)
 
 	if resp.StatusCode >= 400 {
 		return fmt.Sprintf("API error %d: %s", resp.StatusCode, string(body))

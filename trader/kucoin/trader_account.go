@@ -45,7 +45,7 @@ func (t *KuCoinTrader) GetBalance() (map[string]any, error) {
 		"totalEquity":           account.AccountEquity, // 为兼容 GetAccountInfo
 	}
 
-	logger.Infof("✓ KuCoin balance: Total equity=%.2f, Available=%.2f, Unrealized PnL=%.2f",
+	logger.Infof("✓ KuCoin 余额：总净值=%.2f，可用=%.2f，未实现 PnL=%.2f",
 		account.AccountEquity, account.AvailableBalance, account.UnrealisedPNL)
 
 	// 更新缓存

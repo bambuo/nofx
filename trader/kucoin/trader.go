@@ -112,10 +112,10 @@ func NewKuCoinTrader(apiKey, secretKey, passphrase string) *KuCoinTrader {
 
 	// 初始化时同步服务器时间
 	if err := trader.syncServerTime(); err != nil {
-		logger.Warnf("⚠️ Failed to sync KuCoin server time: %v (will retry on first request)", err)
+		logger.Warnf("⚠️ 同步 KuCoin 服务器时间失败：%v（首次请求时将重试）", err)
 	}
 
-	logger.Infof("✓ KuCoin Futures trader initialized")
+	logger.Infof("✓ KuCoin Futures 交易员已初始化")
 	return trader
 }
 
@@ -153,7 +153,7 @@ func (t *KuCoinTrader) syncServerTime() error {
 	t.serverTimeOffset = offset
 	t.serverTimeMutex.Unlock()
 
-	logger.Infof("✓ KuCoin time synced: offset=%dms (local %d - server %d)", offset, localTime, serverTime)
+	logger.Infof("✓ KuCoin 时间已同步：offset=%dms（本地 %d - 服务器 %d）", offset, localTime, serverTime)
 	return nil
 }
 
@@ -245,9 +245,9 @@ func (t *KuCoinTrader) doRequest(method, path string, body any) ([]byte, error) 
 	if kcResp.Code != "200000" {
 		// 如果时间戳错误，尝试重新同步服务器时间
 		if kcResp.Code == "400002" || strings.Contains(kcResp.Msg, "TIMESTAMP") {
-			logger.Warnf("⚠️ KuCoin timestamp error, re-syncing server time...")
+			logger.Warnf("⚠️ KuCoin 时间戳错误，正在重新同步服务器时间...")
 			if err := t.syncServerTime(); err != nil {
-				logger.Warnf("⚠️ Failed to re-sync server time: %v", err)
+				logger.Warnf("⚠️ 重新同步服务器时间失败：%v", err)
 			}
 		}
 		return nil, fmt.Errorf("KuCoin API error: code=%s, msg=%s", kcResp.Code, kcResp.Msg)
@@ -360,7 +360,7 @@ func (t *KuCoinTrader) quantityToLots(symbol string, quantity float64) (int64, e
 
 	// 检查最大下单数量
 	if contract.MaxOrderQty > 0 && float64(lotsInt) > contract.MaxOrderQty {
-		logger.Infof("⚠️ KuCoin order quantity %d exceeds max %d, reducing to max", lotsInt, int64(contract.MaxOrderQty))
+		logger.Infof("⚠️ KuCoin 订单数量 %d 超过上限 %d，降至上限", lotsInt, int64(contract.MaxOrderQty))
 		lotsInt = int64(contract.MaxOrderQty)
 	}
 

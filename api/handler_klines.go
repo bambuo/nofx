@@ -106,7 +106,7 @@ func (s *Server) getKlinesFromCoinank(symbol, interval, exchange string, limit i
 		coinankExchange = coinank_enum.Binance
 	default:
 		// 任何未知交易所默认使用 Binance
-		logger.Warnf("⚠️ Unknown exchange '%s', defaulting to Binance for CoinAnk", exchange)
+		logger.Warnf("⚠️ 未知交易所 '%s'，CoinAnk 默认使用 Binance", exchange)
 		coinankExchange = coinank_enum.Binance
 	}
 
@@ -177,7 +177,7 @@ func (s *Server) getKlinesFromCoinank(symbol, interval, exchange string, limit i
 		// 免费 API 不支持所有交易所（例如 OKX、Bitget）
 		// 回退到 Binance 数据作为参考
 		if coinankExchange != coinank_enum.Binance {
-			logger.Warnf("⚠️ CoinAnk free API doesn't support %s, falling back to Binance data", coinankExchange)
+			logger.Warnf("⚠️ CoinAnk 免费 API 不支持 %s，回退到 Binance 数据", coinankExchange)
 			coinankKlines, err = coinank_api.Kline(ctx, symbol, coinank_enum.Binance, ts, coinank_enum.To, limit, coinankInterval)
 			if err != nil {
 				return nil, fmt.Errorf("coinank API error (fallback): %w", err)
@@ -260,7 +260,7 @@ func (s *Server) getKlinesFromTwelveData(symbol, interval string, limit int) ([]
 	for i, bar := range result.Values {
 		open, high, low, close, volume, timestamp, err := twelvedata.ParseBar(bar)
 		if err != nil {
-			logger.Warnf("⚠️ Failed to parse TwelveData bar: %v", err)
+			logger.Warnf("⚠️ 解析 TwelveData K 线失败：%v", err)
 			continue
 		}
 

@@ -106,7 +106,7 @@ func (s *Server) handleCompetition(c *gin.Context) {
 	// 确保用户的交易员已加载到内存
 	err := s.traderManager.LoadUserTradersFromStore(s.store, userID)
 	if err != nil {
-		logger.Infof("⚠️ Failed to load traders for user %s: %v", userID, err)
+		logger.Infof("⚠️ 加载用户 %s 的交易员失败：%v", userID, err)
 	}
 
 	competition, err := s.traderManager.GetCompetitionData()
@@ -415,7 +415,7 @@ func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[s
 			snapshots, err = s.store.Equity().GetLatest(traderID, 500)
 		}
 		if err != nil {
-			logger.Errorf("[API] Failed to get equity history for %s: %v", traderID, err)
+			logger.Errorf("[API] 获取 %s 的净值历史失败：%v", traderID, err)
 			errors[traderID] = "Failed to get historical data"
 			continue
 		}

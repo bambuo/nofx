@@ -95,7 +95,7 @@ export function ChartTabs({ traderId, selectedSymbol, updateKey, exchangeId }: C
             setAvailableSymbols(sorted)
           }
         })
-        .catch(err => console.error('Failed to fetch symbols:', err))
+        .catch(err => console.error('获取 symbol 失败：', err))
     }
   }, [marketType, marketConfig.exchange, marketConfig.hasDropdown])
 

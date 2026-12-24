@@ -17,13 +17,13 @@ func Go(fn func(), onPanic ...func(recovered any)) {
 		defer func() {
 			if r := recover(); r != nil {
 				stack := string(debug.Stack())
-				logger.Errorf("🔥 goroutine panic recovered: %v\n%s", r, stack)
+				logger.Errorf("🔥 已恢复 goroutine panic：%v\n%s", r, stack)
 
 				for _, cb := range onPanic {
 					func() {
 						defer func() {
 							if r2 := recover(); r2 != nil {
-								logger.Errorf("🔥 onPanic callback itself panicked: %v", r2)
+								logger.Errorf("🔥 onPanic 回调自身发生 panic：%v", r2)
 							}
 						}()
 						cb(r)
@@ -41,7 +41,7 @@ func GoNamed(name string, fn func(), onPanic ...func(recovered any)) {
 		fn()
 	}, append([]func(any){
 		func(r any) {
-			logger.Errorf("🔥 [%s] goroutine panicked: %v", name, r)
+			logger.Errorf("🔥 [%s] goroutine 发生 panic：%v", name, r)
 		},
 	}, onPanic...)...)
 }

@@ -70,7 +70,7 @@ func TestLighterAccountInit(t *testing.T) {
 		t.Errorf("Expected valid account index, got %d", trader.accountIndex)
 	}
 
-	t.Logf("✅ Account initialized: index=%d", trader.accountIndex)
+	t.Logf("✅ 账户已初始化：index=%d", trader.accountIndex)
 }
 
 func TestLighterAPIKeyVerification(t *testing.T) {
@@ -84,7 +84,7 @@ func TestLighterAPIKeyVerification(t *testing.T) {
 	if err != nil {
 		t.Errorf("API key verification failed: %v", err)
 	} else {
-		t.Log("✅ API key verified successfully")
+		t.Log("✅ API 密钥验证成功")
 	}
 }
 
@@ -99,18 +99,18 @@ func TestLighterGetBalance(t *testing.T) {
 		t.Fatalf("GetBalance failed: %v", err)
 	}
 
-	t.Logf("✅ Balance retrieved:")
+	t.Logf("✅ 已获取余额：")
 	if te, ok := balance["total_equity"].(float64); ok {
-		t.Logf("   Total Equity: %.2f", te)
+		t.Logf("   总净值：%.2f", te)
 	}
 	if ab, ok := balance["available_balance"].(float64); ok {
-		t.Logf("   Available Balance: %.2f", ab)
+		t.Logf("   可用余额：%.2f", ab)
 	}
 	if mu, ok := balance["margin_used"].(float64); ok {
-		t.Logf("   Margin Used: %.2f", mu)
+		t.Logf("   已用保证金：%.2f", mu)
 	}
 	if up, ok := balance["unrealized_pnl"].(float64); ok {
-		t.Logf("   Unrealized PnL: %.2f", up)
+		t.Logf("   未实现 PnL：%.2f", up)
 	}
 
 	if len(balance) == 0 {
@@ -131,7 +131,7 @@ func TestLighterGetPositions(t *testing.T) {
 		t.Fatalf("GetPositions failed: %v", err)
 	}
 
-	t.Logf("✅ Positions retrieved: %d positions", len(positions))
+	t.Logf("✅ 已获取仓位：%d 个", len(positions))
 	for i, pos := range positions {
 		symbol, _ := pos["symbol"].(string)
 		side, _ := pos["side"].(string)
@@ -139,7 +139,7 @@ func TestLighterGetPositions(t *testing.T) {
 		entryPrice, _ := pos["entry_price"].(float64)
 		unrealizedPnl, _ := pos["unrealized_pnl"].(float64)
 
-		t.Logf("   [%d] %s %s: size=%.4f, entry=%.2f, pnl=%.2f",
+		t.Logf("   [%d] %s %s：size=%.4f，entry=%.2f，pnl=%.2f",
 			i+1, symbol, side, size, entryPrice, unrealizedPnl)
 	}
 }
@@ -160,7 +160,7 @@ func TestLighterGetMarketPrice(t *testing.T) {
 			t.Errorf("GetMarketPrice(%s) failed: %v", symbol, err)
 			continue
 		}
-		t.Logf("✅ %s price: %.2f", symbol, price)
+		t.Logf("✅ %s 价格：%.2f", symbol, price)
 
 		if price <= 0 {
 			t.Errorf("Expected positive price for %s, got %.2f", symbol, price)
@@ -179,13 +179,13 @@ func TestLighterFetchMarketList(t *testing.T) {
 		t.Fatalf("fetchMarketList failed: %v", err)
 	}
 
-	t.Logf("✅ Markets retrieved: %d markets", len(markets))
+	t.Logf("✅ 已获取市场：%d 个", len(markets))
 	for i, m := range markets {
 		if i >= 10 {
-			t.Logf("   ... and %d more", len(markets)-10)
+			t.Logf("   ... 还有 %d 条", len(markets)-10)
 			break
 		}
-		t.Logf("   [%d] %s (market_id=%d, size_decimals=%d, price_decimals=%d)",
+		t.Logf("   [%d] %s（market_id=%d，size_decimals=%d，price_decimals=%d）",
 			m.MarketID, m.Symbol, m.MarketID, m.SizeDecimals, m.PriceDecimals)
 	}
 
@@ -209,13 +209,13 @@ func TestLighterGetTrades(t *testing.T) {
 		t.Fatalf("GetTrades failed: %v", err)
 	}
 
-	t.Logf("✅ Trades retrieved: %d trades", len(trades))
+	t.Logf("✅ 已获取交易：%d 笔", len(trades))
 	for i, trade := range trades {
 		if i >= 5 {
-			t.Logf("   ... and %d more", len(trades)-5)
+			t.Logf("   ... 还有 %d 条", len(trades)-5)
 			break
 		}
-		t.Logf("   [%d] %s %s: qty=%.4f @ %.2f, fee=%.6f, time=%s",
+		t.Logf("   [%d] %s %s：qty=%.4f @ %.2f，fee=%.6f，time=%s",
 			i+1, trade.Symbol, trade.Side, trade.Quantity, trade.Price, trade.Fee,
 			trade.Time.Format("2006-01-02 15:04:05"))
 	}
@@ -233,13 +233,13 @@ func TestLighterGetClosedPnL(t *testing.T) {
 		t.Fatalf("GetClosedPnL failed: %v", err)
 	}
 
-	t.Logf("✅ Closed PnL records: %d records", len(records))
+	t.Logf("✅ 已平仓 PnL 记录：%d 条", len(records))
 	for i, r := range records {
 		if i >= 5 {
-			t.Logf("   ... and %d more", len(records)-5)
+			t.Logf("   ... 还有 %d 条", len(records)-5)
 			break
 		}
-		t.Logf("   [%d] %s %s: qty=%.4f, entry=%.2f, exit=%.2f, pnl=%.2f",
+		t.Logf("   [%d] %s %s：qty=%.4f，entry=%.2f，exit=%.2f，pnl=%.2f",
 			i+1, r.Symbol, r.Side, r.Quantity, r.EntryPrice, r.ExitPrice, r.RealizedPnL)
 	}
 }
@@ -257,14 +257,14 @@ func TestLighterCreateAndCancelLimitOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to get market price: %v", err)
 	}
-	t.Logf("Current ETH price: %.2f", marketPrice)
+	t.Logf("当前 ETH 价格：%.2f", marketPrice)
 
 	// 创建远离市场的限价单（不会成交）
 	// 以市场价的 80% 下买单
 	limitPrice := marketPrice * 0.80
 	quantity := 0.01 // 最小数量
 
-	t.Logf("Creating limit buy order: %.4f ETH @ %.2f", quantity, limitPrice)
+	t.Logf("正在创建限价买单：%.4f ETH @ %.2f", quantity, limitPrice)
 
 	result, err := trader.CreateOrder("ETH", false, quantity, limitPrice, "limit", false)
 	skipIfJurisdictionRestricted(t, err)
@@ -273,7 +273,7 @@ func TestLighterCreateAndCancelLimitOrder(t *testing.T) {
 	}
 
 	orderID, _ := result["orderId"].(string)
-	t.Logf("✅ Order created: %s", orderID)
+	t.Logf("✅ 订单已创建：%s", orderID)
 
 	if orderID == "" {
 		t.Fatal("Expected orderId in response")
@@ -283,12 +283,12 @@ func TestLighterCreateAndCancelLimitOrder(t *testing.T) {
 	time.Sleep(3 * time.Second)
 
 	// 撤销订单
-	t.Logf("Cancelling order: %s", orderID)
+	t.Logf("正在撤销订单：%s", orderID)
 	err = trader.CancelOrder("ETH", orderID)
 	if err != nil {
 		t.Errorf("CancelOrder failed: %v", err)
 	} else {
-		t.Log("✅ Order cancelled successfully")
+		t.Log("✅ 订单撤销成功")
 	}
 }
 
@@ -310,9 +310,9 @@ func TestLighterCancelAllOrders(t *testing.T) {
 		_, err := trader.CreateOrder("ETH", false, 0.01, limitPrice, "limit", false)
 		skipIfJurisdictionRestricted(t, err)
 		if err != nil {
-			t.Logf("Failed to create test order %d: %v", i+1, err)
+			t.Logf("创建测试订单 %d 失败：%v", i+1, err)
 		} else {
-			t.Logf("Created test order %d @ %.2f", i+1, limitPrice)
+			t.Logf("已创建测试订单 %d @ %.2f", i+1, limitPrice)
 		}
 	}
 
@@ -324,7 +324,7 @@ func TestLighterCancelAllOrders(t *testing.T) {
 	if err != nil {
 		t.Errorf("CancelAllOrders failed: %v", err)
 	} else {
-		t.Log("✅ CancelAllOrders executed")
+		t.Log("✅ CancelAllOrders 已执行")
 	}
 }
 
@@ -347,37 +347,37 @@ func TestLighterOpenCloseLongFlow(t *testing.T) {
 
 	// 获取初始仓位
 	positionsBefore, _ := trader.GetPositions()
-	t.Logf("Positions before: %d", len(positionsBefore))
+	t.Logf("操作前仓位数：%d", len(positionsBefore))
 
 	// 开多
-	t.Logf("Opening long: %s qty=%.4f leverage=%d", symbol, quantity, leverage)
+	t.Logf("正在开多：%s qty=%.4f leverage=%d", symbol, quantity, leverage)
 	result, err := trader.OpenLong(symbol, quantity, leverage)
 	skipIfJurisdictionRestricted(t, err)
 	if err != nil {
 		t.Fatalf("OpenLong failed: %v", err)
 	}
-	t.Logf("✅ OpenLong result: %v", result)
+	t.Logf("✅ OpenLong 结果：%v", result)
 
 	time.Sleep(3 * time.Second)
 
 	// 验证仓位
 	positions, _ := trader.GetPositions()
-	t.Logf("Positions after open: %d", len(positions))
+	t.Logf("开仓后仓位数：%d", len(positions))
 
 	// 平多
-	t.Logf("Closing long: %s qty=%.4f", symbol, quantity)
+	t.Logf("正在平多：%s qty=%.4f", symbol, quantity)
 	result, err = trader.CloseLong(symbol, quantity)
 	if err != nil {
 		t.Errorf("CloseLong failed: %v", err)
 	} else {
-		t.Logf("✅ CloseLong result: %v", result)
+		t.Logf("✅ CloseLong 结果：%v", result)
 	}
 
 	time.Sleep(3 * time.Second)
 
 	// 验证仓位已关闭
 	positions, _ = trader.GetPositions()
-	t.Logf("Positions after close: %d", len(positions))
+	t.Logf("平仓后仓位数：%d", len(positions))
 }
 
 func TestLighterOpenCloseShortFlow(t *testing.T) {
@@ -395,23 +395,23 @@ func TestLighterOpenCloseShortFlow(t *testing.T) {
 	leverage := 10
 
 	// 开空
-	t.Logf("Opening short: %s qty=%.4f leverage=%d", symbol, quantity, leverage)
+	t.Logf("正在开空：%s qty=%.4f leverage=%d", symbol, quantity, leverage)
 	result, err := trader.OpenShort(symbol, quantity, leverage)
 	skipIfJurisdictionRestricted(t, err)
 	if err != nil {
 		t.Fatalf("OpenShort failed: %v", err)
 	}
-	t.Logf("✅ OpenShort result: %v", result)
+	t.Logf("✅ OpenShort 结果：%v", result)
 
 	time.Sleep(3 * time.Second)
 
 	// 平空
-	t.Logf("Closing short: %s qty=%.4f", symbol, quantity)
+	t.Logf("正在平空：%s qty=%.4f", symbol, quantity)
 	result, err = trader.CloseShort(symbol, quantity)
 	if err != nil {
 		t.Errorf("CloseShort failed: %v", err)
 	} else {
-		t.Logf("✅ CloseShort result: %v", result)
+		t.Logf("✅ CloseShort 结果：%v", result)
 	}
 }
 
@@ -432,7 +432,7 @@ func TestLighterSetLeverage(t *testing.T) {
 		if err != nil {
 			t.Errorf("SetLeverage(%d) failed: %v", lev, err)
 		} else {
-			t.Logf("✅ SetLeverage(%d) succeeded", lev)
+			t.Logf("✅ SetLeverage(%d) 成功", lev)
 		}
 		time.Sleep(1 * time.Second)
 	}
@@ -451,14 +451,14 @@ func TestLighterAuthTokenRefresh(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ensureAuthToken failed: %v", err)
 	}
-	t.Logf("✅ Initial auth token obtained")
+	t.Logf("✅ 已获取初始认证令牌")
 
 	// 强制刷新
 	err = trader.refreshAuthToken()
 	if err != nil {
 		t.Errorf("refreshAuthToken failed: %v", err)
 	} else {
-		t.Log("✅ Auth token refreshed successfully")
+		t.Log("✅ 认证令牌刷新成功")
 	}
 
 	// 通过 API 调用验证 token 可用
@@ -466,7 +466,7 @@ func TestLighterAuthTokenRefresh(t *testing.T) {
 	if err != nil {
 		t.Errorf("GetBalance after refresh failed: %v", err)
 	} else {
-		t.Log("✅ Token verified working after refresh")
+		t.Log("✅ 刷新后的令牌验证可用")
 	}
 }
 
@@ -483,7 +483,7 @@ func TestLighterInvalidSymbol(t *testing.T) {
 	if err == nil {
 		t.Error("Expected error for invalid symbol, got nil")
 	} else {
-		t.Logf("✅ Got expected error for invalid symbol: %v", err)
+		t.Logf("✅ 无效 symbol 按预期返回错误：%v", err)
 	}
 }
 
@@ -496,9 +496,9 @@ func TestLighterCancelNonExistentOrder(t *testing.T) {
 	// 尝试撤销不存在的订单
 	err := trader.CancelOrder("ETH", "999999999999")
 	if err == nil {
-		t.Log("⚠️ No error for cancelling non-existent order (may be expected)")
+		t.Log("⚠️ 撤销不存在订单未报错（可能符合预期）")
 	} else {
-		t.Logf("✅ Got error for non-existent order: %v", err)
+		t.Logf("✅ 撤销不存在订单时收到错误：%v", err)
 	}
 }
 
@@ -517,7 +517,7 @@ func TestLighterOrderSync(t *testing.T) {
 		t.Fatalf("GetTrades failed: %v", err)
 	}
 
-	t.Logf("✅ OrderSync simulation: retrieved %d trades", len(trades))
+	t.Logf("✅ OrderSync 模拟：已获取 %d 笔交易", len(trades))
 
 	// 分析成交
 	openTrades := 0
@@ -530,7 +530,7 @@ func TestLighterOrderSync(t *testing.T) {
 		}
 	}
 
-	t.Logf("   Open trades: %d, Close trades: %d", openTrades, closeTrades)
+	t.Logf("   开仓交易：%d，平仓交易：%d", openTrades, closeTrades)
 }
 
 // ==================== 基准测试 ====================
@@ -592,13 +592,13 @@ func TestLighterGetOpenOrders(t *testing.T) {
 		t.Fatalf("GetOpenOrders failed: %v", err)
 	}
 
-	t.Logf("✅ GetOpenOrders: found %d open orders", len(orders))
+	t.Logf("✅ GetOpenOrders：找到 %d 个挂单", len(orders))
 	for i, order := range orders {
 		if i >= 5 {
-			t.Logf("   ... and %d more", len(orders)-5)
+			t.Logf("   ... 还有 %d 条", len(orders)-5)
 			break
 		}
-		t.Logf("   [%d] %s %s %s: qty=%.4f @ %.2f, status=%s",
+		t.Logf("   [%d] %s %s %s：qty=%.4f @ %.2f，status=%s",
 			i+1, order.Symbol, order.Side, order.Type, order.Quantity, order.Price, order.Status)
 	}
 }
@@ -616,13 +616,13 @@ func TestLighterGetActiveOrders(t *testing.T) {
 		t.Fatalf("GetActiveOrders failed: %v", err)
 	}
 
-	t.Logf("✅ GetActiveOrders: found %d active orders", len(orders))
+	t.Logf("✅ GetActiveOrders：找到 %d 个活跃订单", len(orders))
 	for i, order := range orders {
 		if i >= 5 {
-			t.Logf("   ... and %d more", len(orders)-5)
+			t.Logf("   ... 还有 %d 条", len(orders)-5)
 			break
 		}
-		t.Logf("   [%d] OrderID=%s, Type=%s, Price=%s, RemainingAmount=%s",
+		t.Logf("   [%d] OrderID=%s，Type=%s，Price=%s，RemainingAmount=%s",
 			i+1, order.OrderID, order.Type, order.Price, order.RemainingBaseAmount)
 	}
 }
@@ -645,20 +645,20 @@ func TestLighterGetOrderBook(t *testing.T) {
 		t.Fatalf("GetOrderBook failed: %v", err)
 	}
 
-	t.Logf("✅ GetOrderBook: %d bids, %d asks", len(bids), len(asks))
+	t.Logf("✅ GetOrderBook：%d 个买盘，%d 个卖盘", len(bids), len(asks))
 
 	if len(bids) > 0 {
-		t.Logf("   Best Bid: %.2f @ %.4f", bids[0][0], bids[0][1])
+		t.Logf("   最优买价：%.2f @ %.4f", bids[0][0], bids[0][1])
 	}
 	if len(asks) > 0 {
-		t.Logf("   Best Ask: %.2f @ %.4f", asks[0][0], asks[0][1])
+		t.Logf("   最优卖价：%.2f @ %.4f", asks[0][0], asks[0][1])
 	}
 
 	// 验证价差合理
 	if len(bids) > 0 && len(asks) > 0 {
 		spread := asks[0][0] - bids[0][0]
 		spreadPct := spread / bids[0][0] * 100
-		t.Logf("   Spread: %.2f (%.4f%%)", spread, spreadPct)
+		t.Logf("   价差：%.2f（%.4f%%）", spread, spreadPct)
 
 		if spread < 0 {
 			t.Error("Invalid spread: ask < bid")
@@ -679,7 +679,7 @@ func TestLighterPlaceLimitOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to get market price: %v", err)
 	}
-	t.Logf("Current ETH price: %.2f", marketPrice)
+	t.Logf("当前 ETH 价格：%.2f", marketPrice)
 
 	// 使用 PlaceLimitOrder（GridTrader 接口）创建限价单
 	// 以市场价的 75% 下买单（不会成交）
@@ -697,7 +697,7 @@ func TestLighterPlaceLimitOrder(t *testing.T) {
 		ReduceOnly:   false,
 	}
 
-	t.Logf("Placing limit order via PlaceLimitOrder: %s %.4f @ %.2f", req.Side, req.Quantity, req.Price)
+	t.Logf("通过 PlaceLimitOrder 提交限价单：%s %.4f @ %.2f", req.Side, req.Quantity, req.Price)
 
 	result, err := trader.PlaceLimitOrder(req)
 	skipIfJurisdictionRestricted(t, err)
@@ -705,7 +705,7 @@ func TestLighterPlaceLimitOrder(t *testing.T) {
 		t.Fatalf("PlaceLimitOrder failed: %v", err)
 	}
 
-	t.Logf("✅ PlaceLimitOrder result: OrderID=%s, Status=%s", result.OrderID, result.Status)
+	t.Logf("✅ PlaceLimitOrder 结果：OrderID=%s，Status=%s", result.OrderID, result.Status)
 
 	if result.OrderID == "" {
 		t.Fatal("Expected OrderID in result")
@@ -717,9 +717,9 @@ func TestLighterPlaceLimitOrder(t *testing.T) {
 	// 撤销订单
 	err = trader.CancelOrder("ETH", result.OrderID)
 	if err != nil {
-		t.Logf("⚠️ Failed to cancel order: %v", err)
+		t.Logf("⚠️ 撤销订单失败：%v", err)
 	} else {
-		t.Log("✅ Order cancelled successfully")
+		t.Log("✅ 订单撤销成功")
 	}
 }
 
@@ -732,13 +732,13 @@ func TestLighterSetMarginMode(t *testing.T) {
 	defer trader.Cleanup()
 
 	// 测试设置全仓保证金
-	t.Log("Setting margin mode to CROSS...")
+	t.Log("正在设置保证金模式为 CROSS...")
 	err := trader.SetMarginMode("ETH", true)
 	skipIfJurisdictionRestricted(t, err)
 	if err != nil {
 		t.Errorf("SetMarginMode(cross) failed: %v", err)
 	} else {
-		t.Log("✅ SetMarginMode(cross) succeeded")
+		t.Log("✅ SetMarginMode(cross) 成功")
 	}
 
 	time.Sleep(2 * time.Second)
@@ -777,15 +777,15 @@ func TestLighterStopLossOrder(t *testing.T) {
 		stopPrice = pos.EntryPrice * 1.05
 	}
 
-	t.Logf("Position: %s %s, size=%.4f, entry=%.2f", pos.Symbol, pos.Side, pos.Size, pos.EntryPrice)
-	t.Logf("Setting stop-loss at %.2f", stopPrice)
+	t.Logf("仓位：%s %s，size=%.4f，entry=%.2f", pos.Symbol, pos.Side, pos.Size, pos.EntryPrice)
+	t.Logf("正在将止损设置为 %.2f", stopPrice)
 
 	err = trader.SetStopLoss("ETH", strings.ToUpper(pos.Side), pos.Size, stopPrice)
 	skipIfJurisdictionRestricted(t, err)
 	if err != nil {
 		t.Errorf("SetStopLoss failed: %v", err)
 	} else {
-		t.Log("✅ SetStopLoss succeeded")
+		t.Log("✅ SetStopLoss 成功")
 	}
 }
 
@@ -817,15 +817,15 @@ func TestLighterTakeProfitOrder(t *testing.T) {
 		takeProfitPrice = pos.EntryPrice * 0.90
 	}
 
-	t.Logf("Position: %s %s, size=%.4f, entry=%.2f", pos.Symbol, pos.Side, pos.Size, pos.EntryPrice)
-	t.Logf("Setting take-profit at %.2f", takeProfitPrice)
+	t.Logf("仓位：%s %s，size=%.4f，entry=%.2f", pos.Symbol, pos.Side, pos.Size, pos.EntryPrice)
+	t.Logf("正在将止盈设置为 %.2f", takeProfitPrice)
 
 	err = trader.SetTakeProfit("ETH", strings.ToUpper(pos.Side), pos.Size, takeProfitPrice)
 	skipIfJurisdictionRestricted(t, err)
 	if err != nil {
 		t.Errorf("SetTakeProfit failed: %v", err)
 	} else {
-		t.Log("✅ SetTakeProfit succeeded")
+		t.Log("✅ SetTakeProfit 成功")
 	}
 }
 
@@ -846,108 +846,108 @@ func TestLighterFullTradingFlow(t *testing.T) {
 	leverage := 10
 
 	// 步骤 1：获取初始状态
-	t.Log("=== Step 1: Get Initial State ===")
+	t.Log("=== 步骤 1：获取初始状态 ===")
 	balance, _ := trader.GetBalance()
 	if equity, ok := balance["total_equity"].(float64); ok {
-		t.Logf("   Initial equity: %.2f", equity)
+		t.Logf("   初始净值：%.2f", equity)
 	}
 
 	marketPrice, err := trader.GetMarketPrice(symbol)
 	if err != nil {
 		t.Fatalf("Failed to get market price: %v", err)
 	}
-	t.Logf("   Market price: %.2f", marketPrice)
+	t.Logf("   市场价格：%.2f", marketPrice)
 
 	// 步骤 2：设置杠杆
-	t.Log("=== Step 2: Set Leverage ===")
+	t.Log("=== 步骤 2：设置杠杆 ===")
 	err = trader.SetLeverage(symbol, leverage)
 	skipIfJurisdictionRestricted(t, err)
 	if err != nil {
 		t.Fatalf("SetLeverage failed: %v", err)
 	}
-	t.Logf("   Leverage set to %dx", leverage)
+	t.Logf("   杠杆已设置为 %dx", leverage)
 	time.Sleep(2 * time.Second)
 
 	// 步骤 3：开多头仓位
-	t.Log("=== Step 3: Open Long Position ===")
+	t.Log("=== 步骤 3：开多头仓位 ===")
 	result, err := trader.OpenLong(symbol, quantity, leverage)
 	skipIfJurisdictionRestricted(t, err)
 	if err != nil {
 		t.Fatalf("OpenLong failed: %v", err)
 	}
-	t.Logf("   OpenLong result: %v", result)
+	t.Logf("   OpenLong 结果：%v", result)
 	time.Sleep(3 * time.Second)
 
 	// 步骤 4：验证仓位
-	t.Log("=== Step 4: Verify Position ===")
+	t.Log("=== 步骤 4：验证仓位 ===")
 	pos, err := trader.GetPosition(symbol)
 	if err != nil {
 		t.Errorf("GetPosition failed: %v", err)
 	} else if pos != nil {
-		t.Logf("   Position: %s %s, size=%.4f, entry=%.2f, pnl=%.2f",
+		t.Logf("   仓位：%s %s，size=%.4f，entry=%.2f，pnl=%.2f",
 			pos.Symbol, pos.Side, pos.Size, pos.EntryPrice, pos.UnrealizedPnL)
 	}
 
 	// 步骤 5：下限价卖单（以更高价格卖出）
-	t.Log("=== Step 5: Place Limit Sell Order ===")
+	t.Log("=== 步骤 5：提交限价卖单 ===")
 	limitPrice := marketPrice * 1.05 // 高于市场价 5%
 	limitResult, err := trader.CreateOrder(symbol, true, quantity, limitPrice, "limit", true)
 	if err != nil {
-		t.Logf("   Failed to place limit order: %v", err)
+		t.Logf("   提交限价单失败：%v", err)
 	} else {
-		t.Logf("   Limit order placed: %v", limitResult)
+		t.Logf("   限价单已提交：%v", limitResult)
 	}
 	time.Sleep(2 * time.Second)
 
 	// 步骤 6：获取挂单
-	t.Log("=== Step 6: Get Open Orders ===")
+	t.Log("=== 步骤 6：获取挂单 ===")
 	orders, err := trader.GetOpenOrders(symbol)
 	if err != nil {
-		t.Logf("   Failed to get open orders: %v", err)
+		t.Logf("   获取挂单失败：%v", err)
 	} else {
-		t.Logf("   Open orders: %d", len(orders))
+		t.Logf("   挂单数量：%d", len(orders))
 		for _, o := range orders {
-			t.Logf("     - %s %s: qty=%.4f @ %.2f", o.Side, o.Type, o.Quantity, o.Price)
+			t.Logf("      - %s %s：qty=%.4f @ %.2f", o.Side, o.Type, o.Quantity, o.Price)
 		}
 	}
 
 	// 步骤 7：撤销所有订单
-	t.Log("=== Step 7: Cancel All Orders ===")
+	t.Log("=== 步骤 7：撤销所有订单 ===")
 	err = trader.CancelAllOrders(symbol)
 	if err != nil {
-		t.Logf("   Failed to cancel orders: %v", err)
+		t.Logf("   撤销订单失败：%v", err)
 	} else {
-		t.Log("   All orders cancelled")
+		t.Log("   所有订单已撤销")
 	}
 	time.Sleep(2 * time.Second)
 
 	// 步骤 8：平仓
-	t.Log("=== Step 8: Close Position ===")
+	t.Log("=== 步骤 8：平仓 ===")
 	closeResult, err := trader.CloseLong(symbol, 0) // 0 = 全部平仓
 	if err != nil {
 		t.Errorf("CloseLong failed: %v", err)
 	} else {
-		t.Logf("   CloseLong result: %v", closeResult)
+		t.Logf("   CloseLong 结果：%v", closeResult)
 	}
 	time.Sleep(3 * time.Second)
 
 	// 步骤 9：验证仓位已关闭
-	t.Log("=== Step 9: Verify Position Closed ===")
+	t.Log("=== 步骤 9：验证仓位已平 ===")
 	pos, _ = trader.GetPosition(symbol)
 	if pos == nil || pos.Size == 0 {
-		t.Log("   ✅ Position closed successfully")
+		t.Log("   ✅ 仓位已成功平仓")
 	} else {
-		t.Logf("   ⚠️ Position still exists: size=%.4f", pos.Size)
+		t.Logf("   ⚠️ 仓位仍存在：size=%.4f", pos.Size)
 	}
 
 	// 步骤 10：获取最终余额
-	t.Log("=== Step 10: Get Final State ===")
+	t.Log("=== 步骤 10：获取最终状态 ===")
 	balance, _ = trader.GetBalance()
 	if equity, ok := balance["total_equity"].(float64); ok {
-		t.Logf("   Final equity: %.2f", equity)
+		t.Logf("   最终净值：%.2f", equity)
 	}
 
-	t.Log("=== Full Trading Flow Completed ===")
+	t.Log("=== 完整交易流程已完成 ===")
 }
 
 // ==================== API Key 验证测试 ====================
@@ -960,7 +960,7 @@ func TestLighterAPIKeyValid(t *testing.T) {
 
 	// 检查 API 密钥是否有效
 	if trader.apiKeyValid {
-		t.Log("✅ API key is VALID and matches server")
+		t.Log("✅ API 密钥有效且与服务器匹配")
 	} else {
 		t.Error("❌ API key is INVALID - does not match server")
 	}
@@ -970,7 +970,7 @@ func TestLighterAPIKeyValid(t *testing.T) {
 	if err != nil {
 		t.Errorf("API key verification error: %v", err)
 	} else {
-		t.Log("✅ API key verification passed")
+		t.Log("✅ API 密钥验证通过")
 	}
 }
 
@@ -988,7 +988,7 @@ func TestLighterMarketOrderBuy(t *testing.T) {
 
 	// 创建小额市价买单
 	quantity := 0.01
-	t.Logf("Creating market buy order: %.4f ETH", quantity)
+	t.Logf("正在创建市价买单：%.4f ETH", quantity)
 
 	result, err := trader.CreateOrder("ETH", false, quantity, 0, "market", false)
 	skipIfJurisdictionRestricted(t, err)
@@ -996,7 +996,7 @@ func TestLighterMarketOrderBuy(t *testing.T) {
 		t.Fatalf("Market buy failed: %v", err)
 	}
 
-	t.Logf("✅ Market buy result: %v", result)
+	t.Logf("✅ 市价买入结果：%v", result)
 
 	// 等待后平仓
 	time.Sleep(3 * time.Second)
@@ -1004,9 +1004,9 @@ func TestLighterMarketOrderBuy(t *testing.T) {
 	// 平仓
 	_, err = trader.CloseLong("ETH", quantity)
 	if err != nil {
-		t.Logf("⚠️ Failed to close position: %v", err)
+		t.Logf("⚠️ 平仓失败：%v", err)
 	} else {
-		t.Log("✅ Position closed")
+		t.Log("✅ 仓位已平")
 	}
 }
 
@@ -1022,7 +1022,7 @@ func TestLighterMarketOrderSell(t *testing.T) {
 
 	// 创建小额市价卖单（做空）
 	quantity := 0.01
-	t.Logf("Creating market sell order (short): %.4f ETH", quantity)
+	t.Logf("正在创建市价卖单（做空）：%.4f ETH", quantity)
 
 	result, err := trader.CreateOrder("ETH", true, quantity, 0, "market", false)
 	skipIfJurisdictionRestricted(t, err)
@@ -1030,7 +1030,7 @@ func TestLighterMarketOrderSell(t *testing.T) {
 		t.Fatalf("Market sell failed: %v", err)
 	}
 
-	t.Logf("✅ Market sell result: %v", result)
+	t.Logf("✅ 市价卖出结果：%v", result)
 
 	// 等待后平仓
 	time.Sleep(3 * time.Second)
@@ -1038,9 +1038,9 @@ func TestLighterMarketOrderSell(t *testing.T) {
 	// 平仓
 	_, err = trader.CloseShort("ETH", quantity)
 	if err != nil {
-		t.Logf("⚠️ Failed to close position: %v", err)
+		t.Logf("⚠️ 平仓失败：%v", err)
 	} else {
-		t.Log("✅ Position closed")
+		t.Log("✅ 仓位已平")
 	}
 }
 
@@ -1059,19 +1059,19 @@ func TestLighterGetPosition(t *testing.T) {
 	}
 
 	if pos == nil {
-		t.Log("✅ No ETH position (pos is nil)")
+		t.Log("✅ 没有 ETH 仓位（pos 为 nil）")
 	} else if pos.Size == 0 {
-		t.Log("✅ No ETH position (size is 0)")
+		t.Log("✅ 没有 ETH 仓位（size 为 0）")
 	} else {
-		t.Logf("✅ ETH position found:")
-		t.Logf("   Symbol: %s", pos.Symbol)
-		t.Logf("   Side: %s", pos.Side)
-		t.Logf("   Size: %.4f", pos.Size)
-		t.Logf("   Entry Price: %.2f", pos.EntryPrice)
-		t.Logf("   Mark Price: %.2f", pos.MarkPrice)
-		t.Logf("   Liquidation Price: %.2f", pos.LiquidationPrice)
-		t.Logf("   Unrealized PnL: %.2f", pos.UnrealizedPnL)
-		t.Logf("   Leverage: %.1fx", pos.Leverage)
+		t.Logf("✅ 找到 ETH 仓位：")
+		t.Logf("   Symbol：%s", pos.Symbol)
+		t.Logf("   方向：%s", pos.Side)
+		t.Logf("   数量：%.4f", pos.Size)
+		t.Logf("   入场价：%.2f", pos.EntryPrice)
+		t.Logf("   标记价：%.2f", pos.MarkPrice)
+		t.Logf("   强平价：%.2f", pos.LiquidationPrice)
+		t.Logf("   未实现 PnL：%.2f", pos.UnrealizedPnL)
+		t.Logf("   杠杆：%.1fx", pos.Leverage)
 	}
 }
 
@@ -1100,7 +1100,7 @@ func TestLighterSymbolNormalization(t *testing.T) {
 		// 尝试用不同格式获取市场价格
 		price, err := trader.GetMarketPrice(tc.input)
 		if err != nil {
-			t.Logf("⚠️ GetMarketPrice(%s) failed: %v", tc.input, err)
+			t.Logf("⚠️ GetMarketPrice(%s) 失败：%v", tc.input, err)
 		} else {
 			t.Logf("✅ GetMarketPrice(%s) = %.2f", tc.input, price)
 		}

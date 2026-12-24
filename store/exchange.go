@@ -59,7 +59,7 @@ func (s *ExchangeStore) initTables() error {
 			s.migrateToMultiAccount()
 			s.db.Model(&Exchange{}).Where("account_name = '' OR account_name IS NULL").Update("account_name", "Default")
 			if err := s.cleanupIncompleteExchangeConfigs(); err != nil {
-				logger.Warnf("Exchange cleanup migration warning: %v", err)
+				logger.Warnf("交易所清理迁移警告：%v", err)
 			}
 			return nil
 		}
@@ -71,13 +71,13 @@ func (s *ExchangeStore) initTables() error {
 
 	// 必要时迁移到多账户结构
 	if err := s.migrateToMultiAccount(); err != nil {
-		logger.Warnf("Multi-account migration warning: %v", err)
+		logger.Warnf("多账户迁移警告：%v", err)
 	}
 
 	// 修复现有记录中为空的 account_name
 	s.db.Model(&Exchange{}).Where("account_name = '' OR account_name IS NULL").Update("account_name", "Default")
 	if err := s.cleanupIncompleteExchangeConfigs(); err != nil {
-		logger.Warnf("Exchange cleanup migration warning: %v", err)
+		logger.Warnf("交易所清理迁移警告：%v", err)
 	}
 
 	return nil
@@ -105,14 +105,14 @@ func (s *ExchangeStore) cleanupIncompleteExchangeConfigs() error {
 			if err := s.db.Delete(&Exchange{}, "id = ? AND user_id = ?", exchange.ID, exchange.UserID).Error; err != nil {
 				return err
 			}
-			logger.Infof("🧹 Removed incomplete exchange config during migration: id=%s user=%s missing=%s", exchange.ID, exchange.UserID, strings.Join(missing, ","))
+			logger.Infof("🧹 迁移期间移除了不完整的交易所配置：id=%s，user=%s，missing=%s", exchange.ID, exchange.UserID, strings.Join(missing, ","))
 			continue
 		}
 		if !exchange.Enabled {
 			if err := s.db.Model(&Exchange{}).Where("id = ? AND user_id = ?", exchange.ID, exchange.UserID).Update("enabled", true).Error; err != nil {
 				return err
 			}
-			logger.Infof("🧹 Enabled complete exchange config during migration: id=%s user=%s", exchange.ID, exchange.UserID)
+			logger.Infof("🧹 迁移期间启用了完整交易所配置：id=%s，user=%s", exchange.ID, exchange.UserID)
 		}
 	}
 	return nil
@@ -133,7 +133,7 @@ func (s *ExchangeStore) migrateToMultiAccount() error {
 		return nil
 	}
 
-	logger.Infof("🔄 Migrating %d exchange records to multi-account schema...", count)
+	logger.Infof("🔄 正在将 %d 条交易所记录迁移到多账户 schema...", count)
 
 	// 获取所有旧记录
 	var records []Exchange
@@ -152,7 +152,7 @@ func (s *ExchangeStore) migrateToMultiAccount() error {
 			// 更新 traders 表以使用新的 UUID
 			if err := tx.Exec("UPDATE traders SET exchange_id = ? WHERE exchange_id = ? AND user_id = ?",
 				newID, oldID, r.UserID).Error; err != nil {
-				logger.Errorf("Failed to update traders for exchange %s: %v", oldID, err)
+				logger.Errorf("更新使用交易所 %s 的交易员失败：%v", oldID, err)
 				return err
 			}
 
@@ -164,11 +164,11 @@ func (s *ExchangeStore) migrateToMultiAccount() error {
 					"exchange_type": oldID,
 					"account_name":  "Default",
 				}).Error; err != nil {
-				logger.Errorf("Failed to migrate exchange %s: %v", oldID, err)
+				logger.Errorf("迁移交易所 %s 失败：%v", oldID, err)
 				return err
 			}
 
-			logger.Infof("✅ Migrated exchange %s -> UUID %s for user %s", oldID, newID, r.UserID)
+			logger.Infof("✅ 已将交易所 %s 迁移为 UUID %s（用户 %s）", oldID, newID, r.UserID)
 		}
 		return nil
 	})
@@ -241,7 +241,7 @@ func (s *ExchangeStore) Create(userID, exchangeType, accountName string, enabled
 		accountName = "Default"
 	}
 
-	logger.Debugf("🔧 ExchangeStore.Create: userID=%s, exchangeType=%s, accountName=%s, id=%s",
+	logger.Debugf("🔧 ExchangeStore.Create：用户=%s，交易所类型=%s，账户名=%s，id=%s",
 		userID, exchangeType, accountName, id)
 
 	exchange := &Exchange{
@@ -278,7 +278,7 @@ func (s *ExchangeStore) Update(userID, id string, enabled bool, apiKey, secretKe
 	hyperliquidWalletAddr string, hyperliquidUnifiedAcct bool,
 	asterUser, asterSigner, asterPrivateKey, lighterWalletAddr, lighterPrivateKey, lighterApiKeyPrivateKey string, lighterApiKeyIndex int) error {
 
-	logger.Debugf("🔧 ExchangeStore.Update: userID=%s, id=%s", userID, id)
+	logger.Debugf("🔧 ExchangeStore.Update：用户=%s，id=%s", userID, id)
 
 	updates := map[string]any{
 		"enabled":                     true,
@@ -348,7 +348,7 @@ func (s *ExchangeStore) Delete(userID, id string) error {
 	if result.RowsAffected == 0 {
 		return fmt.Errorf("exchange not found: id=%s, userID=%s", id, userID)
 	}
-	logger.Infof("🗑️ Deleted exchange: id=%s, userID=%s", id, userID)
+	logger.Infof("🗑️ 已删除交易所：id=%s，userID=%s", id, userID)
 	return nil
 }
 

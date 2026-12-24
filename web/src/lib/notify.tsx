@@ -25,7 +25,7 @@ export function confirmToast(
   options: ConfirmOptions = {}
 ): Promise<boolean> {
   if (!globalConfirm) {
-    console.error('ConfirmDialogProvider not initialized')
+    console.error('ConfirmDialogProvider 尚未初始化')
     return Promise.resolve(false)
   }
 

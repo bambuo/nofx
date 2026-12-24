@@ -217,13 +217,13 @@ func (a *Agent) Run(userMessage string, onChunk func(string)) string {
 			WithToolChoice("auto").
 			Build()
 		if err != nil {
-			logger.Errorf("Agent: failed to build request: %v", err)
+			logger.Errorf("Agent：构建请求失败：%v", err)
 			break
 		}
 
 		resp, err := llm.CallWithRequestFull(req)
 		if err != nil {
-			logger.Errorf("Agent: LLM call failed (iteration %d): %v", i+1, err)
+			logger.Errorf("Agent：LLM 调用失败（第 %d 次迭代）：%v", i+1, err)
 			return "AI assistant temporarily unavailable. Please try again."
 		}
 
@@ -253,7 +253,7 @@ func (a *Agent) Run(userMessage string, onChunk func(string)) string {
 		for _, tc := range resp.ToolCalls {
 			var apiReq apiRequest
 			if err := json.Unmarshal([]byte(tc.Function.Arguments), &apiReq); err != nil {
-				logger.Errorf("Agent: invalid tool args for call %s: %v", tc.ID, err)
+				logger.Errorf("Agent：工具调用 %s 的参数无效：%v", tc.ID, err)
 				turnMsgs = append(turnMsgs, mcp.Message{
 					Role:       "tool",
 					ToolCallID: tc.ID,
@@ -261,7 +261,7 @@ func (a *Agent) Run(userMessage string, onChunk func(string)) string {
 				})
 				continue
 			}
-			logger.Infof("Agent: iter=%d tool=%s %s %s", i+1, tc.ID, apiReq.Method, apiReq.Path)
+			logger.Infof("Agent：迭代=%d，工具=%s %s %s", i+1, tc.ID, apiReq.Method, apiReq.Path)
 			result := a.apiTool.execute(&apiReq)
 			turnMsgs = append(turnMsgs, mcp.Message{
 				Role:       "tool",
@@ -272,7 +272,7 @@ func (a *Agent) Run(userMessage string, onChunk func(string)) string {
 	}
 
 	// 安全保护：已达到最大迭代次数。
-	logger.Warnf("Agent: max iterations (%d) reached for message: %q", maxIterations, userMessage)
+	logger.Warnf("Agent：已达到最大迭代次数（%d），消息：%q", maxIterations, userMessage)
 	reply := "Operation completed. Please check your account for the latest status."
 	a.memory.Add("user", userMessage)
 	a.memory.Add("assistant", reply)

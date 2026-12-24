@@ -211,7 +211,7 @@ func (s *AIModelStore) UpdateWithName(userID, id, name string, enabled bool, api
 	provider := id
 	err = s.db.Where("user_id = ? AND provider = ?", userID, provider).First(&existingModel).Error
 	if err == nil {
-		logger.Warnf("⚠️ Using legacy provider matching to update model: %s -> %s", provider, existingModel.ID)
+		logger.Warnf("⚠️ 使用旧式 provider 匹配更新模型：%s -> %s", provider, existingModel.ID)
 		updates := map[string]any{
 			"enabled":           enabled,
 			"custom_api_url":    customAPIURL,
@@ -263,7 +263,7 @@ func (s *AIModelStore) UpdateWithName(userID, id, name string, enabled bool, api
 		newModelID = fmt.Sprintf("%s_%s", userID, provider)
 	}
 
-	logger.Infof("✓ Creating new AI model configuration: ID=%s, Provider=%s, Name=%s", newModelID, provider, finalName)
+	logger.Infof("✓ 正在创建新的 AI 模型配置：ID=%s，Provider=%s，Name=%s", newModelID, provider, finalName)
 	newModel := &AIModel{
 		ID:              newModelID,
 		UserID:          userID,
@@ -301,6 +301,6 @@ func (s *AIModelStore) Delete(userID, id string) error {
 	if result.RowsAffected == 0 {
 		return fmt.Errorf("ai model not found: id=%s, userID=%s", id, userID)
 	}
-	logger.Infof("🗑️ Deleted AI model: id=%s, userID=%s", id, userID)
+	logger.Infof("🗑️ 已删除 AI 模型：id=%s，userID=%s", id, userID)
 	return nil
 }

@@ -80,7 +80,7 @@ func TestEstimateTokens_HighConfig(t *testing.T) {
 	}
 	// 5 个币种 * 6 个时间周期 * 100 根 K 线时，应超过小型模型的上下文上限
 	if !hasDanger {
-		t.Logf("high config estimate: %d tokens", est.Total)
+		t.Logf("高配置估算：%d 个令牌", est.Total)
 	}
 }
 

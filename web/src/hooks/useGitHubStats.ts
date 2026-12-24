@@ -56,7 +56,7 @@ export function useGitHubStats(owner: string, repo: string): GitHubStats {
             }
           }
         } catch (e) {
-          console.warn('Failed to fetch contributors:', e)
+          console.warn('获取贡献者失败：', e)
         }
 
         // 计算自创建以来的天数
@@ -75,7 +75,7 @@ export function useGitHubStats(owner: string, repo: string): GitHubStats {
           error: null,
         })
       } catch (error) {
-        console.error('Error fetching GitHub stats:', error)
+        console.error('获取 GitHub 统计出错：', error)
         setStats((prev) => ({
           ...prev,
           isLoading: false,

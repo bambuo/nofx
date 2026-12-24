@@ -22,7 +22,7 @@ func (t *HyperliquidTrader) refreshMetaIfNeeded(coin string) error {
 		return nil // Meta 正常，无需刷新
 	}
 
-	logger.Infof("⚠️  Asset ID for %s is 0, attempting to refresh Meta information...", coin)
+	logger.Infof("⚠️  %s 的 Asset ID 为 0，正在尝试刷新 Meta 信息...", coin)
 
 	// 刷新 Meta 信息
 	meta, err := t.exchange.Info().Meta(t.ctx)
@@ -35,7 +35,7 @@ func (t *HyperliquidTrader) refreshMetaIfNeeded(coin string) error {
 	t.meta = meta
 	t.metaMutex.Unlock()
 
-	logger.Infof("✅ Meta information refreshed, contains %d assets", len(meta.Universe))
+	logger.Infof("✅ Meta 信息已刷新，包含 %d 个资产", len(meta.Universe))
 
 	// 刷新后验证 Asset ID
 	assetID, ok := t.exchange.Info().CoinToAsset(coin)
@@ -46,7 +46,7 @@ func (t *HyperliquidTrader) refreshMetaIfNeeded(coin string) error {
 			"  3. API connection issue", coin)
 	}
 
-	logger.Infof("✅ Asset ID check passed after refresh: %s -> %d", coin, assetID)
+	logger.Infof("✅ 刷新后 Asset ID 检查通过：%s -> %d", coin, assetID)
 	return nil
 }
 
@@ -96,7 +96,7 @@ func (t *HyperliquidTrader) fetchXyzMeta() error {
 	t.xyzMeta = &meta
 	t.xyzMetaMutex.Unlock()
 
-	logger.Infof("✅ xyz dex meta fetched, contains %d assets", len(meta.Universe))
+	logger.Infof("✅ 已获取 xyz dex meta，包含 %d 个资产", len(meta.Universe))
 	return nil
 }
 
@@ -106,7 +106,7 @@ func (t *HyperliquidTrader) getXyzSzDecimals(coin string) int {
 	defer t.xyzMetaMutex.RUnlock()
 
 	if t.xyzMeta == nil {
-		logger.Infof("⚠️  xyz meta information is empty, using default precision 2")
+		logger.Infof("⚠️  xyz meta 信息为空，使用默认精度 2")
 		return 2 // 股票/外汇的默认精度
 	}
 
@@ -123,7 +123,7 @@ func (t *HyperliquidTrader) getXyzSzDecimals(coin string) int {
 		}
 	}
 
-	logger.Infof("⚠️  Precision information not found for %s, using default precision 2", lookupName)
+	logger.Infof("⚠️  未找到 %s 的精度信息，使用默认精度 2", lookupName)
 	return 2 // 股票/外汇的默认精度
 }
 

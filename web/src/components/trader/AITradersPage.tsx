@@ -118,7 +118,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
       setCopiedId(id)
       setTimeout(() => setCopiedId(null), 2000)
     } catch (err) {
-      console.error('Failed to copy address:', err)
+      console.error('复制地址失败：', err)
     }
   }
 
@@ -132,7 +132,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
 
   useEffect(() => {
     loadConfigs().catch((error) => {
-      console.error('Failed to load configs:', error)
+      console.error('加载配置失败：', error)
     })
   }, [user, token])
 
@@ -221,7 +221,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
       setShowCreateModal(false)
       await mutateTraders()
     } catch (error) {
-      console.error('Failed to create trader:', error)
+      console.error('创建交易员失败：', error)
       toast.error(t('createTraderFailed', language))
     }
   }
@@ -232,7 +232,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
       setEditingTrader(traderConfig)
       setShowEditModal(true)
     } catch (error) {
-      console.error('Failed to fetch trader config:', error)
+      console.error('获取交易员配置失败：', error)
       toast.error(t('getTraderConfigFailed', language))
     }
   }
@@ -270,7 +270,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
       setEditingTrader(null)
       await mutateTraders()
     } catch (error) {
-      console.error('Failed to update trader:', error)
+      console.error('更新交易员失败：', error)
       toast.error(t('updateTraderFailed', language))
     }
   }
@@ -287,7 +287,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
 
       await mutateTraders()
     } catch (error) {
-      console.error('Failed to delete trader:', error)
+      console.error('删除交易员失败：', error)
       toast.error(t('deleteTraderFailed', language))
     }
   }
@@ -304,7 +304,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
 
       await mutateTraders()
     } catch (error) {
-      console.error('Failed to toggle trader:', error)
+      console.error('切换交易员状态失败：', error)
       toast.error(t('operationFailed', language))
     }
   }
@@ -324,7 +324,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
 
       await mutateTraders()
     } catch (error) {
-      console.error('Failed to toggle competition visibility:', error)
+      console.error('切换竞赛可见性失败：', error)
       toast.error(t('operationFailed', language))
     }
   }
@@ -386,7 +386,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
 
       config.closeModal()
     } catch (error) {
-      console.error(`Failed to delete ${config.type} config:`, error)
+      console.error(`删除 ${config.type} 配置失败：`, error)
       toast.error(t(config.errorKey, language))
     }
   }
@@ -497,7 +497,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
       setShowModelModal(false)
       setEditingModel(null)
     } catch (error) {
-      console.error('Failed to save model config:', error)
+      console.error('保存模型配置失败：', error)
       toast.error(t('saveConfigFailed', language))
     }
   }
@@ -524,7 +524,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
       setShowExchangeModal(false)
       setEditingExchange(null)
     } catch (error) {
-      console.error('Failed to delete exchange config:', error)
+      console.error('删除交易所配置失败：', error)
       toast.error(t('deleteExchangeConfigFailed', language))
     }
   }
@@ -607,7 +607,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
       setShowExchangeModal(false)
       setEditingExchange(null)
     } catch (error) {
-      console.error('Failed to save exchange config:', error)
+      console.error('保存交易所配置失败：', error)
       toast.error(t('saveConfigFailed', language))
     }
   }

@@ -48,19 +48,19 @@ func (dsClient *DeepSeekClient) SetAPIKey(apiKey string, customURL string, custo
 	dsClient.APIKey = apiKey
 
 	if len(apiKey) > 8 {
-		dsClient.Log.Infof("🔧 [MCP] DeepSeek API Key: %s...%s", apiKey[:4], apiKey[len(apiKey)-4:])
+		dsClient.Log.Infof("🔧 [MCP] DeepSeek API 密钥：%s...%s", apiKey[:4], apiKey[len(apiKey)-4:])
 	}
 	if customURL != "" {
 		dsClient.BaseURL = customURL
-		dsClient.Log.Infof("🔧 [MCP] DeepSeek using custom BaseURL: %s", customURL)
+		dsClient.Log.Infof("🔧 [MCP] DeepSeek 使用自定义 BaseURL：%s", customURL)
 	} else {
-		dsClient.Log.Infof("🔧 [MCP] DeepSeek using default BaseURL: %s", dsClient.BaseURL)
+		dsClient.Log.Infof("🔧 [MCP] DeepSeek 使用默认 BaseURL：%s", dsClient.BaseURL)
 	}
 	if customModel != "" {
 		dsClient.Model = customModel
-		dsClient.Log.Infof("🔧 [MCP] DeepSeek using custom Model: %s", customModel)
+		dsClient.Log.Infof("🔧 [MCP] DeepSeek 使用自定义模型：%s", customModel)
 	} else {
-		dsClient.Log.Infof("🔧 [MCP] DeepSeek using default Model: %s", dsClient.Model)
+		dsClient.Log.Infof("🔧 [MCP] DeepSeek 使用默认模型：%s", dsClient.Model)
 	}
 }
 

@@ -167,7 +167,7 @@ func (t *LighterTraderV2) GetAccountBalance() (*AccountBalance, error) {
 		MaintenanceMargin: maintenanceMargin,
 	}
 
-	logger.Infof("✓ Lighter balance: equity=%.2f, available=%.2f, crossValue=%.2f",
+	logger.Infof("✓ Lighter 余额：equity=%.2f，available=%.2f，crossValue=%.2f",
 		totalEquity, availableBalance, crossAssetValue)
 
 	return balance, nil
@@ -278,11 +278,11 @@ func (t *LighterTraderV2) GetPositionsRaw(symbol string) ([]Position, error) {
 		}
 		positions = append(positions, pos)
 
-		logger.Infof("✓ Lighter position: %s %s size=%.4f entry=%.2f mark=%.2f lev=%.1fx pnl=%.4f",
+		logger.Infof("✓ Lighter 仓位：%s %s size=%.4f entry=%.2f mark=%.2f lev=%.1fx pnl=%.4f",
 			lPos.Symbol, side, size, entryPrice, markPrice, leverage, pnl)
 	}
 
-	logger.Infof("✓ Lighter positions: found %d positions", len(positions))
+	logger.Infof("✓ Lighter 仓位：找到 %d 个仓位", len(positions))
 	return positions, nil
 }
 
@@ -364,7 +364,7 @@ func (t *LighterTraderV2) GetMarketPrice(symbol string) (float64, error) {
 				return 0, fmt.Errorf("invalid price for %s: %.2f", normalizedSymbol, price)
 			}
 
-			logger.Infof("✓ Lighter %s price: %.2f", normalizedSymbol, price)
+			logger.Infof("✓ Lighter %s 价格：%.2f", normalizedSymbol, price)
 			return price, nil
 		}
 	}
@@ -473,7 +473,7 @@ func (t *LighterTraderV2) GetOrderBook(symbol string, depth int) (bids, asks [][
 	}
 
 	if len(bids) > 0 && len(asks) > 0 {
-		logger.Infof("✓ Lighter order book: %s best_bid=%.2f, best_ask=%.2f, depth=%d/%d",
+		logger.Infof("✓ Lighter 订单簿：%s best_bid=%.2f，best_ask=%.2f，depth=%d/%d",
 			symbol, bids[0][0], asks[0][0], len(bids), len(asks))
 	}
 

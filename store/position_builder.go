@@ -79,13 +79,13 @@ func (pb *PositionBuilder) handleOpen(
 	}
 
 	// 合并：计算加权平均入场价并更新仓位
-	logger.Infof("  📊 Averaging position: %s %s %.6f @ %.2f + %.6f @ %.2f",
+	logger.Infof("  📊 合并仓位均价：%s %s %.6f @ %.2f + %.6f @ %.2f",
 		symbol, side, existing.Quantity, existing.EntryPrice, quantity, price)
 
 	// 如果 exchange_id 和 exchange_type 为空，也一并更新
 	if existing.ExchangeID == "" || existing.ExchangeType == "" {
 		if err := pb.positionStore.UpdatePositionExchangeInfo(existing.ID, exchangeID, exchangeType); err != nil {
-			logger.Infof("  ⚠️  Failed to update exchange info: %v", err)
+			logger.Infof("  ⚠️  更新交易所信息失败：%v", err)
 		}
 	}
 
@@ -109,7 +109,7 @@ func (pb *PositionBuilder) handleClose(
 	if position == nil {
 		// 未找到未平仓仓位 —— 跳过
 		// 当成交乱序处理或数据库被清空时可能发生
-		logger.Infof("  ⚠️  No matching open position for %s %s (orderID: %s), skipping", symbol, side, orderID)
+		logger.Infof("  ⚠️  未找到 %s %s 对应的未平仓仓位（orderID：%s），跳过", symbol, side, orderID)
 		return nil
 	}
 
@@ -128,14 +128,14 @@ func (pb *PositionBuilder) handleClose(
 
 	if quantity < position.Quantity-QUANTITY_TOLERANCE {
 		// 部分平仓：减少数量并更新加权平均平仓价
-		logger.Infof("  📉 Partial close: %s %s %.6f → %.6f (closed %.6f @ %.2f, PnL: %.2f)",
+		logger.Infof("  📉 部分平仓：%s %s %.6f → %.6f（平仓 %.6f @ %.2f，PnL：%.2f）",
 			symbol, side, position.Quantity, position.Quantity-quantity, quantity, price, realizedPnL)
 		return pb.positionStore.ReducePositionQuantity(position.ID, quantity, price, fee, realizedPnL)
 	} else {
 		// 全部平仓（或在容差内平仓）：标记为 CLOSED
 		closeQty := quantity
 		if quantity > position.Quantity {
-			logger.Infof("  ⚠️  Over-close detected: %s %s trying to close %.6f but only %.6f open, closing full position",
+			logger.Infof("  ⚠️  检测到超额平仓：%s %s 尝试平仓 %.6f，但当前仅持有 %.6f，改为全部平仓",
 				symbol, side, quantity, position.Quantity)
 			closeQty = position.Quantity
 		}
@@ -159,7 +159,7 @@ func (pb *PositionBuilder) handleClose(
 		// 计算总手续费（已有 + 本次新增）
 		totalFee := position.Fee + fee
 
-		logger.Infof("  ✅ Full close: %s %s %.6f @ %.2f (avg exit: %.2f, entry: %.2f, PnL: %.2f)",
+		logger.Infof("  ✅ 全部平仓：%s %s %.6f @ %.2f（平均平仓价：%.2f，入场价：%.2f，PnL：%.2f）",
 			symbol, side, closeQty, price, finalExitPrice, position.EntryPrice, totalPnL)
 
 		return pb.positionStore.ClosePositionFully(

@@ -52,19 +52,19 @@ func (c *KimiClient) SetAPIKey(apiKey string, customURL string, customModel stri
 	c.APIKey = apiKey
 
 	if len(apiKey) > 8 {
-		c.Log.Infof("🔧 [MCP] Kimi API Key: %s...%s", apiKey[:4], apiKey[len(apiKey)-4:])
+		c.Log.Infof("🔧 [MCP] Kimi API 密钥：%s...%s", apiKey[:4], apiKey[len(apiKey)-4:])
 	}
 	if customURL != "" {
 		c.BaseURL = customURL
-		c.Log.Infof("🔧 [MCP] Kimi using custom BaseURL: %s", customURL)
+		c.Log.Infof("🔧 [MCP] Kimi 使用自定义 BaseURL：%s", customURL)
 	} else {
-		c.Log.Infof("🔧 [MCP] Kimi using default BaseURL: %s", c.BaseURL)
+		c.Log.Infof("🔧 [MCP] Kimi 使用默认 BaseURL：%s", c.BaseURL)
 	}
 	if customModel != "" {
 		c.Model = customModel
-		c.Log.Infof("🔧 [MCP] Kimi using custom Model: %s", customModel)
+		c.Log.Infof("🔧 [MCP] Kimi 使用自定义模型：%s", customModel)
 	} else {
-		c.Log.Infof("🔧 [MCP] Kimi using default Model: %s", c.Model)
+		c.Log.Infof("🔧 [MCP] Kimi 使用默认模型：%s", c.Model)
 	}
 }
 

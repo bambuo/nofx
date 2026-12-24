@@ -34,7 +34,7 @@ func (a *GridTraderAdapter) PlaceLimitOrder(req *LimitOrderRequest) (*LimitOrder
 	// 关键修复：下单前设置杠杆
 	if req.Leverage > 0 {
 		if err := a.Trader.SetLeverage(req.Symbol, req.Leverage); err != nil {
-			logger.Warnf("[Grid] Failed to set leverage %dx: %v", req.Leverage, err)
+			logger.Warnf("[Grid] 设置 %dx 杠杆失败：%v", req.Leverage, err)
 			// 即使失败也继续，部分交易所不要求显式设置杠杆
 		}
 	}
@@ -74,8 +74,8 @@ func (a *GridTraderAdapter) CancelOrder(symbol, orderID string) error {
 
 	// 对于仅支持 CancelAllOrders 的交易所，记录警告日志
 	// 这是功能限制：当前无法撤销单笔订单
-	logger.Warnf("[Grid] Trader does not support individual order cancellation, "+
-		"cannot cancel order %s. Consider using exchange-specific GridTrader implementation.", orderID)
+	logger.Warnf("[Grid] 交易员不支持单独撤单， "+
+		"无法撤销订单 %s。请考虑使用交易所专用的 GridTrader 实现。", orderID)
 
 	// 返回错误，避免误撤全部订单
 	return fmt.Errorf("individual order cancellation not supported for this exchange")

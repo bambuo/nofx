@@ -240,7 +240,7 @@ func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error
 
 		// 如果数量超过最大允许值则限制
 		if quantity > maxQuantityPerLevel {
-			logger.Warnf("[Grid] Quantity %.4f exceeds max allowed %.4f (position_value $%.2f > max $%.2f), capping",
+			logger.Warnf("[Grid] 数量 %.4f 超过最大允许值 %.4f（position_value $%.2f > max $%.2f），已限制数量",
 				quantity, maxQuantityPerLevel, quantity*d.Price, maxPositionValuePerLevel)
 			quantity = maxQuantityPerLevel
 		}
@@ -249,7 +249,7 @@ func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error
 		positionValue := quantity * d.Price
 		absoluteMaxValue := gridConfig.TotalInvestment * float64(gridConfig.Leverage) * 2 // 2x 安全余量
 		if positionValue > absoluteMaxValue {
-			logger.Errorf("[Grid] CRITICAL: Position value $%.2f exceeds absolute max $%.2f! Rejecting order.",
+			logger.Errorf("[Grid] 严重：仓位价值 $%.2f 超过绝对上限 $%.2f！拒绝订单。",
 				positionValue, absoluteMaxValue)
 			return fmt.Errorf("position value $%.2f exceeds safety limit $%.2f", positionValue, absoluteMaxValue)
 		}
@@ -308,7 +308,7 @@ func (at *AutoTrader) placeGridLimitOrder(d *kernel.Decision, side string) error
 	g.OrderBook[result.OrderID] = d.LevelIndex
 	g.applyGridFill(level, result)
 	g.mu.Unlock()
-	logger.Infof("[Grid] %s %s qty=%.8f, level=%d order=%s status=%s", side, d.Symbol, result.Quantity, d.LevelIndex, result.OrderID, result.Status)
+	logger.Infof("[Grid] %s %s 数量=%.8f，层级=%d，订单=%s，状态=%s", side, d.Symbol, result.Quantity, d.LevelIndex, result.OrderID, result.Status)
 	return nil
 }
 
@@ -345,7 +345,7 @@ func (at *AutoTrader) pauseGrid(reason string) error {
 	at.gridState.IsPaused = true
 	at.gridState.mu.Unlock()
 
-	logger.Infof("[Grid] Paused: %s", reason)
+	logger.Infof("[Grid] 已暂停：%s", reason)
 	return err
 }
 
@@ -355,7 +355,7 @@ func (at *AutoTrader) resumeGrid() error {
 	at.gridState.IsPaused = false
 	at.gridState.mu.Unlock()
 
-	logger.Infof("[Grid] Resumed")
+	logger.Infof("[Grid] 已恢复")
 	return nil
 }
 
@@ -379,14 +379,14 @@ func (at *AutoTrader) adjustGrid(d *kernel.Decision) error {
 	at.rebuildGridLevelsLocked(price, gridConfig)
 	at.gridState.mu.Unlock()
 
-	logger.Infof("[Grid] Adjusted grid bounds around price $%.2f", price)
+	logger.Infof("[Grid] 已围绕价格 $%.2f 调整网格边界", price)
 	return nil
 }
 
 // syncGridState 将网格状态与交易所同步
 func (at *AutoTrader) syncGridState() {
 	if err := at.refreshGridOrders("", false); err != nil {
-		logger.Warnf("[Grid] %v", err)
+		logger.Warnf("[网格] %v", err)
 	}
 	// 检查止损
 	at.checkAndExecuteStopLoss()
@@ -497,7 +497,7 @@ func (at *AutoTrader) checkAndExecuteStopLoss() {
 			priceChecked = true
 			current, err := at.trader.GetMarketPrice(cfg.Symbol)
 			if err != nil || !(current > 0) || math.IsInf(current, 0) {
-				logger.Warnf("[Grid] Stop loss price unavailable: %v", err)
+				logger.Warnf("[Grid] 止损价格不可用：%v", err)
 			} else {
 				price = current
 			}
@@ -516,7 +516,7 @@ func (at *AutoTrader) checkAndExecuteStopLoss() {
 			// 平掉已成交部分前先停止未成交入场单。撤销过程中它仍可能
 			// 继续成交。
 			if err := at.cancelGridOrder(&kernel.Decision{Symbol: cfg.Symbol, OrderID: l.OrderID}); err != nil {
-				logger.Errorf("[Grid] Cannot confirm cancellation before stop: %v", err)
+				logger.Errorf("[Grid] 止损前无法确认撤单：%v", err)
 				continue
 			}
 		}
@@ -534,7 +534,7 @@ func (at *AutoTrader) checkAndExecuteStopLoss() {
 			result, closeErr = at.trader.CloseShort(cfg.Symbol, level.PositionSize)
 		}
 		if closeErr != nil {
-			logger.Errorf("[Grid] Stop loss level %d: %v", i, closeErr)
+			logger.Errorf("[Grid] 止损价位 %d：%v", i, closeErr)
 		}
 		qty, qtyErr := SafeFloat64(result, "executedQty")
 		avg, _ := SafeFloat64(result, "avgPrice")

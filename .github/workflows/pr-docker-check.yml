@@ -64,7 +64,7 @@ jobs:
         if: matrix.test_run
         timeout-minutes: 2
         run: |
-          echo "🧪 Testing container startup..."
+          echo "🧪 正在测试容器启动..."
 
           # 启动容器
           docker run -d --name test-${{ matrix.name }} \
@@ -74,7 +74,7 @@ jobs:
           # 等待容器启动（最多 30 秒）
           for i in {1..30}; do
             if docker ps | grep -q test-${{ matrix.name }}; then
-              echo "✅ Container started successfully"
+              echo "✅ 容器启动成功"
               docker logs test-${{ matrix.name }}
               docker stop test-${{ matrix.name }} || true
               exit 0
@@ -82,7 +82,7 @@ jobs:
             sleep 1
           done
 
-          echo "❌ Container failed to start"
+          echo "❌ 容器启动失败"
           docker logs test-${{ matrix.name }} || true
           exit 1
 
@@ -91,15 +91,15 @@ jobs:
           SIZE=$(docker image inspect nofx-${{ matrix.name }}:pr-test --format='{{.Size}}')
           SIZE_MB=$((SIZE / 1024 / 1024))
 
-          echo "📦 Image size: ${SIZE_MB} MB"
+          echo "📦 镜像大小：${SIZE_MB} MB"
 
           # 警告阈值
           if [ "${{ matrix.name }}" = "backend" ] && [ $SIZE_MB -gt 500 ]; then
-            echo "⚠️  Warning: Backend image is larger than 500MB"
+            echo "⚠️  警告：后端镜像大于 500MB"
           elif [ "${{ matrix.name }}" = "frontend" ] && [ $SIZE_MB -gt 200 ]; then
-            echo "⚠️  Warning: Frontend image is larger than 200MB"
+            echo "⚠️  警告：前端镜像大于 200MB"
           else
-            echo "✅ Image size is reasonable"
+            echo "✅ 镜像大小合理"
           fi
 
   # ARM64 原生构建检查：使用 GitHub 原生 ARM64 runner（更快！）
@@ -137,7 +137,7 @@ jobs:
       - name: Test run ARM64 container
         timeout-minutes: 2
         run: |
-          echo "🧪 Testing ARM64 container startup..."
+          echo "🧪 正在测试 ARM64 容器启动..."
 
           # 启动容器
           docker run -d --name test-backend-arm64 \
@@ -147,7 +147,7 @@ jobs:
           # 等待启动
           for i in {1..30}; do
             if docker ps | grep -q test-backend-arm64; then
-              echo "✅ ARM64 container started successfully"
+              echo "✅ ARM64 容器启动成功"
               docker logs test-backend-arm64
               docker stop test-backend-arm64 || true
               exit 0
@@ -155,15 +155,15 @@ jobs:
             sleep 1
           done
 
-          echo "❌ ARM64 container failed to start"
+          echo "❌ ARM64 容器启动失败"
           docker logs test-backend-arm64 || true
           exit 1
 
       - name: ARM64 build summary
         run: |
-          echo "✅ Backend ARM64 native build successful!"
-          echo "Using GitHub native ARM64 runner - no QEMU needed!"
-          echo "Build time is ~3x faster than emulation"
+          echo "✅ 后端 ARM64 原生构建成功！"
+          echo "使用 GitHub 原生 ARM64 运行器，无需 QEMU！"
+          echo "构建耗时约为模拟方式的 1/3"
 
   # 汇总检查结果
   check-summary:
@@ -177,40 +177,40 @@ jobs:
       - name: Check build results
         id: check
         run: |
-          echo "## 🐳 Docker Build Check Results" >> $GITHUB_STEP_SUMMARY
+          echo "## 🐳 Docker 构建检查结果" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
 
           # 检查 amd64 构建
           if [[ "${{ needs.docker-build-amd64.result }}" == "success" ]]; then
-            echo "✅ **AMD64 builds**: All passed" >> $GITHUB_STEP_SUMMARY
+            echo "✅ **AMD64 构建**：全部通过" >> $GITHUB_STEP_SUMMARY
             AMD64_OK=true
           else
-            echo "❌ **AMD64 builds**: Failed" >> $GITHUB_STEP_SUMMARY
+            echo "❌ **AMD64 构建**：失败" >> $GITHUB_STEP_SUMMARY
             AMD64_OK=false
           fi
 
           # 检查 arm64 构建
           if [[ "${{ needs.docker-build-arm64-native.result }}" == "success" ]]; then
-            echo "✅ **ARM64 build** (native): Backend passed (frontend will be verified after merge)" >> $GITHUB_STEP_SUMMARY
+            echo "✅ **ARM64 构建**（原生）：后端通过（前端将在合并后验证）" >> $GITHUB_STEP_SUMMARY
             ARM64_OK=true
           else
-            echo "❌ **ARM64 build** (native): Backend failed" >> $GITHUB_STEP_SUMMARY
+            echo "❌ **ARM64 构建**（原生）：后端失败" >> $GITHUB_STEP_SUMMARY
             ARM64_OK=false
           fi
 
           echo "" >> $GITHUB_STEP_SUMMARY
 
           if [ "$AMD64_OK" = true ] && [ "$ARM64_OK" = true ]; then
-            echo "### 🎉 All checks passed!" >> $GITHUB_STEP_SUMMARY
+            echo "### 🎉 全部检查通过！" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
-            echo "After merge:" >> $GITHUB_STEP_SUMMARY
-            echo "- Full multi-arch builds (amd64 + arm64) will run in parallel" >> $GITHUB_STEP_SUMMARY
-            echo "- Estimated time: 15-20 minutes" >> $GITHUB_STEP_SUMMARY
+            echo "合并后：" >> $GITHUB_STEP_SUMMARY
+            echo "- 将并行运行完整的多架构构建（amd64 + arm64）" >> $GITHUB_STEP_SUMMARY
+            echo "- 预计耗时：15-20 分钟" >> $GITHUB_STEP_SUMMARY
             exit 0
           else
-            echo "### ❌ Build checks failed" >> $GITHUB_STEP_SUMMARY
+            echo "### ❌ 构建检查失败" >> $GITHUB_STEP_SUMMARY
             echo "" >> $GITHUB_STEP_SUMMARY
-            echo "Please check the build logs above and fix the errors." >> $GITHUB_STEP_SUMMARY
+            echo "请检查上方的构建日志并修复错误。" >> $GITHUB_STEP_SUMMARY
             exit 1
           fi
 
@@ -224,18 +224,20 @@ jobs:
 
             const successIcon = '✅';
             const failIcon = '❌';
+            const amd64Result = amd64Status === 'success' ? '成功' : '失败';
+            const arm64Result = arm64Status === 'success' ? '成功' : '失败';
 
             const comment = [
-              '## 🐳 Docker Build Check Results',
+              '## 🐳 Docker 构建检查结果',
               '',
-              `**AMD64 builds**: ${amd64Status === 'success' ? successIcon : failIcon} ${amd64Status}`,
-              `**ARM64 build** (native runner): ${arm64Status === 'success' ? successIcon : failIcon} ${arm64Status}`,
+              `**AMD64 构建**：${amd64Status === 'success' ? successIcon : failIcon} ${amd64Result}`,
+              `**ARM64 构建**（原生运行器）：${arm64Status === 'success' ? successIcon : failIcon} ${arm64Result}`,
               '',
               amd64Status === 'success' && arm64Status === 'success'
-                ? '### 🎉 All Docker builds passed!\n\n✨ Using GitHub native ARM64 runners - 3x faster than emulation!\n\nAfter merge, full multi-arch builds will run in ~10-12 minutes.'
-                : '### ⚠️ Some builds failed\n\nPlease check the Actions tab for details.',
+                ? '### 🎉 全部 Docker 构建均已通过！\n\n✨ 使用 GitHub 原生 ARM64 运行器，速度是模拟方式的 3 倍！\n\n合并后，完整的多架构构建将在约 10-12 分钟内完成。'
+                : '### ⚠️ 部分构建失败\n\n请前往 Actions 页面查看详情。',
               '',
-              '<sub>Checked: Backend (amd64 + arm64 native), Frontend (amd64) | Powered by GitHub ARM64 Runners</sub>'
+              '<sub>已检查：后端（amd64 + arm64 原生）、前端（amd64） | 由 GitHub ARM64 运行器提供支持</sub>'
             ].join('\n');
 
             await github.rest.issues.createComment({

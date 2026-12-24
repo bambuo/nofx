@@ -16,16 +16,16 @@ func (t *FuturesTrader) GetBalance() (map[string]any, error) {
 	if t.cachedBalance != nil && time.Since(t.balanceCacheTime) < t.cacheDuration {
 		cacheAge := time.Since(t.balanceCacheTime)
 		t.balanceCacheMutex.RUnlock()
-		logger.Infof("✓ Using cached account balance (cache age: %.1f seconds ago)", cacheAge.Seconds())
+		logger.Infof("✓ 使用缓存的账户余额（缓存时间：%.1f 秒前）", cacheAge.Seconds())
 		return t.cachedBalance, nil
 	}
 	t.balanceCacheMutex.RUnlock()
 
 	// 缓存已过期或不存在时调用 API
-	logger.Infof("🔄 Cache expired, calling Binance API to get account balance...")
+	logger.Infof("🔄 缓存已过期，正在调用 Binance API 获取账户余额...")
 	account, err := t.client.NewGetAccountService().Do(context.Background())
 	if err != nil {
-		logger.Infof("❌ Binance API call failed: %v", err)
+		logger.Infof("❌ Binance API 调用失败：%v", err)
 		return nil, fmt.Errorf("failed to get account info: %w", err)
 	}
 
@@ -42,7 +42,7 @@ func (t *FuturesTrader) GetBalance() (map[string]any, error) {
 		result[field] = parsed
 	}
 
-	logger.Infof("✓ Binance API returned: total balance=%s, available=%s, unrealized PnL=%s",
+	logger.Infof("✓ Binance API 返回：总余额=%s，可用=%s，未实现 PnL=%s",
 		account.TotalWalletBalance,
 		account.AvailableBalance,
 		account.TotalUnrealizedProfit)

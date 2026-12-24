@@ -16,12 +16,12 @@ func (t *OKXTrader) GetBalance() (map[string]any, error) {
 	t.balanceCacheMutex.RLock()
 	if t.cachedBalance != nil && time.Since(t.balanceCacheTime) < t.cacheDuration {
 		t.balanceCacheMutex.RUnlock()
-		logger.Infof("✓ Using cached OKX account balance")
+		logger.Infof("✓ 使用缓存的 OKX 账户余额")
 		return t.cachedBalance, nil
 	}
 	t.balanceCacheMutex.RUnlock()
 
-	logger.Infof("🔄 Calling OKX API to get account balance...")
+	logger.Infof("🔄 正在调用 OKX API 获取账户余额...")
 	data, err := t.doRequest("GET", okxAccountPath, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get account balance: %w", err)
@@ -76,7 +76,7 @@ func (t *OKXTrader) GetBalance() (map[string]any, error) {
 		"totalUnrealizedProfit": usdtUPL,
 	}
 
-	logger.Infof("✓ OKX balance: Total equity=%.2f, Available=%.2f, Unrealized PnL=%.2f", totalEq, usdtAvail, usdtUPL)
+	logger.Infof("✓ OKX 余额：总净值=%.2f，可用=%.2f，未实现 PnL=%.2f", totalEq, usdtAvail, usdtUPL)
 
 	// 更新缓存
 	t.balanceCacheMutex.Lock()
@@ -108,7 +108,7 @@ func (t *OKXTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 	// 而杠杆通过 /account/set-leverage 上的 mgnMode 设置。
 	// 将配置的模式保存在本地，使后续杠杆/订单调用使用它，
 	// 而不再调用返回 51000 错误的旧版 isolated-mode 端点。
-	logger.Infof("  ✓ %s margin mode configured as %s (applied via tdMode/mgnMode on subsequent requests)", symbol, mgnMode)
+	logger.Infof("  ✓ %s 的保证金模式已配置为 %s（后续请求通过 tdMode/mgnMode 应用）", symbol, mgnMode)
 	return nil
 }
 
@@ -132,11 +132,11 @@ func (t *OKXTrader) SetLeverage(symbol string, leverage int) error {
 			if strings.Contains(err.Error(), "same") {
 				continue
 			}
-			logger.Infof("  ⚠️ Failed to set %s %s leverage: %v", symbol, posSide, err)
+			logger.Infof("  ⚠️ 设置 %s %s 杠杆失败：%v", symbol, posSide, err)
 		}
 	}
 
-	logger.Infof("  ✓ %s leverage set to %dx (%s)", symbol, leverage, marginMode)
+	logger.Infof("  ✓ %s 的杠杆已设为 %dx（%s）", symbol, leverage, marginMode)
 	return nil
 }
 

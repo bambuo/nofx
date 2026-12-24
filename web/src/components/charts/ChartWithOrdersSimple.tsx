@@ -21,7 +21,7 @@ export function ChartWithOrdersSimple({
 
   useEffect(() => {
     const loadData = async () => {
-      console.log('[ChartSimple] Loading data for', symbol, interval, 'trader:', traderID)
+      console.log('[ChartSimple] 正在加载数据：', symbol, interval, 'trader:', traderID)
       setLoading(true)
       setError(null)
 
@@ -30,33 +30,33 @@ export function ChartWithOrdersSimple({
         const limit = 100
         const klineUrl = `/api/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`
 
-        console.log('[ChartSimple] Fetching klines from our service:', klineUrl)
+        console.log('[ChartSimple] 正在从自有服务获取 K 线：', klineUrl)
         const klineResult = await httpClient.request(klineUrl, { silent: true })
 
         if (!klineResult.success || !klineResult.data) {
           throw new Error('Failed to fetch klines from our service')
         }
 
-        console.log('[ChartSimple] Received klines:', klineResult.data.length)
+        console.log('[ChartSimple] 已收到 K 线：', klineResult.data.length)
         setKlineCount(klineResult.data.length)
 
         // 测试获取订单数据
         if (traderID) {
           const tradesUrl = `/api/trades?trader_id=${traderID}&symbol=${symbol}&limit=100`
-          console.log('[ChartSimple] Fetching trades from:', tradesUrl)
+          console.log('[ChartSimple] 正在获取成交：', tradesUrl)
           const tradesResult = await httpClient.request(tradesUrl, { silent: true })
 
           if (tradesResult.success && tradesResult.data) {
-            console.log('[ChartSimple] Received trades:', tradesResult.data.length)
+            console.log('[ChartSimple] 已收到成交：', tradesResult.data.length)
             setOrderCount(tradesResult.data.length)
           } else {
-            console.warn('[ChartSimple] Failed to fetch trades:', tradesResult.message || 'Unknown error', tradesResult)
+            console.warn('[ChartSimple] 获取成交失败：', tradesResult.message || 'Unknown error', tradesResult)
           }
         }
 
         setLoading(false)
       } catch (err: any) {
-        console.error('[ChartSimple] Error:', err)
+        console.error('[ChartSimple] 错误：', err)
         setError(err.message || 'Failed to load data')
         setLoading(false)
       }

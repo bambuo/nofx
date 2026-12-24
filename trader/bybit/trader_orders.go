@@ -14,20 +14,20 @@ import (
 
 // OpenLong 开多仓
 func (t *BybitTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	logger.Infof("[Bybit] ===== OpenLong called: symbol=%s, qty=%.6f, leverage=%d =====", symbol, quantity, leverage)
+	logger.Infof("[Bybit] ===== 调用 OpenLong：symbol=%s，qty=%.6f，leverage=%d =====", symbol, quantity, leverage)
 
 	// 先撤销此 symbol 的所有挂单（清理旧订单）
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("⚠️ [Bybit] Failed to cancel old pending orders: %v", err)
+		logger.Infof("⚠️ [Bybit] 撤销旧挂单失败：%v", err)
 	}
 	// 同时撤销条件单（止损/止盈）—— Bybit 单独维护它们
 	if err := t.CancelStopOrders(symbol); err != nil {
-		logger.Infof("⚠️ [Bybit] Failed to cancel old stop orders: %v", err)
+		logger.Infof("⚠️ [Bybit] 撤销旧条件单失败：%v", err)
 	}
 
 	// 先设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("⚠️ [Bybit] Failed to set leverage: %v", err)
+		logger.Infof("⚠️ [Bybit] 设置杠杆失败：%v", err)
 	}
 
 	// 使用 FormatQuantity 格式化数量
@@ -42,7 +42,7 @@ func (t *BybitTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 		"positionIdx": 0, // 单向持仓模式
 	}
 
-	logger.Infof("[Bybit] OpenLong placing order: %+v", params)
+	logger.Infof("[Bybit] OpenLong 正在下单：%+v", params)
 
 	result, err := t.client.NewUtaBybitServiceWithParams(params).PlaceOrder(context.Background())
 	if err != nil {
@@ -57,20 +57,20 @@ func (t *BybitTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 
 // OpenShort 开空仓
 func (t *BybitTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	logger.Infof("[Bybit] ===== OpenShort called: symbol=%s, qty=%.6f, leverage=%d =====", symbol, quantity, leverage)
+	logger.Infof("[Bybit] ===== 调用 OpenShort：symbol=%s，qty=%.6f，leverage=%d =====", symbol, quantity, leverage)
 
 	// 先撤销此 symbol 的所有挂单（清理旧订单）
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("⚠️ [Bybit] Failed to cancel old pending orders: %v", err)
+		logger.Infof("⚠️ [Bybit] 撤销旧挂单失败：%v", err)
 	}
 	// 同时撤销条件单（止损/止盈）—— Bybit 单独维护它们
 	if err := t.CancelStopOrders(symbol); err != nil {
-		logger.Infof("⚠️ [Bybit] Failed to cancel old stop orders: %v", err)
+		logger.Infof("⚠️ [Bybit] 撤销旧条件单失败：%v", err)
 	}
 
 	// 先设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("⚠️ [Bybit] Failed to set leverage: %v", err)
+		logger.Infof("⚠️ [Bybit] 设置杠杆失败：%v", err)
 	}
 
 	// 使用 FormatQuantity 格式化数量
@@ -85,7 +85,7 @@ func (t *BybitTrader) OpenShort(symbol string, quantity float64, leverage int) (
 		"positionIdx": 0, // 单向持仓模式
 	}
 
-	logger.Infof("[Bybit] OpenShort placing order: %+v", params)
+	logger.Infof("[Bybit] OpenShort 正在下单：%+v", params)
 
 	result, err := t.client.NewUtaBybitServiceWithParams(params).PlaceOrder(context.Background())
 	if err != nil {
@@ -320,7 +320,7 @@ func (t *BybitTrader) SetStopLoss(symbol string, positionSide string, quantity, 
 		return fmt.Errorf("failed to set stop loss: %s", result.RetMsg)
 	}
 
-	logger.Infof("  ✓ [Bybit] Stop loss order set: %s @ %.2f", symbol, stopPrice)
+	logger.Infof("  ✓ [Bybit] 止损单已设置：%s @ %.2f", symbol, stopPrice)
 	return nil
 }
 
@@ -366,7 +366,7 @@ func (t *BybitTrader) SetTakeProfit(symbol string, positionSide string, quantity
 		return fmt.Errorf("failed to set take profit: %s", result.RetMsg)
 	}
 
-	logger.Infof("  ✓ [Bybit] Take profit order set: %s @ %.2f", symbol, takeProfitPrice)
+	logger.Infof("  ✓ [Bybit] 止盈单已设置：%s @ %.2f", symbol, takeProfitPrice)
 	return nil
 }
 
@@ -398,10 +398,10 @@ func (t *BybitTrader) CancelAllOrders(symbol string) error {
 // CancelStopOrders 撤销所有止损和止盈订单
 func (t *BybitTrader) CancelStopOrders(symbol string) error {
 	if err := t.CancelStopLossOrders(symbol); err != nil {
-		logger.Infof("⚠️ [Bybit] Failed to cancel stop loss orders: %v", err)
+		logger.Infof("⚠️ [Bybit] 撤销止损单失败：%v", err)
 	}
 	if err := t.CancelTakeProfitOrders(symbol); err != nil {
-		logger.Infof("⚠️ [Bybit] Failed to cancel take profit orders: %v", err)
+		logger.Infof("⚠️ [Bybit] 撤销止盈单失败：%v", err)
 	}
 	return nil
 }
@@ -599,7 +599,7 @@ func (t *BybitTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 	// 如果指定了杠杆则进行设置
 	if req.Leverage > 0 {
 		if err := t.SetLeverage(req.Symbol, req.Leverage); err != nil {
-			logger.Warnf("[Bybit] Failed to set leverage: %v", err)
+			logger.Warnf("[Bybit] 设置杠杆失败：%v", err)
 		}
 	}
 
@@ -625,7 +625,7 @@ func (t *BybitTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 		params["reduceOnly"] = true
 	}
 
-	logger.Infof("[Bybit] PlaceLimitOrder: %s %s @ %s, qty=%s", req.Symbol, side, priceStr, qtyStr)
+	logger.Infof("[Bybit] 下限价单：%s %s @ %s，数量=%s", req.Symbol, side, priceStr, qtyStr)
 
 	result, err := t.client.NewUtaBybitServiceWithParams(params).PlaceOrder(context.Background())
 	if err != nil {
@@ -644,7 +644,7 @@ func (t *BybitTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Limi
 		return nil, fmt.Errorf("Bybit order failed: %s", result.RetMsg)
 	}
 
-	logger.Infof("✓ [Bybit] Limit order placed: %s %s @ %s, qty=%s, orderID=%s",
+	logger.Infof("✓ [Bybit] 限价单已提交：%s %s @ %s，qty=%s，orderID=%s",
 		req.Symbol, side, priceStr, qtyStr, orderID)
 
 	return &types.LimitOrderResult{
@@ -677,7 +677,7 @@ func (t *BybitTrader) CancelOrder(symbol, orderID string) error {
 		return fmt.Errorf("Bybit cancel order failed: %s", result.RetMsg)
 	}
 
-	logger.Infof("✓ [Bybit] Order cancelled: %s %s", symbol, orderID)
+	logger.Infof("✓ [Bybit] 订单已撤销：%s %s", symbol, orderID)
 	return nil
 }
 

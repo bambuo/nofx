@@ -139,14 +139,14 @@ func (s *Server) handleAccount(c *gin.Context) {
 		return
 	}
 
-	logger.Infof("📊 Received account info request [%s]", trader.GetName())
+	logger.Infof("📊 收到账户信息请求 [%s]", trader.GetName())
 	account, err := trader.GetAccountInfo()
 	if err != nil {
 		SafeInternalError(c, "Get account info", err)
 		return
 	}
 
-	logger.Infof("✓ Returning account info [%s]: equity=%.2f, available=%.2f, pnl=%.2f (%.2f%%)",
+	logger.Infof("✓ 返回账户信息 [%s]：equity=%.2f，available=%.2f，pnl=%.2f（%.2f%%）",
 		trader.GetName(),
 		account["total_equity"],
 		account["available_balance"],
@@ -214,7 +214,7 @@ func (s *Server) handlePositionHistory(c *gin.Context) {
 			fullCfg.Exchange.ID,
 			fullCfg.Exchange.ExchangeType,
 		); syncErr != nil {
-			logger.Infof("⚠️ Position history refresh sync skipped: %v", syncErr)
+			logger.Infof("⚠️ 已跳过仓位历史刷新同步：%v", syncErr)
 		}
 	}
 

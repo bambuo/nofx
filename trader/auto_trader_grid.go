@@ -225,7 +225,7 @@ func (at *AutoTrader) updateDailyPnL(realizedPnL float64) {
 
 // emergencyExit 平掉所有仓位并撤销所有订单
 func (at *AutoTrader) emergencyExit(reason string) error {
-	logger.Errorf("[Grid] EMERGENCY EXIT: %s", reason)
+	logger.Errorf("[Grid] 紧急退出：%s", reason)
 	at.gridState.mu.Lock()
 	at.gridState.IsPaused = true
 	at.gridState.mu.Unlock()
@@ -236,15 +236,15 @@ func (at *AutoTrader) emergencyExit(reason string) error {
 
 // handleBreakout 处理价格突破网格范围
 func (at *AutoTrader) handleBreakout(breakoutType BreakoutType, breakoutPct float64) error {
-	logger.Warnf("[Grid] BREAKOUT DETECTED: %s, %.2f%% beyond boundary", breakoutType, breakoutPct)
+	logger.Warnf("[Grid] 检测到突破：%s，超出边界 %.2f%%", breakoutType, breakoutPct)
 
 	// 如果突破超过 2%，暂停网格并撤销订单
 	if breakoutPct >= 2.0 {
-		logger.Warnf("[Grid] Significant breakout (%.2f%%), pausing grid and canceling orders", breakoutPct)
+		logger.Warnf("[Grid] 突破幅度较大（%.2f%%），暂停网格并撤销订单", breakoutPct)
 
 		// 撤销所有挂单以防进一步亏损
 		if err := at.cancelAllGridOrders(); err != nil {
-			logger.Errorf("[Grid] Failed to cancel orders on breakout: %v", err)
+			logger.Errorf("[Grid] 突破后撤销订单失败：%v", err)
 		}
 
 		// 暂停网格交易
@@ -257,7 +257,7 @@ func (at *AutoTrader) handleBreakout(breakoutType BreakoutType, breakoutPct floa
 
 	// 如果突破较小（< 2%），考虑调整网格
 	if breakoutPct >= 1.0 {
-		logger.Infof("[Grid] Minor breakout (%.2f%%), considering grid adjustment", breakoutPct)
+		logger.Infof("[Grid] 突破幅度较小（%.2f%%），考虑调整网格", breakoutPct)
 		// 由 AI 决定是否调整
 	}
 
@@ -288,7 +288,7 @@ func (at *AutoTrader) InitializeGrid() error {
 		// 获取用于计算边界的 ATR
 		mktData, err := market.GetWithTimeframes(gridConfig.Symbol, []string{"4h"}, "4h", 20)
 		if err != nil {
-			logger.Warnf("Failed to get market data for ATR: %v, using default bounds", err)
+			logger.Warnf("获取 ATR 市场数据失败：%v，使用默认边界", err)
 			at.calculateDefaultBounds(price, gridConfig)
 		} else {
 			at.calculateATRBounds(price, mktData, gridConfig)
@@ -309,24 +309,24 @@ func (at *AutoTrader) InitializeGrid() error {
 
 	// 保持网格订单与交易员配置的全仓/逐仓模式一致。
 	if err := at.trader.SetMarginMode(gridConfig.Symbol, at.config.IsCrossMargin); err != nil {
-		logger.Warnf("[Grid] Failed to set margin mode for %s: %v", gridConfig.Symbol, err)
+		logger.Warnf("[Grid] 为 %s 设置保证金模式失败：%v", gridConfig.Symbol, err)
 	} else {
 		marginMode := "cross"
 		if !at.config.IsCrossMargin {
 			marginMode = "isolated"
 		}
-		logger.Infof("[Grid] Margin mode set to %s for %s", marginMode, gridConfig.Symbol)
+		logger.Infof("[Grid] 保证金模式已设为 %s（标的：%s）", marginMode, gridConfig.Symbol)
 	}
 
 	// 关键：交易前在交易所设置杠杆
 	if err := at.trader.SetLeverage(gridConfig.Symbol, gridConfig.Leverage); err != nil {
-		logger.Warnf("[Grid] Failed to set leverage %dx on exchange: %v", gridConfig.Leverage, err)
+		logger.Warnf("[Grid] 在交易所设置 %dx 杠杆失败：%v", gridConfig.Leverage, err)
 		// 非致命 —— 使用默认杠杆继续
 	} else {
-		logger.Infof("[Grid] Leverage set to %dx for %s", gridConfig.Leverage, gridConfig.Symbol)
+		logger.Infof("[Grid] 杠杆已设为 %dx（标的：%s）", gridConfig.Leverage, gridConfig.Symbol)
 	}
 
-	logger.Infof("[Grid] Initialized: %d levels, $%.2f - $%.2f, spacing $%.2f",
+	logger.Infof("[Grid] 初始化完成：%d 个价位，$%.2f - $%.2f，间距 $%.2f",
 		gridConfig.GridCount, at.gridState.LowerPrice, at.gridState.UpperPrice, at.gridState.GridSpacing)
 
 	return nil
@@ -343,7 +343,7 @@ func (at *AutoTrader) runGridCycle(decide func() error) error {
 	running := at.isRunning
 	at.isRunningMutex.RUnlock()
 	if !running {
-		logger.Infof("[Grid] Trader is stopped, aborting grid cycle")
+		logger.Infof("[Grid] 交易员已停止，中止网格周期")
 		return nil
 	}
 
@@ -373,7 +373,7 @@ func (at *AutoTrader) runGridCycle(decide func() error) error {
 	// 关键：检查当日亏损限额
 	dailyExceeded, dailyLossPct := at.checkDailyLossLimit()
 	if dailyExceeded {
-		logger.Errorf("[Grid] Daily loss limit exceeded: %.2f%%", dailyLossPct)
+		logger.Errorf("[Grid] 已超过每日亏损上限：%.2f%%", dailyLossPct)
 		at.gridState.mu.Lock()
 		at.gridState.IsPaused = true
 		at.gridState.mu.Unlock()
@@ -386,12 +386,12 @@ func (at *AutoTrader) runGridCycle(decide func() error) error {
 func (at *AutoTrader) runGridDecisionPhase() error {
 	// 检查多周期箱体突破
 	if err := at.checkBoxBreakout(); err != nil {
-		logger.Infof("Box breakout check error: %v", err)
+		logger.Infof("箱体突破检查出错：%v", err)
 	}
 
 	// 检查假突破恢复
 	if err := at.checkFalseBreakoutRecovery(); err != nil {
-		logger.Infof("False breakout recovery check error: %v", err)
+		logger.Infof("假突破恢复检查出错：%v", err)
 	}
 
 	// 检查网格是否暂停
@@ -399,7 +399,7 @@ func (at *AutoTrader) runGridDecisionPhase() error {
 	isPaused := at.gridState.IsPaused
 	at.gridState.mu.RUnlock()
 	if isPaused {
-		logger.Infof("[Grid] Grid is paused, skipping cycle")
+		logger.Infof("[Grid] 网格已暂停，跳过当前周期")
 		return nil
 	}
 
@@ -426,7 +426,7 @@ func (at *AutoTrader) runGridDecisionPhase() error {
 	running := at.isRunning
 	at.isRunningMutex.RUnlock()
 	if !running {
-		logger.Infof("[Grid] Trader stopped before decision execution, aborting grid cycle")
+		logger.Infof("[Grid] 交易员在执行决策前停止，中止网格周期")
 		return nil
 	}
 
@@ -437,12 +437,12 @@ func (at *AutoTrader) runGridDecisionPhase() error {
 		running := at.isRunning
 		at.isRunningMutex.RUnlock()
 		if !running {
-			logger.Infof("[Grid] Trader stopped, skipping remaining %d decisions", len(decision.Decisions))
+			logger.Infof("[Grid] 交易员已停止，跳过剩余 %d 条决策", len(decision.Decisions))
 			break
 		}
 
 		if err := at.executeGridDecision(&d); err != nil {
-			logger.Warnf("[Grid] Failed to execute decision %s: %v", d.Action, err)
+			logger.Warnf("[Grid] 执行决策 %s 失败：%v", d.Action, err)
 		}
 	}
 
@@ -539,7 +539,7 @@ func (at *AutoTrader) executeGridDecision(d *kernel.Decision) error {
 	case "adjust_grid":
 		return at.adjustGrid(d)
 	case "hold":
-		logger.Infof("[Grid] Holding current state: %s", d.Reasoning)
+		logger.Infof("[Grid] 保持当前状态：%s", d.Reasoning)
 		return nil
 	// 支持用于平仓的标准动作
 	case "close_long":
@@ -549,7 +549,7 @@ func (at *AutoTrader) executeGridDecision(d *kernel.Decision) error {
 		_, err := at.trader.CloseShort(d.Symbol, d.Quantity)
 		return err
 	default:
-		logger.Warnf("[Grid] Unknown action: %s", d.Action)
+		logger.Warnf("[Grid] 未知动作：%s", d.Action)
 		return nil
 	}
 }
@@ -608,7 +608,7 @@ func (at *AutoTrader) saveGridDecisionRecord(decision *kernel.FullDecision) {
 	record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("Grid cycle completed with %d decisions", len(decision.Decisions)))
 
 	if err := at.store.Decision().LogDecision(record); err != nil {
-		logger.Warnf("[Grid] Failed to save decision record: %v", err)
+		logger.Warnf("[Grid] 保存决策记录失败：%v", err)
 	}
 }
 

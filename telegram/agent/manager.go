@@ -44,7 +44,7 @@ func (m *Manager) Run(chatID int64, userMessage string, onChunk func(string)) st
 	select {
 	case lane <- struct{}{}:
 	case <-time.After(60 * time.Second):
-		logger.Warnf("Agent: lane wait timeout for chat %d — previous message still processing", chatID)
+		logger.Warnf("Agent：聊天 %d 等待通道超时 —— 上一条消息仍在处理", chatID)
 		return "Previous message is still being processed. Please wait a moment and try again."
 	}
 	defer func() { <-lane }()

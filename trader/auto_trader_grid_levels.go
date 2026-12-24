@@ -178,7 +178,7 @@ func (at *AutoTrader) applyGridDirection(currentPrice float64) {
 		}
 	}
 
-	logger.Infof("[Grid] Applied direction %s: buy_ratio=%.0f%%, levels reconfigured",
+	logger.Infof("[Grid] 已应用方向 %s：buy_ratio=%.0f%%，价位已重新配置",
 		direction, buyRatio*100)
 }
 
@@ -232,7 +232,7 @@ func (at *AutoTrader) autoAdjustGrid() {
 		return
 	}
 
-	logger.Warnf("[Grid] Grid heavily skewed: buy_filled=%d, sell_filled=%d. Auto-adjusting...",
+	logger.Warnf("[Grid] 网格严重偏斜：buy_filled=%d，sell_filled=%d。正在自动调整...",
 		buyFilled, sellFilled)
 
 	gridConfig := at.config.StrategyConfig.GridConfig
@@ -240,7 +240,7 @@ func (at *AutoTrader) autoAdjustGrid() {
 	// 获取当前价格
 	currentPrice, err := at.trader.GetMarketPrice(gridConfig.Symbol)
 	if err != nil {
-		logger.Errorf("[Grid] Failed to get price for auto-adjust: %v", err)
+		logger.Errorf("[Grid] 获取自动调整所需价格失败：%v", err)
 		return
 	}
 
@@ -259,11 +259,11 @@ func (at *AutoTrader) autoAdjustGrid() {
 		return // 价格仍在中心附近，不调整
 	}
 
-	logger.Infof("[Grid] Adjusting grid around new price $%.2f", currentPrice)
+	logger.Infof("[Grid] 正在围绕新价格 $%.2f 调整网格", currentPrice)
 
 	// 先撤销现有订单（在获取状态修改锁之前）
 	if err := at.cancelAllGridOrders(); err != nil {
-		logger.Errorf("[Grid] Failed to cancel orders during auto-adjust: %v", err)
+		logger.Errorf("[Grid] 自动调整期间撤销订单失败：%v", err)
 		return
 	}
 
@@ -277,7 +277,7 @@ func (at *AutoTrader) autoAdjustGrid() {
 		// 尝试获取用于计算边界的 ATR
 		mktData, err := market.GetWithTimeframes(gridConfig.Symbol, []string{"4h"}, "4h", 20)
 		if err != nil {
-			logger.Warnf("[Grid] Failed to get market data for ATR during adjust: %v, using default bounds", err)
+			logger.Warnf("[Grid] 调整期间获取 ATR 市场数据失败：%v，使用默认边界", err)
 			at.calculateDefaultBoundsLocked(currentPrice, gridConfig)
 		} else {
 			at.calculateATRBoundsLocked(currentPrice, mktData, gridConfig)
@@ -290,7 +290,7 @@ func (at *AutoTrader) autoAdjustGrid() {
 	// 根据新边界重新计算网格间距
 	at.gridState.GridSpacing = (at.gridState.UpperPrice - at.gridState.LowerPrice) / float64(gridConfig.GridCount-1)
 
-	logger.Infof("[Grid] New bounds: $%.2f - $%.2f, spacing: $%.2f",
+	logger.Infof("[Grid] 新边界：$%.2f - $%.2f，间距：$%.2f",
 		at.gridState.LowerPrice, at.gridState.UpperPrice, at.gridState.GridSpacing)
 
 	at.rebuildGridLevelsLocked(currentPrice, gridConfig)
@@ -302,7 +302,7 @@ func (at *AutoTrader) rebuildGridLevelsLocked(price float64, config *store.GridS
 	previous := at.gridState.Levels
 	for _, l := range previous {
 		if l.HasWorkingEntry() {
-			logger.Warnf("[Grid] Deferring rebuild during order submission or confirmation")
+			logger.Warnf("[Grid] 订单提交或确认期间暂缓重建")
 			return
 		}
 	}
@@ -323,7 +323,7 @@ func (at *AutoTrader) rebuildGridLevelsLocked(price float64, config *store.GridS
 		}
 		if closest < 0 {
 			at.gridState.Levels = previous
-			logger.Errorf("[Grid] Cannot fit all open positions into the new grid")
+			logger.Errorf("[Grid] 无法将所有未平仓仓位放入新网格")
 			return
 		}
 		next := &at.gridState.Levels[closest]

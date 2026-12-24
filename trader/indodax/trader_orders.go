@@ -42,7 +42,7 @@ func (t *IndodaxTrader) OpenLong(symbol string, quantity float64, leverage int) 
 		return nil, fmt.Errorf("failed to parse trade response: %w", err)
 	}
 
-	logger.Infof("[Indodax] Buy order placed: %s qty=%.8f price=%.0f", symbol, quantity, price)
+	logger.Infof("[Indodax] 买单已提交：%s qty=%.8f price=%.0f", symbol, quantity, price)
 
 	return map[string]any{
 		"orderId":  result["order_id"],
@@ -104,7 +104,7 @@ func (t *IndodaxTrader) CloseLong(symbol string, quantity float64) (map[string]a
 		return nil, fmt.Errorf("failed to parse trade response: %w", err)
 	}
 
-	logger.Infof("[Indodax] Sell order placed: %s qty=%.8f price=%.0f", symbol, quantity, price)
+	logger.Infof("[Indodax] 卖单已提交：%s qty=%.8f price=%.0f", symbol, quantity, price)
 
 	return map[string]any{
 		"orderId": result["order_id"],
@@ -123,13 +123,13 @@ func (t *IndodaxTrader) CloseShort(symbol string, quantity float64) (map[string]
 
 // SetLeverage 对 Indodax 为空操作（纯现货，无杠杆）
 func (t *IndodaxTrader) SetLeverage(symbol string, leverage int) error {
-	logger.Infof("[Indodax] SetLeverage ignored (spot-only exchange, no leverage support)")
+	logger.Infof("[Indodax] 已忽略 SetLeverage（纯现货交易所，不支持杠杆）")
 	return nil
 }
 
 // SetMarginMode 对 Indodax 为空操作（纯现货，无保证金）
 func (t *IndodaxTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
-	logger.Infof("[Indodax] SetMarginMode ignored (spot-only exchange, no margin support)")
+	logger.Infof("[Indodax] 已忽略 SetMarginMode（纯现货交易所，不支持保证金）")
 	return nil
 }
 
@@ -212,9 +212,9 @@ func (t *IndodaxTrader) CancelAllOrders(symbol string) error {
 		cancelParams.Set("type", order.Type)
 
 		if _, err := t.doPrivateRequest(cancelParams); err != nil {
-			logger.Warnf("[Indodax] Failed to cancel order %s: %v", order.OrderID, err)
+			logger.Warnf("[Indodax] 撤销订单 %s 失败：%v", order.OrderID, err)
 		} else {
-			logger.Infof("[Indodax] Cancelled order: %s", order.OrderID)
+			logger.Infof("[Indodax] 已撤销订单：%s", order.OrderID)
 		}
 	}
 

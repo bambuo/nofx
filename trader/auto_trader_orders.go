@@ -35,7 +35,7 @@ func (at *AutoTrader) executeProposalWithRecord(proposal tradingdomain.Proposal,
 }
 
 func (at *AutoTrader) executeOpenWithRecord(open tradingdomain.OpenPosition, actionRecord *store.DecisionAction) error {
-	logger.Infof("  📈 Open %s: %s", open.Side(), open.Symbol())
+	logger.Infof("  📈 开仓 %s：%s", open.Side(), open.Symbol())
 
 	positions, err := at.executionVenue().Positions(context.Background())
 	if err != nil {
@@ -74,7 +74,7 @@ func (at *AutoTrader) executeOpenWithRecord(open tradingdomain.OpenPosition, act
 		return err
 	}
 	for _, adjustment := range review.Adjustments {
-		logger.Infof("  ⚠️ [RISK CONTROL] %s", adjustment.Message)
+		logger.Infof("  ⚠️ [风控] %s", adjustment.Message)
 	}
 	adjusted := review.Proposal
 	actionRecord.Leverage = adjusted.Leverage()
@@ -84,7 +84,7 @@ func (at *AutoTrader) executeOpenWithRecord(open tradingdomain.OpenPosition, act
 	actionRecord.Price = marketData.CurrentPrice
 
 	if err := at.trader.SetMarginMode(adjusted.Symbol(), at.config.IsCrossMargin); err != nil {
-		logger.Infof("  ⚠️ Failed to set margin mode: %v", err)
+		logger.Infof("  ⚠️ 设置保证金模式失败：%v", err)
 	}
 	return at.submitOpenPosition(adjusted, actionRecord)
 }
@@ -267,7 +267,7 @@ func (at *AutoTrader) reconcilePendingOpens() {
 		if p.index == 0 && p.orderID == "" {
 			if err := at.retryProtection(&p); err != nil {
 				at.pendingOpens[symbol] = p
-				logger.Errorf("Unprotected position %s: %v", symbol, err)
+				logger.Errorf("仓位 %s 未受保护：%v", symbol, err)
 			} else {
 				delete(at.pendingOpens, symbol)
 			}
@@ -280,11 +280,11 @@ func (at *AutoTrader) reconcilePendingOpens() {
 			}
 			fill, err := lookup.OrderByClientIndex(p.plan.symbol, p.index)
 			if err != nil {
-				logger.Warnf("Open %s client index %d still unconfirmed: %v", p.plan.symbol, p.index, err)
+				logger.Warnf("开仓 %s 的客户端索引 %d 仍未确认：%v", p.plan.symbol, p.index, err)
 				continue
 			}
 			if fill == nil || fill.ClientOrderIndex != p.index || fill.OrderID == "" {
-				logger.Warnf("Open %s order is not confirmed", p.plan.symbol)
+				logger.Warnf("开仓 %s 订单未确认", p.plan.symbol)
 				continue
 			}
 			report = orderReportFromLimitResult(fill, p.plan, at.executionVenueName())
@@ -295,11 +295,11 @@ func (at *AutoTrader) reconcilePendingOpens() {
 			}
 			report, err = at.executionVenue().Order(context.Background(), instrument, p.orderID)
 			if err != nil {
-				logger.Warnf("Open %s order %s still unconfirmed: %v", p.plan.symbol, p.orderID, err)
+				logger.Warnf("开仓 %s 订单 %s 仍未确认：%v", p.plan.symbol, p.orderID, err)
 				continue
 			}
 			if report.VenueOrderID != p.orderID {
-				logger.Warnf("Open %s order %s returned a different order %q", p.plan.symbol, p.orderID, report.VenueOrderID)
+				logger.Warnf("开仓 %s 订单 %s 返回了不同的订单 %q", p.plan.symbol, p.orderID, report.VenueOrderID)
 				continue
 			}
 		}
@@ -312,12 +312,12 @@ func (at *AutoTrader) reconcilePendingOpens() {
 			qty = requested
 		}
 		if qty.IsNegative() || qty.GreaterThan(requested) || (qty.IsZero() && report.State == tradingdomain.OrderFilled) {
-			logger.Warnf("Open %s order %s has invalid terminal fill %s", p.plan.symbol, report.VenueOrderID, qty)
+			logger.Warnf("开仓 %s 订单 %s 的终态成交量 %s 无效", p.plan.symbol, report.VenueOrderID, qty)
 			continue
 		}
 		if qty.IsPositive() {
 			if err := at.finishOpenReport(report, p.plan, &p.action); err != nil {
-				logger.Errorf("Failed to finalize open %s: %v", p.plan.symbol, err)
+				logger.Errorf("完成开仓 %s 处理失败：%v", p.plan.symbol, err)
 				continue
 			}
 		}
@@ -384,7 +384,7 @@ func (at *AutoTrader) finishOpenPlan(order map[string]any, plan openOrderPlan, a
 		actionRecord.OrderID = id
 	}
 	quantity := actionRecord.Quantity
-	logger.Infof("Opened %s order %v, status %v, quantity %.8f", plan.side, order["orderId"], order["status"], quantity)
+	logger.Infof("已开仓 %s，订单 %v，状态 %v，数量 %.8f", plan.side, order["orderId"], order["status"], quantity)
 	at.recordAndConfirmOrder(order, plan.symbol, "open_"+plan.side, quantity, actionRecord.Price, plan.leverage, 0)
 	at.positionFirstSeenTime[plan.symbol+"_"+plan.side] = time.Now().UnixMilli()
 	p := pendingOpen{plan: plan, action: *actionRecord}
@@ -481,7 +481,7 @@ func (at *AutoTrader) placeProtection(p *pendingOpen) error {
 }
 
 func (at *AutoTrader) executeCloseWithRecord(close tradingdomain.ClosePosition, actionRecord *store.DecisionAction) error {
-	logger.Infof("  🔄 Close %s: %s", close.Side(), close.Symbol())
+	logger.Infof("  🔄 平仓 %s：%s", close.Side(), close.Symbol())
 	marketData, err := market.GetWithExchange(close.Symbol(), at.exchange)
 	if err != nil {
 		return fmt.Errorf("failed to get market data for %s: %w", close.Symbol(), err)
@@ -494,7 +494,7 @@ func (at *AutoTrader) executeCloseWithRecord(close tradingdomain.ClosePosition, 
 		if openPos, err := at.store.Position().GetOpenPositionBySymbol(at.id, normalizedSymbol, sideUpper); err == nil && openPos != nil {
 			quantity = openPos.Quantity
 			entryPrice = openPos.EntryPrice
-			logger.Infof("  📊 Using local position data: qty=%.8f, entry=%.2f", quantity, entryPrice)
+			logger.Infof("  📊 使用本地仓位数据：qty=%.8f，entry=%.2f", quantity, entryPrice)
 		}
 	}
 	if quantity == 0 {
@@ -506,7 +506,7 @@ func (at *AutoTrader) executeCloseWithRecord(close tradingdomain.ClosePosition, 
 				break
 			}
 		}
-		logger.Infof("  📊 Using exchange position data: qty=%.8f, entry=%.2f", quantity, entryPrice)
+		logger.Infof("  📊 使用交易所仓位数据：qty=%.8f，entry=%.2f", quantity, entryPrice)
 	}
 	quantityDec := decimal.NewFromFloat(quantity)
 	if quantityDec.IsNegative() {
@@ -546,6 +546,6 @@ func (at *AutoTrader) executeCloseWithRecord(close tradingdomain.ClosePosition, 
 	if !report.IsTerminal() && !report.HasFill() {
 		return fmt.Errorf("close %s position for %s has unconfirmed status %q", close.Side(), close.Symbol(), report.State)
 	}
-	logger.Infof("  ✓ Position closed successfully")
+	logger.Infof("  ✓ 仓位已成功平仓")
 	return nil
 }

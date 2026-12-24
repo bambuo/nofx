@@ -76,15 +76,15 @@ func (t *BitgetTrader) GetTrades(startTime time.Time, limit int) ([]BitgetTrade,
 
 	// 先尝试封装格式
 	if err := json.Unmarshal(data, &wrappedResp); err == nil && len(wrappedResp.FillList) > 0 {
-		logger.Infof("🔍 Bitget: parsed as wrapped format, fillList count: %d", len(wrappedResp.FillList))
+		logger.Infof("🔍 Bitget：已按封装格式解析，fillList 数量：%d", len(wrappedResp.FillList))
 		directFills = wrappedResp.FillList
 	} else {
 		// 尝试直接数组格式
 		if err := json.Unmarshal(data, &directFills); err != nil {
-			logger.Infof("⚠️ Bitget fill-history parse failed, raw: %s", string(data))
+			logger.Infof("⚠️ Bitget 成交历史解析失败，原始内容：%s", string(data))
 			return nil, fmt.Errorf("failed to parse fills: %w", err)
 		}
-		logger.Infof("🔍 Bitget: parsed as direct array, fills count: %d", len(directFills))
+		logger.Infof("🔍 Bitget：已按直接数组解析，成交数量：%d", len(directFills))
 	}
 
 	trades := make([]BitgetTrade, 0, len(directFills))
@@ -164,7 +164,7 @@ func (t *BitgetTrader) SyncOrdersFromBitget(traderID string, exchangeID string, 
 	// 获取最近 24 小时的成交记录
 	startTime := time.Now().Add(-24 * time.Hour)
 
-	logger.Infof("🔄 Syncing Bitget trades from: %s", startTime.Format(time.RFC3339))
+	logger.Infof("🔄 正在从 %s 同步 Bitget 交易", startTime.Format(time.RFC3339))
 
 	// 使用 GetTrades 方法获取成交记录
 	trades, err := t.GetTrades(startTime, 100)
@@ -172,7 +172,7 @@ func (t *BitgetTrader) SyncOrdersFromBitget(traderID string, exchangeID string, 
 		return fmt.Errorf("failed to get trades: %w", err)
 	}
 
-	logger.Infof("📥 Received %d trades from Bitget", len(trades))
+	logger.Infof("📥 从 Bitget 收到 %d 笔交易", len(trades))
 
 	// 按时间升序排列成交记录（最早优先），以便正确重建仓位
 	sort.Slice(trades, func(i, j int) bool {
@@ -229,7 +229,7 @@ func (t *BitgetTrader) SyncOrdersFromBitget(traderID string, exchangeID string, 
 
 		// 插入订单记录
 		if err := orderStore.CreateOrder(orderRecord); err != nil {
-			logger.Infof("  ⚠️ Failed to sync trade %s: %v", trade.TradeID, err)
+			logger.Infof("  ⚠️ 同步交易 %s 失败：%v", trade.TradeID, err)
 			continue
 		}
 
@@ -254,7 +254,7 @@ func (t *BitgetTrader) SyncOrdersFromBitget(traderID string, exchangeID string, 
 		}
 
 		if err := orderStore.CreateFill(fillRecord); err != nil {
-			logger.Infof("  ⚠️ Failed to sync fill for trade %s: %v", trade.TradeID, err)
+			logger.Infof("  ⚠️ 同步交易 %s 的成交失败：%v", trade.TradeID, err)
 		}
 
 		// 使用 PositionBuilder 创建或更新仓位记录
@@ -264,17 +264,17 @@ func (t *BitgetTrader) SyncOrdersFromBitget(traderID string, exchangeID string, 
 			trade.FillQty, trade.FillPrice, trade.Fee, trade.ProfitLoss,
 			execTimeMs, trade.TradeID,
 		); err != nil {
-			logger.Infof("  ⚠️ Failed to sync position for trade %s: %v", trade.TradeID, err)
+			logger.Infof("  ⚠️ 同步交易 %s 的仓位失败：%v", trade.TradeID, err)
 		} else {
-			logger.Infof("  📍 Position updated for trade: %s (action: %s, qty: %.6f)", trade.TradeID, trade.OrderAction, trade.FillQty)
+			logger.Infof("  📍 已更新交易对应仓位：%s（action：%s，qty：%.6f）", trade.TradeID, trade.OrderAction, trade.FillQty)
 		}
 
 		syncedCount++
-		logger.Infof("  ✅ Synced trade: %s %s %s qty=%.6f price=%.6f pnl=%.2f fee=%.6f action=%s",
+		logger.Infof("  ✅ 已同步交易：%s %s %s qty=%.6f price=%.6f pnl=%.2f fee=%.6f action=%s",
 			trade.TradeID, symbol, side, trade.FillQty, trade.FillPrice, trade.ProfitLoss, trade.Fee, trade.OrderAction)
 	}
 
-	logger.Infof("✅ Bitget order sync completed: %d new trades synced", syncedCount)
+	logger.Infof("✅ Bitget 订单同步完成：共同步 %d 笔新交易", syncedCount)
 	return nil
 }
 

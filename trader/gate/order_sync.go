@@ -50,7 +50,7 @@ func (t *GateTrader) GetTrades(startTime time.Time, limit int) ([]GateTrade, err
 		return nil, fmt.Errorf("failed to get trade history: %w", err)
 	}
 
-	logger.Infof("📥 Received %d trades from Gate", len(trades))
+	logger.Infof("📥 从 Gate 收到 %d 笔交易", len(trades))
 
 	result := make([]GateTrade, 0, len(trades))
 
@@ -63,7 +63,7 @@ func (t *GateTrader) GetTrades(startTime time.Time, limit int) ([]GateTrade, err
 
 		fillPrice, err := strconv.ParseFloat(trade.Price, 64)
 		if err != nil || fillPrice == 0 {
-			logger.Infof("⚠️  Gate trade %d: fillPrice parse issue - raw='%s' parsed=%.8f err=%v",
+			logger.Infof("⚠️  Gate 交易 %d：fillPrice 解析异常 - raw='%s'，parsed=%.8f，err=%v",
 				trade.Id, trade.Price, fillPrice, err)
 		}
 
@@ -159,7 +159,7 @@ func (t *GateTrader) SyncOrdersFromGate(traderID string, exchangeID string, exch
 	// 获取最近 24 小时的成交记录
 	startTime := time.Now().Add(-24 * time.Hour)
 
-	logger.Infof("🔄 Syncing Gate trades from: %s", startTime.Format(time.RFC3339))
+	logger.Infof("🔄 正在从 %s 同步 Gate 交易", startTime.Format(time.RFC3339))
 
 	// 使用 GetTrades 方法获取成交记录
 	trades, err := t.GetTrades(startTime, 100)
@@ -167,7 +167,7 @@ func (t *GateTrader) SyncOrdersFromGate(traderID string, exchangeID string, exch
 		return fmt.Errorf("failed to get trades: %w", err)
 	}
 
-	logger.Infof("📥 Received %d trades from Gate", len(trades))
+	logger.Infof("📥 从 Gate 收到 %d 笔交易", len(trades))
 
 	// 按时间升序排列成交记录（最早优先），以便正确重建仓位
 	sort.Slice(trades, func(i, j int) bool {
@@ -204,7 +204,7 @@ func (t *GateTrader) SyncOrdersFromGate(traderID string, exchangeID string, exch
 					trade.FillQty, trade.FillPrice, trade.Fee, trade.ProfitLoss,
 					execTimeMs, trade.TradeID,
 				); err != nil {
-					logger.Infof("  ⚠️ Retry position update for existing trade %s failed: %v", trade.TradeID, err)
+					logger.Infof("  ⚠️ 重试更新已有交易 %s 的仓位失败：%v", trade.TradeID, err)
 				}
 			}
 			continue
@@ -237,7 +237,7 @@ func (t *GateTrader) SyncOrdersFromGate(traderID string, exchangeID string, exch
 
 		// 插入订单记录
 		if err := orderStore.CreateOrder(orderRecord); err != nil {
-			logger.Infof("  ⚠️ Failed to sync trade %s: %v", trade.TradeID, err)
+			logger.Infof("  ⚠️ 同步交易 %s 失败：%v", trade.TradeID, err)
 			continue
 		}
 
@@ -262,13 +262,13 @@ func (t *GateTrader) SyncOrdersFromGate(traderID string, exchangeID string, exch
 		}
 
 		if err := orderStore.CreateFill(fillRecord); err != nil {
-			logger.Infof("  ⚠️ Failed to sync fill for trade %s: %v", trade.TradeID, err)
+			logger.Infof("  ⚠️ 同步交易 %s 的成交失败：%v", trade.TradeID, err)
 		}
 
 		// 使用 PositionBuilder 创建或更新仓位记录
 		// 调试：记录传入价格以确保不为 0
 		if trade.FillPrice <= 0 {
-			logger.Infof("  ⚠️ WARNING: trade %s has FillPrice=%.10f (invalid), skipping position update", trade.TradeID, trade.FillPrice)
+			logger.Infof("  ⚠️ 警告：交易 %s 的 FillPrice=%.10f（无效），跳过仓位更新", trade.TradeID, trade.FillPrice)
 		} else {
 			if err := posBuilder.ProcessTrade(
 				traderID, exchangeID, exchangeType,
@@ -276,18 +276,18 @@ func (t *GateTrader) SyncOrdersFromGate(traderID string, exchangeID string, exch
 				trade.FillQty, trade.FillPrice, trade.Fee, trade.ProfitLoss,
 				execTimeMs, trade.TradeID,
 			); err != nil {
-				logger.Infof("  ⚠️ Failed to sync position for trade %s: %v", trade.TradeID, err)
+				logger.Infof("  ⚠️ 同步交易 %s 的仓位失败：%v", trade.TradeID, err)
 			} else {
-				logger.Infof("  📍 Position updated for trade: %s (action: %s, qty: %.6f, price: %.10f)", trade.TradeID, trade.OrderAction, trade.FillQty, trade.FillPrice)
+				logger.Infof("  📍 已更新交易对应仓位：%s（action：%s，qty：%.6f，price：%.10f）", trade.TradeID, trade.OrderAction, trade.FillQty, trade.FillPrice)
 			}
 		}
 
 		syncedCount++
-		logger.Infof("  ✅ Synced trade: %s %s %s qty=%.6f price=%.6f pnl=%.2f fee=%.6f action=%s",
+		logger.Infof("  ✅ 已同步交易：%s %s %s qty=%.6f price=%.6f pnl=%.2f fee=%.6f action=%s",
 			trade.TradeID, symbol, side, trade.FillQty, trade.FillPrice, trade.ProfitLoss, trade.Fee, trade.OrderAction)
 	}
 
-	logger.Infof("✅ Gate order sync completed: %d new trades synced", syncedCount)
+	logger.Infof("✅ Gate 订单同步完成：共同步 %d 笔新交易", syncedCount)
 	return nil
 }
 

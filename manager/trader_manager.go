@@ -92,12 +92,12 @@ func (tm *TraderManager) StartAll() {
 	tm.mu.RLock()
 	defer tm.mu.RUnlock()
 
-	logger.Info("🚀 Starting all traders...")
+	logger.Info("🚀 正在启动所有交易员...")
 	for id, t := range tm.traders {
 		go func(traderID string, at *trader.AutoTrader) {
-			logger.Infof("%s ▶️ Starting trader runtime", traderLogTag(traderID, at.GetName()))
+			logger.Infof("%s ▶️ 正在启动交易员运行时", traderLogTag(traderID, at.GetName()))
 			if err := at.Run(); err != nil {
-				logger.Warnf("%s runtime error: %v", traderLogTag(traderID, at.GetName()), err)
+				logger.Warnf("%s 运行时错误：%v", traderLogTag(traderID, at.GetName()), err)
 			}
 		}(id, t)
 	}
@@ -108,7 +108,7 @@ func (tm *TraderManager) StopAll() {
 	tm.mu.RLock()
 	defer tm.mu.RUnlock()
 
-	logger.Info("⏹  Stopping all traders...")
+	logger.Info("⏹  正在停止所有交易员...")
 	for _, t := range tm.traders {
 		t.Stop()
 	}
@@ -119,7 +119,7 @@ func (tm *TraderManager) AutoStartRunningTraders(st *store.Store) {
 	// 获取所有交易员配置（单次查询）
 	traderList, err := st.Trader().ListAll()
 	if err != nil {
-		logger.Infof("⚠️ Failed to get trader list: %v", err)
+		logger.Infof("⚠️ 获取交易员列表失败：%v", err)
 		return
 	}
 
@@ -132,7 +132,7 @@ func (tm *TraderManager) AutoStartRunningTraders(st *store.Store) {
 	}
 
 	if len(runningTraderIDs) == 0 {
-		logger.Info("📋 No traders to auto-restore")
+		logger.Info("📋 没有需要自动恢复的交易员")
 		return
 	}
 
@@ -143,9 +143,9 @@ func (tm *TraderManager) AutoStartRunningTraders(st *store.Store) {
 	for id, t := range tm.traders {
 		if runningTraderIDs[id] {
 			go func(traderID string, at *trader.AutoTrader) {
-				logger.Infof("%s ▶️ Auto-restoring trader runtime", traderLogTag(traderID, at.GetName()))
+				logger.Infof("%s ▶️ 正在自动恢复交易员运行时", traderLogTag(traderID, at.GetName()))
 				if err := at.Run(); err != nil {
-					logger.Warnf("%s runtime error: %v", traderLogTag(traderID, at.GetName()), err)
+					logger.Warnf("%s 运行时错误：%v", traderLogTag(traderID, at.GetName()), err)
 				}
 			}(id, t)
 			startedCount++
@@ -153,7 +153,7 @@ func (tm *TraderManager) AutoStartRunningTraders(st *store.Store) {
 	}
 
 	if startedCount > 0 {
-		logger.Infof("✓ Auto-restored %d traders", startedCount)
+		logger.Infof("✓ 已自动恢复 %d 个交易员", startedCount)
 	}
 }
 
@@ -203,7 +203,7 @@ func (tm *TraderManager) GetCompetitionData() (map[string]any, error) {
 		cachedData := make(map[string]any)
 		maps.Copy(cachedData, tm.competitionCache.data)
 		tm.competitionCache.mu.RUnlock()
-		logger.Infof("📋 Returning competition data cache (cache age: %.1fs)", time.Since(tm.competitionCache.timestamp).Seconds())
+		logger.Infof("📋 返回竞赛数据缓存（缓存年龄：%.1f 秒）", time.Since(tm.competitionCache.timestamp).Seconds())
 		return cachedData, nil
 	}
 	tm.competitionCache.mu.RUnlock()
@@ -215,14 +215,14 @@ func (tm *TraderManager) GetCompetitionData() (map[string]any, error) {
 	for id, t := range tm.traders {
 		if t.GetShowInCompetition() {
 			allTraders = append(allTraders, t)
-			logger.Infof("📋 Competition data includes trader: %s (%s)", t.GetName(), id)
+			logger.Infof("📋 竞赛数据包含交易员：%s（%s）", t.GetName(), id)
 		} else {
-			logger.Infof("📋 Competition data excludes trader (hidden): %s (%s)", t.GetName(), id)
+			logger.Infof("📋 竞赛数据排除交易员（已隐藏）：%s（%s）", t.GetName(), id)
 		}
 	}
 	tm.mu.RUnlock()
 
-	logger.Infof("🔄 Refreshing competition data, trader count: %d", len(allTraders))
+	logger.Infof("🔄 正在刷新竞赛数据，交易员数量：%d", len(allTraders))
 
 	// 并发获取交易员数据
 	traders := tm.getConcurrentTraderData(allTraders)
@@ -312,7 +312,7 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 				}
 			case err := <-errorChan:
 				// 获取账户信息失败
-				logger.Infof("⚠️ Failed to get account info for trader %s (%s/%s): %v", trader.GetName(), trader.GetID(), trader.GetExchange(), err)
+				logger.Infof("⚠️ 获取交易员 %s（%s/%s）的账户信息失败：%v", trader.GetName(), trader.GetID(), trader.GetExchange(), err)
 				traderData = map[string]any{
 					"trader_id":              trader.GetID(),
 					"trader_name":            trader.GetName(),
@@ -329,7 +329,7 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 				}
 			case <-ctx.Done():
 				// Timeout
-				logger.Infof("⏰ Timeout (10s) getting account info for trader %s (%s/%s)", trader.GetName(), trader.GetID(), trader.GetExchange())
+				logger.Infof("⏰ 获取交易员 %s（%s/%s）的账户信息超时（10 秒）", trader.GetName(), trader.GetID(), trader.GetExchange())
 				traderData = map[string]any{
 					"trader_id":              trader.GetID(),
 					"trader_name":            trader.GetName(),
@@ -400,11 +400,11 @@ func (tm *TraderManager) RemoveTrader(traderID string) {
 		// 如果交易员正在运行则停止它（确保 goroutine 退出）
 		status := t.GetStatus()
 		if isRunning, ok := status["is_running"].(bool); ok && isRunning {
-			logger.Infof("⏹ Stopping trader %s before removing from memory...", traderID)
+			logger.Infof("⏹ 正在停止交易员 %s，随后从内存移除...", traderID)
 			t.Stop()
 		}
 		delete(tm.traders, traderID)
-		logger.Infof("✓ Trader %s removed from memory", traderID)
+		logger.Infof("✓ 交易员 %s 已从内存移除", traderID)
 	}
 }
 
@@ -418,7 +418,7 @@ func ensureHyperliquidNativeStrategy(traderName, exchangeType string, cfg *store
 		return
 	}
 
-	logger.Warnf("⚠️ Trader %s uses legacy coin source %q on Hyperliquid; forcing native stock ranking to avoid crypto fallback", traderName, cfg.CoinSource.SourceType)
+	logger.Warnf("⚠️ 交易员 %s 在 Hyperliquid 上使用旧式币种来源 %q；强制使用原生股票排名以避免回退到加密货币", traderName, cfg.CoinSource.SourceType)
 	cfg.CoinSource.SourceType = "hyper_rank"
 	cfg.CoinSource.UseHyperAll = false
 	cfg.CoinSource.UseHyperMain = false
@@ -444,18 +444,18 @@ func (tm *TraderManager) LoadUserTradersFromStore(st *store.Store, userID string
 		return fmt.Errorf("failed to get trader list for user %s: %w", userID, err)
 	}
 
-	logger.Infof("📋 Loading trader configurations for user %s: %d traders", userID, len(traders))
+	logger.Infof("📋 正在加载用户 %s 的交易员配置：共 %d 个交易员", userID, len(traders))
 
 	// 获取 AI 模型和交易所列表（在循环外只查询一次）
 	aiModels, err := st.AIModel().List(userID)
 	if err != nil {
-		logger.Infof("⚠️ Failed to get AI model config for user %s: %v", userID, err)
+		logger.Infof("⚠️ 获取用户 %s 的 AI 模型配置失败：%v", userID, err)
 		return fmt.Errorf("failed to get AI model config: %w", err)
 	}
 
 	exchanges, err := st.Exchange().List(userID)
 	if err != nil {
-		logger.Infof("⚠️ Failed to get exchange config for user %s: %v", userID, err)
+		logger.Infof("⚠️ 获取用户 %s 的交易所配置失败：%v", userID, err)
 		return fmt.Errorf("failed to get exchange config: %w", err)
 	}
 
@@ -485,12 +485,12 @@ func (tm *TraderManager) LoadUserTradersFromStore(st *store.Store, userID string
 		}
 
 		if aiModelCfg == nil {
-			logger.Infof("⚠️ AI model %s for trader %s does not exist, skipping", traderCfg.AIModelID, traderCfg.Name)
+			logger.Infof("⚠️ AI 模型 %s（交易员 %s）不存在，跳过", traderCfg.AIModelID, traderCfg.Name)
 			continue
 		}
 
 		if !aiModelCfg.Enabled {
-			logger.Infof("⚠️ AI model %s for trader %s is not enabled, skipping", traderCfg.AIModelID, traderCfg.Name)
+			logger.Infof("⚠️ AI 模型 %s（交易员 %s）未启用，跳过", traderCfg.AIModelID, traderCfg.Name)
 			continue
 		}
 
@@ -504,20 +504,20 @@ func (tm *TraderManager) LoadUserTradersFromStore(st *store.Store, userID string
 		}
 
 		if exchangeCfg == nil {
-			logger.Infof("⚠️ Exchange %s for trader %s does not exist, skipping", traderCfg.ExchangeID, traderCfg.Name)
+			logger.Infof("⚠️ 交易所 %s（交易员 %s）不存在，跳过", traderCfg.ExchangeID, traderCfg.Name)
 			continue
 		}
 
 		if !exchangeCfg.Enabled {
-			logger.Infof("⚠️ Exchange %s for trader %s is not enabled, skipping", traderCfg.ExchangeID, traderCfg.Name)
+			logger.Infof("⚠️ 交易所 %s（交易员 %s）未启用，跳过", traderCfg.ExchangeID, traderCfg.Name)
 			continue
 		}
 
 		// 使用现有方法加载交易员
-		logger.Infof("📦 Loading trader %s (AI Model: %s, Exchange: %s/%s, Strategy ID: %s)", traderCfg.Name, aiModelCfg.Provider, exchangeCfg.ExchangeType, exchangeCfg.AccountName, traderCfg.StrategyID)
+		logger.Infof("📦 正在加载交易员 %s（AI 模型：%s，交易所：%s/%s，策略 ID：%s）", traderCfg.Name, aiModelCfg.Provider, exchangeCfg.ExchangeType, exchangeCfg.AccountName, traderCfg.StrategyID)
 		err = tm.addTraderFromStore(traderCfg, aiModelCfg, exchangeCfg, st)
 		if err != nil {
-			logger.Warnf("%s failed to load trader: %v", traderLogTag(traderCfg.ID, traderCfg.Name), err)
+			logger.Warnf("%s 加载交易员失败：%v", traderLogTag(traderCfg.ID, traderCfg.Name), err)
 			// 保存错误以供后续获取
 			tm.loadErrors[traderCfg.ID] = err
 		} else {
@@ -540,28 +540,28 @@ func (tm *TraderManager) LoadTradersFromStore(st *store.Store) error {
 		return fmt.Errorf("failed to get user list: %w", err)
 	}
 
-	logger.Infof("📋 Found %d users, loading all trader configurations...", len(userIDs))
+	logger.Infof("📋 找到 %d 个用户，正在加载所有交易员配置...", len(userIDs))
 
 	var allTraders []*store.Trader
 	for _, userID := range userIDs {
 		// 获取每个用户的交易员
 		traders, err := st.Trader().List(userID)
 		if err != nil {
-			logger.Infof("⚠️ Failed to get traders for user %s: %v", userID, err)
+			logger.Infof("⚠️ 获取用户 %s 的交易员失败：%v", userID, err)
 			continue
 		}
-		logger.Infof("📋 User %s: %d traders", userID, len(traders))
+		logger.Infof("📋 用户 %s：%d 个交易员", userID, len(traders))
 		allTraders = append(allTraders, traders...)
 	}
 
-	logger.Infof("📋 Total loaded trader configurations: %d", len(allTraders))
+	logger.Infof("📋 已加载的交易员配置总数：%d", len(allTraders))
 
 	// 获取每个交易员的 AI 模型和交易所配置
 	for _, traderCfg := range allTraders {
 		// 获取 AI 模型配置
 		aiModels, err := st.AIModel().List(traderCfg.UserID)
 		if err != nil {
-			logger.Infof("⚠️  Failed to get AI model config: %v", err)
+			logger.Infof("⚠️  获取 AI 模型配置失败：%v", err)
 			continue
 		}
 
@@ -578,26 +578,26 @@ func (tm *TraderManager) LoadTradersFromStore(st *store.Store) error {
 			for _, model := range aiModels {
 				if model.Provider == traderCfg.AIModelID {
 					aiModelCfg = model
-					logger.Infof("⚠️  Trader %s using legacy provider match: %s -> %s", traderCfg.Name, traderCfg.AIModelID, model.ID)
+					logger.Infof("⚠️  交易员 %s 使用旧式 provider 匹配：%s -> %s", traderCfg.Name, traderCfg.AIModelID, model.ID)
 					break
 				}
 			}
 		}
 
 		if aiModelCfg == nil {
-			logger.Infof("⚠️  AI model %s for trader %s does not exist, skipping", traderCfg.AIModelID, traderCfg.Name)
+			logger.Infof("⚠️  AI 模型 %s（交易员 %s）不存在，跳过", traderCfg.AIModelID, traderCfg.Name)
 			continue
 		}
 
 		if !aiModelCfg.Enabled {
-			logger.Infof("⚠️  AI model %s for trader %s is not enabled, skipping", traderCfg.AIModelID, traderCfg.Name)
+			logger.Infof("⚠️  AI 模型 %s（交易员 %s）未启用，跳过", traderCfg.AIModelID, traderCfg.Name)
 			continue
 		}
 
 		// 获取交易所配置
 		exchanges, err := st.Exchange().List(traderCfg.UserID)
 		if err != nil {
-			logger.Infof("⚠️  Failed to get exchange config: %v", err)
+			logger.Infof("⚠️  获取交易所配置失败：%v", err)
 			continue
 		}
 
@@ -610,24 +610,24 @@ func (tm *TraderManager) LoadTradersFromStore(st *store.Store) error {
 		}
 
 		if exchangeCfg == nil {
-			logger.Infof("⚠️  Exchange %s for trader %s does not exist, skipping", traderCfg.ExchangeID, traderCfg.Name)
+			logger.Infof("⚠️  交易所 %s（交易员 %s）不存在，跳过", traderCfg.ExchangeID, traderCfg.Name)
 			continue
 		}
 
 		if !exchangeCfg.Enabled {
-			logger.Infof("⚠️  Exchange %s for trader %s is not enabled, skipping", traderCfg.ExchangeID, traderCfg.Name)
+			logger.Infof("⚠️  交易所 %s（交易员 %s）未启用，跳过", traderCfg.ExchangeID, traderCfg.Name)
 			continue
 		}
 
 		// 添加到 TraderManager（ai500APIURL/oiTopAPIURL 已从策略配置获得）
 		err = tm.addTraderFromStore(traderCfg, aiModelCfg, exchangeCfg, st)
 		if err != nil {
-			logger.Warnf("%s failed to add trader: %v", traderLogTag(traderCfg.ID, traderCfg.Name), err)
+			logger.Warnf("%s 添加交易员失败：%v", traderLogTag(traderCfg.ID, traderCfg.Name), err)
 			continue
 		}
 	}
 
-	logger.Infof("✓ Successfully loaded %d traders to memory", len(tm.traders))
+	logger.Infof("✓ 已成功将 %d 个交易员加载到内存", len(tm.traders))
 	return nil
 }
 
@@ -652,7 +652,7 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 			return fmt.Errorf("failed to parse strategy config for trader %s: %w", traderCfg.Name, err)
 		}
 		strategyConfig.ClampLimits()
-		logger.Infof("✓ Trader %s loaded strategy config: %s (maxPos=%d, posRatio=%.1f)", traderCfg.Name, strategy.Name, strategyConfig.RiskControl.MaxPositions, strategyConfig.RiskControl.AltcoinMaxPositionValueRatio)
+		logger.Infof("✓ 交易员 %s 已加载策略配置：%s（maxPos=%d，posRatio=%.1f）", traderCfg.Name, strategy.Name, strategyConfig.RiskControl.MaxPositions, strategyConfig.RiskControl.AltcoinMaxPositionValueRatio)
 		ensureHyperliquidNativeStrategy(traderCfg.Name, exchangeCfg.ExchangeType, strategyConfig)
 	} else {
 		return fmt.Errorf("trader %s has no strategy configured", traderCfg.Name)
@@ -683,7 +683,7 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 		StrategyConfigRaw:     strategyConfigRaw,
 	}
 
-	logger.Infof("📊 Loading trader %s: ScanIntervalMinutes=%d (from DB), ScanInterval=%v",
+	logger.Infof("📊 正在加载交易员 %s：ScanIntervalMinutes=%d（来自数据库），ScanInterval=%v",
 		traderCfg.Name, traderCfg.ScanIntervalMinutes, traderConfig.ScanInterval)
 
 	// 根据交易所类型设置 API 密钥（将 EncryptedString 转为 string）
@@ -750,28 +750,28 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 		at.SetCustomPrompt(traderCfg.CustomPrompt)
 		at.SetOverrideBasePrompt(traderCfg.OverrideBasePrompt)
 		if traderCfg.OverrideBasePrompt {
-			logger.Infof("✓ Set custom trading strategy prompt (overriding base prompt)")
+			logger.Infof("✓ 已设置自定义交易策略提示词（覆盖基础提示词）")
 		} else {
-			logger.Infof("✓ Set custom trading strategy prompt (supplementing base prompt)")
+			logger.Infof("✓ 已设置自定义交易策略提示词（补充基础提示词）")
 		}
 	}
 
 	tm.traders[traderCfg.ID] = at
-	logger.Infof("✓ Trader '%s' (%s + %s/%s) loaded to memory", traderCfg.Name, aiModelCfg.Provider, exchangeCfg.ExchangeType, exchangeCfg.AccountName)
+	logger.Infof("✓ 交易员 '%s'（%s + %s/%s）已加载到内存", traderCfg.Name, aiModelCfg.Provider, exchangeCfg.ExchangeType, exchangeCfg.AccountName)
 
 	// 如果交易员在停机前处于运行状态，则自动启动
 	if traderCfg.IsRunning {
-		logger.Infof("%s 🔄 Auto-starting trader (was running before shutdown)...", traderLogTag(traderCfg.ID, traderCfg.Name))
+		logger.Infof("%s 🔄 正在自动启动交易员（停机前处于运行状态）...", traderLogTag(traderCfg.ID, traderCfg.Name))
 		go func(trader *trader.AutoTrader, traderName, traderID, userID string) {
 			if err := trader.Run(); err != nil {
-				logger.Warnf("%s trader stopped with error: %v", traderLogTag(traderID, traderName), err)
+				logger.Warnf("%s 交易员因错误停止：%v", traderLogTag(traderID, traderName), err)
 				// 更新数据库以反映停止状态
 				if st != nil {
 					_ = st.Trader().UpdateStatus(userID, traderID, false)
 				}
 			}
 		}(at, traderCfg.Name, traderCfg.ID, traderCfg.UserID)
-		logger.Infof("%s ✅ Trader auto-started successfully", traderLogTag(traderCfg.ID, traderCfg.Name))
+		logger.Infof("%s ✅ 交易员自动启动成功", traderLogTag(traderCfg.ID, traderCfg.Name))
 	}
 
 	return nil

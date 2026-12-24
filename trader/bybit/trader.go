@@ -72,7 +72,7 @@ func NewBybitTrader(apiKey, secretKey string) *BybitTrader {
 		qtyStepCache:  make(map[string]float64),
 	}
 
-	logger.Infof("🔵 [Bybit] Trader initialized")
+	logger.Infof("🔵 [Bybit] 交易员已初始化")
 
 	return trader
 }
@@ -102,7 +102,7 @@ func (t *BybitTrader) getQtyStep(symbol string) float64 {
 	url := fmt.Sprintf("https://api.bybit.com/v5/market/instruments-info?category=linear&symbol=%s", symbol)
 	resp, err := http.Get(url)
 	if err != nil {
-		logger.Infof("⚠️ [Bybit] Failed to get precision info for %s: %v", symbol, err)
+		logger.Infof("⚠️ [Bybit] 获取 %s 的精度信息失败：%v", symbol, err)
 		return 1 // 默认为整数
 	}
 	defer resp.Body.Close()
@@ -141,7 +141,7 @@ func (t *BybitTrader) getQtyStep(symbol string) float64 {
 	t.qtyStepCache[symbol] = qtyStep
 	t.qtyStepCacheMutex.Unlock()
 
-	logger.Infof("🔵 [Bybit] %s qtyStep: %v", symbol, qtyStep)
+	logger.Infof("🔵 [Bybit] %s 的 qtyStep：%v", symbol, qtyStep)
 
 	return qtyStep
 }

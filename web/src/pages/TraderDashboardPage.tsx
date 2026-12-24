@@ -182,7 +182,7 @@ export function TraderDashboardPage({
             setCopiedAddress(true)
             setTimeout(() => setCopiedAddress(false), 2000)
         } catch (err) {
-            console.error('Failed to copy address:', err)
+            console.error('复制地址失败：', err)
         }
     }
 

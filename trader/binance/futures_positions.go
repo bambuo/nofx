@@ -18,7 +18,7 @@ func (t *FuturesTrader) GetPositions() ([]map[string]any, error) {
 		cacheAge := time.Since(t.positionsCacheTime)
 		cached := t.cachedPositions
 		t.positionsCacheMutex.RUnlock()
-		logger.Infof("✓ Using cached position information (cache age: %.1f seconds ago)", cacheAge.Seconds())
+		logger.Infof("✓ 使用缓存的仓位信息（缓存时间：%.1f 秒前）", cacheAge.Seconds())
 		return cached, nil
 	}
 	t.positionsCacheMutex.RUnlock()
@@ -28,7 +28,7 @@ func (t *FuturesTrader) GetPositions() ([]map[string]any, error) {
 // GetFreshPositions 绕过缓存，用于订单风险检查。
 func (t *FuturesTrader) GetFreshPositions() ([]map[string]any, error) {
 	// 缓存已过期或不存在时调用 API
-	logger.Infof("🔄 Cache expired, calling Binance API to get position information...")
+	logger.Infof("🔄 缓存已过期，正在调用 Binance API 获取仓位信息...")
 	positions, err := t.client.NewGetPositionRiskService().Do(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
@@ -93,31 +93,31 @@ func (t *FuturesTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 	if err != nil {
 		// 如果错误消息包含 "No need to change"，保证金模式已是目标值
 		if contains(err.Error(), "No need to change margin type") {
-			logger.Infof("  ✓ %s margin mode is already %s", symbol, marginModeStr)
+			logger.Infof("  ✓ %s 的保证金模式已是 %s", symbol, marginModeStr)
 			return nil
 		}
 		// 如果存在未平仓仓位则无法更改保证金模式，但不影响交易
 		if contains(err.Error(), "Margin type cannot be changed if there exists position") {
-			logger.Infof("  ⚠️ %s has open positions, cannot change margin mode, continuing with current mode", symbol)
+			logger.Infof("  ⚠️ %s 存在未平仓仓位，无法更改保证金模式，继续使用当前模式", symbol)
 			return nil
 		}
 		// 检测多资产模式（错误码 -4168）
 		if contains(err.Error(), "Multi-Assets mode") || contains(err.Error(), "-4168") || contains(err.Error(), "4168") {
-			logger.Infof("  ⚠️ %s detected Multi-Assets mode, forcing Cross Margin mode", symbol)
-			logger.Infof("  💡 Tip: To use Isolated Margin mode, please disable Multi-Assets mode in Binance")
+			logger.Infof("  ⚠️ %s 检测到多资产模式，强制使用全仓保证金模式", symbol)
+			logger.Infof("  💡 提示：如需使用逐仓保证金模式，请在 Binance 禁用多资产模式")
 			return nil
 		}
 		// 检测统一账户 API（组合保证金）
 		if contains(err.Error(), "unified") || contains(err.Error(), "portfolio") || contains(err.Error(), "Portfolio") {
-			logger.Infof("  ❌ %s detected Unified Account API, unable to trade futures", symbol)
+			logger.Infof("  ❌ %s 检测到统一账户 API，无法交易期货", symbol)
 			return fmt.Errorf("please use 'Spot & Futures Trading' API permission, do not use 'Unified Account API'")
 		}
-		logger.Infof("  ⚠️ Failed to set margin mode: %v", err)
+		logger.Infof("  ⚠️ 设置保证金模式失败：%v", err)
 		// 不返回错误，让交易继续
 		return nil
 	}
 
-	logger.Infof("  ✓ %s margin mode set to %s", symbol, marginModeStr)
+	logger.Infof("  ✓ %s 的保证金模式已设置为 %s", symbol, marginModeStr)
 	return nil
 }
 
@@ -139,7 +139,7 @@ func (t *FuturesTrader) SetLeverage(symbol string, leverage int) error {
 
 	// 如果当前杠杆已是目标杠杆则跳过
 	if currentLeverage == leverage && currentLeverage > 0 {
-		logger.Infof("  ✓ %s leverage is already %dx, no need to change", symbol, leverage)
+		logger.Infof("  ✓ %s 的杠杆已是 %dx，无需更改", symbol, leverage)
 		return nil
 	}
 
@@ -152,16 +152,16 @@ func (t *FuturesTrader) SetLeverage(symbol string, leverage int) error {
 	if err != nil {
 		// 如果错误消息包含 "No need to change"，杠杆已是目标值
 		if contains(err.Error(), "No need to change") {
-			logger.Infof("  ✓ %s leverage is already %dx", symbol, leverage)
+			logger.Infof("  ✓ %s 的杠杆已是 %dx", symbol, leverage)
 			return nil
 		}
 		return fmt.Errorf("failed to set leverage: %w", err)
 	}
 
-	logger.Infof("  ✓ %s leverage changed to %dx", symbol, leverage)
+	logger.Infof("  ✓ %s 的杠杆已更改为 %dx", symbol, leverage)
 
 	// 修改杠杆后等待 5 秒（避免冷却期错误）
-	logger.Infof("  ⏱ Waiting 5 seconds for cooldown period...")
+	logger.Infof("  ⏱ 等待 5 秒冷却期...")
 	time.Sleep(5 * time.Second)
 
 	return nil
@@ -234,14 +234,14 @@ func (t *FuturesTrader) GetSymbolPrecision(symbol string) (int, error) {
 				if filter["filterType"] == "LOT_SIZE" {
 					stepSize := filter["stepSize"].(string)
 					precision := calculatePrecision(stepSize)
-					logger.Infof("  %s quantity precision: %d (stepSize: %s)", symbol, precision, stepSize)
+					logger.Infof("  %s 数量精度：%d（stepSize：%s）", symbol, precision, stepSize)
 					return precision, nil
 				}
 			}
 		}
 	}
 
-	logger.Infof("  ⚠ %s precision information not found, using default precision 3", symbol)
+	logger.Infof("  ⚠ 未找到 %s 的精度信息，使用默认精度 3", symbol)
 	return 3, nil // 默认精度为 3
 }
 

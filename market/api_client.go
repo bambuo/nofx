@@ -26,7 +26,7 @@ func NewAPIClient() *APIClient {
 
 	hookRes := hook.HookExec[hook.SetHttpClientResult](hook.SET_HTTP_CLIENT, client)
 	if hookRes != nil && hookRes.Error() == nil {
-		log.Printf("Using HTTP client set by Hook")
+		log.Printf("使用由 Hook 设置的 HTTP 客户端")
 		client = hookRes.GetResult()
 	}
 
@@ -83,7 +83,7 @@ func (c *APIClient) GetKlines(symbol, interval string, limit int) ([]Kline, erro
 	var klineResponses []KlineResponse
 	err = json.Unmarshal(body, &klineResponses)
 	if err != nil {
-		log.Printf("Failed to get K-line data, response content: %s", string(body))
+		log.Printf("获取 K 线数据失败，响应内容：%s", string(body))
 		return nil, err
 	}
 
@@ -91,7 +91,7 @@ func (c *APIClient) GetKlines(symbol, interval string, limit int) ([]Kline, erro
 	for _, kr := range klineResponses {
 		kline, err := parseKline(kr)
 		if err != nil {
-			log.Printf("Failed to parse K-line data: %v", err)
+			log.Printf("解析 K 线数据失败：%v", err)
 			continue
 		}
 		klines = append(klines, kline)

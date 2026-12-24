@@ -56,7 +56,7 @@ jobs:
 
       - name: Verify Go coverage tool
         run: |
-          go tool cover -h || echo "Warning: go tool cover not available"
+          go tool cover -h || echo "警告：go tool cover 不可用"
 
       - name: Run tests with coverage
         env:

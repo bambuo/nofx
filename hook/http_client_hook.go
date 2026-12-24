@@ -12,7 +12,7 @@ type SetHttpClientResult struct {
 
 func (r *SetHttpClientResult) Error() error {
 	if r.Err != nil {
-		log.Printf("⚠️ Error executing SetHttpClientResult: %v", r.Err)
+		log.Printf("⚠️ 执行 SetHttpClientResult 出错：%v", r.Err)
 	}
 	return r.Err
 }

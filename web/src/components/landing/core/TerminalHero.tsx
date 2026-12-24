@@ -200,7 +200,7 @@ export default function TerminalHero({ language }: { language: Language }) {
                 setPrices(prev => ({ ...prev, ...newPrices }))
 
             } catch (e) {
-                console.error("Failed to fetch market prices", e)
+                console.error("获取市场价格失败", e)
             }
         }
 

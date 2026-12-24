@@ -77,7 +77,7 @@ export const useTradersConfigStore = create<TradersConfigState>((set, get) => ({
         get().setSupportedModels(supportedModels)
         get().setSupportedExchanges(supportedExchanges)
       } catch (err) {
-        console.error('Failed to load supported configs:', err)
+        console.error('加载支持的配置失败：', err)
       }
       return
     }
@@ -100,7 +100,7 @@ export const useTradersConfigStore = create<TradersConfigState>((set, get) => ({
       get().setSupportedModels(supportedModels)
       get().setSupportedExchanges(supportedExchanges)
     } catch (error) {
-      console.error('Failed to load configs:', error)
+      console.error('加载配置失败：', error)
     }
   },
 

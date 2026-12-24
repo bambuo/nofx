@@ -48,101 +48,101 @@ jobs:
       - name: Start services with docker compose
         run: |
           docker compose up -d
-          echo "✅ Services started, waiting for healthcheck..."
+          echo "✅ 服务已启动，正在等待健康检查..."
 
       - name: Wait for healthcheck start_period
         run: |
-          echo "⏳ Waiting 70 seconds for healthcheck start_period to complete..."
+          echo "⏳ 正在等待 70 秒，让健康检查的启动宽限期结束..."
           sleep 70
 
       - name: Verify backend healthcheck
         run: |
-          echo "🔍 Checking backend container health..."
+          echo "🔍 正在检查后端容器健康状态..."
 
           BACKEND_HEALTH=$(docker inspect nofx-trading --format='{{.State.Health.Status}}')
-          echo "Backend health status: $BACKEND_HEALTH"
+          echo "后端健康状态：$BACKEND_HEALTH"
 
           if [ "$BACKEND_HEALTH" != "healthy" ]; then
-            echo "❌ Backend container is not healthy!"
-            echo "Health status: $BACKEND_HEALTH"
+            echo "❌ 后端容器状态不健康！"
+            echo "健康状态：$BACKEND_HEALTH"
             echo ""
-            echo "Health logs:"
+            echo "健康检查日志："
             docker inspect nofx-trading --format='{{json .State.Health}}' | jq
             echo ""
-            echo "Container logs:"
+            echo "容器日志："
             docker logs nofx-trading
             exit 1
           fi
 
-          echo "✅ Backend container is healthy"
+          echo "✅ 后端容器状态健康"
 
       - name: Verify frontend healthcheck
         run: |
-          echo "🔍 Checking frontend container health..."
+          echo "🔍 正在检查前端容器健康状态..."
 
           FRONTEND_HEALTH=$(docker inspect nofx-frontend --format='{{.State.Health.Status}}')
-          echo "Frontend health status: $FRONTEND_HEALTH"
+          echo "前端健康状态：$FRONTEND_HEALTH"
 
           if [ "$FRONTEND_HEALTH" != "healthy" ]; then
-            echo "❌ Frontend container is not healthy!"
-            echo "Health status: $FRONTEND_HEALTH"
+            echo "❌ 前端容器状态不健康！"
+            echo "健康状态：$FRONTEND_HEALTH"
             echo ""
-            echo "Health logs:"
+            echo "健康检查日志："
             docker inspect nofx-frontend --format='{{json .State.Health}}' | jq
             echo ""
-            echo "Container logs:"
+            echo "容器日志："
             docker logs nofx-frontend
             exit 1
           fi
 
-          echo "✅ Frontend container is healthy"
+          echo "✅ 前端容器状态健康"
 
       - name: Verify healthcheck commands are Alpine-compatible
         run: |
-          echo "🔍 Verifying healthcheck commands use Alpine-compatible tools..."
+          echo "🔍 正在验证健康检查命令是否使用 Alpine 兼容工具..."
 
           # 检查 docker-compose.yml 使用 wget（而非 curl）
           if grep -q 'test:.*curl' docker-compose.yml; then
-            echo "❌ ERROR: docker-compose.yml uses 'curl' which doesn't exist in Alpine!"
+            echo "❌ 错误：docker-compose.yml 使用了 Alpine 中不存在的 'curl'！"
             echo ""
-            echo "Alpine Linux (used by our containers) includes 'wget' but not 'curl'."
-            echo "Please use 'wget --no-verbose --tries=1 --spider' instead."
+            echo "Alpine Linux（我们的容器使用）包含 'wget'，但不包含 'curl'。"
+            echo "请改用 'wget --no-verbose --tries=1 --spider'。"
             exit 1
           fi
 
           if ! grep -q 'test:.*wget' docker-compose.yml; then
-            echo "⚠️  WARNING: No wget healthcheck found in docker-compose.yml"
+            echo "⚠️  警告：在 docker-compose.yml 中未找到使用 wget 的健康检查"
           else
-            echo "✅ Healthcheck uses Alpine-compatible 'wget' command"
+            echo "✅ 健康检查使用了 Alpine 兼容的 'wget' 命令"
           fi
 
       - name: Test healthcheck commands inside containers
         run: |
-          echo "🧪 Testing healthcheck commands directly..."
+          echo "🧪 正在直接测试健康检查命令..."
 
           # 测试后端健康检查命令
-          echo "Testing backend healthcheck..."
+          echo "正在测试后端健康检查..."
           docker exec nofx-trading wget --no-verbose --tries=1 --spider http://localhost:8080/api/health
-          echo "✅ Backend healthcheck command works"
+          echo "✅ 后端健康检查命令工作正常"
 
           # 测试前端健康检查命令
-          echo "Testing frontend healthcheck..."
+          echo "正在测试前端健康检查..."
           docker exec nofx-frontend wget --no-verbose --tries=1 --spider http://127.0.0.1/health
-          echo "✅ Frontend healthcheck command works"
+          echo "✅ 前端健康检查命令工作正常"
 
       - name: Show container status
         if: always()
         run: |
-          echo "📊 Final container status:"
+          echo "📊 最终容器状态："
           docker ps --format "table {{.Names}}\t{{.Status}}"
 
       - name: Show logs on failure
         if: failure()
         run: |
-          echo "📋 Backend logs:"
+          echo "📋 后端日志："
           docker logs nofx-trading
           echo ""
-          echo "📋 Frontend logs:"
+          echo "📋 前端日志："
           docker logs nofx-frontend
 
       - name: Cleanup

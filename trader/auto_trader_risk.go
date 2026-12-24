@@ -16,14 +16,14 @@ func (at *AutoTrader) startDrawdownMonitor() {
 		ticker := time.NewTicker(1 * time.Minute) // 每分钟检查
 		defer ticker.Stop()
 
-		logger.Info("📊 Started position drawdown monitoring (check every minute)")
+		logger.Info("📊 已启动仓位回撤监控（每分钟检查）")
 
 		for {
 			select {
 			case <-ticker.C:
 				at.checkPositionDrawdown()
 			case <-at.stopMonitorCh:
-				logger.Info("⏹ Stopped position drawdown monitoring")
+				logger.Info("⏹ 已停止仓位回撤监控")
 				return
 			}
 		}
@@ -35,7 +35,7 @@ func (at *AutoTrader) checkPositionDrawdown() {
 	// 获取当前仓位
 	positions, err := at.executionVenue().Positions(context.Background())
 	if err != nil {
-		logger.Infof("❌ Drawdown monitoring: failed to get positions: %v", err)
+		logger.Infof("❌ 回撤监控：获取仓位失败：%v", err)
 		return
 	}
 
@@ -46,7 +46,7 @@ func (at *AutoTrader) checkPositionDrawdown() {
 		markPrice := pos.MarkPrice.Decimal().InexactFloat64()
 		// 守卫：入场价为零时跳过（防止除零 panic）
 		if entryPrice <= 0 {
-			logger.Warnf("⚠️ Drawdown monitoring: %s %s has zero entry price, skipping", symbol, side)
+			logger.Warnf("⚠️ 回撤监控：%s %s 的入场价为零，跳过", symbol, side)
 			continue
 		}
 
@@ -88,20 +88,20 @@ func (at *AutoTrader) checkPositionDrawdown() {
 
 		// 检查平仓条件：利润 > 5% 且回撤 >= 40%
 		if currentPnLPct > 5.0 && drawdownPct >= 40.0 {
-			logger.Infof("🚨 Drawdown close position condition triggered: %s %s | Current profit: %.2f%% | Peak profit: %.2f%% | Drawdown: %.2f%%",
+			logger.Infof("🚨 已触发回撤平仓条件：%s %s | 当前收益：%.2f%% | 峰值收益：%.2f%% | 回撤：%.2f%%",
 				symbol, side, currentPnLPct, peakPnLPct, drawdownPct)
 
 			// 执行平仓
 			if err := at.emergencyClosePosition(symbol, side); err != nil {
-				logger.Infof("❌ Drawdown close position failed (%s %s): %v", symbol, side, err)
+				logger.Infof("❌ 回撤平仓失败（%s %s）：%v", symbol, side, err)
 			} else {
-				logger.Infof("✅ Drawdown close position succeeded: %s %s", symbol, side)
+				logger.Infof("✅ 回撤平仓成功：%s %s", symbol, side)
 				// 平仓后清除此仓位的缓存
 				at.ClearPeakPnLCache(symbol, side)
 			}
 		} else if currentPnLPct > 5.0 {
 			// 记录接近平仓条件的情况（用于调试）
-			logger.Infof("📊 Drawdown monitoring: %s %s | Profit: %.2f%% | Peak: %.2f%% | Drawdown: %.2f%%",
+			logger.Infof("📊 回撤监控：%s %s | 收益：%.2f%% | 峰值：%.2f%% | 回撤：%.2f%%",
 				symbol, side, currentPnLPct, peakPnLPct, drawdownPct)
 		}
 	}
@@ -115,13 +115,13 @@ func (at *AutoTrader) emergencyClosePosition(symbol, side string) error {
 		if err != nil {
 			return err
 		}
-		logger.Infof("✅ Emergency close long position succeeded, order ID: %v", order["orderId"])
+		logger.Infof("✅ 紧急平多成功，订单 ID：%v", order["orderId"])
 	case "short":
 		order, err := at.trader.CloseShort(symbol, 0) // 0 = 全部平仓
 		if err != nil {
 			return err
 		}
-		logger.Infof("✅ Emergency close short position succeeded, order ID: %v", order["orderId"])
+		logger.Infof("✅ 紧急平空成功，订单 ID：%v", order["orderId"])
 	default:
 		return fmt.Errorf("unknown position direction: %s", side)
 	}

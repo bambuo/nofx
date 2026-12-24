@@ -50,10 +50,10 @@ func TestConfig_MaxRetries_IsUsed(t *testing.T) {
 	expectedWarningCount := 4 // 第 2、3、4、5 次重试时会输出警告
 	actualWarningCount := 0
 	for _, log := range logs {
-		if log.Message == "⚠️  AI API call failed, retrying (2/5)..." ||
-			log.Message == "⚠️  AI API call failed, retrying (3/5)..." ||
-			log.Message == "⚠️  AI API call failed, retrying (4/5)..." ||
-			log.Message == "⚠️  AI API call failed, retrying (5/5)..." {
+		if log.Message == "⚠️  AI API 调用失败，正在重试（2/5）..." ||
+			log.Message == "⚠️  AI API 调用失败，正在重试（3/5）..." ||
+			log.Message == "⚠️  AI API 调用失败，正在重试（4/5）..." ||
+			log.Message == "⚠️  AI API 调用失败，正在重试（5/5）..." {
 			actualWarningCount++
 		}
 	}
@@ -61,7 +61,7 @@ func TestConfig_MaxRetries_IsUsed(t *testing.T) {
 	if actualWarningCount != expectedWarningCount {
 		t.Errorf("expected %d warning logs, got %d", expectedWarningCount, actualWarningCount)
 		for _, log := range logs {
-			t.Logf("  WARN: %s", log.Message)
+			t.Logf("  警告：%s", log.Message)
 		}
 	}
 }

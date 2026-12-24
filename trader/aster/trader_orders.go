@@ -64,7 +64,7 @@ const (
 func (t *AsterTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// 开仓前撤销所有挂单，防止残余订单导致仓位叠加
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel pending orders (continuing to open position): %v", err)
+		logger.Infof("  ⚠ 撤销挂单失败（继续开仓）：%v", err)
 	}
 
 	// 先设置杠杆（仓位已存在时非致命）
@@ -72,7 +72,7 @@ func (t *AsterTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 		// 错误 -2030：仓位存在时无法调整杠杆
 		// 加仓到现有仓位时属预期，继续使用当前杠杆
 		if strings.Contains(err.Error(), "-2030") {
-			logger.Infof("  ⚠ Cannot change leverage (position exists), using current leverage: %v", err)
+			logger.Infof("  ⚠ 无法更改杠杆（已有仓位），继续使用当前杠杆：%v", err)
 		} else {
 			return nil, fmt.Errorf("failed to set leverage: %w", err)
 		}
@@ -107,7 +107,7 @@ func (t *AsterTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
 	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
 
-	logger.Infof("  📏 Precision handling: price %.8f -> %s (precision=%d), quantity %.8f -> %s (precision=%d)",
+	logger.Infof("  📏 精度处理：价格 %.8f -> %s（精度=%d），数量 %.8f -> %s（精度=%d）",
 		limitPrice, priceStr, prec.PricePrecision, quantity, qtyStr, prec.QuantityPrecision)
 
 	params := map[string]any{
@@ -137,7 +137,7 @@ func (t *AsterTrader) OpenLong(symbol string, quantity float64, leverage int) (m
 func (t *AsterTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// 开仓前撤销所有挂单，防止残余订单导致仓位叠加
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel pending orders (continuing to open position): %v", err)
+		logger.Infof("  ⚠ 撤销挂单失败（继续开仓）：%v", err)
 	}
 
 	// 先设置杠杆（仓位已存在时非致命）
@@ -145,7 +145,7 @@ func (t *AsterTrader) OpenShort(symbol string, quantity float64, leverage int) (
 		// 错误 -2030：仓位存在时无法调整杠杆
 		// 加仓到现有仓位时属预期，继续使用当前杠杆
 		if strings.Contains(err.Error(), "-2030") {
-			logger.Infof("  ⚠ Cannot change leverage (position exists), using current leverage: %v", err)
+			logger.Infof("  ⚠ 无法更改杠杆（已有仓位），继续使用当前杠杆：%v", err)
 		} else {
 			return nil, fmt.Errorf("failed to set leverage: %w", err)
 		}
@@ -180,7 +180,7 @@ func (t *AsterTrader) OpenShort(symbol string, quantity float64, leverage int) (
 	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
 	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
 
-	logger.Infof("  📏 Precision handling: price %.8f -> %s (precision=%d), quantity %.8f -> %s (precision=%d)",
+	logger.Infof("  📏 精度处理：价格 %.8f -> %s（精度=%d），数量 %.8f -> %s（精度=%d）",
 		limitPrice, priceStr, prec.PricePrecision, quantity, qtyStr, prec.QuantityPrecision)
 
 	params := map[string]any{
@@ -225,7 +225,7 @@ func (t *AsterTrader) CloseLong(symbol string, quantity float64) (map[string]any
 		if quantity == 0 {
 			return nil, fmt.Errorf("no long position found for %s", symbol)
 		}
-		logger.Infof("  📊 Retrieved long position quantity: %.8f", quantity)
+		logger.Infof("  📊 获取到多头仓位数量：%.8f", quantity)
 	}
 
 	price, err := t.GetMarketPrice(symbol)
@@ -255,7 +255,7 @@ func (t *AsterTrader) CloseLong(symbol string, quantity float64) (map[string]any
 	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
 	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
 
-	logger.Infof("  📏 Precision handling: price %.8f -> %s (precision=%d), quantity %.8f -> %s (precision=%d)",
+	logger.Infof("  📏 精度处理：价格 %.8f -> %s（精度=%d），数量 %.8f -> %s（精度=%d）",
 		limitPrice, priceStr, prec.PricePrecision, quantity, qtyStr, prec.QuantityPrecision)
 
 	params := map[string]any{
@@ -278,7 +278,7 @@ func (t *AsterTrader) CloseLong(symbol string, quantity float64) (map[string]any
 		return nil, err
 	}
 
-	logger.Infof("✓ Successfully closed long position: %s quantity: %s", symbol, qtyStr)
+	logger.Infof("✓ 已成功平多：%s，数量：%s", symbol, qtyStr)
 	return executionResult(result)
 }
 
@@ -302,7 +302,7 @@ func (t *AsterTrader) CloseShort(symbol string, quantity float64) (map[string]an
 		if quantity == 0 {
 			return nil, fmt.Errorf("no short position found for %s", symbol)
 		}
-		logger.Infof("  📊 Retrieved short position quantity: %.8f", quantity)
+		logger.Infof("  📊 获取到空头仓位数量：%.8f", quantity)
 	}
 
 	price, err := t.GetMarketPrice(symbol)
@@ -332,7 +332,7 @@ func (t *AsterTrader) CloseShort(symbol string, quantity float64) (map[string]an
 	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
 	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
 
-	logger.Infof("  📏 Precision handling: price %.8f -> %s (precision=%d), quantity %.8f -> %s (precision=%d)",
+	logger.Infof("  📏 精度处理：价格 %.8f -> %s（精度=%d），数量 %.8f -> %s（精度=%d）",
 		limitPrice, priceStr, prec.PricePrecision, quantity, qtyStr, prec.QuantityPrecision)
 
 	params := map[string]any{
@@ -355,7 +355,7 @@ func (t *AsterTrader) CloseShort(symbol string, quantity float64) (map[string]an
 		return nil, err
 	}
 
-	logger.Infof("✓ Successfully closed short position: %s quantity: %s", symbol, qtyStr)
+	logger.Infof("✓ 已成功平空：%s，数量：%s", symbol, qtyStr)
 	return executionResult(result)
 }
 
@@ -474,19 +474,19 @@ func (t *AsterTrader) CancelStopLossOrders(symbol string) error {
 			if err != nil {
 				errMsg := fmt.Sprintf("order ID %d: %v", int64(orderID), err)
 				cancelErrors = append(cancelErrors, fmt.Errorf("%s", errMsg))
-				logger.Infof("  ⚠ Failed to cancel stop-loss order: %s", errMsg)
+				logger.Infof("  ⚠ 撤销止损单失败：%s", errMsg)
 				continue
 			}
 
 			canceledCount++
-			logger.Infof("  ✓ Canceled stop-loss order (order ID: %d, type: %s, direction: %s)", int64(orderID), orderType, positionSide)
+			logger.Infof("  ✓ 已撤销止损单（order ID：%d，type：%s，direction：%s）", int64(orderID), orderType, positionSide)
 		}
 	}
 
 	if canceledCount == 0 && len(cancelErrors) == 0 {
-		logger.Infof("  ℹ %s no stop-loss orders to cancel", symbol)
+		logger.Infof("  ℹ %s 没有需要撤销的止损单", symbol)
 	} else if canceledCount > 0 {
-		logger.Infof("  ✓ Canceled %d stop-loss order(s) for %s", canceledCount, symbol)
+		logger.Infof("  ✓ 已撤销 %d 个止损订单（标的：%s）", canceledCount, symbol)
 	}
 
 	// 如果所有撤销均失败则返回错误
@@ -533,19 +533,19 @@ func (t *AsterTrader) CancelTakeProfitOrders(symbol string) error {
 			if err != nil {
 				errMsg := fmt.Sprintf("order ID %d: %v", int64(orderID), err)
 				cancelErrors = append(cancelErrors, fmt.Errorf("%s", errMsg))
-				logger.Infof("  ⚠ Failed to cancel take-profit order: %s", errMsg)
+				logger.Infof("  ⚠ 撤销止盈单失败：%s", errMsg)
 				continue
 			}
 
 			canceledCount++
-			logger.Infof("  ✓ Canceled take-profit order (order ID: %d, type: %s, direction: %s)", int64(orderID), orderType, positionSide)
+			logger.Infof("  ✓ 已撤销止盈单（order ID：%d，type：%s，direction：%s）", int64(orderID), orderType, positionSide)
 		}
 	}
 
 	if canceledCount == 0 && len(cancelErrors) == 0 {
-		logger.Infof("  ℹ %s no take-profit orders to cancel", symbol)
+		logger.Infof("  ℹ %s 没有需要撤销的止盈单", symbol)
 	} else if canceledCount > 0 {
-		logger.Infof("  ✓ Canceled %d take-profit order(s) for %s", canceledCount, symbol)
+		logger.Infof("  ✓ 已撤销 %d 个止盈订单（标的：%s）", canceledCount, symbol)
 	}
 
 	// 如果所有撤销均失败则返回错误
@@ -602,20 +602,20 @@ func (t *AsterTrader) CancelStopOrders(symbol string) error {
 
 			_, err := t.request("DELETE", "/fapi/v3/order", cancelParams)
 			if err != nil {
-				logger.Infof("  ⚠ Failed to cancel order %d: %v", int64(orderID), err)
+				logger.Infof("  ⚠ 撤销订单 %d 失败：%v", int64(orderID), err)
 				continue
 			}
 
 			canceledCount++
-			logger.Infof("  ✓ Canceled take-profit/stop-loss order for %s (order ID: %d, type: %s)",
+			logger.Infof("  ✓ 已撤销 %s 的止盈/止损单（order ID：%d，type：%s）",
 				symbol, int64(orderID), orderType)
 		}
 	}
 
 	if canceledCount == 0 {
-		logger.Infof("  ℹ %s no take-profit/stop-loss orders to cancel", symbol)
+		logger.Infof("  ℹ %s 没有需要撤销的止盈/止损单", symbol)
 	} else {
-		logger.Infof("  ✓ Canceled %d take-profit/stop-loss order(s) for %s", canceledCount, symbol)
+		logger.Infof("  ✓ 已撤销 %d 个止盈/止损订单（标的：%s）", canceledCount, symbol)
 	}
 
 	return nil
@@ -725,7 +725,7 @@ func (t *AsterTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 		})
 	}
 
-	logger.Infof("✓ ASTER GetOpenOrders: found %d open orders for %s", len(result), symbol)
+	logger.Infof("✓ ASTER GetOpenOrders：找到 %d 个 %s 的挂单", len(result), symbol)
 	return result, nil
 }
 

@@ -53,7 +53,7 @@ func (t *BitgetTrader) GetBalance() (map[string]any, error) {
 			if unrealizedPnL, err = types.ParseFloatField("unrealizedPL", acc.UnrealizedPL); err != nil {
 				return nil, err
 			}
-			logger.Infof("✓ [Bitget] Balance: equity=%.2f, available=%.2f", totalEquity, availableBalance)
+			logger.Infof("✓ [Bitget] 余额：equity=%.2f，available=%.2f", totalEquity, availableBalance)
 			break
 		}
 	}
@@ -96,13 +96,13 @@ func (t *BitgetTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 			return nil
 		}
 		if strings.Contains(err.Error(), "position") {
-			logger.Infof("  ⚠️ %s has positions, cannot change margin mode", symbol)
+			logger.Infof("  ⚠️ %s 存在仓位，无法更改保证金模式", symbol)
 			return nil
 		}
 		return err
 	}
 
-	logger.Infof("  ✓ %s margin mode set to %s", symbol, marginMode)
+	logger.Infof("  ✓ %s 的保证金模式已设置为 %s", symbol, marginMode)
 	return nil
 }
 
@@ -122,11 +122,11 @@ func (t *BitgetTrader) SetLeverage(symbol string, leverage int) error {
 		if strings.Contains(err.Error(), "same") {
 			return nil
 		}
-		logger.Infof("  ⚠️ Failed to set %s leverage: %v", symbol, err)
+		logger.Infof("  ⚠️ 设置 %s 杠杆失败：%v", symbol, err)
 		return err
 	}
 
-	logger.Infof("  ✓ %s leverage set to %dx", symbol, leverage)
+	logger.Infof("  ✓ %s 的杠杆已设为 %dx", symbol, leverage)
 	return nil
 }
 

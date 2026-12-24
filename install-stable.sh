@@ -20,17 +20,17 @@ GITHUB_RAW="https://raw.githubusercontent.com/NoFxAiOS/nofx/release/stable"
 
 echo -e "${BLUE}"
 echo "╔════════════════════════════════════════════════════════════╗"
-echo "║                 NOFX Stable Release                        ║"
+echo "║                    NOFX 稳定版                            ║"
 echo "╚════════════════════════════════════════════════════════════╝"
 echo -e "${NC}"
 
 check_docker() {
     if ! command -v docker &> /dev/null; then
-        echo -e "${RED}Error: Docker is not installed.${NC}"
+        echo -e "${RED}错误：未安装 Docker。${NC}"
         exit 1
     fi
     if ! docker info &> /dev/null; then
-        echo -e "${RED}Error: Docker daemon is not running.${NC}"
+        echo -e "${RED}错误：Docker 守护进程未运行。${NC}"
         exit 1
     fi
     if docker compose version &> /dev/null; then
@@ -38,26 +38,26 @@ check_docker() {
     elif command -v docker-compose &> /dev/null; then
         COMPOSE_CMD="docker-compose"
     else
-        echo -e "${RED}Error: Docker Compose is not available.${NC}"
+        echo -e "${RED}错误：Docker Compose 不可用。${NC}"
         exit 1
     fi
-    echo -e "${GREEN}✓ Docker ready${NC}"
+    echo -e "${GREEN}✓ Docker 已就绪${NC}"
 }
 
 setup_directory() {
     mkdir -p "$INSTALL_DIR"
     cd "$INSTALL_DIR"
-    echo -e "${GREEN}✓ Directory: $INSTALL_DIR${NC}"
+    echo -e "${GREEN}✓ 目录：$INSTALL_DIR${NC}"
 }
 
 download_files() {
     curl -fsSL "$GITHUB_RAW/$COMPOSE_FILE" -o docker-compose.yml
-    echo -e "${GREEN}✓ Config downloaded${NC}"
+    echo -e "${GREEN}✓ 配置已下载${NC}"
 }
 
 generate_env() {
     if [ -f ".env" ]; then
-        echo -e "${GREEN}✓ .env exists${NC}"
+        echo -e "${GREEN}✓ .env 已存在${NC}"
         return
     fi
     JWT_SECRET=$(openssl rand -base64 32)
@@ -71,13 +71,13 @@ JWT_SECRET=${JWT_SECRET}
 DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY}
 RSA_PRIVATE_KEY=${RSA_PRIVATE_KEY}
 EOF
-    echo -e "${GREEN}✓ Keys generated${NC}"
+    echo -e "${GREEN}✓ 密钥已生成${NC}"
 }
 
 start_services() {
     $COMPOSE_CMD pull
     $COMPOSE_CMD up -d
-    echo -e "${GREEN}✓ Services started${NC}"
+    echo -e "${GREEN}✓ 服务已启动${NC}"
 }
 
 get_server_ip() {
@@ -88,9 +88,9 @@ get_server_ip() {
 print_success() {
     local IP=$(get_server_ip)
     echo ""
-    echo -e "${GREEN}Installation Complete!${NC}"
-    echo -e "  Web: http://${IP}:3000"
-    echo -e "  API: http://${IP}:8080"
+    echo -e "${GREEN}安装完成！${NC}"
+    echo -e "  Web：http://${IP}:3000"
+    echo -e "  API：http://${IP}:8080"
     echo ""
 }
 

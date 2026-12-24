@@ -42,7 +42,7 @@ func BlacklistToken(token string, exp time.Time) {
 			}
 		}
 		if len(tokenBlacklist.items) > maxBlacklistEntries {
-			log.Printf("auth: token blacklist size (%d) exceeds limit (%d) after sweep; consider reducing JWT TTL or using a shared persistent store",
+			log.Printf("auth：清理后令牌黑名单大小（%d）仍超过上限（%d）；请考虑缩短 JWT TTL 或使用共享持久化存储",
 				len(tokenBlacklist.items), maxBlacklistEntries)
 		}
 	}

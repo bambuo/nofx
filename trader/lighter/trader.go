@@ -107,7 +107,7 @@ func NewLighterTraderV2(walletAddr, apiKeyPrivateKeyHex string, apiKeyIndex int,
 
 	// 转换为校验和地址（Lighter API 区分大小写）
 	walletAddr = ToChecksumAddress(walletAddr)
-	logger.Infof("Using checksum address: %s", walletAddr)
+	logger.Infof("使用校验和地址：%s", walletAddr)
 
 	// 2. 校验 API Key
 	if apiKeyPrivateKeyHex == "" {
@@ -164,16 +164,16 @@ func NewLighterTraderV2(walletAddr, apiKeyPrivateKeyHex string, apiKeyIndex int,
 	// 7. 验证 API Key 正确
 	if err := trader.checkClient(); err != nil {
 		trader.apiKeyValid = false
-		logger.Warnf("⚠️  API Key verification FAILED: %v", err)
-		logger.Warnf("⚠️  ❌ The API key stored in NOFX does NOT match the API key registered on Lighter.")
-		logger.Warnf("⚠️  ❌ ALL trading operations (open/close positions, cancel orders) WILL FAIL with 'invalid signature' error.")
-		logger.Warnf("⚠️  🔧 To fix: Update your Lighter API key in NOFX Exchange settings with the correct key from app.lighter.xyz")
+		logger.Warnf("⚠️  API Key 验证失败：%v", err)
+		logger.Warnf("⚠️  ❌ NOFX 中保存的 API 密钥与 Lighter 上注册的 API 密钥不匹配。")
+		logger.Warnf("⚠️  ❌ 所有交易操作（开仓/平仓、撤单）都会因 'invalid signature' 错误而失败。")
+		logger.Warnf("⚠️  🔧 修复方法：在 NOFX 交易所设置中更新 Lighter API 密钥，填入 app.lighter.xyz 中的正确密钥")
 		// 此处不失败，允许交易员继续执行读取操作（余额、仓位）
 	} else {
 		trader.apiKeyValid = true
 	}
 
-	logger.Infof("✓ LIGHTER trader initialized (account=%d, apiKey=%d, testnet=%v, apiKeyValid=%v)",
+	logger.Infof("✓ LIGHTER 交易员已初始化（account=%d，apiKey=%d，testnet=%v，apiKeyValid=%v）",
 		trader.accountIndex, trader.apiKeyIndex, testnet, trader.apiKeyValid)
 
 	return trader, nil
@@ -191,7 +191,7 @@ func (t *LighterTraderV2) initializeAccount() error {
 	t.accountIndex = accountInfo.AccountIndex
 	t.accountMutex.Unlock()
 
-	logger.Infof("✓ Account index: %d", t.accountIndex)
+	logger.Infof("✓ 账户索引：%d", t.accountIndex)
 	return nil
 }
 
@@ -217,7 +217,7 @@ func (t *LighterTraderV2) getAccountByL1Address() (*AccountInfo, error) {
 	}
 
 	// 记录原始响应以供调试
-	logger.Debugf("LIGHTER account API response: %s", string(body))
+	logger.Debugf("LIGHTER 账户 API 响应：%s", string(body))
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("failed to get account (status %d): %s", resp.StatusCode, string(body))
@@ -244,9 +244,9 @@ func (t *LighterTraderV2) getAccountByL1Address() (*AccountInfo, error) {
 	}
 
 	// 记录账户摘要
-	logger.Infof("Found %d account(s) (main: %d, sub: %d)", len(allAccounts), len(accountResp.Accounts), len(accountResp.SubAccounts))
+	logger.Infof("找到 %d 个账户（主账户：%d，子账户：%d）", len(allAccounts), len(accountResp.Accounts), len(accountResp.SubAccounts))
 	for i, acc := range allAccounts {
-		logger.Debugf("  Account[%d]: index=%d, collateral=%s", i, acc.AccountIndex, acc.Collateral)
+		logger.Debugf("  Account[%d]：索引=%d，抵押金=%s", i, acc.AccountIndex, acc.Collateral)
 	}
 
 	account := &allAccounts[0]
@@ -333,7 +333,7 @@ func (t *LighterTraderV2) checkClient() error {
 		return fmt.Errorf("API Key mismatch: local=%s, server=%s", localPubKey, serverPubKey)
 	}
 
-	logger.Infof("✓ API Key verification passed")
+	logger.Infof("✓ API Key 验证通过")
 	return nil
 }
 
@@ -368,7 +368,7 @@ func (t *LighterTraderV2) refreshAuthToken() error {
 	t.tokenExpiry = deadline
 	t.accountMutex.Unlock()
 
-	logger.Infof("✓ Auth token generated (valid until: %s)", deadline.Format(time.RFC3339))
+	logger.Infof("✓ 认证令牌已生成（有效期至：%s）", deadline.Format(time.RFC3339))
 	return nil
 }
 
@@ -379,7 +379,7 @@ func (t *LighterTraderV2) ensureAuthToken() error {
 	t.accountMutex.RUnlock()
 
 	if expired {
-		logger.Info("🔄 Auth token about to expire, refreshing...")
+		logger.Info("🔄 认证令牌即将过期，正在刷新...")
 		return t.refreshAuthToken()
 	}
 
@@ -393,7 +393,7 @@ func (t *LighterTraderV2) GetExchangeType() string {
 
 // Cleanup 清理资源
 func (t *LighterTraderV2) Cleanup() error {
-	logger.Info("⏹  LIGHTER trader cleanup completed")
+	logger.Info("⏹  LIGHTER 交易员清理完成")
 	return nil
 }
 
@@ -471,7 +471,7 @@ func (t *LighterTraderV2) GetTrades(startTime time.Time, limit int) ([]tradertyp
 	endpoint := fmt.Sprintf("%s/api/v1/trades?account_index=%d&sort_by=timestamp&sort_dir=desc&limit=%d&auth=%s",
 		t.baseURL, t.accountIndex, limit, encodedAuth)
 
-	logger.Infof("🔍 Calling Lighter GetTrades API: %s", endpoint[:min(len(endpoint), 150)]+"...")
+	logger.Infof("🔍 正在调用 Lighter GetTrades API：%s", endpoint[:min(len(endpoint), 150)]+"...")
 
 	req, err := http.NewRequest("GET", endpoint, nil)
 	if err != nil {
@@ -490,26 +490,26 @@ func (t *LighterTraderV2) GetTrades(startTime time.Time, limit int) ([]tradertyp
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		logger.Infof("⚠️  Lighter trades API returned %d: %s", resp.StatusCode, string(body))
+		logger.Infof("⚠️  Lighter 交易 API 返回 %d：%s", resp.StatusCode, string(body))
 		return []tradertypes.TradeRecord{}, nil
 	}
 
 	// 调试：记录原始响应
-	logger.Debugf("Lighter trades API response: %s", string(body))
+	logger.Debugf("Lighter 交易 API 响应：%s", string(body))
 
 	var response LighterTradeResponse
 	if err := json.Unmarshal(body, &response); err != nil {
-		logger.Infof("⚠️  Failed to parse trades response as object: %v", err)
+		logger.Infof("⚠️  无法将交易响应解析为对象：%v", err)
 		var trades []LighterTrade
 		if err := json.Unmarshal(body, &trades); err != nil {
-			logger.Infof("⚠️  Failed to parse trades response as array: %v", err)
+			logger.Infof("⚠️  无法将交易响应解析为数组：%v", err)
 			return []tradertypes.TradeRecord{}, nil
 		}
 		response.Trades = trades
 	}
 
 	if response.Code != 200 && response.Code != 0 {
-		logger.Infof("⚠️  Trades API returned non-success code: %d", response.Code)
+		logger.Infof("⚠️  交易 API 返回非成功状态码：%d", response.Code)
 		return []tradertypes.TradeRecord{}, nil
 	}
 
@@ -517,7 +517,7 @@ func (t *LighterTraderV2) GetTrades(startTime time.Time, limit int) ([]tradertyp
 	marketMap := make(map[int]string)
 	markets, err := t.fetchMarketList()
 	if err != nil {
-		logger.Infof("⚠️  Failed to fetch market list: %v, using fallback", err)
+		logger.Infof("⚠️  获取市场列表失败：%v，使用回退映射", err)
 		// 回退市场 ID（常见项）
 		marketMap[0] = "BTC"
 		marketMap[1] = "ETH"
@@ -644,7 +644,7 @@ func (t *LighterTraderV2) GetTrades(startTime time.Time, limit int) ([]tradertyp
 			}
 			result = append(result, openTrade)
 
-			logger.Infof("  🔄 Flip: %s %.4f → %s %.4f", closeSide, closeQty, openSide, openQty)
+			logger.Infof("  🔄 方向翻转：%s %.4f → %s %.4f", closeSide, closeQty, openSide, openQty)
 			continue
 		}
 

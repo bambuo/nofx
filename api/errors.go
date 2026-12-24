@@ -32,7 +32,7 @@ func writeAPIError(c *gin.Context, statusCode int, publicMsg, errorKey string, e
 func SafeError(c *gin.Context, statusCode int, publicMsg string, internalErr error) {
 	// 在内部记录实际错误
 	if internalErr != nil {
-		logger.Errorf("[API Error] %s: %v", publicMsg, internalErr)
+		logger.Errorf("[API 错误] %s：%v", publicMsg, internalErr)
 	}
 
 	writeAPIError(c, statusCode, publicMsg, "", nil)
@@ -40,7 +40,7 @@ func SafeError(c *gin.Context, statusCode int, publicMsg string, internalErr err
 
 func SafeErrorWithDetails(c *gin.Context, statusCode int, publicMsg, errorKey string, errorParams map[string]string, internalErr error) {
 	if internalErr != nil {
-		logger.Errorf("[API Error] %s: %v", publicMsg, internalErr)
+		logger.Errorf("[API 错误] %s：%v", publicMsg, internalErr)
 	}
 
 	writeAPIError(c, statusCode, publicMsg, errorKey, errorParams)
@@ -48,7 +48,7 @@ func SafeErrorWithDetails(c *gin.Context, statusCode int, publicMsg, errorKey st
 
 // SafeInternalError 记录内部错误并返回通用消息
 func SafeInternalError(c *gin.Context, operation string, err error) {
-	logger.Errorf("[Internal Error] %s: %v", operation, err)
+	logger.Errorf("[内部错误] %s：%v", operation, err)
 	writeAPIError(c, http.StatusInternalServerError, operation+" failed", "", nil)
 }
 

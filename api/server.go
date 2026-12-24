@@ -59,10 +59,10 @@ func NewServer(traderManager *manager.TraderManager, st *store.Store, cryptoServ
 	}
 	assistantService, err := assistantpkg.NewService(st, traderManager)
 	if err != nil {
-		logger.Errorf("[Assistant] failed to initialize ADK runtime: %v", err)
+		logger.Errorf("[Assistant] 初始化 ADK 运行时失败：%v", err)
 	} else {
 		s.assistant = assistantService
-		logger.Info("🤖 NOFXi assistant initialized (Google ADK Go v2)")
+		logger.Info("🤖 NOFXi 助手已初始化（Google ADK Go v2）")
 	}
 
 	// 设置路由
@@ -98,10 +98,10 @@ func corsMiddleware() gin.HandlerFunc {
 			} {
 				allowlist[o] = struct{}{}
 			}
-			logger.Warnf("[CORS] CORS_ALLOWED_ORIGINS not set; defaulting to localhost dev origins only. Set this env var for production.")
+			logger.Warnf("[CORS] 未设置 CORS_ALLOWED_ORIGINS；仅默认允许 localhost 开发来源。生产环境请设置此环境变量。")
 		}
 		if allowAny {
-			logger.Warnf("[CORS] CORS_ALLOWED_ORIGINS=* is INSECURE in production; restrict to your deployment origin(s).")
+			logger.Warnf("[CORS] 在生产环境中 CORS_ALLOWED_ORIGINS=* 不安全；请限制为实际部署来源。")
 		}
 	}
 	return func(c *gin.Context) {
@@ -604,7 +604,7 @@ func (s *Server) getTraderFromQuery(c *gin.Context) (*manager.TraderManager, str
 
 	// 确保用户的交易员已加载到内存。
 	if err := s.traderManager.LoadUserTradersFromStore(s.store, userID); err != nil {
-		logger.Infof("⚠️ Failed to load traders for user %s: %v", userID, err)
+		logger.Infof("⚠️ 加载用户 %s 的交易员失败：%v", userID, err)
 	}
 
 	// 严格从调用方自己的交易员列表中解析。
@@ -660,7 +660,7 @@ func (s *Server) authMiddleware() gin.HandlerFunc {
 		// 校验 JWT 令牌
 		claims, err := auth.ValidateJWT(tokenString)
 		if err != nil {
-			logger.Errorf("[Auth] Invalid token: %v", err)
+			logger.Errorf("[Auth] 无效令牌：%v", err)
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired token"})
 			c.Abort()
 			return
@@ -676,30 +676,30 @@ func (s *Server) authMiddleware() gin.HandlerFunc {
 // Start 启动服务器
 func (s *Server) Start() error {
 	addr := fmt.Sprintf(":%d", s.port)
-	logger.Infof("🌐 API server starting at http://localhost%s", addr)
-	logger.Infof("📊 API Documentation:")
-	logger.Infof("  • GET  /api/health           - Health check")
-	logger.Infof("  • GET  /api/traders          - Public AI trader leaderboard top 50 (no auth required)")
-	logger.Infof("  • GET  /api/competition      - Public competition data (no auth required)")
-	logger.Infof("  • GET  /api/top-traders      - Top 5 trader data (no auth required, for performance comparison)")
-	logger.Infof("  • GET  /api/equity-history?trader_id=xxx - Public return rate historical data (no auth required, for competition)")
-	logger.Infof("  • GET  /api/equity-history-batch?trader_ids=a,b,c - Batch get historical data (no auth required, performance comparison optimization)")
-	logger.Infof("  • GET  /api/traders/:id/public-config - Public trader config (no auth required, no sensitive info)")
-	logger.Infof("  • POST /api/traders          - Create new AI trader")
-	logger.Infof("  • DELETE /api/traders/:id    - Delete AI trader")
-	logger.Infof("  • POST /api/traders/:id/start - Start AI trader")
-	logger.Infof("  • POST /api/traders/:id/stop  - Stop AI trader")
-	logger.Infof("  • GET  /api/models           - Get AI model config")
-	logger.Infof("  • PUT  /api/models           - Update AI model config")
-	logger.Infof("  • GET  /api/exchanges        - Get exchange config")
-	logger.Infof("  • PUT  /api/exchanges        - Update exchange config")
-	logger.Infof("  • GET  /api/status?trader_id=xxx     - Specified trader's system status")
-	logger.Infof("  • GET  /api/account?trader_id=xxx    - Specified trader's account info")
-	logger.Infof("  • GET  /api/positions?trader_id=xxx  - Specified trader's position list")
-	logger.Infof("  • GET  /api/decisions?trader_id=xxx  - Specified trader's decision log")
-	logger.Infof("  • GET  /api/decisions/latest?trader_id=xxx - Specified trader's latest decisions")
-	logger.Infof("  • GET  /api/statistics?trader_id=xxx - Specified trader's statistics")
-	logger.Infof("  • GET  /api/performance?trader_id=xxx - Specified trader's AI learning performance analysis")
+	logger.Infof("🌐 API 服务器正在启动：http://localhost%s", addr)
+	logger.Infof("📊 API 文档：")
+	logger.Infof("  • GET  /api/health           - 健康检查")
+	logger.Infof("  • GET  /api/traders          - 公开 AI 交易员排行榜前 50 名（无需认证）")
+	logger.Infof("  • GET  /api/competition      - 公开竞赛数据（无需认证）")
+	logger.Infof("  • GET  /api/top-traders      - 前 5 名交易员数据（无需认证，用于表现对比）")
+	logger.Infof("  • GET  /api/equity-history?trader_id=xxx - 公开收益率历史数据（无需认证，用于竞赛）")
+	logger.Infof("  • GET  /api/equity-history-batch?trader_ids=a,b,c - 批量获取历史数据（无需认证，用于优化表现对比）")
+	logger.Infof("  • GET  /api/traders/:id/public-config - 公开交易员配置（无需认证，不含敏感信息）")
+	logger.Infof("  • POST /api/traders          - 创建新的 AI 交易员")
+	logger.Infof("  • DELETE /api/traders/:id    - 删除 AI 交易员")
+	logger.Infof("  • POST /api/traders/:id/start - 启动 AI 交易员")
+	logger.Infof("  • POST /api/traders/:id/stop  - 停止 AI 交易员")
+	logger.Infof("  • GET  /api/models           - 获取 AI 模型配置")
+	logger.Infof("  • PUT  /api/models           - 更新 AI 模型配置")
+	logger.Infof("  • GET  /api/exchanges        - 获取交易所配置")
+	logger.Infof("  • PUT  /api/exchanges        - 更新交易所配置")
+	logger.Infof("  • GET  /api/status?trader_id=xxx     - 指定交易员的系统状态")
+	logger.Infof("  • GET  /api/account?trader_id=xxx    - 指定交易员的账户信息")
+	logger.Infof("  • GET  /api/positions?trader_id=xxx  - 指定交易员的仓位列表")
+	logger.Infof("  • GET  /api/decisions?trader_id=xxx  - 指定交易员的决策日志")
+	logger.Infof("  • GET  /api/decisions/latest?trader_id=xxx - 指定交易员的最新决策")
+	logger.Infof("  • GET  /api/statistics?trader_id=xxx - 指定交易员的统计信息")
+	logger.Infof("  • GET  /api/performance?trader_id=xxx - 指定交易员的 AI 学习表现分析")
 	logger.Info()
 
 	s.httpServer = &http.Server{

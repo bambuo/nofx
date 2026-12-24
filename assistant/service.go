@@ -356,7 +356,7 @@ func (s *Service) executeStopTrader(ctx context.Context, userID, traderID string
 	if err := s.store.Trader().UpdateStatus(userID, traderID, false); err != nil {
 		return fmt.Errorf("trader stopped in memory but status persistence failed: %w", err)
 	}
-	logger.Infof("[Assistant] confirmed stop for trader %s by user %s", traderID, userID)
+	logger.Infof("[Assistant] 已确认停止交易员 %s（确认用户：%s）", traderID, userID)
 	return nil
 }
 

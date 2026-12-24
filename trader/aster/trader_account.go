@@ -57,13 +57,13 @@ func (t *AsterTrader) GetBalance() (map[string]any, error) {
 	}
 
 	if !foundUSDT {
-		logger.Infof("⚠️  USDT asset record not found!")
+		logger.Infof("⚠️  未找到 USDT 资产记录！")
 	}
 
 	// 获取仓位以计算已用保证金和真实未实现 PnL
 	positions, err := t.GetPositions()
 	if err != nil {
-		logger.Infof("⚠️  Failed to get position information: %v", err)
+		logger.Infof("⚠️  获取仓位信息失败：%v", err)
 		// 回退：无法获取仓位时使用简单计算
 		return map[string]any{
 			"totalWalletBalance":    crossWalletBalance,
@@ -222,13 +222,13 @@ func (t *AsterTrader) GetTrades(startTime time.Time, limit int) ([]types.TradeRe
 	// 使用现有带签名的请求方法
 	body, err := t.request("GET", "/fapi/v3/userTrades", params)
 	if err != nil {
-		logger.Infof("⚠️  Aster userTrades API error: %v", err)
+		logger.Infof("⚠️  Aster userTrades API 出错：%v", err)
 		return []types.TradeRecord{}, nil
 	}
 
 	var asterTrades []AsterTradeRecord
 	if err := json.Unmarshal(body, &asterTrades); err != nil {
-		logger.Infof("⚠️  Failed to parse Aster trades response: %v", err)
+		logger.Infof("⚠️  解析 Aster 交易响应失败：%v", err)
 		return []types.TradeRecord{}, nil
 	}
 

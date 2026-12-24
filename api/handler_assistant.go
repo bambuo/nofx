@@ -37,7 +37,7 @@ func (s *Server) handleAssistantSessions(c *gin.Context) {
 	}
 	sessions, err := svc.ListSessions(c.Request.Context(), c.GetString("user_id"))
 	if err != nil {
-		logger.Errorf("[Assistant] list sessions failed: %v", err)
+		logger.Errorf("[Assistant] 列出会话失败：%v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load conversations"})
 		return
 	}
@@ -55,7 +55,7 @@ func (s *Server) handleAssistantSessionMessages(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Conversation not found"})
 			return
 		}
-		logger.Errorf("[Assistant] load session failed: %v", err)
+		logger.Errorf("[Assistant] 加载会话失败：%v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load conversation"})
 		return
 	}
@@ -73,7 +73,7 @@ func (s *Server) handleAssistantSessionDelete(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Conversation not found"})
 			return
 		}
-		logger.Errorf("[Assistant] delete session failed: %v", err)
+		logger.Errorf("[Assistant] 删除会话失败：%v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete conversation"})
 		return
 	}
@@ -91,7 +91,7 @@ func (s *Server) handleAssistantSessionActions(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Conversation not found"})
 			return
 		}
-		logger.Errorf("[Assistant] verify session for actions failed: %v", err)
+		logger.Errorf("[Assistant] 验证操作的会话失败：%v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load actions"})
 		return
 	}
@@ -121,7 +121,7 @@ func (s *Server) handleAssistantChat(c *gin.Context) {
 	if err != nil {
 		c.JSON(assistantErrorStatus(err), gin.H{"error": assistantPublicError(err)})
 		if status := assistantErrorStatus(err); status >= 500 {
-			logger.Errorf("[Assistant] chat failed: %v", err)
+			logger.Errorf("[Assistant] 对话失败：%v", err)
 		}
 		return
 	}
@@ -150,7 +150,7 @@ func (s *Server) handleAssistantActionConfirm(c *gin.Context) {
 	if err != nil {
 		status := assistantErrorStatus(err)
 		if status >= 500 {
-			logger.Errorf("[Assistant] confirm action failed: %v", err)
+			logger.Errorf("[Assistant] 确认操作失败：%v", err)
 		}
 		c.JSON(status, gin.H{"error": assistantPublicError(err)})
 		return

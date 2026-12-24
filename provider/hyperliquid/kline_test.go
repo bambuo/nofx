@@ -16,23 +16,23 @@ func TestGetCandles_BTC(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Log("=== BTC daily data (Hyperliquid) ===")
+	t.Log("=== BTC 日线数据（Hyperliquid） ===")
 	for i, c := range candles {
 		openTime := time.UnixMilli(c.OpenTime).Format("2006-01-02 15:04:05")
-		t.Logf("\n[%d] Time: %s", i, openTime)
-		t.Logf("    Symbol:     %s", c.Symbol)
-		t.Logf("    Interval:   %s", c.Interval)
-		t.Logf("    Open:       %s", c.Open)
-		t.Logf("    High:       %s", c.High)
-		t.Logf("    Low:        %s", c.Low)
-		t.Logf("    Close:      %s", c.Close)
-		t.Logf("    Volume:     %s", c.Volume)
-		t.Logf("    TradeCount: %d", c.TradeCount)
+		t.Logf("\n[%d] 时间：%s", i, openTime)
+		t.Logf("    标的：     %s", c.Symbol)
+		t.Logf("    周期：     %s", c.Interval)
+		t.Logf("    开盘：     %s", c.Open)
+		t.Logf("    最高：     %s", c.High)
+		t.Logf("    最低：     %s", c.Low)
+		t.Logf("    收盘：     %s", c.Close)
+		t.Logf("    成交量：   %s", c.Volume)
+		t.Logf("    成交笔数：%d", c.TradeCount)
 	}
 
 	// 输出原始 JSON
 	res, _ := json.MarshalIndent(candles, "", "  ")
-	fmt.Printf("\nRaw JSON:\n%s\n", res)
+	fmt.Printf("\n原始 JSON：\n%s\n", res)
 }
 
 func TestGetCandles_TSLA(t *testing.T) {
@@ -44,23 +44,23 @@ func TestGetCandles_TSLA(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Log("=== TSLA daily data (Hyperliquid xyz dex) ===")
+	t.Log("=== TSLA 日线数据（Hyperliquid xyz dex） ===")
 	for i, c := range candles {
 		openTime := time.UnixMilli(c.OpenTime).Format("2006-01-02 15:04:05")
-		t.Logf("\n[%d] Time: %s", i, openTime)
-		t.Logf("    Symbol:     %s", c.Symbol)
-		t.Logf("    Interval:   %s", c.Interval)
-		t.Logf("    Open:       %s", c.Open)
-		t.Logf("    High:       %s", c.High)
-		t.Logf("    Low:        %s", c.Low)
-		t.Logf("    Close:      %s", c.Close)
-		t.Logf("    Volume:     %s", c.Volume)
-		t.Logf("    TradeCount: %d", c.TradeCount)
+		t.Logf("\n[%d] 时间：%s", i, openTime)
+		t.Logf("    标的：     %s", c.Symbol)
+		t.Logf("    周期：     %s", c.Interval)
+		t.Logf("    开盘：     %s", c.Open)
+		t.Logf("    最高：     %s", c.High)
+		t.Logf("    最低：     %s", c.Low)
+		t.Logf("    收盘：     %s", c.Close)
+		t.Logf("    成交量：   %s", c.Volume)
+		t.Logf("    成交笔数：%d", c.TradeCount)
 	}
 
 	// 输出原始 JSON
 	res, _ := json.MarshalIndent(candles, "", "  ")
-	fmt.Printf("\nRaw JSON:\n%s\n", res)
+	fmt.Printf("\n原始 JSON：\n%s\n", res)
 }
 
 func TestGetCandles_StockPerps(t *testing.T) {
@@ -70,7 +70,7 @@ func TestGetCandles_StockPerps(t *testing.T) {
 	symbols := []string{"TSLA", "NVDA", "AAPL", "MSFT"}
 
 	for _, symbol := range symbols {
-		t.Logf("\n=== %s daily data ===", symbol)
+		t.Logf("\n=== %s 日线数据 ===", symbol)
 		candles, err := client.GetCandles(context.TODO(), symbol, "1d", 3)
 		if err != nil {
 			t.Errorf("%s fetch failed: %v", symbol, err)
@@ -78,13 +78,13 @@ func TestGetCandles_StockPerps(t *testing.T) {
 		}
 
 		if len(candles) == 0 {
-			t.Logf("%s: no data", symbol)
+			t.Logf("%s：无数据", symbol)
 			continue
 		}
 
 		latest := candles[len(candles)-1]
 		openTime := time.UnixMilli(latest.OpenTime).Format("2006-01-02")
-		t.Logf("%s latest: %s Open=%s High=%s Low=%s Close=%s Vol=%s",
+		t.Logf("%s 最新：%s 开盘=%s 最高=%s 最低=%s 收盘=%s 成交量=%s",
 			symbol, openTime, latest.Open, latest.High, latest.Low, latest.Close, latest.Volume)
 	}
 }
@@ -97,7 +97,7 @@ func TestGetAllMids(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Log("=== Crypto asset mid prices (default dex) ===")
+	t.Log("=== 加密资产中间价（默认 dex） ===")
 
 	// 展示部分主流加密资产
 	cryptoAssets := []string{"BTC", "ETH", "SOL", "DOGE", "XRP"}
@@ -105,11 +105,11 @@ func TestGetAllMids(t *testing.T) {
 		if mid, ok := mids[asset]; ok {
 			t.Logf("%s: %s", asset, mid)
 		} else {
-			t.Logf("%s: not found", asset)
+			t.Logf("%s：未找到", asset)
 		}
 	}
 
-	t.Logf("\nTotal %d crypto trading pairs", len(mids))
+	t.Logf("\n加密交易对总数：%d", len(mids))
 }
 
 func TestGetAllMidsXYZ(t *testing.T) {
@@ -120,14 +120,14 @@ func TestGetAllMidsXYZ(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Log("=== xyz dex asset mid prices (stocks, forex, commodities) ===")
+	t.Log("=== xyz dex 资产中间价（股票、外汇、大宗商品） ===")
 
 	// 展示所有 xyz dex 资产
 	for symbol, mid := range mids {
 		t.Logf("%s: %s", symbol, mid)
 	}
 
-	t.Logf("\nTotal %d xyz dex trading pairs", len(mids))
+	t.Logf("\nxyz dex 交易对总数：%d", len(mids))
 }
 
 func TestGetMeta(t *testing.T) {
@@ -138,14 +138,14 @@ func TestGetMeta(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Log("=== Asset metadata ===")
-	t.Logf("Total %d assets", len(meta.Universe))
+	t.Log("=== 资产元数据 ===")
+	t.Logf("资产总数：%d", len(meta.Universe))
 
 	// 展示股票永续合约
-	t.Log("\nStock perpetual contracts:")
+	t.Log("\n股票永续合约：")
 	for _, asset := range meta.Universe {
 		if IsStockPerp(asset.Name) {
-			t.Logf("  %s: szDecimals=%d, maxLeverage=%d", asset.Name, asset.SzDecimals, asset.MaxLeverage)
+			t.Logf("  %s：szDecimals=%d，maxLeverage=%d", asset.Name, asset.SzDecimals, asset.MaxLeverage)
 		}
 	}
 }

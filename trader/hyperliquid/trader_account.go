@@ -18,18 +18,18 @@ import (
 
 // GetBalance 获取账户余额
 func (t *HyperliquidTrader) GetBalance() (map[string]any, error) {
-	logger.Infof("🔄 Calling Hyperliquid API to get account balance...")
+	logger.Infof("🔄 正在调用 Hyperliquid API 获取账户余额...")
 
 	// 步骤 1：查询现货账户余额
 	spotState, err := t.exchange.Info().SpotUserState(t.ctx, t.walletAddr)
 	var spotUSDCBalance float64 = 0.0
 	if err != nil {
-		logger.Infof("⚠️ Failed to query Spot balance (may have no spot assets): %v", err)
+		logger.Infof("⚠️ 查询现货余额失败（可能没有现货资产）：%v", err)
 	} else if spotState != nil && len(spotState.Balances) > 0 {
 		for _, balance := range spotState.Balances {
 			if balance.Coin == "USDC" {
 				spotUSDCBalance, _ = strconv.ParseFloat(balance.Total, 64)
-				logger.Infof("✓ Found Spot balance: %.2f USDC", spotUSDCBalance)
+				logger.Infof("✓ 找到现货余额：%.2f USDC", spotUSDCBalance)
 				break
 			}
 		}
@@ -38,7 +38,7 @@ func (t *HyperliquidTrader) GetBalance() (map[string]any, error) {
 	// 步骤 2：查询永续合约账户状态
 	accountState, err := t.exchange.Info().UserState(t.ctx, t.walletAddr)
 	if err != nil {
-		logger.Infof("❌ Hyperliquid Perpetuals API call failed: %v", err)
+		logger.Infof("❌ Hyperliquid 永续合约 API 调用失败：%v", err)
 		return nil, fmt.Errorf("failed to get account information: %w", err)
 	}
 
@@ -75,7 +75,7 @@ func (t *HyperliquidTrader) GetBalance() (map[string]any, error) {
 
 	// 调试：打印 API 返回的完整摘要结构
 	summaryJSON, _ := json.MarshalIndent(summary, "  ", "  ")
-	logger.Infof("🔍 [DEBUG] Hyperliquid API %s complete data:", summaryType)
+	logger.Infof("🔍 [调试] Hyperliquid API %s 完整数据：", summaryType)
 	logger.Infof("%s", string(summaryJSON))
 
 	// 关键修复：汇总所有仓位的实际未实现 PnL
@@ -100,7 +100,7 @@ func (t *HyperliquidTrader) GetBalance() (map[string]any, error) {
 		withdrawable, err := strconv.ParseFloat(accountState.Withdrawable, 64)
 		if err == nil && withdrawable > 0 {
 			availableBalance = withdrawable
-			logger.Infof("✓ Using Withdrawable as available balance: %.2f", availableBalance)
+			logger.Infof("✓ 使用 Withdrawable 作为可用余额：%.2f", availableBalance)
 		}
 	}
 
@@ -108,7 +108,7 @@ func (t *HyperliquidTrader) GetBalance() (map[string]any, error) {
 	if availableBalance == 0 && accountState.Withdrawable == "" {
 		availableBalance = accountValue - totalMarginUsed
 		if availableBalance < 0 {
-			logger.Infof("⚠️ Calculated available balance is negative (%.2f), reset to 0", availableBalance)
+			logger.Infof("⚠️ 计算出的可用余额为负数（%.2f），已重置为 0", availableBalance)
 			availableBalance = 0
 		}
 	}
@@ -119,17 +119,17 @@ func (t *HyperliquidTrader) GetBalance() (map[string]any, error) {
 	xyzAccountValue, xyzUnrealizedPnl, xyzPositions, err = t.getXYZDexBalance()
 	if err != nil {
 		// xyz dex 查询失败 —— 记录警告但不使整个余额查询失败
-		logger.Infof("⚠️ Failed to query xyz dex balance: %v", err)
+		logger.Infof("⚠️ 查询 xyz dex 余额失败：%v", err)
 	}
 	// 始终记录 xyz dex 状态以供调试
-	logger.Infof("🔍 xyz dex state: accountValue=%.4f, unrealizedPnl=%.4f, positions=%d",
+	logger.Infof("🔍 xyz dex 状态：accountValue=%.4f，unrealizedPnl=%.4f，positions=%d",
 		xyzAccountValue, xyzUnrealizedPnl, len(xyzPositions))
 	for _, pos := range xyzPositions {
 		entryPx := "nil"
 		if pos.Position.EntryPx != nil {
 			entryPx = *pos.Position.EntryPx
 		}
-		logger.Infof("   └─ %s: size=%s, entryPx=%s, posValue=%s, pnl=%s",
+		logger.Infof("   └─ %s：仓位数量=%s，入场价=%s，仓位价值=%s，盈亏=%s",
 			pos.Position.Coin, pos.Position.Szi, entryPx, pos.Position.PositionValue, pos.Position.UnrealizedPnl)
 	}
 	xyzMarginUsed := calculateXYZMarginUsed(xyzPositions)
@@ -154,7 +154,7 @@ func (t *HyperliquidTrader) GetBalance() (map[string]any, error) {
 	// 保证金视图。绝不能将其叠加到现货之上，否则开仓后
 	// 仪表盘会重复计算净值。
 	if t.isUnifiedAccount && spotUSDCBalance > 0 {
-		logger.Infof("✓ Unified Account: Spot %.2f USDC used as shared collateral (available: %.2f)",
+		logger.Infof("✓ 统一账户：现货 %.2f USDC 用作共享保证金（可用：%.2f）",
 			spotUSDCBalance, availableBalance)
 	}
 
@@ -171,20 +171,20 @@ func (t *HyperliquidTrader) GetBalance() (map[string]any, error) {
 	result["perpAccountValue"] = accountValue               // 用于调试的永续合约账户价值
 	result["totalMarginUsed"] = balanceBreakdown.TotalMarginUsed
 
-	logger.Infof("✓ Hyperliquid complete account:")
-	logger.Infof("  • Spot balance: %.2f USDC", spotUSDCBalance)
-	logger.Infof("  • Perpetuals equity: %.2f USDC (wallet %.2f + unrealized %.2f)",
+	logger.Infof("✓ Hyperliquid 完整账户：")
+	logger.Infof("  • 现货余额：%.2f USDC", spotUSDCBalance)
+	logger.Infof("  • 永续合约净值：%.2f USDC（钱包 %.2f + 未实现 %.2f）",
 		accountValue,
 		walletBalanceWithoutUnrealized,
 		totalUnrealizedPnl)
-	logger.Infof("  • Perpetuals available balance: %.2f USDC", availableBalance)
-	logger.Infof("  • Margin used: %.2f USDC", totalMarginUsed)
-	logger.Infof("  • xyz dex equity: %.2f USDC (wallet %.2f + unrealized %.2f)",
+	logger.Infof("  • 永续合约可用余额：%.2f USDC", availableBalance)
+	logger.Infof("  • 已用保证金：%.2f USDC", totalMarginUsed)
+	logger.Infof("  • xyz dex 净值：%.2f USDC（钱包 %.2f + 未实现 %.2f）",
 		xyzAccountValue,
 		balanceBreakdown.XYZWalletBalance,
 		xyzUnrealizedPnl)
-	logger.Infof("  • Total wallet balance: %.2f USDC", totalWalletBalance)
-	logger.Infof("  ⭐ Total equity: %.2f USDC | Available: %.2f | Spot: %.2f | xyz view: %.2f",
+	logger.Infof("  • 钱包总余额：%.2f USDC", totalWalletBalance)
+	logger.Infof("  ⭐ 总净值：%.2f USDC | 可用：%.2f | 现货：%.2f | xyz 视图：%.2f",
 		totalEquityCalculated, availableBalance, spotUSDCBalance, xyzAccountValue)
 
 	return result, nil

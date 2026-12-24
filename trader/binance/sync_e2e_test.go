@@ -32,11 +32,11 @@ func TestBinanceSyncE2E(t *testing.T) {
 	exchangeID := "test-exchange-id"
 	exchangeType := "binance"
 
-	t.Logf("🧪 Running end-to-end sync test...")
-	t.Logf("   DB Path: %s", testDBPath)
+	t.Logf("🧪 正在运行端到端同步测试...")
+	t.Logf("   数据库路径：%s", testDBPath)
 
 	// 运行同步
-	t.Logf("\n📥 Running SyncOrdersFromBinance...")
+	t.Logf("\n📥 正在运行 SyncOrdersFromBinance...")
 	startTime := time.Now()
 	err = trader.SyncOrdersFromBinance(traderID, exchangeID, exchangeType, st)
 	elapsed := time.Since(startTime)
@@ -44,7 +44,7 @@ func TestBinanceSyncE2E(t *testing.T) {
 	if err != nil {
 		t.Fatalf("❌ Sync failed: %v", err)
 	}
-	t.Logf("✅ Sync completed in %v", elapsed)
+	t.Logf("✅ 同步完成，耗时 %v", elapsed)
 
 	// 检查数据库中的结果
 	orderStore := st.Order()
@@ -52,13 +52,13 @@ func TestBinanceSyncE2E(t *testing.T) {
 	// 统计订单
 	var orderCount int64
 	db.Model(&store.TraderOrder{}).Where("exchange_id = ?", exchangeID).Count(&orderCount)
-	t.Logf("\n📊 Results:")
-	t.Logf("   Orders in DB: %d", orderCount)
+	t.Logf("\n📊 结果：")
+	t.Logf("   数据库订单数：%d", orderCount)
 
 	// 统计成交
 	var fillCount int64
 	db.Model(&store.TraderFill{}).Where("exchange_id = ?", exchangeID).Count(&fillCount)
-	t.Logf("   Fills in DB: %d", fillCount)
+	t.Logf("   数据库成交数：%d", fillCount)
 
 	// 获取 symbol
 	var symbols []string
@@ -66,17 +66,17 @@ func TestBinanceSyncE2E(t *testing.T) {
 		Select("DISTINCT symbol").
 		Where("exchange_id = ?", exchangeID).
 		Pluck("symbol", &symbols)
-	t.Logf("   Unique symbols: %d - %v", len(symbols), symbols)
+	t.Logf("   唯一 symbol：%d 个 - %v", len(symbols), symbols)
 
 	// 检查最大成交 ID（测试修复）
 	maxTradeIDs, err := orderStore.GetMaxTradeIDsByExchange(exchangeID)
 	if err != nil {
-		t.Logf("   ⚠️ GetMaxTradeIDsByExchange error: %v", err)
+		t.Logf("   ⚠️ GetMaxTradeIDsByExchange 出错：%v", err)
 	} else {
-		t.Logf("   Max trade IDs per symbol:")
+		t.Logf("   各 symbol 最大交易 ID：")
 		for symbol, maxID := range maxTradeIDs {
 			if maxID > 2147483647 {
-				t.Logf("      %s: %d (⚠️ exceeds PostgreSQL INTEGER max)", symbol, maxID)
+				t.Logf("      %s：%d（⚠️ 超过 PostgreSQL INTEGER 上限）", symbol, maxID)
 			} else {
 				t.Logf("      %s: %d", symbol, maxID)
 			}
@@ -87,7 +87,7 @@ func TestBinanceSyncE2E(t *testing.T) {
 	var sampleOrders []store.TraderOrder
 	db.Where("exchange_id = ?", exchangeID).Limit(5).Find(&sampleOrders)
 	if len(sampleOrders) > 0 {
-		t.Logf("\n📝 Sample orders:")
+		t.Logf("\n📝 订单样本：")
 		for i, order := range sampleOrders {
 			t.Logf("   [%d] %s %s %s qty=%.6f price=%.4f action=%s time=%s",
 				i+1, order.ExchangeOrderID, order.Symbol, order.Side,
@@ -97,46 +97,46 @@ func TestBinanceSyncE2E(t *testing.T) {
 	}
 
 	// 测试增量同步 —— 再次运行，应找不到新成交
-	t.Logf("\n🔄 Running incremental sync (should skip existing trades)...")
+	t.Logf("\n🔄 正在运行增量同步（应跳过已有交易）...")
 	startTime = time.Now()
 	err = trader.SyncOrdersFromBinance(traderID, exchangeID, exchangeType, st)
 	elapsed = time.Since(startTime)
 	if err != nil {
 		t.Fatalf("❌ Incremental sync failed: %v", err)
 	}
-	t.Logf("✅ Incremental sync completed in %v", elapsed)
+	t.Logf("✅ 增量同步完成，耗时 %v", elapsed)
 
 	// 再次检查计数 —— 应相同
 	var newOrderCount int64
 	db.Model(&store.TraderOrder{}).Where("exchange_id = ?", exchangeID).Count(&newOrderCount)
-	t.Logf("   Orders after incremental sync: %d (was %d)", newOrderCount, orderCount)
+	t.Logf("   增量同步后的订单数：%d（原为 %d）", newOrderCount, orderCount)
 
 	if newOrderCount != orderCount {
-		t.Logf("   ⚠️ Order count changed - possible duplicate detection issue")
+		t.Logf("   ⚠️ 订单数量变化 - 可能存在重复检测问题")
 	} else {
-		t.Logf("   ✅ No duplicates - incremental sync working correctly")
+		t.Logf("   ✅ 没有重复 - 增量同步工作正常")
 	}
 
 	// 测试 GetLastFillTimeByExchange
 	lastFillTimeMs, err := orderStore.GetLastFillTimeByExchange(exchangeID)
 	if err != nil {
-		t.Logf("   ⚠️ GetLastFillTimeByExchange error: %v", err)
+		t.Logf("   ⚠️ GetLastFillTimeByExchange 出错：%v", err)
 	} else {
 		lastFillTime := time.UnixMilli(lastFillTimeMs)
-		t.Logf("\n📅 Last fill time from DB: %s", lastFillTime.Format(time.RFC3339))
+		t.Logf("\n📅 数据库中的最近成交时间：%s", lastFillTime.Format(time.RFC3339))
 
 		// 检查是否在未来（我们修复的缺陷）
 		now := time.Now().UTC()
 		if lastFillTime.After(now) {
-			t.Logf("   ❌ BUG: Last fill time is in the future! (now: %s)", now.Format(time.RFC3339))
+			t.Logf("   ❌ 缺陷：最近成交时间位于未来！（当前：%s）", now.Format(time.RFC3339))
 		} else {
-			t.Logf("   ✅ Last fill time is in the past (correct)")
+			t.Logf("   ✅ 最近成交时间在过去（正确）")
 		}
 	}
 
 	// Cleanup
 	os.Remove(testDBPath)
-	t.Logf("\n✅ E2E test completed successfully!")
+	t.Logf("\n✅ 端到端测试成功完成！")
 }
 
 // TestBinanceSyncWithExistingData 测试已有数据时的同步行为
@@ -182,36 +182,36 @@ func TestBinanceSyncWithExistingData(t *testing.T) {
 		t.Fatalf("Failed to create fake fill: %v", err)
 	}
 
-	t.Logf("🧪 Testing sync with existing 'future' data...")
-	t.Logf("   Fake fill time: %s", localTime.Format(time.RFC3339))
-	t.Logf("   Current UTC time: %s", time.Now().UTC().Format(time.RFC3339))
+	t.Logf("🧪 正在测试已有“未来”数据时的同步...")
+	t.Logf("   伪造成交时间：%s", localTime.Format(time.RFC3339))
+	t.Logf("   当前 UTC 时间：%s", time.Now().UTC().Format(time.RFC3339))
 
 	// 检查 GetLastFillTimeByExchange
 	lastFillTimeMs2, _ := orderStore.GetLastFillTimeByExchange(exchangeID)
 	lastFillTime2 := time.UnixMilli(lastFillTimeMs2)
-	t.Logf("   GetLastFillTimeByExchange returned: %s", lastFillTime2.Format(time.RFC3339))
+	t.Logf("   GetLastFillTimeByExchange 返回：%s", lastFillTime2.Format(time.RFC3339))
 
 	if lastFillTime2.After(time.Now().UTC()) {
-		t.Logf("   ⚠️ Last fill time is in the future - this is the bug scenario!")
+		t.Logf("   ⚠️ 最近成交时间位于未来 - 这是缺陷场景！")
 	}
 
 	// 运行同步 —— 应检测到未来时间并回退
-	t.Logf("\n📥 Running sync (should detect future time and fall back)...")
+	t.Logf("\n📥 正在运行同步（应检测到未来时间并回退）...")
 	err = trader.SyncOrdersFromBinance(traderID, exchangeID, exchangeType, st)
 	if err != nil {
 		t.Fatalf("❌ Sync failed: %v", err)
 	}
-	t.Logf("✅ Sync completed")
+	t.Logf("✅ 同步完成")
 
 	// 检查尽管数据有误，成交仍已同步
 	var fillCount int64
 	db.Model(&store.TraderFill{}).Where("exchange_id = ?", exchangeID).Count(&fillCount)
-	t.Logf("   Total fills in DB: %d (includes 1 fake)", fillCount)
+	t.Logf("   数据库成交总数：%d（包含 1 条伪造记录）", fillCount)
 
 	if fillCount > 1 {
-		t.Logf("   ✅ Real trades were synced despite 'future' data!")
+		t.Logf("   ✅ 尽管存在“未来”数据，真实交易仍已同步！")
 	} else {
-		t.Logf("   ❌ No real trades synced - the bug might still exist")
+		t.Logf("   ❌ 没有同步真实交易 - 缺陷可能仍存在")
 	}
 
 	os.Remove(testDBPath)

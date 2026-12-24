@@ -30,7 +30,7 @@ func (at *AutoTrader) saveEquitySnapshot(ctx *kernel.Context) {
 	}
 
 	if err := at.store.Equity().Save(snapshot); err != nil {
-		logger.Infof("⚠️ Failed to save equity snapshot: %v", err)
+		logger.Infof("⚠️ 保存净值快照失败：%v", err)
 	}
 }
 
@@ -49,11 +49,11 @@ func (at *AutoTrader) saveDecision(record *store.DecisionRecord) error {
 	}
 
 	if err := at.store.Decision().LogDecision(record); err != nil {
-		logger.Infof("⚠️ Failed to save decision record: %v", err)
+		logger.Infof("⚠️ 保存决策记录失败：%v", err)
 		return err
 	}
 
-	logger.Infof("📝 Decision record saved: trader=%s, cycle=%d", at.id, at.cycleNumber)
+	logger.Infof("📝 决策记录已保存：trader=%s，cycle=%d", at.id, at.cycleNumber)
 	return nil
 }
 
@@ -127,14 +127,14 @@ func (at *AutoTrader) GetAccountInfo() (map[string]any, error) {
 	}
 	diff := math.Abs(totalUnrealizedProfit - totalUnrealizedPnLCalculated)
 	if diff > 5.0 {
-		logger.Infof("⚠️ Unrealized P&L inconsistency: API=%.4f, Calculated=%.4f, Diff=%.4f", totalUnrealizedProfit, totalUnrealizedPnLCalculated, diff)
+		logger.Infof("⚠️ 未实现盈亏不一致：API=%.4f，计算值=%.4f，差值=%.4f", totalUnrealizedProfit, totalUnrealizedPnLCalculated, diff)
 	}
 	totalPnL := totalEquity - at.initialBalance
 	totalPnLPct := 0.0
 	if at.initialBalance > 0 {
 		totalPnLPct = (totalPnL / at.initialBalance) * 100
 	} else {
-		logger.Infof("⚠️ Initial Balance abnormal: %.2f, cannot calculate P&L percentage", at.initialBalance)
+		logger.Infof("⚠️ 初始余额异常：%.2f，无法计算盈亏百分比", at.initialBalance)
 	}
 	marginUsedPct := 0.0
 	if totalEquity > 0 {
@@ -201,7 +201,7 @@ func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]any, symbol, 
 	}
 
 	if orderID == "" || orderID == "0" {
-		logger.Infof("  ⚠️ Order ID is empty, skipping record")
+		logger.Infof("  ⚠️ 订单 ID 为空，跳过记录")
 		return
 	}
 
@@ -222,16 +222,16 @@ func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]any, symbol, 
 	// 这可确保 GetTrades API 数据准确并避免重复记录
 	switch at.exchange {
 	case "binance", "lighter", "hyperliquid", "bybit", "okx", "bitget", "aster", "kucoin", "gate":
-		logger.Infof("  📝 Order submitted (id: %s), will be synced by OrderSync", orderID)
+		logger.Infof("  📝 订单已提交（id：%s），将由 OrderSync 同步", orderID)
 		return
 	}
 
 	// 对没有 OrderSync 的交易所（例如 Binance）：立即记录并轮询成交数据
 	orderRecord := at.createOrderRecord(orderID, symbol, action, positionSide, quantity, price, leverage)
 	if err := at.store.Order().CreateOrder(orderRecord); err != nil {
-		logger.Infof("  ⚠️ Failed to record order: %v", err)
+		logger.Infof("  ⚠️ 记录订单失败：%v", err)
 	} else {
-		logger.Infof("  📝 Order recorded: %s [%s] %s", orderID, action, symbol)
+		logger.Infof("  📝 订单已记录：%s [%s] %s", orderID, action, symbol)
 	}
 
 	// 等待订单成交并获取实际成交数据
@@ -253,21 +253,21 @@ func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]any, symbol, 
 				if commission, ok := status["commission"].(float64); ok {
 					fee = commission
 				}
-				logger.Infof("  ✅ Order filled: avgPrice=%.6f, qty=%.6f, fee=%.6f", actualPrice, actualQty, fee)
+				logger.Infof("  ✅ 订单已成交：avgPrice=%.6f，qty=%.6f，fee=%.6f", actualPrice, actualQty, fee)
 
 				// 将订单状态更新为 FILLED
 				if err := at.store.Order().UpdateOrderStatus(orderRecord.ID, "FILLED", actualQty, actualPrice, fee); err != nil {
-					logger.Infof("  ⚠️ Failed to update order status: %v", err)
+					logger.Infof("  ⚠️ 更新订单状态失败：%v", err)
 				}
 
 				// 记录成交详情
 				at.recordOrderFill(orderRecord.ID, orderID, symbol, action, actualPrice, actualQty, fee)
 				break
 			} else if statusStr == "CANCELED" || statusStr == "EXPIRED" || statusStr == "REJECTED" {
-				logger.Infof("  ⚠️ Order %s, skipping position record", statusStr)
+				logger.Infof("  ⚠️ 订单 %s，跳过仓位记录", statusStr)
 				// 更新订单状态
 				if err := at.store.Order().UpdateOrderStatus(orderRecord.ID, statusStr, 0, 0, 0); err != nil {
-					logger.Infof("  ⚠️ Failed to update order status: %v", err)
+					logger.Infof("  ⚠️ 更新订单状态失败：%v", err)
 				}
 				return
 			}
@@ -278,7 +278,7 @@ func (at *AutoTrader) recordAndConfirmOrder(orderResult map[string]any, symbol, 
 	// 规范化 symbol 以保持仓位记录一致
 	normalizedSymbolForPosition := market.Normalize(symbol)
 
-	logger.Infof("  📝 Recording position (ID: %s, action: %s, price: %.6f, qty: %.6f, fee: %.4f)",
+	logger.Infof("  📝 正在记录仓位（ID：%s，action：%s，price：%.6f，qty：%.6f，fee：%.4f）",
 		orderID, action, actualPrice, actualQty, fee)
 
 	// 使用实际成交数据记录仓位变化（使用规范化 symbol）
@@ -323,9 +323,9 @@ func (at *AutoTrader) recordPositionChange(orderID, symbol, side, action string,
 			UpdatedAt:    nowMs,
 		}
 		if err := at.store.Position().Create(pos); err != nil {
-			logger.Infof("  ⚠️ Failed to record position: %v", err)
+			logger.Infof("  ⚠️ 记录仓位失败：%v", err)
 		} else {
-			logger.Infof("  📊 Position recorded [%s] %s %s @ %.4f", at.id[:8], symbol, side, price)
+			logger.Infof("  📊 仓位已记录 [%s] %s %s @ %.4f", at.id[:8], symbol, side, price)
 		}
 
 	case "close_long", "close_short":
@@ -340,9 +340,9 @@ func (at *AutoTrader) recordPositionChange(orderID, symbol, side, action string,
 			quantity, price, fee, 0, // 将计算 realizedPnL
 			time.Now().UTC().UnixMilli(), orderID,
 		); err != nil {
-			logger.Infof("  ⚠️ Failed to process close position: %v", err)
+			logger.Infof("  ⚠️ 处理平仓失败：%v", err)
 		} else {
-			logger.Infof("  ✅ Position closed [%s] %s %s @ %.4f", at.id[:8], symbol, side, price)
+			logger.Infof("  ✅ 仓位已平 [%s] %s %s @ %.4f", at.id[:8], symbol, side, price)
 		}
 	}
 }
@@ -456,9 +456,9 @@ func (at *AutoTrader) recordOrderFill(orderRecordID int64, exchangeOrderID, symb
 	}
 
 	if err := at.store.Order().CreateFill(fill); err != nil {
-		logger.Infof("  ⚠️ Failed to record fill: %v", err)
+		logger.Infof("  ⚠️ 记录成交失败：%v", err)
 	} else {
-		logger.Infof("  📋 Fill recorded: %.4f @ %.6f, fee: %.4f", quantity, price, fee)
+		logger.Infof("  📋 成交已记录：%.4f @ %.6f，fee：%.4f", quantity, price, fee)
 	}
 }
 

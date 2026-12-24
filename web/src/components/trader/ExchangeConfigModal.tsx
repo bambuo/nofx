@@ -238,7 +238,7 @@ export function ExchangeConfigModal({
       setLoadingIP(true)
       api.getServerIP()
         .then((data) => setServerIP(data))
-        .catch((err) => console.error('Failed to load server IP:', err))
+        .catch((err) => console.error('加载服务器 IP 失败：', err))
         .finally(() => setLoadingIP(false))
     }
   }, [currentExchangeType, serverIP])

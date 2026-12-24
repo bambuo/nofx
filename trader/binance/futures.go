@@ -83,7 +83,7 @@ func NewFuturesTrader(apiKey, secretKey string, userId string) *FuturesTrader {
 	// 设置双向持仓模式（对冲模式）
 	// 这是必需的，因为代码使用 PositionSide（LONG/SHORT）
 	if err := trader.setDualSidePosition(); err != nil {
-		logger.Infof("⚠️ Failed to set dual-side position mode: %v (ignore this warning if already in dual-side mode)", err)
+		logger.Infof("⚠️ 设置双向持仓模式失败：%v（若已是双向持仓模式请忽略此警告）", err)
 	}
 
 	return trader
@@ -99,15 +99,15 @@ func (t *FuturesTrader) setDualSidePosition() error {
 	if err != nil {
 		// 如果错误消息包含 "No need to change"，说明已是双向持仓模式
 		if strings.Contains(err.Error(), "No need to change position side") {
-			logger.Infof("  ✓ Account is already in dual-side position mode (Hedge Mode)")
+			logger.Infof("  ✓ 账户已处于双向持仓模式（Hedge Mode）")
 			return nil
 		}
 		// 其他错误会返回（但调用方初始化不会因此中断）
 		return err
 	}
 
-	logger.Infof("  ✓ Account has been switched to dual-side position mode (Hedge Mode)")
-	logger.Infof("  ℹ️  Dual-side position mode allows holding both long and short positions simultaneously")
+	logger.Infof("  ✓ 账户已切换为双向持仓模式（Hedge Mode）")
+	logger.Infof("  ℹ️  双向持仓模式允许同时持有多头和空头仓位")
 	return nil
 }
 
@@ -115,14 +115,14 @@ func (t *FuturesTrader) setDualSidePosition() error {
 func syncBinanceServerTime(client *futures.Client) {
 	serverTime, err := client.NewServerTimeService().Do(context.Background())
 	if err != nil {
-		logger.Infof("⚠️ Failed to sync Binance server time: %v", err)
+		logger.Infof("⚠️ 同步 Binance 服务器时间失败：%v", err)
 		return
 	}
 
 	now := time.Now().UnixMilli()
 	offset := now - serverTime
 	client.TimeOffset = offset
-	logger.Infof("⏱ Binance server time synced, offset %dms", offset)
+	logger.Infof("⏱ Binance 服务器时间已同步，偏移 %d 毫秒", offset)
 }
 
 // 辅助函数

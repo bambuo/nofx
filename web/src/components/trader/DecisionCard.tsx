@@ -227,7 +227,7 @@ export function DecisionCard({ decision, language, onSymbolClick }: DecisionCard
       await navigator.clipboard.writeText(text)
       alert(`${label} copied!`)
     } catch (err) {
-      console.error('Failed to copy:', err)
+      console.error('复制失败：', err)
     }
   }
 

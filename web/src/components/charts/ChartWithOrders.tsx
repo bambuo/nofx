@@ -60,7 +60,7 @@ export function ChartWithOrders({
   // 解析时间：支持 Unix 时间戳（数字）或字符串格式
   const parseCustomTime = (time: any): number => {
     if (!time) {
-      console.warn('[ChartWithOrders] Empty time value')
+      console.warn('[ChartWithOrders] 时间值为空')
       return 0
     }
 
@@ -69,21 +69,21 @@ export function ChartWithOrders({
       // 判断毫秒还是秒：如果 > 10^12，则按毫秒处理
       if (time > 1000000000000) {
         const seconds = Math.floor(time / 1000)
-        console.log('[ChartWithOrders] ✅ Unix timestamp (ms→s):', time, '→', seconds, '(', new Date(time).toISOString(), ')')
+        console.log('[ChartWithOrders] ✅ Unix 时间戳（毫秒→秒）：', time, '→', seconds, '(', new Date(time).toISOString(), ')')
         return seconds
       }
-      console.log('[ChartWithOrders] ✅ Unix timestamp (s):', time, '(', new Date(time * 1000).toISOString(), ')')
+      console.log('[ChartWithOrders] ✅ Unix 时间戳（秒）：', time, '(', new Date(time * 1000).toISOString(), ')')
       return time
     }
 
     const timeStr = String(time)
-    console.log('[ChartWithOrders] Parsing time string:', timeStr)
+    console.log('[ChartWithOrders] 正在解析时间字符串：', timeStr)
 
     // 尝试标准 ISO 格式
     const isoTime = new Date(timeStr).getTime()
     if (!isNaN(isoTime) && isoTime > 0) {
       const timestamp = Math.floor(isoTime / 1000)
-      console.log('[ChartWithOrders] ✅ Parsed as ISO:', timeStr, '→', timestamp, '(', new Date(timestamp * 1000).toISOString(), ')')
+      console.log('[ChartWithOrders] ✅ 已按 ISO 格式解析：', timeStr, '→', timestamp, '(', new Date(timestamp * 1000).toISOString(), ')')
       return timestamp
     }
 
@@ -100,11 +100,11 @@ export function ChartWithOrders({
         parseInt(minute)
       ))
       const timestamp = Math.floor(date.getTime() / 1000)
-      console.log('[ChartWithOrders] ✅ Parsed as custom format:', timeStr, '→', timestamp, '(', new Date(timestamp * 1000).toISOString(), ')')
+      console.log('[ChartWithOrders] ✅ 已按自定义格式解析：', timeStr, '→', timestamp, '(', new Date(timestamp * 1000).toISOString(), ')')
       return timestamp
     }
 
-    console.error('[ChartWithOrders] ❌ Failed to parse time:', timeStr)
+    console.error('[ChartWithOrders] ❌ 时间解析失败：', timeStr)
     return 0
   }
 
@@ -133,7 +133,7 @@ export function ChartWithOrders({
         volume: candle.volume,
       }))
     } catch (err) {
-      console.error('Error fetching kline data:', err)
+      console.error('获取 K 线数据失败：', err)
       throw err
     }
   }
@@ -148,7 +148,7 @@ export function ChartWithOrders({
       )
 
       if (!result.success || !result.data) {
-        console.warn('Failed to fetch orders:', result.message)
+        console.warn('获取订单失败：', result.message)
         return []
       }
 
@@ -187,10 +187,10 @@ export function ChartWithOrders({
         })
       })
 
-      console.log(`[ChartWithOrders] Loaded ${markers.length} order markers for ${symbol}`)
+      console.log(`[ChartWithOrders] 已为 ${symbol} 加载 ${markers.length} 个订单标记`)
       return markers
     } catch (err) {
-      console.error('Error fetching orders:', err)
+      console.error('获取订单失败：', err)
       return []
     }
   }
@@ -198,11 +198,11 @@ export function ChartWithOrders({
   // 初始化图表
   useEffect(() => {
     if (!chartContainerRef.current) {
-      console.error('[ChartWithOrders] Container ref is null')
+      console.error('[ChartWithOrders] 容器 ref 为空')
       return
     }
 
-    console.log('[ChartWithOrders] Initializing chart for', symbol, interval)
+    console.log('[ChartWithOrders] 正在初始化图表：', symbol, interval)
 
     try {
       // 创建图表
@@ -297,7 +297,7 @@ export function ChartWithOrders({
         chart.remove()
       }
     } catch (err) {
-      console.error('[ChartWithOrders] Failed to initialize chart:', err)
+      console.error('[ChartWithOrders] 初始化图表失败：', err)
       setError('Failed to initialize chart')
     }
   }, [height])
@@ -306,26 +306,26 @@ export function ChartWithOrders({
   useEffect(() => {
     const loadData = async () => {
       if (!candlestickSeriesRef.current) {
-        console.log('[ChartWithOrders] Candlestick series not ready yet')
+        console.log('[ChartWithOrders] K 线序列尚未就绪')
         return
       }
 
-      console.log('[ChartWithOrders] Loading data for', symbol, interval, 'trader:', traderID)
+      console.log('[ChartWithOrders] 正在加载数据：', symbol, interval, 'trader:', traderID)
       setLoading(true)
       setError(null)
 
       try {
         // 1. 获取 K 线数据
-        console.log('[ChartWithOrders] Fetching kline data...')
+        console.log('[ChartWithOrders] 正在获取 K 线数据...')
         const klineData = await fetchKlineData(symbol, interval)
-        console.log('[ChartWithOrders] Kline data received:', klineData.length, 'candles')
+        console.log('[ChartWithOrders] 已收到 K 线数据：', klineData.length, 'candles')
         candlestickSeriesRef.current.setData(klineData)
 
         // 构建 K 线时间集合以快速查找
         const klineTimeSet = new Set(klineData.map(k => k.time as number))
         const klineMinTime = klineData.length > 0 ? klineData[0].time : 0
         const klineMaxTime = klineData.length > 0 ? klineData[klineData.length - 1].time : 0
-        console.log('[ChartWithOrders] Kline time range:', klineMinTime, '-', klineMaxTime, 'candles:', klineData.length)
+        console.log('[ChartWithOrders] K 线时间范围：', klineMinTime, '-', klineMaxTime, 'candles:', klineData.length)
 
         // 计算以秒为单位的周期
         const getIntervalSeconds = (interval: string): number => {
@@ -342,16 +342,16 @@ export function ChartWithOrders({
           }
         }
         const intervalSeconds = getIntervalSeconds(interval)
-        console.log('[ChartWithOrders] Interval:', interval, '=', intervalSeconds, 'seconds')
+        console.log('[ChartWithOrders] 时间周期：', interval, '=', intervalSeconds, 'seconds')
 
         // 2. 获取订单数据并添加 markers
         if (traderID) {
-          console.log('[ChartWithOrders] Fetching orders for trader:', traderID, 'symbol:', symbol)
+          console.log('[ChartWithOrders] 正在获取交易员订单：', traderID, 'symbol:', symbol)
           const orders = await fetchOrders(traderID, symbol)
-          console.log('[ChartWithOrders] Received orders:', orders.length, 'orders')
+          console.log('[ChartWithOrders] 收到订单：', orders.length, 'orders')
 
           if (orders.length === 0) {
-            console.log('[ChartWithOrders] No orders to display')
+            console.log('[ChartWithOrders] 没有可显示的订单')
           }
 
           // 将订单转换为图表 markers，并对齐到 K 线时间
@@ -371,7 +371,7 @@ export function ChartWithOrders({
 
             // 检查对齐后的时间是否存在于 K 线数据
             if (!klineTimeSet.has(alignedTime)) {
-              console.warn('[ChartWithOrders] ⚠️ Skipping order - no matching kline:',
+              console.warn('[ChartWithOrders] ⚠️ 跳过订单 - 没有匹配的 K 线：',
                 order.time, '→', alignedTime, '(', new Date(order.time * 1000).toISOString(), ')')
               return
             }
@@ -388,9 +388,9 @@ export function ChartWithOrders({
             })
           })
 
-          console.log('[ChartWithOrders] Valid markers (with matching klines):', markers.length, 'out of', orders.length)
+          console.log('[ChartWithOrders] 有效标记（有匹配 K 线）：', markers.length, 'out of', orders.length)
 
-          console.log('[ChartWithOrders] Setting', markers.length, 'markers on chart')
+          console.log('[ChartWithOrders] 正在设置', markers.length, 'markers on chart')
 
           try {
             // 使用 v5 API：createSeriesMarkers
@@ -401,9 +401,9 @@ export function ChartWithOrders({
               // 首次创建 markers
               seriesMarkersRef.current = createSeriesMarkers(candlestickSeriesRef.current, markers)
             }
-            console.log('[ChartWithOrders] ✅ Markers set successfully!')
+            console.log('[ChartWithOrders] ✅ 标记设置成功！')
           } catch (err) {
-            console.error('[ChartWithOrders] ❌ Failed to set markers:', err)
+            console.error('[ChartWithOrders] ❌ 设置标记失败：', err)
           }
         }
 
@@ -412,7 +412,7 @@ export function ChartWithOrders({
 
         setLoading(false)
       } catch (err) {
-        console.error('Error loading chart data:', err)
+        console.error('加载图表数据出错：', err)
         setError(t('chartWithOrders.failedToLoad', language))
         setLoading(false)
       }

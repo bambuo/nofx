@@ -53,17 +53,17 @@ type UpdateModelConfigRequest struct {
 // handleGetModelConfigs 获取 AI 模型配置
 func (s *Server) handleGetModelConfigs(c *gin.Context) {
 	userID := c.GetString("user_id")
-	logger.Infof("🔍 Querying AI model configs for user %s", userID)
+	logger.Infof("🔍 正在查询用户 %s 的 AI 模型配置", userID)
 	models, err := s.store.AIModel().List(userID)
 	if err != nil {
-		logger.Infof("❌ Failed to get AI model configs: %v", err)
+		logger.Infof("❌ 获取 AI 模型配置失败：%v", err)
 		SafeInternalError(c, "Failed to get AI model configs", err)
 		return
 	}
 
 	// 如果数据库中没有模型，返回默认模型
 	if len(models) == 0 {
-		logger.Infof("⚠️ No AI models in database, returning defaults")
+		logger.Infof("⚠️ 数据库中没有 AI 模型，返回默认配置")
 		defaultModels := []SafeModelConfig{
 			{ID: "deepseek", Name: "DeepSeek AI", Provider: "deepseek", Enabled: false, HasAPIKey: false},
 			{ID: "qwen", Name: "Qwen AI", Provider: "qwen", Enabled: false, HasAPIKey: false},
@@ -78,7 +78,7 @@ func (s *Server) handleGetModelConfigs(c *gin.Context) {
 		return
 	}
 
-	logger.Infof("✅ Found %d AI model configs", len(models))
+	logger.Infof("✅ 找到 %d 个 AI 模型配置", len(models))
 
 	// 转换为安全响应结构，移除敏感信息
 	safeModels := make([]SafeModelConfig, 0, len(models))
@@ -100,7 +100,7 @@ func (s *Server) handleGetModelConfigs(c *gin.Context) {
 	}
 
 	if len(safeModels) == 0 {
-		logger.Infof("⚠️ No visible AI models in database, returning defaults")
+		logger.Infof("⚠️ 数据库中没有可见的 AI 模型，返回默认配置")
 		defaultModels := []SafeModelConfig{
 			{ID: "deepseek", Name: "DeepSeek AI", Provider: "deepseek", Enabled: false, HasAPIKey: false},
 			{ID: "qwen", Name: "Qwen AI", Provider: "qwen", Enabled: false, HasAPIKey: false},
@@ -136,23 +136,23 @@ func (s *Server) handleUpdateModelConfigs(c *gin.Context) {
 	if !cfg.TransportEncryption {
 		// 未启用传输加密，接受明文 JSON
 		if err := json.Unmarshal(bodyBytes, &req); err != nil {
-			logger.Infof("❌ Failed to parse plain JSON request: %v", err)
+			logger.Infof("❌ 解析明文 JSON 请求失败：%v", err)
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request format"})
 			return
 		}
-		logger.Infof("📝 Received plain text model config (UserID: %s)", userID)
+		logger.Infof("📝 收到明文模型配置（UserID：%s）", userID)
 	} else {
 		// 已启用传输加密，要求加密载荷
 		var encryptedPayload crypto.EncryptedPayload
 		if err := json.Unmarshal(bodyBytes, &encryptedPayload); err != nil {
-			logger.Infof("❌ Failed to parse encrypted payload: %v", err)
+			logger.Infof("❌ 解析加密载荷失败：%v", err)
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request format, encrypted transmission required"})
 			return
 		}
 
 		// 验证加密数据
 		if encryptedPayload.WrappedKey == "" {
-			logger.Infof("❌ Detected unencrypted request (UserID: %s)", userID)
+			logger.Infof("❌ 检测到未加密请求（UserID：%s）", userID)
 			c.JSON(http.StatusBadRequest, gin.H{
 				"error":   "This endpoint only supports encrypted transmission, please use encrypted client",
 				"code":    "ENCRYPTION_REQUIRED",
@@ -164,18 +164,18 @@ func (s *Server) handleUpdateModelConfigs(c *gin.Context) {
 		// 解密数据
 		decrypted, err := s.cryptoHandler.cryptoService.DecryptSensitiveData(&encryptedPayload)
 		if err != nil {
-			logger.Infof("❌ Failed to decrypt model config (UserID: %s): %v", userID, err)
+			logger.Infof("❌ 解密模型配置失败（UserID：%s）：%v", userID, err)
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Failed to decrypt data"})
 			return
 		}
 
 		// 解析解密后的数据
 		if err := json.Unmarshal([]byte(decrypted), &req); err != nil {
-			logger.Infof("❌ Failed to parse decrypted data: %v", err)
+			logger.Infof("❌ 解析解密后的数据失败：%v", err)
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Failed to parse decrypted data"})
 			return
 		}
-		logger.Infof("🔓 Decrypted model config data (UserID: %s)", userID)
+		logger.Infof("🔓 已解密模型配置数据（UserID：%s）", userID)
 	}
 
 	// 更新每个模型的配置并记录需要重新加载的交易员
@@ -185,7 +185,7 @@ func (s *Server) handleUpdateModelConfigs(c *gin.Context) {
 		if modelData.CustomAPIURL != "" {
 			cleanURL := strings.TrimSuffix(modelData.CustomAPIURL, "#")
 			if err := security.ValidateURL(cleanURL); err != nil {
-				logger.Warnf("Invalid custom_api_url for model %s: %v", modelID, err)
+				logger.Warnf("模型 %s 的 custom_api_url 无效：%v", modelID, err)
 				c.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("Invalid custom_api_url for model %s: URL must be a valid HTTPS endpoint", modelID)})
 				return
 			}
@@ -206,18 +206,18 @@ func (s *Server) handleUpdateModelConfigs(c *gin.Context) {
 
 	// 重新加载前先从内存移除受影响的交易员，以读取新配置
 	for traderID := range tradersToReload {
-		logger.Infof("🔄 Removing trader %s from memory to reload with new AI model config", traderID)
+		logger.Infof("🔄 正在从内存移除交易员 %s，以使用新的 AI 模型配置重新加载", traderID)
 		s.traderManager.RemoveTrader(traderID)
 	}
 
 	// 重新加载此用户的所有交易员，使新配置立即生效
 	err = s.traderManager.LoadUserTradersFromStore(s.store, userID)
 	if err != nil {
-		logger.Infof("⚠️ Failed to reload user traders into memory: %v", err)
+		logger.Infof("⚠️ 重新加载用户交易员到内存失败：%v", err)
 		// 不要在此返回错误，因为模型配置已成功更新到数据库
 	}
 
-	logger.Infof("✓ AI model config updated: %+v", SanitizeModelConfigForLog(req.Models))
+	logger.Infof("✓ AI 模型配置已更新：%+v", SanitizeModelConfigForLog(req.Models))
 	c.JSON(http.StatusOK, gin.H{"message": "Model configuration updated"})
 }
 

@@ -36,11 +36,11 @@ func TestKuCoinConnection(t *testing.T) {
 		t.Fatalf("Failed to get balance: %v", err)
 	}
 
-	t.Logf("✅ Connection OK")
-	t.Logf("  totalWalletBalance: %v", balance["totalWalletBalance"])
-	t.Logf("  availableBalance: %v", balance["availableBalance"])
-	t.Logf("  totalUnrealizedProfit: %v", balance["totalUnrealizedProfit"])
-	t.Logf("  totalEquity: %v", balance["totalEquity"])
+	t.Logf("✅ 连接正常")
+	t.Logf("  账户总余额：%v", balance["totalWalletBalance"])
+	t.Logf("  可用余额：%v", balance["availableBalance"])
+	t.Logf("  未实现盈亏总额：%v", balance["totalUnrealizedProfit"])
+	t.Logf("  总权益：%v", balance["totalEquity"])
 }
 
 // TestKuCoinGetPositions 测试仓位获取
@@ -52,7 +52,7 @@ func TestKuCoinGetPositions(t *testing.T) {
 		t.Fatalf("Failed to get positions: %v", err)
 	}
 
-	t.Logf("📊 Found %d positions:", len(positions))
+	t.Logf("📊 发现 %d 个持仓：", len(positions))
 	for i, pos := range positions {
 		symbol := pos["symbol"].(string)
 		side := pos["side"].(string)
@@ -63,7 +63,7 @@ func TestKuCoinGetPositions(t *testing.T) {
 		leverage := pos["leverage"].(float64)
 		mgnMode := pos["mgnMode"].(string)
 
-		t.Logf("  [%d] %s %s: qty=%.6f entry=%.4f mark=%.4f pnl=%.4f lev=%.0f mode=%s",
+		t.Logf("  [%d] %s %s：数量=%.6f 开仓价=%.4f 标记价=%.4f 盈亏=%.4f 杠杆=%.0f 模式=%s",
 			i+1, symbol, side, posAmt, entryPrice, markPrice, unrealizedPnl, leverage, mgnMode)
 	}
 }
@@ -80,12 +80,12 @@ func TestKuCoinGetTrades(t *testing.T) {
 		t.Fatalf("Failed to get trades: %v", err)
 	}
 
-	t.Logf("📋 Retrieved %d trades from KuCoin:", len(trades))
+	t.Logf("📋 从 KuCoin 获取到 %d 条成交记录：", len(trades))
 	for i, trade := range trades {
-		t.Logf("  [%d] %s | TradeID: %s | OrderID: %s", i+1, trade.ExecTime.Format("2006-01-02 15:04:05"), trade.TradeID, trade.OrderID)
-		t.Logf("       Symbol: %s | Side: %s | Action: %s", trade.Symbol, trade.Side, trade.OrderAction)
-		t.Logf("       Price: %.4f | Qty: %.6f | Fee: %.6f %s", trade.FillPrice, trade.FillQty, trade.Fee, trade.FeeAsset)
-		t.Logf("       PnL: %.4f", trade.ProfitLoss)
+		t.Logf("  [%d] %s | 成交 ID：%s | 订单 ID：%s", i+1, trade.ExecTime.Format("2006-01-02 15:04:05"), trade.TradeID, trade.OrderID)
+		t.Logf("      标的：%s | 方向：%s | 动作：%s", trade.Symbol, trade.Side, trade.OrderAction)
+		t.Logf("      价格：%.4f | 数量：%.6f | 手续费：%.6f %s", trade.FillPrice, trade.FillQty, trade.Fee, trade.FeeAsset)
+		t.Logf("      盈亏：%.4f", trade.ProfitLoss)
 	}
 
 	// 验证成交数据完整性
@@ -121,9 +121,9 @@ func TestKuCoinGetRecentTrades(t *testing.T) {
 		t.Fatalf("Failed to get recent trades: %v", err)
 	}
 
-	t.Logf("📋 Retrieved %d recent trades from KuCoin:", len(trades))
+	t.Logf("📋 从 KuCoin 获取到 %d 条近期成交记录：", len(trades))
 	for i, trade := range trades {
-		t.Logf("  [%d] %s %s %s qty=%.6f price=%.4f pnl=%.4f action=%s",
+		t.Logf("  [%d] %s %s %s 数量=%.6f 价格=%.4f 盈亏=%.4f 动作=%s",
 			i+1, trade.ExecTime.Format("01-02 15:04:05"), trade.Symbol, trade.Side,
 			trade.FillQty, trade.FillPrice, trade.ProfitLoss, trade.OrderAction)
 	}
@@ -195,7 +195,7 @@ func TestKuCoinTradeToRecord(t *testing.T) {
 		t.Errorf("close_short should have PositionSide=SHORT, got %s", record4.PositionSide)
 	}
 
-	t.Logf("✅ TradeRecord conversion tests passed")
+	t.Logf("✅ TradeRecord 转换测试通过")
 }
 
 // TestKuCoinOrderActionDetermination 测试订单动作判断正确
@@ -214,7 +214,7 @@ func TestKuCoinOrderActionDetermination(t *testing.T) {
 		actionCounts[trade.OrderAction]++
 	}
 
-	t.Logf("📊 Order action distribution:")
+	t.Logf("📊 订单动作分布：")
 	for action, count := range actionCounts {
 		t.Logf("  %s: %d", action, count)
 	}
@@ -287,9 +287,9 @@ func TestKuCoinPositionBuilding(t *testing.T) {
 		}
 	}
 
-	t.Logf("📊 Calculated position states from %d trades:", len(trades))
+	t.Logf("📊 根据 %d 条成交记录计算的持仓状态：", len(trades))
 	for symbol, pos := range positions {
-		t.Logf("  %s: trades=%d longQty=%.6f shortQty=%.6f longPnL=%.4f shortPnL=%.4f",
+		t.Logf("  %s：成交数=%d 多头数量=%.6f 空头数量=%.6f 多头盈亏=%.4f 空头盈亏=%.4f",
 			symbol, pos.TradeCount, pos.LongQty, pos.ShortQty, pos.LongPnL, pos.ShortPnL)
 	}
 
@@ -299,12 +299,12 @@ func TestKuCoinPositionBuilding(t *testing.T) {
 		t.Fatalf("Failed to get actual positions: %v", err)
 	}
 
-	t.Logf("\n📊 Actual positions from exchange:")
+	t.Logf("\n📊 交易所实际持仓：")
 	for _, pos := range actualPositions {
 		symbol := pos["symbol"].(string)
 		side := pos["side"].(string)
 		qty := pos["positionAmt"].(float64)
-		t.Logf("  %s %s: qty=%.6f", symbol, side, qty)
+		t.Logf("  %s %s：数量=%.6f", symbol, side, qty)
 	}
 }
 
@@ -321,7 +321,7 @@ func TestKuCoinRawAPIResponse(t *testing.T) {
 		t.Fatalf("Failed to get raw fills data: %v", err)
 	}
 
-	t.Logf("📋 Raw API response (first 2000 chars):")
+	t.Logf("📋 原始 API 响应（前 2000 个字符）：")
 	response := string(data)
 	if len(response) > 2000 {
 		response = response[:2000] + "..."
@@ -367,7 +367,7 @@ func TestKuCoinValueCalculation(t *testing.T) {
 		calculatedValues[trade.TradeID] = trade.FillPrice * trade.FillQty
 	}
 
-	t.Logf("Comparing API value vs calculated value (price * qty):")
+	t.Logf("比较 API 数值与计算数值（价格 × 数量）：")
 	t.Logf("==========================================")
 
 	errorCount := 0
@@ -398,7 +398,7 @@ func TestKuCoinValueCalculation(t *testing.T) {
 			errorCount++
 		}
 
-		t.Logf("  %s [%d] %s: API value=%.4f, Calculated=%.4f, Diff=%.4f",
+		t.Logf("  %s [%d] %s：API 数值=%.4f，计算值=%.4f，差值=%.4f",
 			status, i+1, raw.Symbol, apiValue, calculatedValue, diff)
 	}
 
@@ -434,7 +434,7 @@ func TestKuCoinEntryExitPrice(t *testing.T) {
 		}
 	}
 
-	t.Logf("Entry/Exit price analysis:")
+	t.Logf("开仓/平仓价格分析：")
 	t.Logf("==========================")
 
 	for symbol, pos := range positions {
@@ -476,11 +476,11 @@ func TestKuCoinEntryExitPrice(t *testing.T) {
 		}
 
 		t.Logf("  %s:", symbol)
-		t.Logf("    Entry: %d trades, total qty=%.6f, avg price=%.6f, value=%.2f USDT",
+		t.Logf("    开仓：%d 笔成交，总数量=%.6f，均价=%.6f，价值=%.2f USDT",
 			len(pos.OpenTrades), totalEntryQty, avgEntryPrice, totalEntryValue)
-		t.Logf("    Exit:  %d trades, total qty=%.6f, avg price=%.6f, value=%.2f USDT",
+		t.Logf("    平仓：%d 笔成交，总数量=%.6f，均价=%.6f，价值=%.2f USDT",
 			len(pos.CloseTrades), totalExitQty, avgExitPrice, totalExitValue)
-		t.Logf("    Calculated P&L: %.4f USDT", pnl)
+		t.Logf("    计算盈亏：%.4f USDT", pnl)
 
 		// 验证已平仓仓位的入场数量与出场数量匹配
 		if len(pos.OpenTrades) > 0 && len(pos.CloseTrades) > 0 {
@@ -490,7 +490,7 @@ func TestKuCoinEntryExitPrice(t *testing.T) {
 			}
 			tolerance := totalEntryQty * 0.001 // 0.1% 容差
 			if qtyDiff > tolerance {
-				t.Logf("    ⚠️ Entry/Exit qty mismatch: %.6f", qtyDiff)
+				t.Logf("    ⚠️ 开仓/平仓数量不一致：%.6f", qtyDiff)
 			}
 		}
 	}
@@ -503,11 +503,11 @@ func TestKuCoinPnLCalculation(t *testing.T) {
 	// 获取当前余额供参考
 	balance, err := trader.GetBalance()
 	if err != nil {
-		t.Logf("Warning: Could not get balance: %v", err)
+		t.Logf("警告：无法获取余额：%v", err)
 	} else {
-		t.Logf("Current account balance:")
-		t.Logf("  Total equity: %v", balance["totalEquity"])
-		t.Logf("  Available: %v", balance["availableBalance"])
+		t.Logf("当前账户余额：")
+		t.Logf("  总权益：%v", balance["totalEquity"])
+		t.Logf("  可用：%v", balance["availableBalance"])
 	}
 
 	trades, err := trader.GetTrades(time.Time{}, 50)
@@ -544,7 +544,7 @@ func TestKuCoinPnLCalculation(t *testing.T) {
 		}
 	}
 
-	t.Logf("\nP&L Summary by Symbol:")
+	t.Logf("\n按标的汇总盈亏：")
 	t.Logf("======================")
 
 	var totalGrossPnL, totalFees, totalNetPnL float64
@@ -566,17 +566,17 @@ func TestKuCoinPnLCalculation(t *testing.T) {
 		totalNetPnL += p.NetPnL
 
 		t.Logf("  %s:", symbol)
-		t.Logf("    Open:  qty=%.6f @ avg price=%.6f", p.OpenQty, p.AvgOpenPrice)
-		t.Logf("    Close: qty=%.6f @ avg price=%.6f", p.CloseQty, p.AvgClosePrice)
-		t.Logf("    Fees: %.4f USDT", p.TotalFees)
-		t.Logf("    Gross P&L: %.4f USDT", p.GrossPnL)
-		t.Logf("    Net P&L: %.4f USDT", p.NetPnL)
+		t.Logf("    开仓：数量=%.6f @ 均价=%.6f", p.OpenQty, p.AvgOpenPrice)
+		t.Logf("    平仓：数量=%.6f @ 均价=%.6f", p.CloseQty, p.AvgClosePrice)
+		t.Logf("    手续费：%.4f USDT", p.TotalFees)
+		t.Logf("    毛盈亏：%.4f USDT", p.GrossPnL)
+		t.Logf("    净盈亏：%.4f USDT", p.NetPnL)
 	}
 
-	t.Logf("\nTotal Summary:")
-	t.Logf("  Total Gross P&L: %.4f USDT", totalGrossPnL)
-	t.Logf("  Total Fees: %.4f USDT", totalFees)
-	t.Logf("  Total Net P&L: %.4f USDT", totalNetPnL)
+	t.Logf("\n总计摘要：")
+	t.Logf("  毛盈亏合计：%.4f USDT", totalGrossPnL)
+	t.Logf("  手续费合计：%.4f USDT", totalFees)
+	t.Logf("  净盈亏合计：%.4f USDT", totalNetPnL)
 }
 
 // TestKuCoinGetTradesDebug 带详细调试测试 GetTrades
@@ -619,10 +619,10 @@ func TestKuCoinGetTradesDebug(t *testing.T) {
 		}
 		json.Unmarshal(data, &resp)
 
-		t.Logf("📋 %s: totalNum=%d, items=%d", tw.name, resp.TotalNum, len(resp.Items))
+		t.Logf("📋 %s：总数=%d，条目数=%d", tw.name, resp.TotalNum, len(resp.Items))
 		if len(resp.Items) > 0 {
 			firstTime := time.Unix(0, resp.Items[0].TradeTime)
-			t.Logf("   First trade time: %s", firstTime.Format(time.RFC3339))
+			t.Logf("  首笔成交时间：%s", firstTime.Format(time.RFC3339))
 		}
 	}
 }

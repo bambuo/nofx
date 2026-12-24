@@ -11,12 +11,12 @@ end
   config = workflow(name)
   events = config["on"] || config[true]  # YAML 1.1 会将 "on" 解析为 true
   %w[push pull_request].each do |event|
-    abort "#{name} missing #{event} branch" unless events.fetch(event).fetch("branches").include?("20260106")
+    abort "#{name} 缺少 #{event} 分支" unless events.fetch(event).fetch("branches").include?("20260106")
   end
 end
 
 steps = workflow("pr-checks-run").fetch("jobs").fetch("backend-checks").fetch("steps")
-{"go-test" => ["✅ Passed", "⚠️ Failed"], "go-vet" => ["✅ Good", "⚠️ Issues found"]}.each do |id, expected|
+{"go-test" => ["✅ 通过", "⚠️ 失败"], "go-vet" => ["✅ 良好", "⚠️ 发现问题"]}.each do |id, expected|
   step = steps.find { |entry| entry["id"] == id }
   expected.each_with_index do |label, code|
     Dir.mktmpdir do |dir|
@@ -24,9 +24,9 @@ steps = workflow("pr-checks-run").fetch("jobs").fetch("backend-checks").fetch("s
       script = "go() { echo simulated; return #{code}; }\n" + step.fetch("run")
       output, status = Open3.capture2e({"GITHUB_OUTPUT" => "result"}, "bash", "-e", "-c", script, chdir: dir)
       unless status.exitstatus == code && File.read(File.join(dir, "result")).strip == "status=#{label}"
-        abort "#{id} reported incorrect result for exit #{code}: #{output}"
+        abort "#{id} 对退出码 #{code} 报告了错误结果：#{output}"
       end
-      puts "#{id} exit #{code} -> #{label}"
+      puts "#{id} 退出码 #{code} -> #{label}"
     end
   end
 end

@@ -4,20 +4,20 @@
 
 # 默认目标
 help:
-	@echo "NOFX Testing & Development Commands"
+	@echo "NOFX 测试与开发命令"
 	@echo ""
-	@echo "Testing:"
-	@echo "  make test                 - Run all tests (backend + frontend)"
-	@echo "  make test-backend         - Run backend tests only"
-	@echo "  make test-frontend        - Run frontend tests only"
-	@echo "  make test-coverage        - Generate backend coverage report"
+	@echo "测试："
+	@echo "  make test                 - 运行全部测试（后端 + 前端）"
+	@echo "  make test-backend         - 仅运行后端测试"
+	@echo "  make test-frontend        - 仅运行前端测试"
+	@echo "  make test-coverage        - 生成后端覆盖率报告"
 	@echo ""
-	@echo "Build:"
-	@echo "  make build                - Build backend binary"
-	@echo "  make build-frontend       - Build frontend"
+	@echo "构建："
+	@echo "  make build                - 构建后端可执行文件"
+	@echo "  make build-frontend       - 构建前端"
 	@echo ""
-	@echo "Clean:"
-	@echo "  make clean                - Clean build artifacts and test cache"
+	@echo "清理："
+	@echo "  make clean                - 清理构建产物和测试缓存"
 
 # =============================================================================
 # 测试
@@ -25,29 +25,29 @@ help:
 
 # 运行所有测试
 test:
-	@echo "🧪 Running backend tests..."
+	@echo "🧪 正在运行后端测试..."
 	go test -v ./...
 	@echo ""
-	@echo "🧪 Running frontend tests..."
+	@echo "🧪 正在运行前端测试..."
 	cd web && npm run test
-	@echo "✅ All tests completed"
+	@echo "✅ 全部测试已完成"
 
 # 仅运行后端测试
 test-backend:
-	@echo "🧪 Running backend tests..."
+	@echo "🧪 正在运行后端测试..."
 	go test -v ./...
 
 # 仅运行前端测试
 test-frontend:
-	@echo "🧪 Running frontend tests..."
+	@echo "🧪 正在运行前端测试..."
 	cd web && npm run test
 
 # 覆盖率报告
 test-coverage:
-	@echo "📊 Generating coverage..."
+	@echo "📊 正在生成覆盖率报告..."
 	go test -coverprofile=coverage.out ./...
 	go tool cover -html=coverage.out -o coverage.html
-	@echo "✅ Backend coverage: coverage.html"
+	@echo "✅ 后端覆盖率报告：coverage.html"
 
 # =============================================================================
 # 构建
@@ -55,15 +55,15 @@ test-coverage:
 
 # 构建后端二进制文件
 build:
-	@echo "🔨 Building backend..."
+	@echo "🔨 正在构建后端..."
 	go build -o nofx
-	@echo "✅ Backend built: ./nofx"
+	@echo "✅ 后端构建完成：./nofx"
 
 # 构建前端
 build-frontend:
-	@echo "🔨 Building frontend..."
+	@echo "🔨 正在构建前端..."
 	cd web && npm run build
-	@echo "✅ Frontend built: ./web/dist"
+	@echo "✅ 前端构建完成：./web/dist"
 
 # =============================================================================
 # 开发
@@ -71,37 +71,37 @@ build-frontend:
 
 # 以开发模式运行后端
 run:
-	@echo "🚀 Starting backend..."
+	@echo "🚀 正在启动后端..."
 	go run main.go
 
 # 以开发模式运行前端
 run-frontend:
-	@echo "🚀 Starting frontend dev server..."
+	@echo "🚀 正在启动前端开发服务器..."
 	cd web && npm run dev
 
 # 格式化 Go 代码
 fmt:
-	@echo "🎨 Formatting Go code..."
+	@echo "🎨 正在格式化 Go 代码..."
 	go fmt ./...
-	@echo "✅ Code formatted"
+	@echo "✅ 代码格式化完成"
 
 # 对 Go 代码执行 lint（需要 golangci-lint）
 lint:
-	@echo "🔍 Linting Go code..."
+	@echo "🔍 正在检查 Go 代码..."
 	golangci-lint run
-	@echo "✅ Linting completed"
+	@echo "✅ 代码检查完成"
 
 # =============================================================================
 # 清理
 # =============================================================================
 
 clean:
-	@echo "🧹 Cleaning..."
+	@echo "🧹 正在清理..."
 	rm -f nofx
 	rm -f coverage.out coverage.html
 	rm -rf web/dist
 	go clean -testcache
-	@echo "✅ Cleaned"
+	@echo "✅ 清理完成"
 
 # =============================================================================
 # Docker 相关
@@ -109,21 +109,21 @@ clean:
 
 # 构建 Docker 镜像
 docker-build:
-	@echo "🐳 Building Docker images..."
+	@echo "🐳 正在构建 Docker 镜像..."
 	docker compose build
-	@echo "✅ Docker images built"
+	@echo "✅ Docker 镜像构建完成"
 
 # 运行 Docker 容器
 docker-up:
-	@echo "🐳 Starting Docker containers..."
+	@echo "🐳 正在启动 Docker 容器..."
 	docker compose up -d
-	@echo "✅ Docker containers started"
+	@echo "✅ Docker 容器已启动"
 
 # 停止 Docker 容器
 docker-down:
-	@echo "🐳 Stopping Docker containers..."
+	@echo "🐳 正在停止 Docker 容器..."
 	docker compose down
-	@echo "✅ Docker containers stopped"
+	@echo "✅ Docker 容器已停止"
 
 # 查看 Docker 日志
 docker-logs:
@@ -135,19 +135,19 @@ docker-logs:
 
 # 下载 Go 依赖
 deps:
-	@echo "📦 Downloading Go dependencies..."
+	@echo "📦 正在下载 Go 依赖..."
 	go mod download
-	@echo "✅ Dependencies downloaded"
+	@echo "✅ 依赖下载完成"
 
 # 更新 Go 依赖
 deps-update:
-	@echo "📦 Updating Go dependencies..."
+	@echo "📦 正在更新 Go 依赖..."
 	go get -u ./...
 	go mod tidy
-	@echo "✅ Dependencies updated"
+	@echo "✅ 依赖更新完成"
 
 # 安装前端依赖
 deps-frontend:
-	@echo "📦 Installing frontend dependencies..."
+	@echo "📦 正在安装前端依赖..."
 	cd web && npm install
-	@echo "✅ Frontend dependencies installed"
+	@echo "✅ 前端依赖安装完成"

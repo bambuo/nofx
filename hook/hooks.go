@@ -18,7 +18,7 @@ func HookExec[T any](key string, args ...any) *T {
 		return zero
 	}
 	if hook, exists := Hooks[key]; exists && hook != nil {
-		log.Printf("🔌 Execute hook: %s", key)
+		log.Printf("🔌 执行 Hook：%s", key)
 		res := hook(args...)
 		return res.(*T)
 	}

@@ -268,12 +268,12 @@ func TestIndodaxConnection(t *testing.T) {
 		t.Fatalf("Failed to get balance: %v", err)
 	}
 
-	t.Logf("✅ Connection OK")
-	t.Logf("  totalWalletBalance: %v", balance["totalWalletBalance"])
-	t.Logf("  availableBalance: %v", balance["availableBalance"])
-	t.Logf("  totalEquity: %v", balance["totalEquity"])
-	t.Logf("  currency: %v", balance["currency"])
-	t.Logf("  user_id: %v", balance["user_id"])
+	t.Logf("✅ 连接正常")
+	t.Logf("  账户总余额：%v", balance["totalWalletBalance"])
+	t.Logf("  可用余额：%v", balance["availableBalance"])
+	t.Logf("  总权益：%v", balance["totalEquity"])
+	t.Logf("  币种：%v", balance["currency"])
+	t.Logf("  用户 ID：%v", balance["user_id"])
 }
 
 // TestIndodaxGetPositions 测试仓位获取
@@ -285,9 +285,9 @@ func TestIndodaxGetPositions(t *testing.T) {
 		t.Fatalf("Failed to get positions: %v", err)
 	}
 
-	t.Logf("📊 Found %d positions (crypto balances):", len(positions))
+	t.Logf("📊 发现 %d 个持仓（加密资产余额）：", len(positions))
 	for i, pos := range positions {
-		t.Logf("  [%d] %s: qty=%.8f markPrice=%.0f value=%.0f IDR",
+		t.Logf("  [%d] %s：数量=%.8f 标记价格=%.0f 价值=%.0f IDR",
 			i+1,
 			pos["symbol"],
 			pos["positionAmt"],
@@ -309,7 +309,7 @@ func TestIndodaxGetMarketPrice(t *testing.T) {
 			t.Errorf("Failed to get price for %s: %v", pair, err)
 			continue
 		}
-		t.Logf("  %s: %.0f IDR", pair, price)
+		t.Logf("  %s：%.0f IDR", pair, price)
 	}
 }
 
@@ -322,9 +322,9 @@ func TestIndodaxGetOpenOrders(t *testing.T) {
 		t.Fatalf("Failed to get open orders: %v", err)
 	}
 
-	t.Logf("📋 Found %d open orders:", len(orders))
+	t.Logf("📋 发现 %d 个未成交订单：", len(orders))
 	for i, order := range orders {
-		t.Logf("  [%d] %s %s: price=%.0f orderID=%s",
+		t.Logf("  [%d] %s %s：价格=%.0f 订单 ID=%s",
 			i+1, order.Symbol, order.Side, order.Price, order.OrderID)
 	}
 }
@@ -339,9 +339,9 @@ func TestIndodaxGetClosedPnL(t *testing.T) {
 		t.Fatalf("Failed to get closed PnL: %v", err)
 	}
 
-	t.Logf("📋 Found %d trade records:", len(records))
+	t.Logf("📋 发现 %d 条交易记录：", len(records))
 	for i, record := range records {
-		t.Logf("  [%d] %s %s: price=%.0f fee=%.4f time=%s",
+		t.Logf("  [%d] %s %s：价格=%.0f 手续费=%.4f 时间=%s",
 			i+1, record.Symbol, record.Side, record.ExitPrice, record.Fee,
 			record.ExitTime.Format("2006-01-02 15:04:05"))
 	}
@@ -359,13 +359,13 @@ func TestIndodaxLoadPairs(t *testing.T) {
 	trader.pairCacheMutex.RLock()
 	defer trader.pairCacheMutex.RUnlock()
 
-	t.Logf("📊 Loaded %d pairs", len(trader.pairCache))
+	t.Logf("📊 已加载 %d 个交易对", len(trader.pairCache))
 
 	// 检查一些已知交易对
 	knownPairs := []string{"btc_idr", "eth_idr"}
 	for _, pairID := range knownPairs {
 		if pair, ok := trader.pairCache[pairID]; ok {
-			t.Logf("  %s: min_base=%v, min_traded=%v, precision=%d",
+			t.Logf("  %s：最小基础数量=%v，最小成交数量=%v，精度=%d",
 				pair.Description, pair.TradeMinBaseCurrency, pair.TradeMinTradedCurrency, pair.PriceRound)
 		} else {
 			t.Errorf("Expected pair %s not found", pairID)

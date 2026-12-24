@@ -68,7 +68,7 @@ func openFillResult(symbol string, ack hyperliquid.OrderStatus) (map[string]any,
 func (t *HyperliquidTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// 先撤销该币种的所有挂单
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel old pending orders: %v", err)
+		logger.Infof("  ⚠ 撤销旧挂单失败：%v", err)
 	}
 
 	// Hyperliquid 符号格式
@@ -84,7 +84,7 @@ func (t *HyperliquidTrader) OpenLong(symbol string, quantity float64, leverage i
 		if !isXyz {
 			return nil, err
 		}
-		logger.Warnf("  ⚠ Failed to set leverage for xyz dex asset %s: %v", coin, err)
+		logger.Warnf("  ⚠ 为 xyz dex 资产 %s 设置杠杆失败：%v", coin, err)
 	}
 
 	// 获取当前价格（用于市价单）
@@ -95,7 +95,7 @@ func (t *HyperliquidTrader) OpenLong(symbol string, quantity float64, leverage i
 
 	// 价格需要处理为 5 位有效数字
 	aggressivePrice := t.roundPriceToSigfigs(price * aggressiveBuyPriceFactor)
-	logger.Infof("  💰 Price precision handling: %.8f -> %.8f (5 significant figures)", price*aggressiveBuyPriceFactor, aggressivePrice)
+	logger.Infof("  💰 价格精度处理：%.8f -> %.8f（5 位有效数字）", price*aggressiveBuyPriceFactor, aggressivePrice)
 
 	// 对 xyz dex 资产做不同处理
 	if isXyz {
@@ -107,12 +107,12 @@ func (t *HyperliquidTrader) OpenLong(symbol string, quantity float64, leverage i
 		if err != nil {
 			return nil, fmt.Errorf("failed to confirm long position: %w", err)
 		}
-		logger.Infof("✓ Long position opened successfully: %s quantity=%v", symbol, result["executedQty"])
+		logger.Infof("✓ 多头仓位开仓成功：%s，quantity=%v", symbol, result["executedQty"])
 		return result, nil
 	}
 
 	roundedQuantity := t.roundToSzDecimals(coin, quantity)
-	logger.Infof("  📏 Quantity precision handling: %.8f -> %.8f (szDecimals=%d)", quantity, roundedQuantity, t.getSzDecimals(coin))
+	logger.Infof("  📏 数量精度处理：%.8f -> %.8f（szDecimals=%d）", quantity, roundedQuantity, t.getSzDecimals(coin))
 	order := hyperliquid.CreateOrderRequest{
 		Coin:       coin,
 		IsBuy:      true,
@@ -129,7 +129,7 @@ func (t *HyperliquidTrader) OpenLong(symbol string, quantity float64, leverage i
 	if err != nil {
 		return nil, fmt.Errorf("failed to confirm long position: %w", err)
 	}
-	logger.Infof("✓ Long position opened successfully: %s quantity=%v", symbol, result["executedQty"])
+	logger.Infof("✓ 多头仓位开仓成功：%s，quantity=%v", symbol, result["executedQty"])
 	return result, nil
 }
 
@@ -137,7 +137,7 @@ func (t *HyperliquidTrader) OpenLong(symbol string, quantity float64, leverage i
 func (t *HyperliquidTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// 先撤销该币种的所有挂单
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel old pending orders: %v", err)
+		logger.Infof("  ⚠ 撤销旧挂单失败：%v", err)
 	}
 
 	// Hyperliquid 符号格式
@@ -153,7 +153,7 @@ func (t *HyperliquidTrader) OpenShort(symbol string, quantity float64, leverage 
 		if !isXyz {
 			return nil, err
 		}
-		logger.Warnf("  ⚠ Failed to set leverage for xyz dex asset %s: %v", coin, err)
+		logger.Warnf("  ⚠ 为 xyz dex 资产 %s 设置杠杆失败：%v", coin, err)
 	}
 
 	// 获取当前价格
@@ -164,7 +164,7 @@ func (t *HyperliquidTrader) OpenShort(symbol string, quantity float64, leverage 
 
 	// 价格需要处理为 5 位有效数字
 	aggressivePrice := t.roundPriceToSigfigs(price * aggressiveSellPriceFactor)
-	logger.Infof("  💰 Price precision handling: %.8f -> %.8f (5 significant figures)", price*aggressiveSellPriceFactor, aggressivePrice)
+	logger.Infof("  💰 价格精度处理：%.8f -> %.8f（5 位有效数字）", price*aggressiveSellPriceFactor, aggressivePrice)
 
 	// 对 xyz dex 资产做不同处理
 	if isXyz {
@@ -176,12 +176,12 @@ func (t *HyperliquidTrader) OpenShort(symbol string, quantity float64, leverage 
 		if err != nil {
 			return nil, fmt.Errorf("failed to confirm short position: %w", err)
 		}
-		logger.Infof("✓ Short position opened successfully: %s quantity=%v", symbol, result["executedQty"])
+		logger.Infof("✓ 空头仓位开仓成功：%s，quantity=%v", symbol, result["executedQty"])
 		return result, nil
 	}
 
 	roundedQuantity := t.roundToSzDecimals(coin, quantity)
-	logger.Infof("  📏 Quantity precision handling: %.8f -> %.8f (szDecimals=%d)", quantity, roundedQuantity, t.getSzDecimals(coin))
+	logger.Infof("  📏 数量精度处理：%.8f -> %.8f（szDecimals=%d）", quantity, roundedQuantity, t.getSzDecimals(coin))
 	order := hyperliquid.CreateOrderRequest{
 		Coin:       coin,
 		IsBuy:      false,
@@ -198,7 +198,7 @@ func (t *HyperliquidTrader) OpenShort(symbol string, quantity float64, leverage 
 	if err != nil {
 		return nil, fmt.Errorf("failed to confirm short position: %w", err)
 	}
-	logger.Infof("✓ Short position opened successfully: %s quantity=%v", symbol, result["executedQty"])
+	logger.Infof("✓ 空头仓位开仓成功：%s，quantity=%v", symbol, result["executedQty"])
 	return result, nil
 }
 
@@ -242,7 +242,7 @@ func (t *HyperliquidTrader) CloseLong(symbol string, quantity float64) (map[stri
 
 	// 价格需要处理为 5 位有效数字
 	aggressivePrice := t.roundPriceToSigfigs(price * aggressiveSellPriceFactor)
-	logger.Infof("  💰 Price precision handling: %.8f -> %.8f (5 significant figures)", price*aggressiveSellPriceFactor, aggressivePrice)
+	logger.Infof("  💰 价格精度处理：%.8f -> %.8f（5 位有效数字）", price*aggressiveSellPriceFactor, aggressivePrice)
 
 	return t.submitClose(symbol, coin, false, quantity, aggressivePrice, isXyz)
 }
@@ -287,7 +287,7 @@ func (t *HyperliquidTrader) CloseShort(symbol string, quantity float64) (map[str
 
 	// 价格需要处理为 5 位有效数字
 	aggressivePrice := t.roundPriceToSigfigs(price * aggressiveBuyPriceFactor)
-	logger.Infof("  💰 Price precision handling: %.8f -> %.8f (5 significant figures)", price*aggressiveBuyPriceFactor, aggressivePrice)
+	logger.Infof("  💰 价格精度处理：%.8f -> %.8f（5 位有效数字）", price*aggressiveBuyPriceFactor, aggressivePrice)
 
 	return t.submitClose(symbol, coin, true, quantity, aggressivePrice, isXyz)
 }
@@ -328,7 +328,7 @@ func closeResult(symbol string, quantity float64, ack hyperliquid.OrderStatus) (
 func (t *HyperliquidTrader) CancelStopLossOrders(symbol string) error {
 	// Hyperliquid SDK 的 OpenOrder 结构不暴露 trigger 字段
 	// 无法区分止损单和止盈单，因此撤销该币种的所有挂单
-	logger.Infof("  ⚠️ Hyperliquid cannot distinguish stop loss/take profit orders, will cancel all pending orders")
+	logger.Infof("  ⚠️ Hyperliquid 无法区分止损/止盈订单，将撤销所有挂单")
 	return t.CancelStopOrders(symbol)
 }
 
@@ -336,7 +336,7 @@ func (t *HyperliquidTrader) CancelStopLossOrders(symbol string) error {
 func (t *HyperliquidTrader) CancelTakeProfitOrders(symbol string) error {
 	// Hyperliquid SDK 的 OpenOrder 结构不暴露 trigger 字段
 	// 无法区分止损单和止盈单，因此撤销该币种的所有挂单
-	logger.Infof("  ⚠️ Hyperliquid cannot distinguish stop loss/take profit orders, will cancel all pending orders")
+	logger.Infof("  ⚠️ Hyperliquid 无法区分止损/止盈订单，将撤销所有挂单")
 	return t.CancelStopOrders(symbol)
 }
 
@@ -363,12 +363,12 @@ func (t *HyperliquidTrader) CancelAllOrders(symbol string) error {
 		if order.Coin == coin {
 			_, err := t.exchange.Cancel(t.ctx, coin, order.Oid)
 			if err != nil {
-				logger.Infof("  ⚠ Failed to cancel order (oid=%d): %v", order.Oid, err)
+				logger.Infof("  ⚠ 撤销订单（oid=%d）失败：%v", order.Oid, err)
 			}
 		}
 	}
 
-	logger.Infof("  ✓ Cancelled all pending orders for %s", symbol)
+	logger.Infof("  ✓ 已撤销 %s 的所有挂单", symbol)
 	return nil
 }
 
@@ -398,7 +398,7 @@ func (t *HyperliquidTrader) CancelStopOrders(symbol string) error {
 		if order.Coin == coin {
 			_, err := t.exchange.Cancel(t.ctx, coin, order.Oid)
 			if err != nil {
-				logger.Infof("  ⚠ Failed to cancel order (oid=%d): %v", order.Oid, err)
+				logger.Infof("  ⚠ 撤销订单（oid=%d）失败：%v", order.Oid, err)
 				continue
 			}
 			canceledCount++
@@ -406,9 +406,9 @@ func (t *HyperliquidTrader) CancelStopOrders(symbol string) error {
 	}
 
 	if canceledCount == 0 {
-		logger.Infof("  ℹ No pending orders to cancel for %s", symbol)
+		logger.Infof("  ℹ %s 没有需要撤销的挂单", symbol)
 	} else {
-		logger.Infof("  ✓ Cancelled %d pending orders for %s (including TP/SL orders)", canceledCount, symbol)
+		logger.Infof("  ✓ 已撤销 %d 个 %s 的挂单（包括 TP/SL 订单）", canceledCount, symbol)
 	}
 
 	return nil
@@ -466,7 +466,7 @@ func (t *HyperliquidTrader) cancelXyzOrders(coin string) error {
 	for _, order := range openOrders {
 		if order.Coin == coin {
 			if err := t.cancelXyzOrder(order.Oid); err != nil {
-				logger.Infof("  ⚠ Failed to cancel xyz dex order (oid=%d): %v", order.Oid, err)
+				logger.Infof("  ⚠ 撤销 xyz dex 订单（oid=%d）失败：%v", order.Oid, err)
 				continue
 			}
 			canceledCount++
@@ -474,9 +474,9 @@ func (t *HyperliquidTrader) cancelXyzOrders(coin string) error {
 	}
 
 	if canceledCount == 0 {
-		logger.Infof("  ℹ No pending xyz dex orders to cancel for %s", coin)
+		logger.Infof("  ℹ %s 没有需要撤销的 xyz dex 挂单", coin)
 	} else {
-		logger.Infof("  ✓ Cancelled %d xyz dex orders for %s", canceledCount, coin)
+		logger.Infof("  ✓ 已撤销 %d 个 xyz dex 订单（标的：%s）", canceledCount, coin)
 	}
 
 	return nil
@@ -607,7 +607,7 @@ func (t *HyperliquidTrader) placeXyzOrder(coin string, isBuy bool, size float64,
 	// 将价格四舍五入到 5 位有效数字
 	roundedPrice := t.roundPriceToSigfigs(price)
 
-	logger.Infof("📝 Placing xyz dex order (direct): %s %s size=%.4f price=%.4f metaIndex=%d assetIndex=%d (formula: 100000 + 1*10000 + %d) reduceOnly=%v",
+	logger.Infof("📝 正在直接提交 xyz dex 订单：%s %s size=%.4f price=%.4f metaIndex=%d assetIndex=%d（公式：100000 + 1*10000 + %d）reduceOnly=%v",
 		map[bool]string{true: "BUY", false: "SELL"}[isBuy],
 		coin, roundedSize, roundedPrice, metaIndex, assetIndex, metaIndex, reduceOnly)
 
@@ -661,7 +661,7 @@ func (t *HyperliquidTrader) placeXyzOrder(coin string, isBuy bool, size float64,
 		return hyperliquid.OrderStatus{}, fmt.Errorf("failed to marshal payload: %w", err)
 	}
 
-	logger.Infof("📤 Sending xyz dex order to %s/exchange", apiURL)
+	logger.Infof("📤 正在向 %s/exchange 发送 xyz dex 订单", apiURL)
 
 	req, err := http.NewRequestWithContext(t.ctx, http.MethodPost, apiURL+"/exchange", bytes.NewBuffer(jsonData))
 	if err != nil {
@@ -738,7 +738,7 @@ func (t *HyperliquidTrader) placeXyzTriggerOrder(coin string, isBuy bool, size f
 	// 将价格四舍五入到 5 位有效数字
 	roundedPrice := t.roundPriceToSigfigs(triggerPrice)
 
-	logger.Infof("📝 Placing xyz dex %s order: %s %s size=%.4f triggerPrice=%.4f assetIndex=%d",
+	logger.Infof("📝 正在提交 xyz dex %s 订单：%s %s size=%.4f triggerPrice=%.4f assetIndex=%d",
 		tpsl,
 		map[bool]string{true: "BUY", false: "SELL"}[isBuy],
 		coin, roundedSize, roundedPrice, assetIndex)
@@ -795,7 +795,7 @@ func (t *HyperliquidTrader) placeXyzTriggerOrder(coin string, isBuy bool, size f
 		return fmt.Errorf("failed to marshal payload: %w", err)
 	}
 
-	logger.Infof("📤 Sending xyz dex %s order to %s/exchange", tpsl, apiURL)
+	logger.Infof("📤 正在发送 xyz dex %s 订单到 %s/exchange", tpsl, apiURL)
 
 	req, err := http.NewRequestWithContext(t.ctx, http.MethodPost, apiURL+"/exchange", bytes.NewBuffer(jsonData))
 	if err != nil {
@@ -832,7 +832,7 @@ func (t *HyperliquidTrader) placeXyzTriggerOrder(coin string, isBuy bool, size f
 	}
 
 	if err := json.Unmarshal(body, &result); err != nil {
-		logger.Infof("⚠️  Failed to parse response, raw body: %s", string(body))
+		logger.Infof("⚠️  解析响应失败，原始响应体：%s", string(body))
 		return fmt.Errorf("xyz dex %s order failed, status=%d, body=%s", tpsl, resp.StatusCode, string(body))
 	}
 
@@ -848,11 +848,11 @@ func (t *HyperliquidTrader) placeXyzTriggerOrder(coin string, isBuy bool, size f
 			return fmt.Errorf("xyz dex %s order error: %s", tpsl, *status.Error)
 		}
 		if status.Resting != nil {
-			logger.Infof("✅ xyz dex %s order placed: oid=%d", tpsl, status.Resting.Oid)
+			logger.Infof("✅ xyz dex %s 订单已提交：oid=%d", tpsl, status.Resting.Oid)
 		}
 	}
 
-	logger.Infof("✅ xyz dex %s order placed successfully: %s", tpsl, coin)
+	logger.Infof("✅ xyz dex %s 订单提交成功：%s", tpsl, coin)
 	return nil
 }
 
@@ -900,7 +900,7 @@ func (t *HyperliquidTrader) SetStopLoss(symbol string, positionSide string, quan
 		}
 	}
 
-	logger.Infof("  Stop loss price set: %.4f", roundedStopPrice)
+	logger.Infof("  止损价格已设置：%.4f", roundedStopPrice)
 	return nil
 }
 
@@ -948,7 +948,7 @@ func (t *HyperliquidTrader) SetTakeProfit(symbol string, positionSide string, qu
 		}
 	}
 
-	logger.Infof("  Take profit price set: %.4f", roundedTakeProfitPrice)
+	logger.Infof("  止盈价格已设置：%.4f", roundedTakeProfitPrice)
 	return nil
 }
 
@@ -962,9 +962,9 @@ func (t *HyperliquidTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*type
 	if req.Leverage > 0 {
 		if err := t.SetLeverage(req.Symbol, req.Leverage); err != nil {
 			if !isXyz {
-				logger.Warnf("[Hyperliquid] Failed to set leverage: %v", err)
+				logger.Warnf("[Hyperliquid] 设置杠杆失败：%v", err)
 			} else {
-				logger.Warnf("[Hyperliquid] Failed to set xyz leverage for %s: %v", coin, err)
+				logger.Warnf("[Hyperliquid] 为 %s 设置 xyz 杠杆失败：%v", coin, err)
 			}
 		}
 	}
@@ -978,7 +978,7 @@ func (t *HyperliquidTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*type
 	// 判断买入或卖出
 	isBuy := req.Side == "BUY"
 
-	logger.Infof("[Hyperliquid] PlaceLimitOrder: %s %s @ %.4f, qty=%.4f", coin, req.Side, roundedPrice, roundedQuantity)
+	logger.Infof("[Hyperliquid] 下限价单：%s %s @ %.4f，数量=%.4f", coin, req.Side, roundedPrice, roundedQuantity)
 
 	order := hyperliquid.CreateOrderRequest{
 		Coin:  coin,
@@ -1039,6 +1039,6 @@ func (t *HyperliquidTrader) CancelOrder(symbol, orderID string) error {
 		return fmt.Errorf("failed to cancel order: %w", err)
 	}
 
-	logger.Infof("✓ [Hyperliquid] Order cancelled: %s %s", symbol, orderID)
+	logger.Infof("✓ [Hyperliquid] 订单已撤销：%s %s", symbol, orderID)
 	return nil
 }

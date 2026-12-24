@@ -479,21 +479,21 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 			// 查询实际余额
 			balanceInfo, balanceErr := tempTrader.GetBalance()
 			if balanceErr != nil {
-				logger.Infof("⚠️ Failed to query exchange balance, using user input for initial balance: %v", balanceErr)
+				logger.Infof("⚠️ 查询交易所余额失败，初始余额使用用户输入：%v", balanceErr)
 			} else {
 				if extractedBalance, found := extractExchangeTotalEquity(balanceInfo); found {
 					actualBalance = extractedBalance
-					logger.Infof("✓ Queried exchange total equity: %.2f %s (user input: %.2f)",
+					logger.Infof("✓ 已查询到交易所总净值：%.2f %s（用户输入：%.2f）",
 						actualBalance, accountAssetForExchange(exchangeCfg.ExchangeType), req.InitialBalance)
 				} else {
-					logger.Infof("⚠️ Unable to extract total equity from balance info, balanceInfo=%v, using user input for initial balance", balanceInfo)
+					logger.Infof("⚠️ 无法从余额信息中提取总净值，balanceInfo=%v，初始余额使用用户输入", balanceInfo)
 				}
 			}
 		}
 	}
 
 	// 创建交易员配置（数据库实体）
-	logger.Infof("🔧 DEBUG: Starting to create trader config, ID=%s, Name=%s, AIModel=%s, Exchange=%s, StrategyID=%s", traderID, req.Name, req.AIModelID, req.ExchangeID, req.StrategyID)
+	logger.Infof("🔧 调试：开始创建交易员配置，ID=%s，Name=%s，AIModel=%s，Exchange=%s，StrategyID=%s", traderID, req.Name, req.AIModelID, req.ExchangeID, req.StrategyID)
 	traderRecord := &store.Trader{
 		ID:                   traderID,
 		UserID:               userID,
@@ -517,10 +517,10 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 	}
 
 	// 保存到数据库
-	logger.Infof("🔧 DEBUG: Preparing to call CreateTrader")
+	logger.Infof("🔧 调试：准备调用 CreateTrader")
 	err = s.store.Trader().Create(traderRecord)
 	if err != nil {
-		logger.Infof("❌ Failed to create trader: %v", err)
+		logger.Infof("❌ 创建交易员失败：%v", err)
 		publicMsg := SanitizeError(err, formatTraderCreationError("The bot configuration was not saved successfully", "Please check the name, model, strategy, and exchange configuration, then try again"))
 		statusCode := http.StatusBadRequest
 		if publicMsg == formatTraderCreationError("The bot configuration was not saved successfully", "Please check the name, model, strategy, and exchange configuration, then try again") {
@@ -529,33 +529,33 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 		SafeError(c, statusCode, publicMsg, err)
 		return
 	}
-	logger.Infof("🔧 DEBUG: CreateTrader succeeded")
+	logger.Infof("🔧 调试：CreateTrader 成功")
 
 	// 立即将新交易员加载到 TraderManager
-	logger.Infof("🔧 DEBUG: Preparing to call LoadUserTraders")
+	logger.Infof("🔧 调试：准备调用 LoadUserTraders")
 	startupWarning := ""
 	err = s.traderManager.LoadUserTradersFromStore(s.store, userID)
 	if err != nil {
-		logger.Infof("⚠️ Failed to load user traders into memory: %v", err)
+		logger.Infof("⚠️ 加载用户交易员到内存失败：%v", err)
 		startupWarning = describeTraderCreationWarning(req.Name, err)
 	}
-	logger.Infof("🔧 DEBUG: LoadUserTraders completed")
+	logger.Infof("🔧 调试：LoadUserTraders 完成")
 
 	if startupWarning == "" {
 		if loadErr := s.traderManager.GetLoadError(traderID); loadErr != nil {
-			logger.Infof("⚠️ Trader %s failed to load after creation: %v", traderID, loadErr)
+			logger.Infof("⚠️ 交易员 %s 创建后加载失败：%v", traderID, loadErr)
 			startupWarning = describeTraderCreationWarning(req.Name, loadErr)
 		}
 	}
 
 	if startupWarning == "" {
 		if _, getErr := s.traderManager.GetTrader(traderID); getErr != nil {
-			logger.Infof("⚠️ Trader %s not found in memory after creation: %v", traderID, getErr)
+			logger.Infof("⚠️ 创建后在内存中未找到交易员 %s：%v", traderID, getErr)
 			startupWarning = describeTraderCreationWarning(req.Name, getErr)
 		}
 	}
 
-	logger.Infof("✓ Trader created successfully: %s (model: %s, exchange: %s)", req.Name, req.AIModelID, req.ExchangeID)
+	logger.Infof("✓ 交易员创建成功：%s（模型：%s，交易所：%s）", req.Name, req.AIModelID, req.ExchangeID)
 
 	c.JSON(http.StatusCreated, gin.H{
 		"trader_id":       traderID,
@@ -625,13 +625,13 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 
 	// 设置扫描间隔，允许更新
 	scanIntervalMinutes := req.ScanIntervalMinutes
-	logger.Infof("📊 Update trader scan_interval: req=%d, existing=%d", req.ScanIntervalMinutes, existingTrader.ScanIntervalMinutes)
+	logger.Infof("📊 更新交易员 scan_interval：req=%d，existing=%d", req.ScanIntervalMinutes, existingTrader.ScanIntervalMinutes)
 	if scanIntervalMinutes <= 0 {
 		scanIntervalMinutes = existingTrader.ScanIntervalMinutes // 保留原值
 	} else if scanIntervalMinutes < 3 {
 		scanIntervalMinutes = 3
 	}
-	logger.Infof("📊 Final scan_interval_minutes: %d", scanIntervalMinutes)
+	logger.Infof("📊 最终 scan_interval_minutes：%d", scanIntervalMinutes)
 
 	// 设置系统提示词模板
 	systemPromptTemplate := req.SystemPromptTemplate
@@ -683,12 +683,12 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 		status := existingMemTrader.GetStatus()
 		if running, ok := status["is_running"].(bool); ok && running {
 			wasRunning = true
-			logger.Infof("🔄 Trader %s was running, will restart with new config after update", traderID)
+			logger.Infof("🔄 交易员 %s 正在运行，更新后将使用新配置重启", traderID)
 		}
 	}
 
 	// 更新数据库
-	logger.Infof("🔄 Updating trader: ID=%s, Name=%s, AIModelID=%s, StrategyID=%s, ScanInterval=%d min",
+	logger.Infof("🔄 正在更新交易员：ID=%s，Name=%s，AIModelID=%s，StrategyID=%s，ScanInterval=%d 分钟",
 		traderRecord.ID, traderRecord.Name, traderRecord.AIModelID, traderRecord.StrategyID, scanIntervalMinutes)
 	err = s.store.Trader().Update(traderRecord)
 	if err != nil {
@@ -697,7 +697,7 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 	}
 
 	if resetInitialBalance {
-		logger.Infof("🔄 Exchange changed for trader %s, resetting stale initial_balance to 0", traderID)
+		logger.Infof("🔄 交易员 %s 的交易所已变更，将过期的 initial_balance 重置为 0", traderID)
 		if err := s.store.Trader().UpdateInitialBalance(userID, traderID, 0); err != nil {
 			SafeInternalError(c, "Failed to reset trader initial balance", err)
 			return
@@ -710,22 +710,22 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 	// 使用新配置重新将交易员加载到内存
 	err = s.traderManager.LoadUserTradersFromStore(s.store, userID)
 	if err != nil {
-		logger.Infof("⚠️ Failed to reload user traders into memory: %v", err)
+		logger.Infof("⚠️ 重新加载用户交易员到内存失败：%v", err)
 	}
 
 	// 如果交易员更新前正在运行，使用新配置重启
 	if wasRunning {
 		if reloadedTrader, getErr := s.traderManager.GetTrader(traderID); getErr == nil {
 			go func() {
-				logger.Infof("▶️ Restarting trader %s with new config...", traderID)
+				logger.Infof("▶️ 正在使用新配置重启交易员 %s...", traderID)
 				if runErr := reloadedTrader.Run(); runErr != nil {
-					logger.Infof("❌ Trader %s runtime error: %v", traderID, runErr)
+					logger.Infof("❌ 交易员 %s 运行时错误：%v", traderID, runErr)
 				}
 			}()
 		}
 	}
 
-	logger.Infof("✓ Trader updated successfully: %s (model: %s, exchange: %s, strategy: %s)", req.Name, req.AIModelID, req.ExchangeID, strategyID)
+	logger.Infof("✓ 交易员更新成功：%s（模型：%s，交易所：%s，策略：%s）", req.Name, req.AIModelID, req.ExchangeID, strategyID)
 
 	c.JSON(http.StatusOK, gin.H{
 		"trader_id":   traderID,
@@ -752,14 +752,14 @@ func (s *Server) handleDeleteTrader(c *gin.Context) {
 		status := trader.GetStatus()
 		if isRunning, ok := status["is_running"].(bool); ok && isRunning {
 			trader.Stop()
-			logger.Infof("⏹  Stopped running trader: %s", traderID)
+			logger.Infof("⏹  已停止运行中的交易员：%s", traderID)
 		}
 	}
 
 	// 从内存移除交易员
 	s.traderManager.RemoveTrader(traderID)
 
-	logger.Infof("✓ Trader deleted: %s", traderID)
+	logger.Infof("✓ 已删除交易员：%s", traderID)
 	c.JSON(http.StatusOK, gin.H{"message": "Trader deleted"})
 }
 
@@ -788,14 +788,14 @@ func (s *Server) handleStartTrader(c *gin.Context) {
 			return
 		}
 		// 交易员存在但已停止 —— 从内存移除以重新加载最新配置
-		logger.Infof("🔄 Removing stopped trader %s from memory to reload config...", traderID)
+		logger.Infof("🔄 正在从内存移除已停止的交易员 %s，以重新加载配置...", traderID)
 		s.traderManager.RemoveTrader(traderID)
 	}
 
 	// 从数据库加载交易员（始终重新加载以获取最新配置）
-	logger.Infof("🔄 Loading trader %s from database...", traderID)
+	logger.Infof("🔄 正在从数据库加载交易员 %s...", traderID)
 	if loadErr := s.traderManager.LoadUserTradersFromStore(s.store, userID); loadErr != nil {
-		logger.Infof("❌ Failed to load user traders: %v", loadErr)
+		logger.Infof("❌ 加载用户交易员失败：%v", loadErr)
 		SafeErrorWithDetails(c, http.StatusInternalServerError, describeTraderStartError(traderName, loadErr), "trader.start.load_failed", traderSetupReasonParams(loadErr, "", "trader_name", traderName), loadErr)
 		return
 	}
@@ -844,19 +844,19 @@ func (s *Server) handleStartTrader(c *gin.Context) {
 
 	// 启动交易员
 	go func() {
-		logger.Infof("▶️  Starting trader %s (%s)", traderID, trader.GetName())
+		logger.Infof("▶️  正在启动交易员 %s（%s）", traderID, trader.GetName())
 		if err := trader.Run(); err != nil {
-			logger.Infof("❌ Trader %s runtime error: %v", trader.GetName(), err)
+			logger.Infof("❌ 交易员 %s 运行时错误：%v", trader.GetName(), err)
 		}
 	}()
 
 	// 更新数据库中的运行状态
 	err = s.store.Trader().UpdateStatus(userID, traderID, true)
 	if err != nil {
-		logger.Infof("⚠️  Failed to update trader status: %v", err)
+		logger.Infof("⚠️  更新交易员状态失败：%v", err)
 	}
 
-	logger.Infof("✓ Trader %s started", trader.GetName())
+	logger.Infof("✓ 交易员 %s 已启动", trader.GetName())
 	c.JSON(http.StatusOK, gin.H{"message": "Trader started"})
 }
 
@@ -891,9 +891,9 @@ func (s *Server) handleStopTrader(c *gin.Context) {
 	// 更新数据库中的运行状态
 	err = s.store.Trader().UpdateStatus(userID, traderID, false)
 	if err != nil {
-		logger.Infof("⚠️  Failed to update trader status: %v", err)
+		logger.Infof("⚠️  更新交易员状态失败：%v", err)
 	}
 
-	logger.Infof("⏹  Trader %s stopped", trader.GetName())
+	logger.Infof("⏹  交易员 %s 已停止", trader.GetName())
 	c.JSON(http.StatusOK, gin.H{"message": "Trader stopped"})
 }

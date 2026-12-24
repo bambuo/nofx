@@ -19,7 +19,7 @@ def read_file(file_path: str) -> str:
         with open(file_path, 'r') as f:
             return f.read()
     except FileNotFoundError:
-        print(f"Warning: File {file_path} not found", file=sys.stderr)
+        print(f"警告：未找到文件 {file_path}", file=sys.stderr)
         return ""
 
 
@@ -43,27 +43,27 @@ def generate_comment_body(coverage: str, emoji: str, status: str,
     # 对覆盖率百分比进行 URL 编码用于徽标
     coverage_encoded = coverage.replace('%', '%25')
 
-    comment = f"""## {emoji} Go Test Coverage Report
+    comment = f"""## {emoji} Go 测试覆盖率报告
 
-**Total Coverage:** `{coverage}` ({status})
+**总覆盖率：** `{coverage}`（{status}）
 
 ![Coverage](https://img.shields.io/badge/coverage-{coverage_encoded}-{badge_color})
 
 <details>
-<summary>📊 Detailed Coverage Report (click to expand)</summary>
+<summary>📊 详细覆盖率报告（点击展开）</summary>
 
 {coverage_report}
 
 </details>
 
-### Coverage Guidelines
-- 🟢 >= 80%: Excellent
-- 🟡 >= 60%: Good
-- 🟠 >= 40%: Fair
-- 🔴 < 40%: Needs improvement
+### 覆盖率指南
+- 🟢 >= 80%：优秀
+- 🟡 >= 60%：良好
+- 🟠 >= 40%：一般
+- 🔴 < 40%：需要改进
 
 ---
-*This is an automated coverage report. The coverage requirement is advisory and does not block PR merging.*
+*这是自动生成的覆盖率报告。覆盖率要求仅供参考，不会阻止 PR 合并。*
 """
     return comment
 
@@ -98,7 +98,7 @@ def find_existing_comment(token: str, repo: str, pr_number: int) -> Optional[int
                 return comment['id']
 
     except requests.exceptions.RequestException as e:
-        print(f"Error fetching comments: {e}", file=sys.stderr)
+        print(f"获取评论出错：{e}", file=sys.stderr)
 
     return None
 
@@ -126,12 +126,12 @@ def post_comment(token: str, repo: str, pr_number: int, body: str) -> bool:
     try:
         response = requests.post(url, headers=headers, json=data)
         response.raise_for_status()
-        print("✅ Coverage comment posted successfully")
+        print("✅ 覆盖率评论发布成功")
         return True
     except requests.exceptions.RequestException as e:
-        print(f"Error posting comment: {e}", file=sys.stderr)
+        print(f"发布评论出错：{e}", file=sys.stderr)
         if hasattr(e, 'response') and e.response is not None:
-            print(f"Response: {e.response.text}", file=sys.stderr)
+            print(f"响应：{e.response.text}", file=sys.stderr)
         return False
 
 
@@ -158,12 +158,12 @@ def update_comment(token: str, repo: str, comment_id: int, body: str) -> bool:
     try:
         response = requests.patch(url, headers=headers, json=data)
         response.raise_for_status()
-        print("✅ Coverage comment updated successfully")
+        print("✅ 覆盖率评论更新成功")
         return True
     except requests.exceptions.RequestException as e:
-        print(f"Error updating comment: {e}", file=sys.stderr)
+        print(f"更新评论出错：{e}", file=sys.stderr)
         if hasattr(e, 'response') and e.response is not None:
-            print(f"Response: {e.response.text}", file=sys.stderr)
+            print(f"响应：{e.response.text}", file=sys.stderr)
         return False
 
 
@@ -187,7 +187,7 @@ def is_fork_pr(event_path: str) -> bool:
 
         return head_repo != base_repo
     except (FileNotFoundError, json.JSONDecodeError, KeyError) as e:
-        print(f"Warning: Could not determine if fork PR: {e}", file=sys.stderr)
+        print(f"警告：无法判断是否为 Fork PR：{e}", file=sys.stderr)
         return False
 
 
@@ -200,7 +200,7 @@ def main():
 
     # 获取参数
     if len(sys.argv) < 6:
-        print("Usage: comment_pr.py <pr_number> <coverage> <emoji> <status> <badge_color> [coverage_report_path]",
+        print("用法：comment_pr.py <pr_number> <coverage> <emoji> <status> <badge_color> [coverage_report_path]",
               file=sys.stderr)
         sys.exit(1)
 
@@ -213,16 +213,16 @@ def main():
 
     # 校验环境
     if not token:
-        print("Error: GITHUB_TOKEN environment variable not set", file=sys.stderr)
+        print("错误：未设置 GITHUB_TOKEN 环境变量", file=sys.stderr)
         sys.exit(1)
 
     if not repo:
-        print("Error: GITHUB_REPOSITORY environment variable not set", file=sys.stderr)
+        print("错误：未设置 GITHUB_REPOSITORY 环境变量", file=sys.stderr)
         sys.exit(1)
 
     # 检查是否为 Fork PR
     if event_path and is_fork_pr(event_path):
-        print("ℹ️  Fork PR detected - skipping comment (no write permissions)")
+        print("ℹ️  检测到 Fork PR - 跳过评论（没有写权限）")
         sys.exit(0)
 
     # 生成评论文本
@@ -233,10 +233,10 @@ def main():
 
     # 发布或更新评论
     if existing_comment_id:
-        print(f"Found existing comment (ID: {existing_comment_id}), updating...")
+        print(f"找到已有评论（ID：{existing_comment_id}），正在更新...")
         success = update_comment(token, repo, existing_comment_id, comment_body)
     else:
-        print("No existing comment found, creating new one...")
+        print("未找到已有评论，正在创建新评论...")
         success = post_comment(token, repo, pr_number, comment_body)
 
     sys.exit(0 if success else 1)

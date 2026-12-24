@@ -22,7 +22,7 @@ func (at *AutoTrader) checkBoxBreakout() error {
 	// 获取箱体数据
 	box, err := market.GetBoxData(gridConfig.Symbol)
 	if err != nil {
-		logger.Infof("Failed to get box data: %v", err)
+		logger.Infof("获取箱体数据失败：%v", err)
 		return nil // 非致命，继续其他检查
 	}
 
@@ -80,7 +80,7 @@ func (at *AutoTrader) executeBreakoutAction(action BreakoutAction) error {
 	switch action {
 	case BreakoutActionReducePosition:
 		// 短期箱体突破：仓位降至 50%
-		logger.Infof("Short box breakout confirmed, reducing position to 50%%")
+		logger.Infof("已确认短期箱体突破，仓位降至 50%%")
 		at.gridState.mu.Lock()
 		at.gridState.PositionReductionPct = 50
 		at.gridState.mu.Unlock()
@@ -88,7 +88,7 @@ func (at *AutoTrader) executeBreakoutAction(action BreakoutAction) error {
 
 	case BreakoutActionPauseGrid:
 		// 中期箱体突破：暂停网格 + 撤销订单
-		logger.Infof("Mid box breakout confirmed, pausing grid and canceling orders")
+		logger.Infof("已确认中期箱体突破，暂停网格并撤销订单")
 		at.gridState.mu.Lock()
 		at.gridState.IsPaused = true
 		at.gridState.mu.Unlock()
@@ -96,19 +96,19 @@ func (at *AutoTrader) executeBreakoutAction(action BreakoutAction) error {
 
 	case BreakoutActionCloseAll:
 		// 长期箱体突破：暂停 + 撤单 + 全部平仓
-		logger.Infof("Long box breakout confirmed, closing all positions")
+		logger.Infof("已确认长期箱体突破，平掉所有仓位")
 		at.gridState.mu.Lock()
 		at.gridState.IsPaused = true
 		at.gridState.mu.Unlock()
 		if err := at.cancelAllGridOrders(); err != nil {
-			logger.Infof("Failed to cancel orders: %v", err)
+			logger.Infof("撤销订单失败：%v", err)
 		}
 		return at.closeAllPositions()
 
 	case BreakoutActionAdjustDirection:
 		// 方向调整通过 executeDirectionAdjustment 单独处理
 		// 不应到达这种情况，但要优雅处理
-		logger.Infof("Direction adjustment action received via executeBreakoutAction")
+		logger.Infof("executeBreakoutAction 收到方向调整动作")
 		return nil
 	}
 
@@ -125,11 +125,11 @@ func (at *AutoTrader) executeDirectionAdjustment(newDirection market.GridDirecti
 		return nil // 无需更改
 	}
 
-	logger.Infof("[Grid] Direction adjustment: %s -> %s", oldDirection, newDirection)
+	logger.Infof("[Grid] 方向调整：%s -> %s", oldDirection, newDirection)
 
 	// 调整前撤销现有订单
 	if err := at.cancelAllGridOrders(); err != nil {
-		logger.Warnf("[Grid] Failed to cancel orders during direction adjustment: %v", err)
+		logger.Warnf("[Grid] 方向调整期间撤销订单失败：%v", err)
 	}
 
 	// 应用新方向
@@ -150,7 +150,7 @@ func (at *AutoTrader) adjustGridDirection(newDirection market.GridDirection) err
 	at.gridState.DirectionChangedAt = time.Now()
 	at.gridState.DirectionChangeCount++
 
-	logger.Infof("[Grid] Direction changed: %s -> %s (change count: %d)",
+	logger.Infof("[Grid] 方向已变更：%s -> %s（变更次数：%d）",
 		oldDirection, newDirection, at.gridState.DirectionChangeCount)
 
 	// 获取当前价格以重新计算
@@ -197,7 +197,7 @@ func (at *AutoTrader) checkFalseBreakoutRecovery() error {
 
 	// 检查价格是否回到长期箱体内
 	if box.CurrentPrice >= box.LongLower && box.CurrentPrice <= box.LongUpper {
-		logger.Infof("Price returned to box, recovering with 50%% position")
+		logger.Infof("价格回到箱体，以 50%% 仓位恢复")
 
 		at.gridState.mu.Lock()
 		at.gridState.BreakoutLevel = string(market.BreakoutNone)
@@ -213,7 +213,7 @@ func (at *AutoTrader) checkFalseBreakoutRecovery() error {
 		if shouldRecoverDirection(box, currentDirection) {
 			newDirection := determineRecoveryDirection(box.CurrentPrice, box, currentDirection)
 			if newDirection != currentDirection {
-				logger.Infof("[Grid] Direction recovery: %s -> %s (price back in short box)",
+				logger.Infof("[Grid] 方向恢复：%s -> %s（价格回到短期箱体）",
 					currentDirection, newDirection)
 				at.adjustGridDirection(newDirection)
 			}

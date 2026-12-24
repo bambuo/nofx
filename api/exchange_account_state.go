@@ -177,7 +177,7 @@ func probeExchangeAccountState(exchangeCfg *store.Exchange, userID string) Excha
 		state.Status = status
 		state.ErrorCode = code
 		state.ErrorMessage = message
-		logger.Infof("⚠️ Failed to probe exchange account %s (%s): %v", exchangeCfg.ID, exchangeCfg.ExchangeType, err)
+		logger.Infof("⚠️ 探测交易所账户 %s（%s）失败：%v", exchangeCfg.ID, exchangeCfg.ExchangeType, err)
 		return state
 	}
 

@@ -99,10 +99,10 @@ func NewBitgetTrader(apiKey, secretKey, passphrase string) *BitgetTrader {
 
 	// 设置单向持仓模式（net 模式）
 	if err := trader.setPositionMode(); err != nil {
-		logger.Infof("⚠️ Failed to set Bitget position mode: %v (ignore if already set)", err)
+		logger.Infof("⚠️ 设置 Bitget 持仓模式失败：%v（若已设置请忽略）", err)
 	}
 
-	logger.Infof("🟢 [Bitget] Trader initialized")
+	logger.Infof("🟢 [Bitget] 交易员已初始化")
 
 	return trader
 }
@@ -122,7 +122,7 @@ func (t *BitgetTrader) setPositionMode() error {
 		return err
 	}
 
-	logger.Infof("  ✓ Bitget account switched to one-way position mode")
+	logger.Infof("  ✓ Bitget 账户已切换为单向持仓模式")
 	return nil
 }
 

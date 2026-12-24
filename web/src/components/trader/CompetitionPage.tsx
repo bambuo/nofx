@@ -32,7 +32,7 @@ export function CompetitionPage() {
       setSelectedTrader(traderConfig)
       setIsModalOpen(true)
     } catch (error) {
-      console.error('Failed to fetch trader config:', error)
+      console.error('获取交易员配置失败：', error)
       // 未登录用户不显示详细配置；这是预期行为
       // 竞赛页面主要用于查看排行榜和基本信息
     }

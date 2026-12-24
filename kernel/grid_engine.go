@@ -458,7 +458,7 @@ func GetGridDecisions(ctx *GridContext, mcpClient mcp.AIClient, config *store.Gr
 	systemPrompt := BuildGridSystemPrompt(config, lang)
 	userPrompt := BuildGridUserPrompt(ctx, lang)
 
-	logger.Infof("🤖 [Grid] Calling AI for grid decisions...")
+	logger.Infof("🤖 [Grid] 正在调用 AI 生成网格决策...")
 
 	// 调用 AI
 	response, err := mcpClient.CallWithMessages(systemPrompt, userPrompt)
@@ -469,7 +469,7 @@ func GetGridDecisions(ctx *GridContext, mcpClient mcp.AIClient, config *store.Gr
 	// 从响应解析决策
 	decisions, err := parseGridDecisions(response, ctx.Symbol)
 	if err != nil {
-		logger.Warnf("Failed to parse grid decisions: %v", err)
+		logger.Warnf("解析网格决策失败：%v", err)
 		// 回退返回 hold 决策
 		decisions = []Decision{{
 			Symbol:     ctx.Symbol,
@@ -480,7 +480,7 @@ func GetGridDecisions(ctx *GridContext, mcpClient mcp.AIClient, config *store.Gr
 	}
 
 	duration := time.Since(startTime).Milliseconds()
-	logger.Infof("⏱️ [Grid] AI call duration: %d ms, decisions: %d", duration, len(decisions))
+	logger.Infof("⏱️ [Grid] AI 调用耗时：%d 毫秒，决策数：%d", duration, len(decisions))
 
 	// 从响应提取思维链
 	cotTrace := extractCoTTrace(response)
@@ -516,7 +516,7 @@ func parseGridDecisions(response string, symbol string) ([]Decision, error) {
 		}
 		// 校验动作
 		if !isValidGridAction(decisions[i].Action) {
-			logger.Warnf("Invalid grid action: %s", decisions[i].Action)
+			logger.Warnf("无效的网格动作：%s", decisions[i].Action)
 		}
 	}
 

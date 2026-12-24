@@ -61,7 +61,7 @@ func GetWithExchange(symbol, exchange string) (*Data, error) {
 
 	// 数据陈旧检测：防止 DOGEUSDT 式价格冻结问题
 	if isStaleData(klines3m, symbol) {
-		logger.Infof("⚠️  WARNING: %s detected stale data (consecutive price freeze), skipping symbol", symbol)
+		logger.Infof("⚠️  警告：%s 检测到陈旧数据（价格连续冻结），跳过该 symbol", symbol)
 		return nil, fmt.Errorf("%s data is stale, possible cache failure", symbol)
 	}
 
@@ -180,20 +180,20 @@ func GetWithTimeframes(symbol string, timeframes []string, primaryTimeframe stri
 			// 对 xyz dex 资产使用 Hyperliquid API
 			klines, err = getKlinesFromHyperliquid(symbol, tf, 200)
 			if err != nil {
-				logger.Infof("⚠️ Failed to get %s %s K-line from Hyperliquid: %v", symbol, tf, err)
+				logger.Infof("⚠️ 从 Hyperliquid 获取 %s %s K 线失败：%v", symbol, tf, err)
 				continue
 			}
 		} else {
 			// 普通加密资产使用 CoinAnk（默认 Binance）
 			klines, err = getKlinesFromCoinAnk(symbol, tf, "binance", 200)
 			if err != nil {
-				logger.Infof("⚠️ Failed to get %s %s K-line from CoinAnk: %v", symbol, tf, err)
+				logger.Infof("⚠️ 从 CoinAnk 获取 %s %s K 线失败：%v", symbol, tf, err)
 				continue
 			}
 		}
 
 		if len(klines) == 0 {
-			logger.Infof("⚠️ %s %s K-line data is empty", symbol, tf)
+			logger.Infof("⚠️ %s %s K 线数据为空", symbol, tf)
 			continue
 		}
 
@@ -214,7 +214,7 @@ func GetWithTimeframes(symbol string, timeframes []string, primaryTimeframe stri
 
 	// 数据陈旧检测
 	if isStaleData(primaryKlines, symbol) {
-		logger.Infof("⚠️  WARNING: %s detected stale data (consecutive price freeze), skipping symbol", symbol)
+		logger.Infof("⚠️  警告：%s 检测到陈旧数据（价格连续冻结），跳过该 symbol", symbol)
 		return nil, fmt.Errorf("%s data is stale, possible cache failure", symbol)
 	}
 
@@ -676,11 +676,11 @@ func isStaleData(klines []Kline, symbol string) bool {
 	}
 
 	if allVolumeZero {
-		logger.Infof("⚠️  %s stale data confirmed: price freeze + zero volume", symbol)
+		logger.Infof("⚠️  %s 确认为陈旧数据：价格冻结且成交量为零", symbol)
 		return true
 	}
 
 	// 价格冻结但有成交量：可能是波动率极低的市场，予以放行但记录警告
-	logger.Infof("⚠️  %s detected extreme price stability (no fluctuation for %d consecutive periods), but volume is normal", symbol, stalePriceThreshold)
+	logger.Infof("⚠️  %s 检测到价格极度稳定（连续 %d 个周期无波动），但成交量正常", symbol, stalePriceThreshold)
 	return false
 }

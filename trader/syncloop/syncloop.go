@@ -28,7 +28,7 @@ func Run(stop <-chan struct{}, interval time.Duration, name string, syncFn func(
 		for {
 			select {
 			case <-stop:
-				logger.Infof("⏹ %s order sync stopped", name)
+				logger.Infof("⏹ %s 订单同步已停止", name)
 				return
 			case <-timer.C:
 				if err := syncFn(); err != nil {
@@ -36,7 +36,7 @@ func Run(stop <-chan struct{}, interval time.Duration, name string, syncFn func(
 					if wait > maxBackoff {
 						wait = maxBackoff
 					}
-					logger.Infof("⚠️ %s order sync failed: %v (backing off, next attempt in %v)", name, err, wait)
+					logger.Infof("⚠️ %s 订单同步失败：%v（退避中，下次尝试将在 %v 后）", name, err, wait)
 				} else {
 					wait = interval
 				}
@@ -44,5 +44,5 @@ func Run(stop <-chan struct{}, interval time.Duration, name string, syncFn func(
 			}
 		}
 	}()
-	logger.Infof("🔄 %s order sync started (interval: %v)", name, interval)
+	logger.Infof("🔄 %s 订单同步已启动（间隔：%v）", name, interval)
 }

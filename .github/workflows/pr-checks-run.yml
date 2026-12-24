@@ -43,10 +43,10 @@ jobs:
         run: |
           UNFORMATTED=$(gofmt -l . 2>/dev/null || echo "")
           if [ -n "$UNFORMATTED" ]; then
-            echo "status=⚠️ Needs formatting" >> $GITHUB_OUTPUT
+            echo "status=⚠️ 需要格式化" >> $GITHUB_OUTPUT
             echo "$UNFORMATTED" | head -10 > fmt-files.txt
           else
-            echo "status=✅ Good" >> $GITHUB_OUTPUT
+            echo "status=✅ 良好" >> $GITHUB_OUTPUT
             echo "" > fmt-files.txt
           fi
 
@@ -57,9 +57,9 @@ jobs:
         run: |
           set -o pipefail
           if go vet ./... 2>&1 | tee vet-output.txt; then
-            echo "status=✅ Good" >> $GITHUB_OUTPUT
+            echo "status=✅ 良好" >> $GITHUB_OUTPUT
           else
-            echo "status=⚠️ Issues found" >> $GITHUB_OUTPUT
+            echo "status=⚠️ 发现问题" >> $GITHUB_OUTPUT
             head -20 vet-output.txt > vet-output-short.txt
             exit 1
           fi
@@ -71,9 +71,9 @@ jobs:
         run: |
           set -o pipefail
           if go test ./... -v 2>&1 | tee test-output.txt; then
-            echo "status=✅ Passed" >> $GITHUB_OUTPUT
+            echo "status=✅ 通过" >> $GITHUB_OUTPUT
           else
-            echo "status=⚠️ Failed" >> $GITHUB_OUTPUT
+            echo "status=⚠️ 失败" >> $GITHUB_OUTPUT
             tail -30 test-output.txt > test-output-short.txt
             exit 1
           fi
@@ -138,9 +138,9 @@ jobs:
         run: |
           # 构建脚本包含：tsc && vite build
           if npm run build 2>&1 | tee build-output.txt; then
-            echo "status=✅ Success" >> $GITHUB_OUTPUT
+            echo "status=✅ 成功" >> $GITHUB_OUTPUT
           else
-            echo "status=⚠️ Failed" >> $GITHUB_OUTPUT
+            echo "status=⚠️ 失败" >> $GITHUB_OUTPUT
             cat build-output.txt | tail -30 > build-output-short.txt
           fi
 

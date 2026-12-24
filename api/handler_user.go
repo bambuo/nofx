@@ -118,7 +118,7 @@ func (s *Server) handleRegister(c *gin.Context) {
 	// 为用户初始化默认模型和交易所配置
 	err = s.initUserDefaultConfigs(user.ID, lang)
 	if err != nil {
-		logger.Infof("Failed to initialize user default configs: %v", err)
+		logger.Infof("初始化用户默认配置失败：%v", err)
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -213,10 +213,10 @@ func (s *Server) handleChangePassword(c *gin.Context) {
 // initUserDefaultConfigs 为新用户初始化默认配置
 func (s *Server) initUserDefaultConfigs(userID string, lang string) error {
 	if err := s.createDefaultStrategies(userID, lang); err != nil {
-		logger.Warnf("Failed to create default strategies for user %s: %v", userID, err)
+		logger.Warnf("为用户 %s 创建默认策略失败：%v", userID, err)
 		// 非致命：用户可手动创建策略
 	}
-	logger.Infof("✓ User %s registration completed with default strategies", userID)
+	logger.Infof("✓ 用户 %s 已完成注册并创建默认策略", userID)
 	return nil
 }
 
@@ -288,7 +288,7 @@ func (s *Server) createDefaultStrategies(userID string, lang string) error {
 			return fmt.Errorf("failed to remove legacy default strategies: %w", deleteResult.Error)
 		}
 		if deleteResult.RowsAffected > 0 {
-			logger.Infof("  ✓ Removed %d legacy default strategy preset(s)", deleteResult.RowsAffected)
+			logger.Infof("  ✓ 已移除 %d 个旧版默认策略预设", deleteResult.RowsAffected)
 		}
 
 		var activeCount int64
@@ -313,7 +313,7 @@ func (s *Server) createDefaultStrategies(userID string, lang string) error {
 			if strategy.IsActive {
 				activeCount++
 			}
-			logger.Infof("  ✓ Created default strategy: %s (active=%v)", strategy.Name, strategy.IsActive)
+			logger.Infof("  ✓ 已创建默认策略：%s（active=%v）", strategy.Name, strategy.IsActive)
 		}
 		return nil
 	})

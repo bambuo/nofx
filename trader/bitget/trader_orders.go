@@ -15,12 +15,12 @@ func (t *BitgetTrader) OpenLong(symbol string, quantity float64, leverage int) (
 
 	// 先撤销旧订单
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
+		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
 	}
 
 	// 设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("  ⚠️ Failed to set leverage: %v", err)
+		logger.Infof("  ⚠️ 设置杠杆失败：%v", err)
 	}
 
 	// 格式化数量
@@ -37,7 +37,7 @@ func (t *BitgetTrader) OpenLong(symbol string, quantity float64, leverage int) (
 		"clientOid":   genBitgetClientOid(),
 	}
 
-	logger.Infof("  📊 Bitget OpenLong: symbol=%s, qty=%s, leverage=%d", symbol, qtyStr, leverage)
+	logger.Infof("  📊 Bitget 开多：symbol=%s，数量=%s，杠杆=%d", symbol, qtyStr, leverage)
 
 	data, err := t.doRequest("POST", bitgetOrderPath, body)
 	if err != nil {
@@ -56,7 +56,7 @@ func (t *BitgetTrader) OpenLong(symbol string, quantity float64, leverage int) (
 	// 清除缓存
 	t.clearCache()
 
-	logger.Infof("✓ Bitget opened long position successfully: %s", symbol)
+	logger.Infof("✓ Bitget 开多成功：%s", symbol)
 
 	return acceptedOpenResult(order.OrderId, symbol, qtyStr)
 }
@@ -67,12 +67,12 @@ func (t *BitgetTrader) OpenShort(symbol string, quantity float64, leverage int) 
 
 	// 先撤销旧订单
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
+		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
 	}
 
 	// 设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("  ⚠️ Failed to set leverage: %v", err)
+		logger.Infof("  ⚠️ 设置杠杆失败：%v", err)
 	}
 
 	// 格式化数量
@@ -89,7 +89,7 @@ func (t *BitgetTrader) OpenShort(symbol string, quantity float64, leverage int) 
 		"clientOid":   genBitgetClientOid(),
 	}
 
-	logger.Infof("  📊 Bitget OpenShort: symbol=%s, qty=%s, leverage=%d", symbol, qtyStr, leverage)
+	logger.Infof("  📊 Bitget 开空：symbol=%s，数量=%s，杠杆=%d", symbol, qtyStr, leverage)
 
 	data, err := t.doRequest("POST", bitgetOrderPath, body)
 	if err != nil {
@@ -108,7 +108,7 @@ func (t *BitgetTrader) OpenShort(symbol string, quantity float64, leverage int) 
 	// 清除缓存
 	t.clearCache()
 
-	logger.Infof("✓ Bitget opened short position successfully: %s", symbol)
+	logger.Infof("✓ Bitget 开空成功：%s", symbol)
 
 	return acceptedOpenResult(order.OrderId, symbol, qtyStr)
 }
@@ -149,7 +149,7 @@ func (t *BitgetTrader) CloseLong(symbol string, quantity float64) (map[string]an
 		"clientOid":   genBitgetClientOid(),
 	}
 
-	logger.Infof("  📊 Bitget CloseLong: symbol=%s, qty=%s", symbol, qtyStr)
+	logger.Infof("  📊 Bitget 平多：symbol=%s，数量=%s", symbol, qtyStr)
 
 	data, err := t.doRequest("POST", bitgetOrderPath, body)
 	if err != nil {
@@ -167,7 +167,7 @@ func (t *BitgetTrader) CloseLong(symbol string, quantity float64) (map[string]an
 	// 清除缓存
 	t.clearCache()
 
-	logger.Infof("✓ Bitget closed long position successfully: %s", symbol)
+	logger.Infof("✓ Bitget 平多成功：%s", symbol)
 
 	return map[string]any{
 		"orderId": order.OrderId,
@@ -217,7 +217,7 @@ func (t *BitgetTrader) CloseShort(symbol string, quantity float64) (map[string]a
 		"clientOid":   genBitgetClientOid(),
 	}
 
-	logger.Infof("  📊 Bitget CloseShort: symbol=%s, qty=%s", symbol, qtyStr)
+	logger.Infof("  📊 Bitget 平空：symbol=%s，数量=%s", symbol, qtyStr)
 
 	data, err := t.doRequest("POST", bitgetOrderPath, body)
 	if err != nil {
@@ -235,7 +235,7 @@ func (t *BitgetTrader) CloseShort(symbol string, quantity float64) (map[string]a
 	// 清除缓存
 	t.clearCache()
 
-	logger.Infof("✓ Bitget closed short position successfully: %s", symbol)
+	logger.Infof("✓ Bitget 平空成功：%s", symbol)
 
 	return map[string]any{
 		"orderId": order.OrderId,
@@ -279,7 +279,7 @@ func (t *BitgetTrader) SetStopLoss(symbol string, positionSide string, quantity,
 		return fmt.Errorf("failed to set stop loss: %w", err)
 	}
 
-	logger.Infof("  ✓ [Bitget] Stop loss set: %s @ %.4f", symbol, stopPrice)
+	logger.Infof("  ✓ [Bitget] 止损已设置：%s @ %.4f", symbol, stopPrice)
 	return nil
 }
 
@@ -318,7 +318,7 @@ func (t *BitgetTrader) SetTakeProfit(symbol string, positionSide string, quantit
 		return fmt.Errorf("failed to set take profit: %w", err)
 	}
 
-	logger.Infof("  ✓ [Bitget] Take profit set: %s @ %.4f", symbol, takeProfitPrice)
+	logger.Infof("  ✓ [Bitget] 止盈已设置：%s @ %.4f", symbol, takeProfitPrice)
 	return nil
 }
 
@@ -499,7 +499,7 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 
 	data, err := t.doRequest("GET", bitgetPendingPath, params)
 	if err != nil {
-		logger.Warnf("[Bitget] Failed to get pending orders: %v", err)
+		logger.Warnf("[Bitget] 获取挂单失败：%v", err)
 	}
 	if err == nil && data != nil {
 		var orders struct {
@@ -548,7 +548,7 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 
 	planData, err := t.doRequest("GET", "/api/v2/mix/order/orders-plan-pending", planParams)
 	if err != nil {
-		logger.Warnf("[Bitget] Failed to get plan orders: %v", err)
+		logger.Warnf("[Bitget] 获取计划单失败：%v", err)
 	}
 	if err == nil && planData != nil {
 		var planOrders struct {
@@ -612,7 +612,7 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 		}
 	}
 
-	logger.Infof("✓ BITGET GetOpenOrders: found %d open orders for %s", len(result), symbol)
+	logger.Infof("✓ BITGET GetOpenOrders：找到 %d 个 %s 的挂单", len(result), symbol)
 	return result, nil
 }
 
@@ -624,7 +624,7 @@ func (t *BitgetTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Lim
 	// 如果指定了杠杆则进行设置
 	if req.Leverage > 0 {
 		if err := t.SetLeverage(symbol, req.Leverage); err != nil {
-			logger.Warnf("[Bitget] Failed to set leverage: %v", err)
+			logger.Warnf("[Bitget] 设置杠杆失败：%v", err)
 		}
 	}
 
@@ -655,7 +655,7 @@ func (t *BitgetTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Lim
 		body["reduceOnly"] = "YES"
 	}
 
-	logger.Infof("[Bitget] PlaceLimitOrder: %s %s @ %.4f, qty=%s", symbol, side, req.Price, qtyStr)
+	logger.Infof("[Bitget] 下限价单：%s %s @ %.4f，数量=%s", symbol, side, req.Price, qtyStr)
 
 	data, err := t.doRequest("POST", bitgetOrderPath, body)
 	if err != nil {
@@ -671,7 +671,7 @@ func (t *BitgetTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Lim
 		return nil, fmt.Errorf("failed to parse order response: %w", err)
 	}
 
-	logger.Infof("✓ [Bitget] Limit order placed: %s %s @ %.4f, orderID=%s",
+	logger.Infof("✓ [Bitget] 限价单已提交：%s %s @ %.4f，orderID=%s",
 		symbol, side, req.Price, order.OrderId)
 
 	return &types.LimitOrderResult{
@@ -702,6 +702,6 @@ func (t *BitgetTrader) CancelOrder(symbol, orderID string) error {
 		return fmt.Errorf("failed to cancel order: %w", err)
 	}
 
-	logger.Infof("✓ [Bitget] Order cancelled: %s %s", symbol, orderID)
+	logger.Infof("✓ [Bitget] 订单已撤销：%s %s", symbol, orderID)
 	return nil
 }

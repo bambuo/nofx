@@ -117,7 +117,7 @@ type CreateExchangeRequest struct {
 // handleGetExchangeConfigs 获取交易所配置
 func (s *Server) handleGetExchangeConfigs(c *gin.Context) {
 	userID := c.GetString("user_id")
-	logger.Infof("🔍 Querying exchange configs for user %s", userID)
+	logger.Infof("🔍 正在查询用户 %s 的交易所配置", userID)
 	exchanges, err := s.store.Exchange().List(userID)
 	if err != nil {
 		SafeInternalError(c, "Failed to get exchange configs", err)
@@ -126,12 +126,12 @@ func (s *Server) handleGetExchangeConfigs(c *gin.Context) {
 
 	// 如果数据库中没有交易所，返回空数组（用户需要创建账户）
 	if len(exchanges) == 0 {
-		logger.Infof("⚠️ No exchanges in database for user %s", userID)
+		logger.Infof("⚠️ 用户 %s 在数据库中没有交易所配置", userID)
 		c.JSON(http.StatusOK, []SafeExchangeConfig{})
 		return
 	}
 
-	logger.Infof("✅ Found %d exchange configs", len(exchanges))
+	logger.Infof("✅ 找到 %d 个交易所配置", len(exchanges))
 
 	// 转换为安全响应结构，移除敏感信息
 	safeExchanges := make([]SafeExchangeConfig, 0, len(exchanges))
@@ -176,23 +176,23 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 	if !cfg.TransportEncryption {
 		// 未启用传输加密，接受明文 JSON
 		if err := json.Unmarshal(bodyBytes, &req); err != nil {
-			logger.Infof("❌ Failed to parse plain JSON request: %v", err)
+			logger.Infof("❌ 解析明文 JSON 请求失败：%v", err)
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request format"})
 			return
 		}
-		logger.Infof("📝 Received plain text exchange config (UserID: %s)", userID)
+		logger.Infof("📝 收到明文交易所配置（UserID：%s）", userID)
 	} else {
 		// 已启用传输加密，要求加密载荷
 		var encryptedPayload crypto.EncryptedPayload
 		if err := json.Unmarshal(bodyBytes, &encryptedPayload); err != nil {
-			logger.Infof("❌ Failed to parse encrypted payload: %v", err)
+			logger.Infof("❌ 解析加密载荷失败：%v", err)
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request format, encrypted transmission required"})
 			return
 		}
 
 		// 验证加密数据
 		if encryptedPayload.WrappedKey == "" {
-			logger.Infof("❌ Detected unencrypted request (UserID: %s)", userID)
+			logger.Infof("❌ 检测到未加密请求（UserID：%s）", userID)
 			c.JSON(http.StatusBadRequest, gin.H{
 				"error":   "This endpoint only supports encrypted transmission, please use encrypted client",
 				"code":    "ENCRYPTION_REQUIRED",
@@ -204,18 +204,18 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 		// 解密数据
 		decrypted, err := s.cryptoHandler.cryptoService.DecryptSensitiveData(&encryptedPayload)
 		if err != nil {
-			logger.Infof("❌ Failed to decrypt exchange config (UserID: %s): %v", userID, err)
+			logger.Infof("❌ 解密交易所配置失败（UserID：%s）：%v", userID, err)
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Failed to decrypt data"})
 			return
 		}
 
 		// 解析解密后的数据
 		if err := json.Unmarshal([]byte(decrypted), &req); err != nil {
-			logger.Infof("❌ Failed to parse decrypted data: %v", err)
+			logger.Infof("❌ 解析解密后的数据失败：%v", err)
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Failed to parse decrypted data"})
 			return
 		}
-		logger.Infof("🔓 Decrypted exchange config data (UserID: %s)", userID)
+		logger.Infof("🔓 已解密交易所配置数据（UserID：%s）", userID)
 	}
 
 	// 更新每个交易所的配置并记录需要重新加载的交易员
@@ -304,18 +304,18 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 
 	// 重新加载前先从内存移除受影响的交易员，以读取新配置
 	for traderID := range tradersToReload {
-		logger.Infof("🔄 Removing trader %s from memory to reload with new exchange config", traderID)
+		logger.Infof("🔄 正在从内存移除交易员 %s，以使用新的交易所配置重新加载", traderID)
 		s.traderManager.RemoveTrader(traderID)
 	}
 
 	// 重新加载此用户的所有交易员，使新配置立即生效
 	err = s.traderManager.LoadUserTradersFromStore(s.store, userID)
 	if err != nil {
-		logger.Infof("⚠️ Failed to reload user traders into memory: %v", err)
+		logger.Infof("⚠️ 重新加载用户交易员到内存失败：%v", err)
 		// 不要在此返回错误，因为交易所配置已成功更新到数据库
 	}
 
-	logger.Infof("✓ Exchange config updated: %+v", SanitizeExchangeConfigForLog(req.Exchanges))
+	logger.Infof("✓ 交易所配置已更新：%+v", SanitizeExchangeConfigForLog(req.Exchanges))
 	c.JSON(http.StatusOK, gin.H{"message": "Exchange configuration updated"})
 }
 
@@ -337,7 +337,7 @@ func (s *Server) handleCreateExchange(c *gin.Context) {
 	if !cfg.TransportEncryption {
 		// 未启用传输加密，接受明文 JSON
 		if err := json.Unmarshal(bodyBytes, &req); err != nil {
-			logger.Infof("❌ Failed to parse plain JSON request: %v", err)
+			logger.Infof("❌ 解析明文 JSON 请求失败：%v", err)
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request format"})
 			return
 		}
@@ -408,14 +408,14 @@ func (s *Server) handleCreateExchange(c *gin.Context) {
 		req.LighterWalletAddr, req.LighterPrivateKey, req.LighterAPIKeyPrivateKey, req.LighterAPIKeyIndex,
 	)
 	if err != nil {
-		logger.Infof("❌ Failed to create exchange account: %v", err)
+		logger.Infof("❌ 创建交易所账户失败：%v", err)
 		SafeInternalError(c, "Failed to create exchange account", err)
 		return
 	}
 
 	s.exchangeAccountStateCache.Invalidate(userID)
 
-	logger.Infof("✓ Created exchange account: type=%s, name=%s, id=%s", req.ExchangeType, req.AccountName, id)
+	logger.Infof("✓ 已创建交易所账户：type=%s，name=%s，id=%s", req.ExchangeType, req.AccountName, id)
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Exchange account created",
 		"id":      id,
@@ -453,14 +453,14 @@ func (s *Server) handleDeleteExchange(c *gin.Context) {
 	// 删除交易所账户
 	err = s.store.Exchange().Delete(userID, exchangeID)
 	if err != nil {
-		logger.Infof("❌ Failed to delete exchange account: %v", err)
+		logger.Infof("❌ 删除交易所账户失败：%v", err)
 		SafeInternalError(c, "Failed to delete exchange account", err)
 		return
 	}
 
 	s.exchangeAccountStateCache.Invalidate(userID)
 
-	logger.Infof("✓ Deleted exchange account: id=%s", exchangeID)
+	logger.Infof("✓ 已删除交易所账户：id=%s", exchangeID)
 	c.JSON(http.StatusOK, gin.H{"message": "Exchange account deleted"})
 }
 

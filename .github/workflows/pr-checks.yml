@@ -70,31 +70,31 @@ jobs:
             const isFork = context.payload.pull_request.head.repo.full_name !== context.payload.pull_request.base.repo.full_name;
 
             const comment = [
-              '## ⚠️ PR Title Format Suggestion',
+              '## ⚠️ PR 标题格式建议',
               '',
-              "Your PR title doesn't follow the Conventional Commits format, but **this won't block your PR from being merged**.",
+              "你的 PR 标题不符合 Conventional Commits 格式，但**这不会阻止 PR 合并**。",
               '',
-              `**Current title:** \`${prTitle}\``,
+              `**当前标题：** \`${prTitle}\``,
               '',
-              '**Recommended format:** `type(scope): description`',
+              '**推荐格式：** `type(scope): description`',
               '',
-              '### Valid types:',
+              '### 有效类型：',
               '`feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `chore`, `ci`, `security`, `build`',
               '',
-              '### Common scopes (optional):',
+              '### 常用范围（可选）：',
               '`exchange`, `trader`, `ai`, `api`, `ui`, `frontend`, `backend`, `security`, `deps`, `workflow`, `github`, `actions`, `config`, `docker`, `build`, `release`',
               '',
-              '### Examples:',
+              '### 示例：',
               '- `feat(trader): add new trading strategy`',
               '- `fix(api): resolve authentication issue`',
               '- `docs: update README`',
               '- `chore(deps): update dependencies`',
               '- `ci(workflow): improve GitHub Actions`',
               '',
-              '**Note:** This is a suggestion to improve consistency. Your PR can still be reviewed and merged.',
+              '**提示：** 这只是一项一致性建议，你的 PR 仍可正常审查和合并。',
               '',
               '---',
-              '*This is an automated comment. You can update the PR title anytime.*'
+              '*这是自动生成的评论。你可以随时修改 PR 标题。*'
             ].join('\n');
 
             if (!isFork) {
@@ -106,10 +106,10 @@ jobs:
                   body: comment
                 });
               } catch (error) {
-                console.log('Could not post comment (expected for fork PRs):', error.message);
+                console.log('无法发布评论（fork PR 属于预期情况）：', error.message);
               }
             } else {
-              console.log('Fork PR - comment will be posted by pr-checks-comment.yml');
+              console.log('Fork PR：评论将由 pr-checks-comment.yml 发布');
             }
 
       - name: Check PR size
@@ -130,13 +130,13 @@ jobs:
 
             if (total < 300) {
               label = 'size: small';
-              comment = '✅ This PR is **small** and easy to review!';
+              comment = '✅ 这个 PR 较**小**，很容易审查！';
             } else if (total < 1000) {
               label = 'size: medium';
-              comment = '⚠️ This PR is **medium** sized. Consider breaking it into smaller PRs if possible.';
+              comment = '⚠️ 这个 PR 规模**中等**。如果方便，可以考虑拆分为更小的 PR。';
             } else {
               label = 'size: large';
-              comment = '🚨 This PR is **large** (>' + total + ' lines changed). Please consider breaking it into smaller, focused PRs for easier review.';
+              comment = '🚨 这个 PR 较**大**（变更超过 ' + total + ' 行）。请考虑拆分为更小、更聚焦的 PR，以便审查。';
             }
 
             // 仅为非 Fork PR 添加标签/评论（Fork PR 没有写权限）
@@ -160,10 +160,10 @@ jobs:
                   });
                 }
               } catch (error) {
-                console.log('Failed to add label/comment (expected for fork PRs):', error.message);
+                console.log('添加标签/评论失败（fork PR 属于预期情况）：', error.message);
               }
             } else {
-              console.log('Fork PR detected - skipping label/comment (will be handled by pr-checks-comment.yml)');
+              console.log('检测到 Fork PR，跳过添加标签/评论（将由 pr-checks-comment.yml 处理）');
             }
 
   # 后端检查（简化版 —— 无需 TA-Lib）
@@ -196,15 +196,15 @@ jobs:
         continue-on-error: true  # 发现格式问题时不阻止 PR
         run: |
           if [ "$(gofmt -s -l . | wc -l)" -gt 0 ]; then
-            echo "⚠️ Code formatting issues found. Please run 'go fmt ./...' locally."
+            echo "⚠️ 发现代码格式问题，请在本地运行 'go fmt ./...'。"
             echo ""
-            echo "Files needing formatting:"
+            echo "需要格式化的文件："
             gofmt -s -l .
             echo ""
-            echo "This is a warning and won't block your PR from being merged."
+            echo "这只是警告，不会阻止合并 PR。"
             exit 1
           else
-            echo "✅ All Go files are properly formatted"
+            echo "✅ 所有 Go 文件格式均正确"
           fi
 
       - name: Run go vet
@@ -327,22 +327,22 @@ jobs:
         run: |
           # 注意：validate-pr 使用 continue-on-error，因此标题格式无效时也不会阻止
           # 我们只关注实际测试失败
-          echo "validate-pr: ${{ needs.validate-pr.result }}"
-          echo "backend-checks: ${{ needs.backend-checks.result }}"
-          echo "frontend-tests: ${{ needs.frontend-tests.result }}"
-          echo "security-check: ${{ needs.security-check.result }}"
-          echo "secrets-check: ${{ needs.secrets-check.result }}"
+          echo "validate-pr：${{ needs.validate-pr.result }}"
+          echo "backend-checks：${{ needs.backend-checks.result }}"
+          echo "frontend-tests：${{ needs.frontend-tests.result }}"
+          echo "security-check：${{ needs.security-check.result }}"
+          echo "secrets-check：${{ needs.secrets-check.result }}"
 
           # 检查是否有任何关键检查失败（排除咨询性的 validate-pr）
           if [[ "${{ needs.backend-checks.result }}" == "failure" ]] || \
              [[ "${{ needs.frontend-tests.result }}" == "failure" ]] || \
              [[ "${{ needs.security-check.result }}" == "failure" ]] || \
              [[ "${{ needs.secrets-check.result }}" == "failure" ]]; then
-            echo "❌ Critical checks failed"
+            echo "❌ 关键检查失败"
             exit 1
           else
-            echo "✅ All critical checks passed!"
+            echo "✅ 所有关键检查均已通过！"
             if [[ "${{ needs.validate-pr.result }}" != "success" ]]; then
-              echo "ℹ️  Note: PR title format check is advisory only and doesn't block merging"
+              echo "ℹ️  提示：PR 标题格式检查仅供参考，不会阻止合并"
             fi
           fi

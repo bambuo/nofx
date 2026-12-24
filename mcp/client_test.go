@@ -195,7 +195,7 @@ func TestClient_Retry_Success(t *testing.T) {
 	logs := mockLogger.GetLogsByLevel("WARN")
 	hasRetryLog := false
 	for _, log := range logs {
-		if log.Message == "⚠️  AI API call failed, retrying (2/3)..." {
+		if log.Message == "⚠️  AI API 调用失败，正在重试（2/3）..." {
 			hasRetryLog = true
 			break
 		}
@@ -204,7 +204,7 @@ func TestClient_Retry_Success(t *testing.T) {
 	if !hasRetryLog && callCount >= 2 {
 		// 如果确实尝试了重试，应有警告日志
 		// 但受测试设置影响可能不会触发，因此这里仅作检查
-		t.Log("Retry was attempted")
+		t.Log("已尝试重试")
 	}
 
 	_ = err // 忽略错误，主要测试重试逻辑已触发

@@ -60,7 +60,7 @@ func New(dbPath string) (*Store, error) {
 		return nil, fmt.Errorf("failed to initialize default data: %w", err)
 	}
 
-	logger.Infof("✅ Database initialized (GORM, SQLite)")
+	logger.Infof("✅ 数据库已初始化（GORM、SQLite）")
 	return s, nil
 }
 
@@ -95,7 +95,7 @@ func NewWithConfig(cfg DBConfig) (*Store, error) {
 	if cfg.Type == DBTypePostgres {
 		dbTypeStr = "PostgreSQL"
 	}
-	logger.Infof("✅ Database initialized (GORM, %s)", dbTypeStr)
+	logger.Infof("✅ 数据库已初始化（GORM、%s）", dbTypeStr)
 	return s, nil
 }
 
@@ -176,9 +176,9 @@ func (s *Store) initDefaultData() error {
 	}
 	// 将旧的 decision_account_snapshots 数据迁移到新的 trader_equity_snapshots 表
 	if migrated, err := s.Equity().MigrateFromDecision(); err != nil {
-		logger.Warnf("failed to migrate equity data: %v", err)
+		logger.Warnf("迁移净值数据失败：%v", err)
 	} else if migrated > 0 {
-		logger.Infof("✅ Migrated %d equity records to new table", migrated)
+		logger.Infof("✅ 已将 %d 条净值记录迁移到新表", migrated)
 	}
 	return nil
 }

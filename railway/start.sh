@@ -3,7 +3,7 @@ set -e
 
 # Railway 会设置 PORT 环境变量
 export PORT=${PORT:-8080}
-echo "🚀 Starting NOFX on port $PORT..."
+echo "🚀 正在端口 $PORT 上启动 NOFX..."
 
 # 生成加密密钥（如果尚未设置）
 if [ -z "$RSA_PRIVATE_KEY" ]; then
@@ -51,7 +51,7 @@ sleep 2
 # 启动 nginx（后台运行）
 nginx
 
-echo "✅ NOFX started successfully"
+echo "✅ NOFX 启动成功"
 
 # 保持容器持续运行
 tail -f /dev/null

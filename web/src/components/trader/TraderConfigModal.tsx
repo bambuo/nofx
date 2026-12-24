@@ -132,7 +132,7 @@ export function TraderConfigModal({
           }
         }
       } catch (error) {
-        console.error('Failed to fetch strategies:', error)
+        console.error('获取策略失败：', error)
       }
     }
     if (isOpen) {

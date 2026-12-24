@@ -38,26 +38,26 @@ jobs:
 
       - name: Debug workflow run info
         run: |
-          echo "=== Workflow Run Debug Info ==="
-          echo "Workflow Run ID: ${{ github.event.workflow_run.id }}"
-          echo "Workflow Run Event: ${{ github.event.workflow_run.event }}"
-          echo "Workflow Run Conclusion: ${{ github.event.workflow_run.conclusion }}"
-          echo "Workflow Run Head SHA: ${{ github.event.workflow_run.head_sha }}"
+          echo "=== 工作流运行调试信息 ==="
+          echo "工作流运行 ID：${{ github.event.workflow_run.id }}"
+          echo "工作流运行事件：${{ github.event.workflow_run.event }}"
+          echo "工作流运行结论：${{ github.event.workflow_run.conclusion }}"
+          echo "工作流运行头部提交 SHA：${{ github.event.workflow_run.head_sha }}"
 
       - name: List downloaded artifacts
         run: |
-          echo "=== Checking downloaded artifacts ==="
-          ls -la artifacts/ || echo "⚠️ No artifacts directory found"
-          find artifacts/ -type f || echo "⚠️ No files found in artifacts"
+          echo "=== 正在检查已下载的构建产物 ==="
+          ls -la artifacts/ || echo "⚠️ 未找到构建产物目录"
+          find artifacts/ -type f || echo "⚠️ 构建产物目录中未找到文件"
           echo ""
-          echo "Artifact download result: ${{ steps.download-artifacts.outcome }}"
+          echo "构建产物下载结果：${{ steps.download-artifacts.outcome }}"
 
       - name: Read backend results
         id: backend
         continue-on-error: true
         run: |
           if [ -f artifacts/backend-results/backend-results.json ]; then
-            echo "=== Backend Results JSON ==="
+            echo "=== 后端结果 JSON ==="
             cat artifacts/backend-results/backend-results.json
             echo "pr_number=$(jq -r '.pr_number' artifacts/backend-results/backend-results.json)" >> $GITHUB_OUTPUT
             echo "fmt_status=$(jq -r '.fmt_status' artifacts/backend-results/backend-results.json)" >> $GITHUB_OUTPUT
@@ -82,7 +82,7 @@ jobs:
             fi
           else
             echo "pr_number=0" >> $GITHUB_OUTPUT
-            echo "⚠️ Backend results artifact not found"
+            echo "⚠️ 未找到后端结果构建产物"
           fi
 
       - name: Read frontend results
@@ -90,7 +90,7 @@ jobs:
         continue-on-error: true
         run: |
           if [ -f artifacts/frontend-results/frontend-results.json ]; then
-            echo "=== Frontend Results JSON ==="
+            echo "=== 前端结果 JSON ==="
             cat artifacts/frontend-results/frontend-results.json
             echo "build_status=$(jq -r '.build_status' artifacts/frontend-results/frontend-results.json)" >> $GITHUB_OUTPUT
 
@@ -101,7 +101,7 @@ jobs:
               echo "EOF" >> $GITHUB_OUTPUT
             fi
           else
-            echo "⚠️ Frontend results artifact not found"
+            echo "⚠️ 未找到前端结果构建产物"
           fi
 
       - name: Get PR information
@@ -135,13 +135,13 @@ jobs:
             let size = '';
             let sizeEmoji = '';
             if (total < 300) {
-              size = 'Small';
+              size = '小';
               sizeEmoji = '🟢';
             } else if (total < 1000) {
-              size = 'Medium';
+              size = '中';
               sizeEmoji = '🟡';
             } else {
-              size = 'Large';
+              size = '大';
               sizeEmoji = '🔴';
             }
 
@@ -158,8 +158,8 @@ jobs:
           script: |
             const prNumber = ${{ steps.backend.outputs.pr_number }};
 
-            let comment = '## 🤖 Advisory Check Results\n\n';
-            comment += 'These are **advisory** checks to help improve code quality. They won\'t block your PR from being merged.\n\n';
+            let comment = '## 🤖 咨询性检查结果\n\n';
+            comment += '以下为帮助提升代码质量的**咨询性**检查，不会阻止你的 PR 合并。\n\n';
 
             // PR 信息部分
             const prTitle = '${{ steps.pr-info.outputs.pr_title }}';
@@ -170,16 +170,16 @@ jobs:
             const additions = '${{ steps.pr-info.outputs.additions }}';
             const deletions = '${{ steps.pr-info.outputs.deletions }}';
 
-            comment += '### 📋 PR Information\n\n';
+            comment += '### 📋 PR 信息\n\n';
 
             // 标题检查
             if (titleValid) {
-              comment += '**Title Format:** ✅ Good - Follows Conventional Commits\n';
+              comment += '**标题格式：** ✅ 良好，符合 Conventional Commits\n';
             } else {
-              comment += '**Title Format:** ⚠️ Suggestion - Consider using `type(scope): description`\n';
-              comment += '<details><summary>Recommended format</summary>\n\n';
-              comment += '**Valid types:** `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `chore`, `ci`, `security`, `build`\n\n';
-              comment += '**Examples:**\n';
+              comment += '**标题格式：** ⚠️ 建议使用 `type(scope): description`\n';
+              comment += '<details><summary>推荐格式</summary>\n\n';
+              comment += '**有效类型：** `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `chore`, `ci`, `security`, `build`\n\n';
+              comment += '**示例：**\n';
               comment += '- `feat(trader): add new trading strategy`\n';
               comment += '- `fix(api): resolve authentication issue`\n';
               comment += '- `docs: update README`\n';
@@ -187,10 +187,10 @@ jobs:
             }
 
             // 大小检查
-            comment += `**PR Size:** ${sizeEmoji} ${prSize} (${totalLines} lines: +${additions} -${deletions})\n`;
+            comment += `**PR 规模：** ${sizeEmoji} ${prSize}（${totalLines} 行：+${additions} -${deletions}）\n`;
 
-            if (prSize === 'Large') {
-              comment += '\n💡 **Suggestion:** This is a large PR. Consider breaking it into smaller, focused PRs for easier review.\n';
+            if (prSize === '大') {
+              comment += '\n💡 **建议：** 这个 PR 较大，建议拆分为更小、更聚焦的 PR，以便审查。\n';
             }
 
             comment += '\n';
@@ -201,37 +201,37 @@ jobs:
             const testStatus = '${{ steps.backend.outputs.test_status }}';
 
             if (fmtStatus || vetStatus || testStatus) {
-              comment += '\n### 🔧 Backend Checks\n\n';
+              comment += '\n### 🔧 后端检查\n\n';
 
               if (fmtStatus) {
-                comment += '**Go Formatting:** ' + fmtStatus + '\n';
+                comment += '**Go 格式：** ' + fmtStatus + '\n';
                 const fmtFiles = `${{ steps.backend.outputs.fmt_files }}`;
                 if (fmtFiles && fmtFiles.trim()) {
-                  comment += '<details><summary>Files needing formatting</summary>\n\n```\n' + fmtFiles + '\n```\n</details>\n\n';
+                  comment += '<details><summary>需要格式化的文件</summary>\n\n```\n' + fmtFiles + '\n```\n</details>\n\n';
                 }
               }
 
               if (vetStatus) {
-                comment += '**Go Vet:** ' + vetStatus + '\n';
+                comment += '**Go Vet 检查：** ' + vetStatus + '\n';
                 const vetOutput = `${{ steps.backend.outputs.vet_output }}`;
                 if (vetOutput && vetOutput.trim()) {
-                  comment += '<details><summary>Issues found</summary>\n\n```\n' + vetOutput.substring(0, 1000) + '\n```\n</details>\n\n';
+                  comment += '<details><summary>发现的问题</summary>\n\n```\n' + vetOutput.substring(0, 1000) + '\n```\n</details>\n\n';
                 }
               }
 
               if (testStatus) {
-                comment += '**Tests:** ' + testStatus + '\n';
+                comment += '**测试：** ' + testStatus + '\n';
                 const testOutput = `${{ steps.backend.outputs.test_output }}`;
                 if (testOutput && testOutput.trim()) {
-                  comment += '<details><summary>Test output</summary>\n\n```\n' + testOutput.substring(0, 1000) + '\n```\n</details>\n\n';
+                  comment += '<details><summary>测试输出</summary>\n\n```\n' + testOutput.substring(0, 1000) + '\n```\n</details>\n\n';
                 }
               }
 
-              comment += '\n**Fix locally:**\n';
+              comment += '\n**本地修复：**\n';
               comment += '```bash\n';
-              comment += 'go fmt ./...      # Format code\n';
-              comment += 'go vet ./...      # Check for issues\n';
-              comment += 'go test ./...     # Run tests\n';
+              comment += 'go fmt ./...      # 格式化代码\n';
+              comment += 'go vet ./...      # 检查问题\n';
+              comment += 'go test ./...     # 运行测试\n';
               comment += '```\n';
             }
 
@@ -239,28 +239,28 @@ jobs:
             const buildStatus = '${{ steps.frontend.outputs.build_status }}';
 
             if (buildStatus) {
-              comment += '\n### ⚛️ Frontend Checks\n\n';
+              comment += '\n### ⚛️ 前端检查\n\n';
 
-              comment += '**Build & Type Check:** ' + buildStatus + '\n';
+              comment += '**构建与类型检查：** ' + buildStatus + '\n';
               const buildOutput = `${{ steps.frontend.outputs.build_output }}`;
               if (buildOutput && buildOutput.trim()) {
-                comment += '<details><summary>Build output</summary>\n\n```\n' + buildOutput.substring(0, 1000) + '\n```\n</details>\n\n';
+                comment += '<details><summary>构建输出</summary>\n\n```\n' + buildOutput.substring(0, 1000) + '\n```\n</details>\n\n';
               }
 
-              comment += '\n**Fix locally:**\n';
+              comment += '\n**本地修复：**\n';
               comment += '```bash\n';
               comment += 'cd web\n';
-              comment += 'npm run build  # Test build (includes type checking)\n';
+              comment += 'npm run build  # 测试构建（包含类型检查）\n';
               comment += '```\n';
             }
 
             comment += '\n---\n\n';
-            comment += '### 📖 Resources\n\n';
-            comment += '- [Contributing Guidelines](https://github.com/NoFxAiOS/nofx/blob/dev/CONTRIBUTING.md)\n';
-            comment += '- [Migration Guide](https://github.com/NoFxAiOS/nofx/blob/dev/docs/community/MIGRATION_ANNOUNCEMENT.md)\n\n';
-            comment += '**Questions?** Feel free to ask in the comments! 🙏\n\n';
+            comment += '### 📖 相关资源\n\n';
+            comment += '- [贡献指南](https://github.com/NoFxAiOS/nofx/blob/dev/CONTRIBUTING.md)\n';
+            comment += '- [迁移指南](https://github.com/NoFxAiOS/nofx/blob/dev/docs/community/MIGRATION_ANNOUNCEMENT.md)\n\n';
+            comment += '**还有疑问？** 欢迎在评论区留言！🙏\n\n';
             comment += '---\n\n';
-            comment += '*These checks are advisory and won\'t block your PR from being merged. This comment is automatically generated from [pr-checks-run.yml](https://github.com/NoFxAiOS/nofx/blob/dev/.github/workflows/pr-checks-run.yml).*';
+            comment += '*以上检查仅供参考，不会阻止你的 PR 合并。本评论由 [pr-checks-run.yml](https://github.com/NoFxAiOS/nofx/blob/dev/.github/workflows/pr-checks-run.yml) 自动生成。*';
 
             // 发布评论
             await github.rest.issues.createComment({
@@ -284,7 +284,7 @@ jobs:
             });
 
             if (pulls.data.length === 0) {
-              console.log('⚠️ Could not find PR for this workflow run');
+              console.log('⚠️ 找不到此次工作流运行对应的 PR');
               return;
             }
 
@@ -303,56 +303,56 @@ jobs:
             let size = '';
             let sizeEmoji = '';
             if (total < 300) {
-              size = 'Small';
+              size = '小';
               sizeEmoji = '🟢';
             } else if (total < 1000) {
-              size = 'Medium';
+              size = '中';
               sizeEmoji = '🟡';
             } else {
-              size = 'Large';
+              size = '大';
               sizeEmoji = '🔴';
             }
 
-            let comment = '## ⚠️ Advisory Checks - Results Unavailable\n\n';
-            comment += 'The advisory checks workflow completed, but results could not be retrieved.\n\n';
+            let comment = '## ⚠️ 咨询性检查结果暂不可用\n\n';
+            comment += '咨询性检查工作流已结束，但无法获取结果。\n\n';
 
             // 添加 PR 信息
-            comment += '### 📋 PR Information\n\n';
+            comment += '### 📋 PR 信息\n\n';
 
             if (titleValid) {
-              comment += '**Title Format:** ✅ Good - Follows Conventional Commits\n';
+              comment += '**标题格式：** ✅ 良好，符合 Conventional Commits\n';
             } else {
-              comment += '**Title Format:** ⚠️ Suggestion - Consider using `type(scope): description`\n';
+              comment += '**标题格式：** ⚠️ 建议使用 `type(scope): description`\n';
             }
 
-            comment += `**PR Size:** ${sizeEmoji} ${size} (${total} lines: +${additions} -${deletions})\n\n`;
+            comment += `**PR 规模：** ${sizeEmoji} ${size}（${total} 行：+${additions} -${deletions}）\n\n`;
 
-            if (size === 'Large') {
-              comment += '💡 **Suggestion:** This is a large PR. Consider breaking it into smaller, focused PRs for easier review.\n\n';
+            if (size === '大') {
+              comment += '💡 **建议：** 这个 PR 较大，建议拆分为更小、更聚焦的 PR，以便审查。\n\n';
             }
 
             comment += '---\n\n';
-            comment += '### ⚠️ Backend/Frontend Check Results\n\n';
-            comment += 'Results could not be retrieved.\n\n';
-            comment += '**Possible reasons:**\n';
-            comment += '- Artifacts were not uploaded successfully\n';
-            comment += '- Artifacts expired (retention: 1 day)\n';
-            comment += '- Permission issues\n\n';
-            comment += '**What to do:**\n';
-            comment += `1. Check the [PR Checks - Run workflow](${context.payload.workflow_run?.html_url || 'logs'}) logs\n`;
-            comment += '2. Ensure your code passes local checks:\n';
+            comment += '### ⚠️ 后端/前端检查结果\n\n';
+            comment += '无法获取检查结果。\n\n';
+            comment += '**可能原因：**\n';
+            comment += '- 构建产物未成功上传\n';
+            comment += '- 构建产物已过期（保留期限：1 天）\n';
+            comment += '- 权限问题\n\n';
+            comment += '**处理方式：**\n';
+            comment += `1. 查看 [PR 检查运行工作流](${context.payload.workflow_run?.html_url || 'logs'}) 的日志\n`;
+            comment += '2. 确保代码通过本地检查：\n';
             comment += '```bash\n';
-            comment += '# Backend\n';
+            comment += '# 后端\n';
             comment += 'go fmt ./...\n';
             comment += 'go vet ./...\n';
             comment += 'go build\n';
             comment += 'go test ./...\n\n';
-            comment += '# Frontend (if applicable)\n';
+            comment += '# 前端（如适用）\n';
             comment += 'cd web\n';
             comment += 'npm run build\n';
             comment += '```\n\n';
             comment += '---\n\n';
-            comment += '*This is an automated fallback message. The advisory checks ran but results are not available.*';
+            comment += '*这是一条自动回退消息。咨询性检查已运行，但结果不可用。*';
 
             await github.rest.issues.createComment({
               issue_number: prNumber,

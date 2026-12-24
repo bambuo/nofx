@@ -40,7 +40,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 
 	// 步骤 1：运行同步
 	t.Logf("%s", repeatStr("=", 60))
-	t.Logf("STEP 1: Running order sync...")
+	t.Logf("步骤 1：正在运行订单同步...")
 	t.Logf("%s", repeatStr("=", 60))
 
 	err = trader.SyncOrdersFromBinance(traderID, exchangeID, exchangeType, st)
@@ -50,7 +50,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 
 	// 步骤 2：从交易所获取所有成交用于验证
 	t.Logf("\n%s", repeatStr("=", 60))
-	t.Logf("STEP 2: Fetching trades from exchange for verification...")
+	t.Logf("步骤 2：正在从交易所获取交易用于验证...")
 	t.Logf("%s", repeatStr("=", 60))
 
 	startTime := time.Now().UTC().Add(-7 * 24 * time.Hour)
@@ -62,7 +62,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 		Where("exchange_id = ?", exchangeID).
 		Pluck("symbol", &symbols)
 
-	t.Logf("Symbols to verify: %v", symbols)
+	t.Logf("待验证 symbol：%v", symbols)
 
 	// 从交易所获取所有成交
 	type ExchangeTrade struct {
@@ -80,7 +80,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 	for _, symbol := range symbols {
 		trades, err := trader.GetTradesForSymbol(symbol, startTime, 1000)
 		if err != nil {
-			t.Logf("⚠️ Failed to get trades for %s: %v", symbol, err)
+			t.Logf("⚠️ 获取 %s 的交易失败：%v", symbol, err)
 			continue
 		}
 		for _, trade := range trades {
@@ -97,17 +97,17 @@ func TestBinanceSyncVerification(t *testing.T) {
 		}
 	}
 
-	t.Logf("Total trades from exchange: %d", len(exchangeTrades))
+	t.Logf("交易所交易总数：%d", len(exchangeTrades))
 
 	// 步骤 3：从数据库获取所有成交
 	t.Logf("\n%s", repeatStr("=", 60))
-	t.Logf("STEP 3: Comparing with local database...")
+	t.Logf("步骤 3：正在与本地数据库比较...")
 	t.Logf("%s", repeatStr("=", 60))
 
 	var dbFills []store.TraderFill
 	db.Where("exchange_id = ?", exchangeID).Find(&dbFills)
 
-	t.Logf("Total fills in DB: %d", len(dbFills))
+	t.Logf("数据库成交总数：%d", len(dbFills))
 
 	// 创建用于比较的 map
 	exchangeTradeMap := make(map[string]ExchangeTrade)
@@ -122,7 +122,7 @@ func TestBinanceSyncVerification(t *testing.T) {
 
 	// 步骤 4：检查缺失成交
 	t.Logf("\n%s", repeatStr("=", 60))
-	t.Logf("STEP 4: Checking for MISSING trades (in exchange but not in DB)...")
+	t.Logf("步骤 4：检查缺失交易（交易所有但数据库中无）...")
 	t.Logf("%s", repeatStr("=", 60))
 
 	var missingTrades []ExchangeTrade
@@ -133,10 +133,10 @@ func TestBinanceSyncVerification(t *testing.T) {
 	}
 
 	if len(missingTrades) > 0 {
-		t.Logf("❌ MISSING %d trades:", len(missingTrades))
+		t.Logf("❌ 缺失 %d 笔交易：", len(missingTrades))
 		for i, trade := range missingTrades {
 			if i >= 10 {
-				t.Logf("   ... and %d more", len(missingTrades)-10)
+				t.Logf("   ... 还有 %d 条", len(missingTrades)-10)
 				break
 			}
 			t.Logf("   - %s %s %s qty=%.6f price=%.4f time=%s",
@@ -144,12 +144,12 @@ func TestBinanceSyncVerification(t *testing.T) {
 				trade.Quantity, trade.Price, trade.Time.Format(time.RFC3339))
 		}
 	} else {
-		t.Logf("✅ No missing trades")
+		t.Logf("✅ 没有缺失交易")
 	}
 
 	// 步骤 5：检查多余/重复成交
 	t.Logf("\n%s", repeatStr("=", 60))
-	t.Logf("STEP 5: Checking for EXTRA trades (in DB but not in exchange)...")
+	t.Logf("步骤 5：检查多余交易（数据库有但交易所无）...")
 	t.Logf("%s", repeatStr("=", 60))
 
 	var extraTrades []store.TraderFill
@@ -160,10 +160,10 @@ func TestBinanceSyncVerification(t *testing.T) {
 	}
 
 	if len(extraTrades) > 0 {
-		t.Logf("❌ EXTRA %d trades in DB:", len(extraTrades))
+		t.Logf("❌ 数据库中有 %d 笔多余交易：", len(extraTrades))
 		for i, fill := range extraTrades {
 			if i >= 10 {
-				t.Logf("   ... and %d more", len(extraTrades)-10)
+				t.Logf("   ... 还有 %d 条", len(extraTrades)-10)
 				break
 			}
 			t.Logf("   - %s %s %s qty=%.6f price=%.4f",
@@ -171,12 +171,12 @@ func TestBinanceSyncVerification(t *testing.T) {
 				fill.Quantity, fill.Price)
 		}
 	} else {
-		t.Logf("✅ No extra/duplicate trades")
+		t.Logf("✅ 没有多余或重复交易")
 	}
 
 	// 步骤 6：检查数据准确性
 	t.Logf("\n%s", repeatStr("=", 60))
-	t.Logf("STEP 6: Verifying data accuracy (price, qty, fee, pnl)...")
+	t.Logf("步骤 6：验证数据准确性（价格、数量、手续费、盈亏）...")
 	t.Logf("%s", repeatStr("=", 60))
 
 	type DataMismatch struct {
@@ -227,22 +227,22 @@ func TestBinanceSyncVerification(t *testing.T) {
 	}
 
 	if len(mismatches) > 0 {
-		t.Logf("❌ DATA MISMATCHES: %d", len(mismatches))
+		t.Logf("❌ 数据不一致：%d 处", len(mismatches))
 		for i, m := range mismatches {
 			if i >= 20 {
-				t.Logf("   ... and %d more", len(mismatches)-20)
+				t.Logf("   ... 还有 %d 条", len(mismatches)-20)
 				break
 			}
-			t.Logf("   - %s %s: DB=%.6f, Exchange=%.6f",
+			t.Logf("   - %s %s：DB=%.6f，Exchange=%.6f",
 				m.TradeID, m.Field, m.DB, m.Exchange)
 		}
 	} else {
-		t.Logf("✅ All data matches exactly")
+		t.Logf("✅ 所有数据完全一致")
 	}
 
 	// 步骤 7：按 symbol 汇总
 	t.Logf("\n%s", repeatStr("=", 60))
-	t.Logf("STEP 7: Summary by symbol...")
+	t.Logf("步骤 7：按 symbol 汇总...")
 	t.Logf("%s", repeatStr("=", 60))
 
 	type SymbolSummary struct {
@@ -303,21 +303,21 @@ func TestBinanceSyncVerification(t *testing.T) {
 
 	// 步骤 8：仓位验证
 	t.Logf("\n%s", repeatStr("=", 60))
-	t.Logf("STEP 8: Verifying position calculations...")
+	t.Logf("步骤 8：验证仓位计算...")
 	t.Logf("%s", repeatStr("=", 60))
 
 	// 从数据库获取仓位
 	var dbPositions []store.TraderPosition
 	db.Where("exchange_id = ? AND status = ?", exchangeID, "closed").Find(&dbPositions)
 
-	t.Logf("Closed positions in DB: %d", len(dbPositions))
+	t.Logf("数据库中的已平仓仓位：%d", len(dbPositions))
 
 	// 从交易所获取当前仓位
 	exchangePositions, err := trader.GetPositions()
 	if err != nil {
-		t.Logf("⚠️ Failed to get exchange positions: %v", err)
+		t.Logf("⚠️ 获取交易所仓位失败：%v", err)
 	} else {
-		t.Logf("Active positions on exchange: %d", len(exchangePositions))
+		t.Logf("交易所活跃仓位数：%d", len(exchangePositions))
 		for _, pos := range exchangePositions {
 			t.Logf("   - %s %s qty=%.6f entry=%.4f pnl=%.4f",
 				pos["symbol"], pos["side"],
@@ -333,10 +333,10 @@ func TestBinanceSyncVerification(t *testing.T) {
 		totalFees += fill.Commission
 	}
 
-	t.Logf("\n📊 PnL Summary from DB:")
-	t.Logf("   Total Realized PnL: %.4f USDT", totalRealizedPnL)
-	t.Logf("   Total Fees:         %.4f USDT", totalFees)
-	t.Logf("   Net PnL:            %.4f USDT", totalRealizedPnL-totalFees)
+	t.Logf("\n📊 数据库 PnL 汇总：")
+	t.Logf("   已实现 PnL 总额：%.4f USDT", totalRealizedPnL)
+	t.Logf("   手续费总额：      %.4f USDT", totalFees)
+	t.Logf("   净 PnL：          %.4f USDT", totalRealizedPnL-totalFees)
 
 	// 从交易所计算
 	var exchangeTotalPnL float64
@@ -346,60 +346,60 @@ func TestBinanceSyncVerification(t *testing.T) {
 		exchangeTotalFees += trade.Fee
 	}
 
-	t.Logf("\n📊 PnL Summary from Exchange:")
-	t.Logf("   Total Realized PnL: %.4f USDT", exchangeTotalPnL)
-	t.Logf("   Total Fees:         %.4f USDT", exchangeTotalFees)
-	t.Logf("   Net PnL:            %.4f USDT", exchangeTotalPnL-exchangeTotalFees)
+	t.Logf("\n📊 交易所 PnL 汇总：")
+	t.Logf("   已实现 PnL 总额：%.4f USDT", exchangeTotalPnL)
+	t.Logf("   手续费总额：      %.4f USDT", exchangeTotalFees)
+	t.Logf("   净 PnL：          %.4f USDT", exchangeTotalPnL-exchangeTotalFees)
 
 	// Compare
 	pnlMatch := floatEqual(totalRealizedPnL, exchangeTotalPnL, 0.01)
 	feeMatch := floatEqual(totalFees, exchangeTotalFees, 0.01)
 
 	t.Logf("\n%s", repeatStr("=", 60))
-	t.Logf("FINAL VERIFICATION RESULT")
+	t.Logf("最终验证结果")
 	t.Logf("%s", repeatStr("=", 60))
 
 	allPassed := true
 
 	if len(missingTrades) > 0 {
-		t.Logf("❌ Missing trades: %d", len(missingTrades))
+		t.Logf("❌ 缺失交易：%d", len(missingTrades))
 		allPassed = false
 	} else {
-		t.Logf("✅ No missing trades")
+		t.Logf("✅ 没有缺失交易")
 	}
 
 	if len(extraTrades) > 0 {
-		t.Logf("❌ Extra/duplicate trades: %d", len(extraTrades))
+		t.Logf("❌ 多余/重复交易：%d", len(extraTrades))
 		allPassed = false
 	} else {
-		t.Logf("✅ No extra/duplicate trades")
+		t.Logf("✅ 没有多余或重复交易")
 	}
 
 	if len(mismatches) > 0 {
-		t.Logf("❌ Data mismatches: %d", len(mismatches))
+		t.Logf("❌ 数据不一致：%d", len(mismatches))
 		allPassed = false
 	} else {
-		t.Logf("✅ All data accurate")
+		t.Logf("✅ 所有数据准确")
 	}
 
 	if !pnlMatch {
-		t.Logf("❌ PnL mismatch: DB=%.4f, Exchange=%.4f", totalRealizedPnL, exchangeTotalPnL)
+		t.Logf("❌ PnL 不一致：DB=%.4f，Exchange=%.4f", totalRealizedPnL, exchangeTotalPnL)
 		allPassed = false
 	} else {
-		t.Logf("✅ PnL matches")
+		t.Logf("✅ PnL 一致")
 	}
 
 	if !feeMatch {
-		t.Logf("❌ Fee mismatch: DB=%.4f, Exchange=%.4f", totalFees, exchangeTotalFees)
+		t.Logf("❌ 手续费不一致：DB=%.4f，Exchange=%.4f", totalFees, exchangeTotalFees)
 		allPassed = false
 	} else {
-		t.Logf("✅ Fees match")
+		t.Logf("✅ 手续费一致")
 	}
 
 	if allPassed {
-		t.Logf("\n🎉 ALL VERIFICATIONS PASSED!")
+		t.Logf("\n🎉 所有验证均已通过！")
 	} else {
-		t.Logf("\n⚠️ SOME VERIFICATIONS FAILED - CHECK ABOVE FOR DETAILS")
+		t.Logf("\n⚠️ 部分验证失败 - 请查看上方详情")
 	}
 
 	// Cleanup
@@ -439,12 +439,12 @@ func TestBinanceDetailedTradeComparison(t *testing.T) {
 	}
 
 	if len(symbolMap) == 0 {
-		t.Log("No trading activity in the last 24 hours")
+		t.Log("过去 24 小时没有交易活动")
 		return
 	}
 
 	t.Logf("=%s", repeatStr("=", 100))
-	t.Logf("DETAILED TRADE REPORT (Last 24 hours)")
+	t.Logf("交易明细报告（最近 24 小时）")
 	t.Logf("=%s", repeatStr("=", 100))
 
 	var grandTotalQty float64
@@ -454,7 +454,7 @@ func TestBinanceDetailedTradeComparison(t *testing.T) {
 	for symbol := range symbolMap {
 		trades, err := trader.GetTradesForSymbol(symbol, startTime, 500)
 		if err != nil {
-			t.Logf("⚠️ Failed to get trades for %s: %v", symbol, err)
+			t.Logf("⚠️ 获取 %s 的交易失败：%v", symbol, err)
 			continue
 		}
 
@@ -468,7 +468,7 @@ func TestBinanceDetailedTradeComparison(t *testing.T) {
 		})
 
 		t.Logf("\n%s", repeatStr("-", 100))
-		t.Logf("📊 %s - %d trades", symbol, len(trades))
+		t.Logf("📊 %s - %d 笔交易", symbol, len(trades))
 		t.Logf("%s", repeatStr("-", 100))
 		t.Logf("%-15s %-6s %12s %12s %12s %12s %20s",
 			"TradeID", "Side", "Quantity", "Price", "Fee", "PnL", "Time")
@@ -494,7 +494,7 @@ func TestBinanceDetailedTradeComparison(t *testing.T) {
 		}
 
 		t.Logf("%s", repeatStr("-", 100))
-		t.Logf("SUBTOTAL: %d trades, Buy=%.6f, Sell=%.6f, Fee=%.6f, PnL=%.4f",
+		t.Logf("小计：%d 笔交易，Buy=%.6f，Sell=%.6f，Fee=%.6f，PnL=%.4f",
 			len(trades), buyQty, sellQty, totalFee, totalPnL)
 
 		grandTotalQty += totalQty
@@ -503,9 +503,9 @@ func TestBinanceDetailedTradeComparison(t *testing.T) {
 	}
 
 	t.Logf("\n%s", repeatStr("=", 100))
-	t.Logf("GRAND TOTAL")
+	t.Logf("总计")
 	t.Logf("=%s", repeatStr("=", 100))
-	t.Logf("Total Fee:  %.6f USDT", grandTotalFee)
-	t.Logf("Total PnL:  %.4f USDT", grandTotalPnL)
-	t.Logf("Net PnL:    %.4f USDT", grandTotalPnL-grandTotalFee)
+	t.Logf("手续费总计：%.6f USDT", grandTotalFee)
+	t.Logf("PnL 总计： %.4f USDT", grandTotalPnL)
+	t.Logf("净 PnL：   %.4f USDT", grandTotalPnL-grandTotalFee)
 }

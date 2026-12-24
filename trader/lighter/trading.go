@@ -39,7 +39,7 @@ func (t *LighterTraderV2) openPosition(symbol string, quantity float64, leverage
 		return nil, fmt.Errorf("cancel old pending orders before opening %s: %w", symbol, err)
 	}
 	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Warnf("Failed to set leverage: %v", err)
+		logger.Warnf("设置杠杆失败：%v", err)
 	}
 	result, err := t.CreateOrder(symbol, side == "short", quantity, 0, "market", false)
 	if err != nil {
@@ -99,14 +99,14 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 	if err != nil {
 		return nil, err
 	}
-	logger.Infof("🔸 Using size precision: %d decimals, quantity=%.4f → baseAmount=%d",
+	logger.Infof("🔸 使用数量精度：%d 位小数，quantity=%.4f → baseAmount=%d",
 		marketInfo.SizeDecimals, quantity, baseAmount)
 
 	// 根据订单类型设置价格
 	priceValue := uint32(0)
 	if orderType == "limit" {
 		priceValue = uint32(price * float64(pow10(marketInfo.PriceDecimals)))
-		logger.Infof("🔸 LIMIT order - Price: %.2f (precision: %d decimals)", price, marketInfo.PriceDecimals)
+		logger.Infof("🔸 限价单 - 价格：%.2f（精度：%d 位小数）", price, marketInfo.PriceDecimals)
 	} else {
 		// 市价单 —— Price 字段用作价格保护（滑点限制）
 		// 并非成交价！将其设得更宽以允许订单成交。
@@ -121,12 +121,12 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 		if isAsk {
 			// 卖出：最低接受市场价的 95%
 			protectedPrice = marketPrice * 0.95
-			logger.Infof("🔸 MARKET SELL order - Price protection: %.2f (95%% of market %.2f, precision: %d decimals)",
+			logger.Infof("🔸 市价卖单 - 价格保护：%.2f（市场价的 95%%：%.2f，精度：%d 位小数）",
 				protectedPrice, marketPrice, marketInfo.PriceDecimals)
 		} else {
 			// 买入：最高接受市场价的 105%
 			protectedPrice = marketPrice * 1.05
-			logger.Infof("🔸 MARKET BUY order - Price protection: %.2f (105%% of market %.2f, precision: %d decimals)",
+			logger.Infof("🔸 市价买单 - 价格保护：%.2f（市场价的 105%%：%.2f，精度：%d 位小数）",
 				protectedPrice, marketPrice, marketInfo.PriceDecimals)
 		}
 		priceValue = uint32(protectedPrice * float64(pow10(marketInfo.PriceDecimals)))
@@ -182,7 +182,7 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 	}
 
 	// 调试：记录 tx_info 内容
-	logger.Debugf("tx_type: %d, tx_info: %s", tx.GetTxType(), txInfo)
+	logger.Debugf("交易类型：%d，tx_info：%s", tx.GetTxType(), txInfo)
 
 	// 即使 sendTx 丢失响应，已签名的 client index 仍可使用。
 	submittedQty := decimal.New(baseAmount, -int32(marketInfo.SizeDecimals)).InexactFloat64()
@@ -198,7 +198,7 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 	if isAsk {
 		side = "sell"
 	}
-	logger.Infof("LIGHTER order submitted: %s %s qty=%.4f", symbol, side, quantity)
+	logger.Infof("LIGHTER 订单已提交：%s %s qty=%.4f", symbol, side, quantity)
 
 	orderResp["client_order_index"] = clientOrderIndex
 	orderResp["quantity"] = submittedQty
@@ -317,7 +317,7 @@ func (t *LighterTraderV2) submitOrder(txType int, txInfo string) (map[string]any
 		return nil, fmt.Errorf("%w (HTTP %d)", errSubmissionUnknown, resp.StatusCode)
 	}
 	// 记录完整响应以供调试
-	logger.Debugf("API response: %s", string(respBody))
+	logger.Debugf("API 响应：%s", string(respBody))
 
 	// 检查响应码
 	if sendResp.Code != 200 {
@@ -343,7 +343,7 @@ func (t *LighterTraderV2) submitOrder(txType int, txInfo string) (map[string]any
 		}
 	}
 
-	logger.Infof("✓ Order submitted to LIGHTER - tx_hash: %s", txHash)
+	logger.Infof("✓ 订单已提交到 LIGHTER - tx_hash：%s", txHash)
 
 	result := map[string]any{
 		"tx_hash": txHash,
@@ -392,7 +392,7 @@ func (t *LighterTraderV2) getMarketIndex(symbol string) (uint16, error) {
 	marketInfo, err := t.getMarketInfo(symbol)
 	if err != nil {
 		// 回退到硬编码映射
-		logger.Infof("⚠️  Failed to get market info from API, using hardcoded mapping: %v", err)
+		logger.Infof("⚠️  从 API 获取市场信息失败，使用硬编码映射：%v", err)
 		normalizedSymbol := normalizeSymbol(symbol)
 		return t.getFallbackMarketIndex(normalizedSymbol)
 	}
@@ -478,7 +478,7 @@ func (t *LighterTraderV2) fetchMarketList() ([]MarketInfo, error) {
 	t.marketListCacheTime = time.Now()
 	t.marketMutex.Unlock()
 
-	logger.Infof("✓ Retrieved %d active markets from Lighter", len(markets))
+	logger.Infof("✓ 已从 Lighter 获取 %d 个活跃市场", len(markets))
 	return markets, nil
 }
 
@@ -498,7 +498,7 @@ func (t *LighterTraderV2) getFallbackMarketIndex(symbol string) (uint16, error) 
 	}
 
 	if index, ok := fallbackMap[symbol]; ok {
-		logger.Infof("✓ Using hardcoded market index: %s -> %d", symbol, index)
+		logger.Infof("✓ 使用硬编码市场索引：%s -> %d", symbol, index)
 		return index, nil
 	}
 
@@ -534,7 +534,7 @@ func (t *LighterTraderV2) SetLeverage(symbol string, leverage int) error {
 	marginFractionPercent := 100.0 / float64(leverage)
 	initialMarginFraction := uint16(marginFractionPercent * 100) // e.g., 5x => 20% => 2000
 
-	logger.Infof("⚙️  Setting leverage: %s = %dx (margin_fraction=%.2f%%, API value=%d)",
+	logger.Infof("⚙️  正在设置杠杆：%s = %dx（margin_fraction=%.2f%%，API 值=%d）",
 		symbol, leverage, marginFractionPercent, initialMarginFraction)
 
 	// 构建 UpdateLeverage 请求
@@ -565,7 +565,7 @@ func (t *LighterTraderV2) SetLeverage(symbol string, leverage int) error {
 		return fmt.Errorf("failed to submit leverage transaction: %w", err)
 	}
 
-	logger.Infof("✓ Leverage set successfully: %s = %dx (tx_hash: %v)", symbol, leverage, result["tx_hash"])
+	logger.Infof("✓ 杠杆设置成功：%s = %dx（tx_hash：%v）", symbol, leverage, result["tx_hash"])
 	return nil
 }
 
@@ -601,7 +601,7 @@ func (t *LighterTraderV2) SetMarginMode(symbol string, isCrossMargin bool) error
 		initialMarginFraction = uint16(marginFractionPercent * 100)
 	}
 
-	logger.Infof("⚙️  Setting margin mode: %s = %s (margin_mode=%d, preserving leverage)", symbol, modeStr, marginMode)
+	logger.Infof("⚙️  正在设置保证金模式：%s = %s（margin_mode=%d，保留杠杆）", symbol, modeStr, marginMode)
 
 	// 构建 UpdateLeverage 请求（同时更新保证金模式）
 	txReq := &types.UpdateLeverageTxReq{
@@ -631,7 +631,7 @@ func (t *LighterTraderV2) SetMarginMode(symbol string, isCrossMargin bool) error
 		return fmt.Errorf("failed to submit margin mode transaction: %w", err)
 	}
 
-	logger.Infof("✓ Margin mode set successfully: %s = %s (tx_hash: %v)", symbol, modeStr, result["tx_hash"])
+	logger.Infof("✓ 保证金模式设置成功：%s = %s（tx_hash：%v）", symbol, modeStr, result["tx_hash"])
 	return nil
 }
 
@@ -713,7 +713,7 @@ func (t *LighterTraderV2) CreateStopOrder(symbol string, isAsk bool, quantity fl
 		return nil, fmt.Errorf("failed to get tx info: %w", err)
 	}
 
-	logger.Debugf("stop order - type: %d, trigger: %.2f, price: %.2f, isAsk: %v", orderTypeValue, triggerPrice, float64(priceValue)/100, isAsk)
+	logger.Debugf("条件单 - 类型：%d，trigger：%.2f，price：%.2f，isAsk：%v", orderTypeValue, triggerPrice, float64(priceValue)/100, isAsk)
 
 	// 提交订单
 	orderResp, err := t.submitOrder(int(tx.GetTxType()), txInfo)
@@ -728,7 +728,7 @@ func (t *LighterTraderV2) CreateStopOrder(symbol string, isAsk bool, quantity fl
 	if isAsk {
 		side = "sell"
 	}
-	logger.Infof("✓ LIGHTER %s order created: %s %s qty=%.4f trigger=%.2f", orderType, symbol, side, quantity, triggerPrice)
+	logger.Infof("✓ LIGHTER %s 订单已创建：%s %s qty=%.4f trigger=%.2f", orderType, symbol, side, quantity, triggerPrice)
 
 	return orderResp, nil
 }
@@ -814,7 +814,7 @@ func (t *LighterTraderV2) GetOpenOrders(symbol string) ([]tradertypes.OpenOrder,
 		result = append(result, openOrder)
 	}
 
-	logger.Infof("✓ LIGHTER GetOpenOrders: found %d open orders for %s", len(result), symbol)
+	logger.Infof("✓ LIGHTER GetOpenOrders：找到 %d 个 %s 的挂单", len(result), symbol)
 	return result, nil
 }
 
@@ -828,13 +828,13 @@ func (t *LighterTraderV2) PlaceLimitOrder(req *tradertypes.LimitOrderRequest) (*
 	// 判断是否为卖出（ask）订单
 	isAsk := req.Side == "SELL"
 
-	logger.Infof("📝 LIGHTER placing limit order: %s %s @ %.4f, qty=%.4f, leverage=%dx",
+	logger.Infof("📝 LIGHTER 正在提交限价单：%s %s @ %.4f，qty=%.4f，leverage=%dx",
 		req.Symbol, req.Side, req.Price, req.Quantity, req.Leverage)
 
 	// 下单前设置杠杆（对网格交易很重要）
 	if req.Leverage > 0 {
 		if err := t.SetLeverage(req.Symbol, req.Leverage); err != nil {
-			logger.Warnf("⚠️  Failed to set leverage: %v (continuing with current leverage)", err)
+			logger.Warnf("⚠️  设置杠杆失败：%v（继续使用当前杠杆）", err)
 		}
 	}
 
@@ -850,7 +850,7 @@ func (t *LighterTraderV2) PlaceLimitOrder(req *tradertypes.LimitOrderRequest) (*
 
 	orderID := orderResult["orderId"].(string)
 
-	logger.Infof("✓ LIGHTER limit order placed: %s %s @ %.4f, OrderID: %s",
+	logger.Infof("✓ LIGHTER 限价单已提交：%s %s @ %.4f，OrderID：%s",
 		req.Symbol, req.Side, req.Price, orderID)
 
 	return &tradertypes.LimitOrderResult{

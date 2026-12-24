@@ -18,7 +18,7 @@ export function useSystemConfig() {
       })
       .catch((err: Error) => {
         if (!mounted) return
-        console.error('Failed to fetch system config:', err)
+        console.error('获取系统配置失败：', err)
         setError(err.message)
         setLoading(false)
       })

@@ -261,7 +261,7 @@ func (t *IndodaxTrader) loadPairs() error {
 	}
 	t.pairCacheTime = time.Now()
 
-	logger.Infof("[Indodax] Loaded %d trading pairs", len(pairs))
+	logger.Infof("[Indodax] 已加载 %d 个交易对", len(pairs))
 	return nil
 }
 

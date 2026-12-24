@@ -155,7 +155,7 @@ function FormulaRenderer({ formula, displayMode = true }: FormulaRendererProps) 
           output: 'html',
         })
       } catch (e) {
-        console.error('KaTeX render error:', e)
+        console.error('KaTeX 渲染错误：', e)
         containerRef.current.textContent = formula
       }
     }

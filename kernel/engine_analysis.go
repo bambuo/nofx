@@ -69,13 +69,13 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 	}
 
 	if estimate.Total > contextLimit {
-		logger.Errorf("🚫 Token estimate %d exceeds %s context limit %d — blocking analysis",
+		logger.Errorf("🚫 Token 估算值为 %d，超过 %s 上下文上限 %d —— 阻止分析",
 			estimate.Total, providerName, contextLimit)
 		return nil, fmt.Errorf("estimated %d tokens exceeds model context limit of %d; reduce coins, timeframes, or K-line count",
 			estimate.Total, contextLimit)
 	}
 	if estimate.Total*100/contextLimit >= 80 {
-		logger.Infof("⚠️  Token estimate %d — approaching %s context limit %d",
+		logger.Infof("⚠️  Token 估算值为 %d —— 接近 %s 上下文上限 %d",
 			estimate.Total, providerName, contextLimit)
 	}
 
@@ -155,13 +155,13 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 		klineCount = 30
 	}
 
-	logger.Infof("📊 Strategy timeframes: %v, Primary: %s, Kline count: %d", timeframes, primaryTimeframe, klineCount)
+	logger.Infof("📊 策略时间周期：%v，主周期：%s，K 线数量：%d", timeframes, primaryTimeframe, klineCount)
 
 	// 1. 先获取持仓币种数据（必须获取）
 	for _, pos := range ctx.Positions {
 		data, err := market.GetWithTimeframes(pos.Symbol, timeframes, primaryTimeframe, klineCount)
 		if err != nil {
-			logger.Infof("⚠️  Failed to fetch market data for position %s: %v", pos.Symbol, err)
+			logger.Infof("⚠️  获取仓位 %s 的市场数据失败：%v", pos.Symbol, err)
 			continue
 		}
 		ctx.MarketDataMap[pos.Symbol] = data
@@ -182,7 +182,7 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 
 		data, err := market.GetWithTimeframes(coin.Symbol, timeframes, primaryTimeframe, klineCount)
 		if err != nil {
-			logger.Infof("⚠️  Failed to fetch market data for %s: %v", coin.Symbol, err)
+			logger.Infof("⚠️  获取 %s 的市场数据失败：%v", coin.Symbol, err)
 			continue
 		}
 
@@ -193,7 +193,7 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 			oiValue := data.OpenInterest.Latest * data.CurrentPrice
 			oiValueInMillions := oiValue / 1_000_000
 			if oiValueInMillions < minOIThresholdMillions {
-				logger.Infof("⚠️  %s OI value too low (%.2fM USD < %.1fM), skipping coin",
+				logger.Infof("⚠️  %s 的 OI 价值过低（%.2fM USD < %.1fM），跳过该币种",
 					coin.Symbol, oiValueInMillions, minOIThresholdMillions)
 				continue
 			}
@@ -202,7 +202,7 @@ func fetchMarketDataWithStrategy(ctx *Context, engine *StrategyEngine) error {
 		ctx.MarketDataMap[coin.Symbol] = data
 	}
 
-	logger.Infof("📊 Successfully fetched multi-timeframe market data for %d coins", len(ctx.MarketDataMap))
+	logger.Infof("📊 已成功获取 %d 个币种的多时间周期市场数据", len(ctx.MarketDataMap))
 	return nil
 }
 
@@ -216,7 +216,7 @@ func pruneCandidateCoinsWithoutMarketData(ctx *Context) {
 			kept = append(kept, coin)
 			continue
 		}
-		logger.Infof("⚠️  Skipping candidate %s in AI prompt: no valid market/K-line data", coin.Symbol)
+		logger.Infof("⚠️  AI 提示词中跳过候选 %s：没有有效的市场/K 线数据", coin.Symbol)
 	}
 	ctx.CandidateCoins = kept
 }
@@ -253,18 +253,18 @@ func parseFullDecisionResponse(aiResponse string, accountEquity float64, policy 
 
 func extractCoTTrace(response string) string {
 	if match := reReasoningTag.FindStringSubmatch(response); match != nil && len(match) > 1 {
-		logger.Infof("✓ Extracted reasoning chain using <reasoning> tag")
+		logger.Infof("✓ 已通过 <reasoning> 标签提取推理链")
 		return strings.TrimSpace(match[1])
 	}
 
 	if decisionIdx := strings.Index(response, "<decision>"); decisionIdx > 0 {
-		logger.Infof("✓ Extracted content before <decision> tag as reasoning chain")
+		logger.Infof("✓ 已将 <decision> 标签前的内容提取为推理链")
 		return strings.TrimSpace(response[:decisionIdx])
 	}
 
 	jsonStart := strings.Index(response, "[")
 	if jsonStart > 0 {
-		logger.Infof("⚠️  Extracted reasoning chain using old format ([ character separator)")
+		logger.Infof("⚠️  已使用旧格式提取推理链（[ 字符分隔符）")
 		return strings.TrimSpace(response[:jsonStart])
 	}
 
@@ -279,10 +279,10 @@ func extractDecisions(response string) ([]Decision, error) {
 	var jsonPart string
 	if match := reDecisionTag.FindStringSubmatch(s); match != nil && len(match) > 1 {
 		jsonPart = strings.TrimSpace(match[1])
-		logger.Infof("✓ Extracted JSON using <decision> tag")
+		logger.Infof("✓ 已通过 <decision> 标签提取 JSON")
 	} else {
 		jsonPart = s
-		logger.Infof("⚠️  <decision> tag not found, searching JSON in full text")
+		logger.Infof("⚠️  未找到 <decision> 标签，正在全文搜索 JSON")
 	}
 
 	jsonPart = fixMissingQuotes(jsonPart)
@@ -303,7 +303,7 @@ func extractDecisions(response string) ([]Decision, error) {
 
 	jsonContent := strings.TrimSpace(reJSONArray.FindString(jsonPart))
 	if jsonContent == "" {
-		logger.Infof("⚠️  [SafeFallback] AI didn't output JSON decision, entering safe wait mode")
+		logger.Infof("⚠️  [安全回退] AI 未输出 JSON 决策，进入安全等待模式")
 
 		cotSummary := jsonPart
 		if len(cotSummary) > 240 {

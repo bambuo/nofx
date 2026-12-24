@@ -16,12 +16,12 @@ import (
 func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// 撤销旧订单
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
+		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
 	}
 
 	// 设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("  ⚠️ Failed to set leverage: %v", err)
+		logger.Infof("  ⚠️ 设置杠杆失败：%v", err)
 	}
 
 	instId := t.convertSymbol(symbol)
@@ -37,11 +37,11 @@ func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map
 	sz := quantity / inst.CtVal
 	szStr := t.formatSize(sz, inst)
 
-	logger.Infof("  📊 OKX OpenLong: quantity=%.6f, ctVal=%.6f, contracts=%.2f", quantity, inst.CtVal, sz)
+	logger.Infof("  📊 OKX 开多：数量=%.6f，ctVal=%.6f，合约张数=%.2f", quantity, inst.CtVal, sz)
 
 	// 检查市价单最大数量限制
 	if inst.MaxMktSz > 0 && sz > inst.MaxMktSz {
-		logger.Infof("  ⚠️ OKX market order size %.2f exceeds max %.2f, reducing to max", sz, inst.MaxMktSz)
+		logger.Infof("  ⚠️ OKX 市价单数量 %.2f 超过上限 %.2f，降至上限", sz, inst.MaxMktSz)
 		sz = inst.MaxMktSz
 		szStr = t.formatSize(sz, inst)
 	}
@@ -90,8 +90,8 @@ func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map
 		return nil, fmt.Errorf("failed to open long position: %s", msg)
 	}
 
-	logger.Infof("✓ OKX opened long position successfully: %s size: %s", symbol, szStr)
-	logger.Infof("  Order ID: %s", orders[0].OrdId)
+	logger.Infof("✓ OKX 成功开多：%s，size：%s", symbol, szStr)
+	logger.Infof("  订单 ID：%s", orders[0].OrdId)
 
 	return t.openAcknowledgement(symbol, orders[0].OrdId, submitted)
 }
@@ -100,12 +100,12 @@ func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map
 func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// 撤销旧订单
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
+		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
 	}
 
 	// 设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("  ⚠️ Failed to set leverage: %v", err)
+		logger.Infof("  ⚠️ 设置杠杆失败：%v", err)
 	}
 
 	instId := t.convertSymbol(symbol)
@@ -121,11 +121,11 @@ func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (ma
 	sz := quantity / inst.CtVal
 	szStr := t.formatSize(sz, inst)
 
-	logger.Infof("  📊 OKX OpenShort: quantity=%.6f, ctVal=%.6f, contracts=%.2f", quantity, inst.CtVal, sz)
+	logger.Infof("  📊 OKX 开空：数量=%.6f，ctVal=%.6f，合约张数=%.2f", quantity, inst.CtVal, sz)
 
 	// 检查市价单最大数量限制
 	if inst.MaxMktSz > 0 && sz > inst.MaxMktSz {
-		logger.Infof("  ⚠️ OKX market order size %.2f exceeds max %.2f, reducing to max", sz, inst.MaxMktSz)
+		logger.Infof("  ⚠️ OKX 市价单数量 %.2f 超过上限 %.2f，降至上限", sz, inst.MaxMktSz)
 		sz = inst.MaxMktSz
 		szStr = t.formatSize(sz, inst)
 	}
@@ -174,8 +174,8 @@ func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (ma
 		return nil, fmt.Errorf("failed to open short position: %s", msg)
 	}
 
-	logger.Infof("✓ OKX opened short position successfully: %s size: %s", symbol, szStr)
-	logger.Infof("  Order ID: %s", orders[0].OrdId)
+	logger.Infof("✓ OKX 成功开空：%s，size：%s", symbol, szStr)
+	logger.Infof("  订单 ID：%s", orders[0].OrdId)
 
 	return t.openAcknowledgement(symbol, orders[0].OrdId, submitted)
 }
@@ -228,9 +228,9 @@ func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]any, 
 	var actualQty float64
 	var posFound bool
 	var posMgnMode string = "cross" // 默认使用全仓保证金
-	logger.Infof("🔍 OKX CloseLong: searching for symbol=%s in %d positions", symbol, len(positions))
+	logger.Infof("🔍 OKX CloseLong：正在查找 symbol=%s（共 %d 个仓位）", symbol, len(positions))
 	for _, pos := range positions {
-		logger.Infof("🔍 OKX position: symbol=%v, side=%v, positionAmt=%v, mgnMode=%v", pos["symbol"], pos["side"], pos["positionAmt"], pos["mgnMode"])
+		logger.Infof("🔍 OKX 仓位：symbol=%v，side=%v，positionAmt=%v，mgnMode=%v", pos["symbol"], pos["side"], pos["positionAmt"], pos["mgnMode"])
 		if posSymbol, ok := pos["symbol"].(string); ok && t.convertSymbol(posSymbol) == instId {
 			side := pos["side"].(string)
 			// net_mode 下 "long" 表示正仓位
@@ -241,14 +241,14 @@ func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]any, 
 				if mgnMode, ok := pos["mgnMode"].(string); ok && mgnMode != "" {
 					posMgnMode = mgnMode
 				}
-				logger.Infof("🔍 OKX CloseLong: found matching position! qty=%.6f, mgnMode=%s", actualQty, posMgnMode)
+				logger.Infof("🔍 OKX CloseLong：找到匹配仓位！qty=%.6f，mgnMode=%s", actualQty, posMgnMode)
 				break
 			}
 		}
 	}
 
 	if !posFound || actualQty == 0 {
-		logger.Infof("🔍 OKX CloseLong: NO position found for %s LONG", symbol)
+		logger.Infof("🔍 OKX CloseLong：未找到 %s 的多头仓位", symbol)
 		return map[string]any{
 			"status":  "NO_POSITION",
 			"message": fmt.Sprintf("No long position found for %s on OKX", symbol),
@@ -265,7 +265,7 @@ func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]any, 
 	contracts := quantity / inst.CtVal
 	szStr := t.formatSize(contracts, inst)
 
-	logger.Infof("🔻 OKX close long: symbol=%s, instId=%s, quantity=%.6f, ctVal=%.6f, contracts=%.2f, szStr=%s, posMode=%s, mgnMode=%s",
+	logger.Infof("🔻 OKX 平多：symbol=%s，instId=%s，quantity=%.6f，ctVal=%.6f，contracts=%.2f，szStr=%s，posMode=%s，mgnMode=%s",
 		symbol, instId, quantity, inst.CtVal, contracts, szStr, t.positionMode, posMgnMode)
 
 	body := map[string]any{
@@ -330,9 +330,9 @@ func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]any,
 	var actualQty float64
 	var posFound bool
 	var posMgnMode string = "cross" // 默认使用全仓保证金
-	logger.Infof("🔍 OKX CloseShort searching positions: symbol=%s, current position count=%d", symbol, len(positions))
+	logger.Infof("🔍 OKX CloseShort 搜索仓位：symbol=%s，当前仓位数量=%d", symbol, len(positions))
 	for _, pos := range positions {
-		logger.Infof("🔍 OKX position: symbol=%v, side=%v, positionAmt=%v, mgnMode=%v",
+		logger.Infof("🔍 OKX 仓位：symbol=%v，side=%v，positionAmt=%v，mgnMode=%v",
 			pos["symbol"], pos["side"], pos["positionAmt"], pos["mgnMode"])
 		if posSymbol, ok := pos["symbol"].(string); ok && t.convertSymbol(posSymbol) == instId && pos["side"] == "short" {
 			actualQty = pos["positionAmt"].(float64)
@@ -340,7 +340,7 @@ func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]any,
 			if mgnMode, ok := pos["mgnMode"].(string); ok && mgnMode != "" {
 				posMgnMode = mgnMode
 			}
-			logger.Infof("🔍 OKX found short position: quantity=%f (base asset), mgnMode=%s", actualQty, posMgnMode)
+			logger.Infof("🔍 OKX 找到空头仓位：quantity=%f（基础资产），mgnMode=%s", actualQty, posMgnMode)
 			break
 		}
 	}
@@ -367,7 +367,7 @@ func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]any,
 	contracts := quantity / inst.CtVal
 	szStr := t.formatSize(contracts, inst)
 
-	logger.Infof("🔻 OKX close short: symbol=%s, quantity=%.6f, ctVal=%.6f, contracts=%.2f, szStr=%s, posMode=%s, mgnMode=%s",
+	logger.Infof("🔻 OKX 平空：symbol=%s，quantity=%.6f，ctVal=%.6f，contracts=%.2f，szStr=%s，posMode=%s，mgnMode=%s",
 		symbol, quantity, inst.CtVal, contracts, szStr, t.positionMode, posMgnMode)
 
 	body := map[string]any{
@@ -385,7 +385,7 @@ func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]any,
 		body["posSide"] = "short"
 	}
 
-	logger.Infof("🔻 OKX close short request body: %+v", body)
+	logger.Infof("🔻 OKX 平空请求体：%+v", body)
 
 	data, err := t.doRequest("POST", okxOrderPath, body)
 	if err != nil {
@@ -407,7 +407,7 @@ func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]any,
 		if len(orders) > 0 {
 			msg = fmt.Sprintf("sCode=%s, sMsg=%s", orders[0].SCode, orders[0].SMsg)
 		}
-		logger.Infof("❌ OKX failed to close short position: %s, response: %s", msg, string(data))
+		logger.Infof("❌ OKX 平空失败：%s，响应：%s", msg, string(data))
 		return nil, fmt.Errorf("failed to close short position: %s", msg)
 	}
 
@@ -465,7 +465,7 @@ func (t *OKXTrader) SetStopLoss(symbol string, positionSide string, quantity, st
 		return fmt.Errorf("failed to set stop loss: %w", err)
 	}
 
-	logger.Infof("  Stop loss price set: %.4f", stopPrice)
+	logger.Infof("  止损价格已设置：%.4f", stopPrice)
 	return nil
 }
 
@@ -510,7 +510,7 @@ func (t *OKXTrader) SetTakeProfit(symbol string, positionSide string, quantity, 
 		return fmt.Errorf("failed to set take profit: %w", err)
 	}
 
-	logger.Infof("  Take profit price set: %.4f", takeProfitPrice)
+	logger.Infof("  止盈价格已设置：%.4f", takeProfitPrice)
 	return nil
 }
 
@@ -555,14 +555,14 @@ func (t *OKXTrader) cancelAlgoOrders(symbol string, orderType string) error {
 
 		_, err := t.doRequest("POST", okxCancelAlgoPath, body)
 		if err != nil {
-			logger.Infof("  ⚠️ Failed to cancel algo order: %v", err)
+			logger.Infof("  ⚠️ 撤销算法订单失败：%v", err)
 			continue
 		}
 		canceledCount++
 	}
 
 	if canceledCount > 0 {
-		logger.Infof("  ✓ Canceled %d algo orders for %s", canceledCount, symbol)
+		logger.Infof("  ✓ 已撤销 %d 个 %s 的算法订单", canceledCount, symbol)
 	}
 
 	return nil
@@ -595,17 +595,17 @@ func (t *OKXTrader) CancelAllOrders(symbol string) error {
 			"ordId":  order.OrdId,
 		}
 		if _, err := t.doRequest("POST", okxCancelOrderPath, body); err != nil {
-			logger.Infof("  ⚠ Failed to cancel order %s for %s: %v", order.OrdId, symbol, err)
+			logger.Infof("  ⚠ 撤销订单 %s（%s）失败：%v", order.OrdId, symbol, err)
 		}
 	}
 
 	// 同时撤销算法订单
 	if err := t.cancelAlgoOrders(symbol, ""); err != nil {
-		logger.Infof("  ⚠ Failed to cancel algo orders for %s: %v", symbol, err)
+		logger.Infof("  ⚠ 撤销 %s 的算法订单失败：%v", symbol, err)
 	}
 
 	if len(orders) > 0 {
-		logger.Infof("  ✓ Canceled all pending orders for %s", symbol)
+		logger.Infof("  ✓ 已撤销 %s 的所有挂单", symbol)
 	}
 
 	return nil
@@ -713,7 +713,7 @@ func (t *OKXTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	path := fmt.Sprintf("%s?instId=%s&instType=SWAP", okxPendingOrdersPath, instId)
 	data, err := t.doRequest("GET", path, nil)
 	if err != nil {
-		logger.Warnf("[OKX] Failed to get pending orders: %v", err)
+		logger.Warnf("[OKX] 获取挂单失败：%v", err)
 	}
 	if err == nil && data != nil {
 		var orders []struct {
@@ -758,7 +758,7 @@ func (t *OKXTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 	algoPath := fmt.Sprintf("%s?instId=%s&instType=SWAP&ordType=conditional", okxAlgoPendingPath, instId)
 	algoData, err := t.doRequest("GET", algoPath, nil)
 	if err != nil {
-		logger.Warnf("[OKX] Failed to get algo orders: %v", err)
+		logger.Warnf("[OKX] 获取算法订单失败：%v", err)
 	}
 	if err == nil && algoData != nil {
 		var algoOrders []struct {
@@ -840,7 +840,7 @@ func (t *OKXTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 		}
 	}
 
-	logger.Infof("✓ OKX GetOpenOrders: found %d open orders for %s", len(result), symbol)
+	logger.Infof("✓ OKX GetOpenOrders：找到 %d 个 %s 的挂单", len(result), symbol)
 	return result, nil
 }
 
@@ -858,7 +858,7 @@ func (t *OKXTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitO
 	// 如果指定了杠杆则进行设置
 	if req.Leverage > 0 {
 		if err := t.SetLeverage(req.Symbol, req.Leverage); err != nil {
-			logger.Warnf("[OKX] Failed to set leverage: %v", err)
+			logger.Warnf("[OKX] 设置杠杆失败：%v", err)
 		}
 	}
 
@@ -900,7 +900,7 @@ func (t *OKXTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitO
 		body["reduceOnly"] = true
 	}
 
-	logger.Infof("[OKX] PlaceLimitOrder: %s %s @ %.4f, sz=%s", instId, side, req.Price, szStr)
+	logger.Infof("[OKX] 下限价单：%s %s @ %.4f，sz=%s", instId, side, req.Price, szStr)
 
 	data, err := t.doRequest("POST", okxOrderPath, body)
 	if err != nil {
@@ -926,7 +926,7 @@ func (t *OKXTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitO
 		return nil, fmt.Errorf("OKX order failed: %s", orders[0].SMsg)
 	}
 
-	logger.Infof("✓ [OKX] Limit order placed: %s %s @ %.4f, orderID=%s",
+	logger.Infof("✓ [OKX] 限价单已提交：%s %s @ %.4f，orderID=%s",
 		instId, side, req.Price, orders[0].OrdId)
 
 	return &types.LimitOrderResult{
@@ -956,7 +956,7 @@ func (t *OKXTrader) CancelOrder(symbol, orderID string) error {
 		return fmt.Errorf("failed to cancel order: %w", err)
 	}
 
-	logger.Infof("✓ [OKX] Order cancelled: %s %s", symbol, orderID)
+	logger.Infof("✓ [OKX] 订单已撤销：%s %s", symbol, orderID)
 	return nil
 }
 

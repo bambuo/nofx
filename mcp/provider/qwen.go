@@ -53,19 +53,19 @@ func (qwenClient *QwenClient) SetAPIKey(apiKey string, customURL string, customM
 	qwenClient.APIKey = apiKey
 
 	if len(apiKey) > 8 {
-		qwenClient.Log.Infof("🔧 [MCP] Qwen API Key: %s...%s", apiKey[:4], apiKey[len(apiKey)-4:])
+		qwenClient.Log.Infof("🔧 [MCP] Qwen API 密钥：%s...%s", apiKey[:4], apiKey[len(apiKey)-4:])
 	}
 	if customURL != "" {
 		qwenClient.BaseURL = customURL
-		qwenClient.Log.Infof("🔧 [MCP] Qwen using custom BaseURL: %s", customURL)
+		qwenClient.Log.Infof("🔧 [MCP] Qwen 使用自定义 BaseURL：%s", customURL)
 	} else {
-		qwenClient.Log.Infof("🔧 [MCP] Qwen using default BaseURL: %s", qwenClient.BaseURL)
+		qwenClient.Log.Infof("🔧 [MCP] Qwen 使用默认 BaseURL：%s", qwenClient.BaseURL)
 	}
 	if customModel != "" {
 		qwenClient.Model = customModel
-		qwenClient.Log.Infof("🔧 [MCP] Qwen using custom Model: %s", customModel)
+		qwenClient.Log.Infof("🔧 [MCP] Qwen 使用自定义模型：%s", customModel)
 	} else {
-		qwenClient.Log.Infof("🔧 [MCP] Qwen using default Model: %s", qwenClient.Model)
+		qwenClient.Log.Infof("🔧 [MCP] Qwen 使用默认模型：%s", qwenClient.Model)
 	}
 }
 

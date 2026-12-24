@@ -14,30 +14,30 @@ import (
 // 2. 从交易所获取当前真实仓位
 // 3. 为每个真实仓位创建 "snapshot" 记录
 func CreatePositionSnapshot(traderID, exchangeID, exchangeType string, trader Trader, st *store.Store) error {
-	logger.Infof("📸 Creating position snapshot for trader %s (%s)...", traderID, exchangeType)
+	logger.Infof("📸 正在为交易员 %s（%s）创建仓位快照...", traderID, exchangeType)
 
 	positionStore := st.Position()
 
 	// 步骤 1：删除所有 OPEN 仓位
-	logger.Infof("🗑️  Deleting all OPEN positions from database...")
+	logger.Infof("🗑️  正在从数据库删除所有 OPEN 仓位...")
 	if err := positionStore.DeleteAllOpenPositions(traderID); err != nil {
 		return fmt.Errorf("failed to delete open positions: %w", err)
 	}
-	logger.Infof("✅ Deleted all OPEN positions")
+	logger.Infof("✅ 已删除所有 OPEN 仓位")
 
 	// 步骤 2：从交易所获取当前仓位
-	logger.Infof("📡 Fetching current positions from exchange...")
+	logger.Infof("📡 正在从交易所获取当前仓位...")
 	positions, err := trader.GetPositions()
 	if err != nil {
 		return fmt.Errorf("failed to get positions from exchange: %w", err)
 	}
 
 	if len(positions) == 0 {
-		logger.Infof("✅ No open positions on exchange, snapshot complete")
+		logger.Infof("✅ 交易所没有未平仓仓位，快照完成")
 		return nil
 	}
 
-	logger.Infof("📥 Found %d positions on exchange", len(positions))
+	logger.Infof("📥 在交易所找到 %d 个仓位", len(positions))
 
 	// 步骤 3：为每个仓位创建快照记录
 	nowMs := time.Now().UnixMilli()
@@ -89,15 +89,15 @@ func CreatePositionSnapshot(traderID, exchangeID, exchangeType string, trader Tr
 		}
 
 		if err := positionStore.CreateOpenPosition(snapshotPosition); err != nil {
-			logger.Infof("  ⚠️ Failed to create snapshot position for %s %s: %v", symbol, side, err)
+			logger.Infof("  ⚠️ 为 %s %s 创建快照仓位失败：%v", symbol, side, err)
 			continue
 		}
 
-		logger.Infof("  ✅ Created snapshot: %s %s %.6f @ %.2f (leverage: %dx)",
+		logger.Infof("  ✅ 已创建快照：%s %s %.6f @ %.2f（杠杆：%dx）",
 			symbol, side, positionAmt, entryPrice, int(leverage))
 		createdCount++
 	}
 
-	logger.Infof("✅ Position snapshot complete: %d positions created", createdCount)
+	logger.Infof("✅ 仓位快照完成：已创建 %d 个仓位", createdCount)
 	return nil
 }

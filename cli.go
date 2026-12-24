@@ -65,14 +65,14 @@ func openStoreForCLI(dbPathOverride string) (*store.Store, error) {
 
 	cryptoService, err := crypto.NewCryptoService()
 	if err != nil {
-		return nil, fmt.Errorf("initialize encryption service: %w", err)
+		return nil, fmt.Errorf("初始化加密服务：%w", err)
 	}
 	crypto.SetGlobalCryptoService(cryptoService)
 
 	if cfg.DBType == "sqlite" {
 		if dir := filepath.Dir(cfg.DBPath); dir != "." {
 			if err := os.MkdirAll(dir, 0o755); err != nil {
-				return nil, fmt.Errorf("create data directory: %w", err)
+				return nil, fmt.Errorf("创建数据目录：%w", err)
 			}
 		}
 	}
@@ -97,71 +97,71 @@ func openStoreForCLI(dbPathOverride string) (*store.Store, error) {
 // 用法：`nofx reset-password --email you@example.com`。
 func runResetPassword(args []string) {
 	fs := flag.NewFlagSet("reset-password", flag.ExitOnError)
-	email := fs.String("email", "", "email of the account to reset (required)")
-	password := fs.String("password", "", "new password (min 8 chars); omit to enter it interactively")
-	dbPath := fs.String("db", "", "override SQLite DB path (defaults to config / DB_PATH)")
+	email := fs.String("email", "", "要重置密码的账户邮箱（必填）")
+	password := fs.String("password", "", "新密码（至少 8 个字符）；省略则交互输入")
+	dbPath := fs.String("db", "", "覆盖 SQLite 数据库路径（默认使用配置 / DB_PATH）")
 	_ = fs.Parse(args)
 
 	if strings.TrimSpace(*email) == "" {
-		fmt.Fprintln(os.Stderr, "error: --email is required")
-		fmt.Fprintln(os.Stderr, "usage: nofx reset-password --email you@example.com")
+		fmt.Fprintln(os.Stderr, "错误：必须提供 --email")
+		fmt.Fprintln(os.Stderr, "用法：nofx reset-password --email you@example.com")
 		os.Exit(2)
 	}
 
 	st, err := openStoreForCLI(*dbPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		fmt.Fprintf(os.Stderr, "错误：%v\n", err)
 		os.Exit(1)
 	}
 	defer st.Close()
 
 	user, err := st.User().GetByEmail(strings.TrimSpace(*email))
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: no account found for %q\n", strings.TrimSpace(*email))
+		fmt.Fprintf(os.Stderr, "错误：未找到账户 %q\n", strings.TrimSpace(*email))
 		os.Exit(1)
 	}
 
 	newPassword, err := resolveNewPassword(*password)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		fmt.Fprintf(os.Stderr, "错误：%v\n", err)
 		os.Exit(1)
 	}
 
 	hash, err := auth.HashPassword(newPassword)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: failed to hash password: %v\n", err)
+		fmt.Fprintf(os.Stderr, "错误：密码哈希失败：%v\n", err)
 		os.Exit(1)
 	}
 	if err := st.User().UpdatePassword(user.ID, hash); err != nil {
-		fmt.Fprintf(os.Stderr, "error: failed to update password: %v\n", err)
+		fmt.Fprintf(os.Stderr, "错误：更新密码失败：%v\n", err)
 		os.Exit(1)
 	}
 
-	fmt.Printf("✓ Password reset for %s. Log in with the new password.\n", user.Email)
+	fmt.Printf("✓ 已重置 %s 的密码。请使用新密码登录。\n", user.Email)
 }
 
 // runResetAccount 将数据库清空回未初始化状态。这是
 // 破坏性的“全部忘记”恢复方式，已从公开 API 移出。
 func runResetAccount(args []string) {
 	fs := flag.NewFlagSet("reset-account", flag.ExitOnError)
-	dbPath := fs.String("db", "", "override SQLite DB path (defaults to config / DB_PATH)")
-	yes := fs.Bool("yes", false, "skip the interactive confirmation prompt")
+	dbPath := fs.String("db", "", "覆盖 SQLite 数据库路径（默认使用配置 / DB_PATH）")
+	yes := fs.Bool("yes", false, "跳过交互式确认提示")
 	_ = fs.Parse(args)
 
 	if !*yes {
-		fmt.Print("This permanently deletes ALL users, traders, strategies, AI models and\n" +
-			"exchanges — including wallet keys and exchange credentials.\n" +
-			"Type 'wipe' to confirm: ")
+		fmt.Print("此操作将永久删除所有用户、交易员、策略、AI 模型和\n" +
+			"交易所 —— 包括钱包密钥和交易所凭据。\n" +
+			"输入 'wipe' 以确认：")
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 		if strings.TrimSpace(line) != "wipe" {
-			fmt.Fprintln(os.Stderr, "aborted")
+			fmt.Fprintln(os.Stderr, "已中止")
 			os.Exit(1)
 		}
 	}
 
 	st, err := openStoreForCLI(*dbPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		fmt.Fprintf(os.Stderr, "错误：%v\n", err)
 		os.Exit(1)
 	}
 	defer st.Close()
@@ -172,16 +172,16 @@ func runResetAccount(args []string) {
 		tx.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&store.AIModel{})
 		tx.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&store.Exchange{})
 		if err := tx.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&store.User{}).Error; err != nil {
-			return fmt.Errorf("failed to delete users: %w", err)
+			return fmt.Errorf("删除用户失败：%w", err)
 		}
 		return nil
 	})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: failed to reset account: %v\n", err)
+		fmt.Fprintf(os.Stderr, "错误：重置账户失败：%v\n", err)
 		os.Exit(1)
 	}
 
-	fmt.Println("✓ System wiped. Register a fresh account and re-import everything.")
+	fmt.Println("✓ 系统已清空。请注册新账户并重新导入所有内容。")
 }
 
 // resolveNewPassword 从 --password 参数返回新密码，或
@@ -189,29 +189,29 @@ func runResetAccount(args []string) {
 func resolveNewPassword(flagValue string) (string, error) {
 	if flagValue != "" {
 		if len(flagValue) < minResetPasswordLen {
-			return "", fmt.Errorf("password must be at least %d characters", minResetPasswordLen)
+			return "", fmt.Errorf("密码至少需要 %d 个字符", minResetPasswordLen)
 		}
 		return flagValue, nil
 	}
 
 	if term.IsTerminal(int(os.Stdin.Fd())) {
-		fmt.Printf("New password (min %d chars): ", minResetPasswordLen)
+		fmt.Printf("新密码（至少 %d 个字符）：", minResetPasswordLen)
 		first, err := term.ReadPassword(int(os.Stdin.Fd()))
 		fmt.Println()
 		if err != nil {
-			return "", fmt.Errorf("failed to read password: %w", err)
+			return "", fmt.Errorf("读取密码失败：%w", err)
 		}
-		fmt.Print("Confirm new password: ")
+		fmt.Print("确认新密码：")
 		second, err := term.ReadPassword(int(os.Stdin.Fd()))
 		fmt.Println()
 		if err != nil {
-			return "", fmt.Errorf("failed to read password: %w", err)
+			return "", fmt.Errorf("读取密码失败：%w", err)
 		}
 		if string(first) != string(second) {
-			return "", errors.New("passwords do not match")
+			return "", errors.New("两次输入的密码不一致")
 		}
 		if len(first) < minResetPasswordLen {
-			return "", fmt.Errorf("password must be at least %d characters", minResetPasswordLen)
+			return "", fmt.Errorf("密码至少需要 %d 个字符", minResetPasswordLen)
 		}
 		return string(first), nil
 	}
@@ -219,10 +219,10 @@ func resolveNewPassword(flagValue string) (string, error) {
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	password := strings.TrimRight(line, "\r\n")
 	if password == "" {
-		return "", fmt.Errorf("no password provided on stdin: %w", err)
+		return "", fmt.Errorf("stdin 未提供密码：%w", err)
 	}
 	if len(password) < minResetPasswordLen {
-		return "", fmt.Errorf("password must be at least %d characters", minResetPasswordLen)
+		return "", fmt.Errorf("密码至少需要 %d 个字符", minResetPasswordLen)
 	}
 	return password, nil
 }

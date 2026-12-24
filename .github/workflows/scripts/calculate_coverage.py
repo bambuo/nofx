@@ -23,7 +23,7 @@ def parse_coverage_file(coverage_file: str) -> Tuple[float, Dict[str, float]]:
         (total_coverage, package_coverage_dict) 元组
     """
     if not os.path.exists(coverage_file):
-        print(f"Error: Coverage file {coverage_file} not found", file=sys.stderr)
+        print(f"错误：未找到覆盖率文件 {coverage_file}", file=sys.stderr)
         sys.exit(1)
 
     # 运行 go tool cover 获取覆盖率数据
@@ -37,7 +37,7 @@ def parse_coverage_file(coverage_file: str) -> Tuple[float, Dict[str, float]]:
             check=True
         )
     except subprocess.CalledProcessError as e:
-        print(f"Error running go tool cover: {e}", file=sys.stderr)
+        print(f"运行 go tool cover 出错：{e}", file=sys.stderr)
         sys.exit(1)
 
     lines = result.stdout.strip().split('\n')
@@ -98,13 +98,13 @@ def get_coverage_status(coverage: float) -> Tuple[str, str, str]:
         (emoji, status_text, badge_color) 元组
     """
     if coverage >= 80:
-        return '🟢', 'excellent', 'brightgreen'
+        return '🟢', '优秀', 'brightgreen'
     elif coverage >= 60:
-        return '🟡', 'good', 'yellow'
+        return '🟡', '良好', 'yellow'
     elif coverage >= 40:
-        return '🟠', 'fair', 'orange'
+        return '🟠', '一般', 'orange'
     else:
-        return '🔴', 'needs improvement', 'red'
+        return '🔴', '需要改进', 'red'
 
 
 def generate_coverage_report(coverage_file: str, output_file: str) -> None:
@@ -125,11 +125,11 @@ def generate_coverage_report(coverage_file: str, output_file: str) -> None:
             check=True
         )
     except subprocess.CalledProcessError as e:
-        print(f"Error generating coverage report: {e}", file=sys.stderr)
+        print(f"生成覆盖率报告出错：{e}", file=sys.stderr)
         sys.exit(1)
 
     with open(output_file, 'w') as f:
-        f.write("## Coverage by Package\n\n")
+        f.write("## 各包覆盖率\n\n")
         f.write("```\n")
         f.write(result.stdout)
         f.write("```\n")
@@ -154,7 +154,7 @@ def set_github_output(name: str, value: str) -> None:
 def main():
     """主入口。"""
     if len(sys.argv) < 2:
-        print("Usage: calculate_coverage.py <coverage_file> [output_file]", file=sys.stderr)
+        print("用法：calculate_coverage.py <coverage_file> [output_file]", file=sys.stderr)
         sys.exit(1)
 
     coverage_file = sys.argv[1]
@@ -170,9 +170,9 @@ def main():
     generate_coverage_report(coverage_file, output_file)
 
     # 输出结果
-    print(f"Total Coverage: {total_coverage}%")
-    print(f"Status: {status}")
-    print(f"Badge Color: {badge_color}")
+    print(f"总覆盖率：{total_coverage}%")
+    print(f"状态：{status}")
+    print(f"徽章颜色：{badge_color}")
 
     # 设置 GitHub Actions 输出
     set_github_output('coverage', f'{total_coverage}%')
@@ -183,7 +183,7 @@ def main():
 
     # 打印各包明细
     if package_coverage:
-        print("\nCoverage by Package:")
+        print("\n各包覆盖率：")
         for package, coverage in sorted(package_coverage.items()):
             print(f"  {package}: {coverage:.1f}%")
 

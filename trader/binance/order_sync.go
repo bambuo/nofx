@@ -41,30 +41,30 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 		if err == nil && lastFillTimeMs > 0 {
 			// 如果恢复的时间在未来，显然有误 —— 使用默认值
 			if lastFillTimeMs > nowMs {
-				logger.Infof("⚠️ DB sync time %d is in the future (now: %d), using default",
+				logger.Infof("⚠️ 数据库同步时间 %d 位于未来（当前：%d），使用默认值",
 					lastFillTimeMs, nowMs)
 				lastSyncTimeMs = nowMs - 24*60*60*1000 // 24 小时前
 			} else {
 				// 增加 1 秒缓冲，避免重复获取同一笔成交
 				lastSyncTimeMs = lastFillTimeMs + 1000
-				logger.Infof("📅 Recovered last sync time from DB: %s (UTC)",
+				logger.Infof("📅 已从数据库恢复上次同步时间：%s（UTC）",
 					time.UnixMilli(lastSyncTimeMs).UTC().Format("2006-01-02 15:04:05"))
 			}
 		} else {
 			// 首次同步：回溯 24 小时
 			lastSyncTimeMs = nowMs - 24*60*60*1000
-			logger.Infof("📅 First sync, starting from 24 hours ago: %s (UTC)",
+			logger.Infof("📅 首次同步，从 24 小时前开始：%s（UTC）",
 				time.UnixMilli(lastSyncTimeMs).UTC().Format("2006-01-02 15:04:05"))
 		}
 	}
 
-	logger.Infof("🔄 Syncing Binance trades from: %s (UTC) [ms: %d, now: %d]",
+	logger.Infof("🔄 正在同步 Binance 交易：起始 %s（UTC）[毫秒：%d，当前：%d]",
 		time.UnixMilli(lastSyncTimeMs).UTC().Format("2006-01-02 15:04:05"), lastSyncTimeMs, nowMs)
 
 	// 步骤 1：从本地数据库获取最大成交 ID，用于增量同步
 	maxTradeIDs, err := orderStore.GetMaxTradeIDsByExchange(exchangeID)
 	if err != nil {
-		logger.Infof("  ⚠️ Failed to get max trade IDs: %v, will use time-based query", err)
+		logger.Infof("  ⚠️ 获取最大交易 ID 失败：%v，将使用基于时间的查询", err)
 		maxTradeIDs = make(map[string]int64)
 	}
 
@@ -76,9 +76,9 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 	// 方法 1：COMMISSION 收入检测
 	commissionSymbols, err := t.GetCommissionSymbols(lastSyncTime)
 	if err != nil {
-		logger.Infof("  ⚠️ Failed to get commission symbols: %v", err)
+		logger.Infof("  ⚠️ 获取 COMMISSION symbol 失败：%v", err)
 	} else {
-		logger.Infof("  📋 COMMISSION symbols found: %d - %v", len(commissionSymbols), commissionSymbols)
+		logger.Infof("  📋 找到 COMMISSION symbol：%d 个 - %v", len(commissionSymbols), commissionSymbols)
 		for _, s := range commissionSymbols {
 			symbolMap[s] = true
 		}
@@ -86,14 +86,14 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 
 	// 方法 2：始终包含活跃仓位（捕获 COMMISSION 漏掉的成交）
 	positionSymbols := t.getPositionSymbols()
-	logger.Infof("  📋 Position symbols found: %d - %v", len(positionSymbols), positionSymbols)
+	logger.Infof("  📋 找到持仓 symbol：%d 个 - %v", len(positionSymbols), positionSymbols)
 	for _, s := range positionSymbols {
 		symbolMap[s] = true
 	}
 
 	// 方法 3：包含数据库近期成交中的 symbol（以防部分同步不完整）
 	recentSymbols, _ := orderStore.GetRecentFillSymbolsByExchange(exchangeID, lastSyncTimeMs)
-	logger.Infof("  📋 Recent fill symbols found: %d - %v", len(recentSymbols), recentSymbols)
+	logger.Infof("  📋 找到近期成交 symbol：%d 个 - %v", len(recentSymbols), recentSymbols)
 	for _, s := range recentSymbols {
 		symbolMap[s] = true
 	}
@@ -104,9 +104,9 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 	// 因为仓位可能已完全平仓（无活跃仓位）但存在 PnL
 	pnlSymbols, err := t.GetPnLSymbols(lastSyncTime)
 	if err != nil {
-		logger.Infof("  ⚠️ Failed to get PnL symbols: %v", err)
+		logger.Infof("  ⚠️ 获取 PnL symbol 失败：%v", err)
 	} else {
-		logger.Infof("  📋 REALIZED_PNL symbols found: %d - %v", len(pnlSymbols), pnlSymbols)
+		logger.Infof("  📋 找到 REALIZED_PNL symbol：%d 个 - %v", len(pnlSymbols), pnlSymbols)
 		for _, s := range pnlSymbols {
 			symbolMap[s] = true
 		}
@@ -118,14 +118,14 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 	}
 
 	if len(changedSymbols) == 0 {
-		logger.Infof("📭 No symbols with new trades to sync")
+		logger.Infof("📭 没有需要同步新交易的 symbol")
 		// 不要在此将 lastSyncTime 更新为当前时间！
 		// 持续使用数据库中上次实际成交时间，避免产生缺口
 		// 数据库中的 lastSyncTimeMs 已增加 +1000ms 缓冲
 		return nil
 	}
 
-	logger.Infof("📊 Found %d symbols with new trades: %v", len(changedSymbols), changedSymbols)
+	logger.Infof("📊 找到 %d 个有新交易的 symbol：%v", len(changedSymbols), changedSymbols)
 
 	// 步骤 3：对变化的 symbol 使用 fromId 查询成交（增量），对新 symbol 按时间查询
 	var allTrades []types.TradeRecord
@@ -145,20 +145,20 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 		apiCalls++
 
 		if queryErr != nil {
-			logger.Infof("  ⚠️ Failed to get trades for %s: %v", symbol, queryErr)
+			logger.Infof("  ⚠️ 获取 %s 的交易失败：%v", symbol, queryErr)
 			failedSymbols = append(failedSymbols, symbol)
 			continue
 		}
 		allTrades = append(allTrades, trades...)
 	}
 
-	logger.Infof("📥 Received %d trades from Binance (%d API calls)", len(allTrades), apiCalls)
+	logger.Infof("📥 从 Binance 收到 %d 笔交易（%d 次 API 调用）", len(allTrades), apiCalls)
 
 	if len(allTrades) == 0 {
 		// 未返回成交，但检测到了 symbol —— 可能是 COMMISSION/PnL 检测的误报
 		// 不要更新 lastSyncTime，继续使用数据库中的值
 		if len(failedSymbols) > 0 {
-			logger.Infof("  ⚠️ %d symbols failed: %v", len(failedSymbols), failedSymbols)
+			logger.Infof("  ⚠️ %d 个 symbol 失败：%v", len(failedSymbols), failedSymbols)
 		}
 		return nil
 	}
@@ -227,7 +227,7 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 
 		// 插入订单记录
 		if err := orderStore.CreateOrder(orderRecord); err != nil {
-			logger.Infof("  ⚠️ Failed to sync trade %s: %v", trade.TradeID, err)
+			logger.Infof("  ⚠️ 同步交易 %s 失败：%v", trade.TradeID, err)
 			continue
 		}
 
@@ -252,7 +252,7 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 		}
 
 		if err := orderStore.CreateFill(fillRecord); err != nil {
-			logger.Infof("  ⚠️ Failed to sync fill for trade %s: %v", trade.TradeID, err)
+			logger.Infof("  ⚠️ 同步交易 %s 的成交失败：%v", trade.TradeID, err)
 		}
 
 		// 使用 PositionBuilder 创建或更新仓位记录
@@ -262,13 +262,13 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 			trade.Quantity, trade.Price, trade.Fee, trade.RealizedPnL,
 			tradeTimeMs, trade.TradeID,
 		); err != nil {
-			logger.Infof("  ⚠️ Failed to sync position for trade %s: %v", trade.TradeID, err)
+			logger.Infof("  ⚠️ 同步交易 %s 的仓位失败：%v", trade.TradeID, err)
 		} else {
-			logger.Infof("  📍 Position updated for trade: %s (action: %s, qty: %.6f)", trade.TradeID, orderAction, trade.Quantity)
+			logger.Infof("  📍 已更新交易对应仓位：%s（action：%s，qty：%.6f）", trade.TradeID, orderAction, trade.Quantity)
 		}
 
 		syncedCount++
-		logger.Infof("  ✅ Synced trade: %s %s %s qty=%.6f price=%.6f pnl=%.2f fee=%.6f action=%s time=%s(UTC)",
+		logger.Infof("  ✅ 已同步交易：%s %s %s qty=%.6f price=%.6f pnl=%.2f fee=%.6f action=%s time=%s（UTC）",
 			trade.TradeID, symbol, side, trade.Quantity, trade.Price, trade.RealizedPnL, trade.Fee, orderAction,
 			trade.Time.UTC().Format("01-02 15:04:05"))
 	}
@@ -281,13 +281,13 @@ func (t *FuturesTrader) SyncOrdersFromBinance(traderID string, exchangeID string
 		binanceSyncStateMutex.Lock()
 		binanceSyncState[exchangeID] = latestTradeTimeMs
 		binanceSyncStateMutex.Unlock()
-		logger.Infof("📅 Updated lastSyncTime to latest trade: %s (UTC)",
+		logger.Infof("📅 已将 lastSyncTime 更新为最新交易时间：%s（UTC）",
 			time.UnixMilli(latestTradeTimeMs).UTC().Format("2006-01-02 15:04:05"))
 	} else if len(failedSymbols) > 0 {
-		logger.Infof("  ⚠️ %d symbols failed, not updating lastSyncTime to retry next time: %v", len(failedSymbols), failedSymbols)
+		logger.Infof("  ⚠️ %d 个 symbol 失败，不更新 lastSyncTime，以便下次重试：%v", len(failedSymbols), failedSymbols)
 	}
 
-	logger.Infof("✅ Binance order sync completed: %d new trades synced, %d skipped (already exist)", syncedCount, skippedCount)
+	logger.Infof("✅ Binance 订单同步完成：同步 %d 笔新交易，跳过 %d 笔（已存在）", syncedCount, skippedCount)
 	return nil
 }
 
@@ -353,9 +353,9 @@ func (t *FuturesTrader) determineOrderAction(side, positionSide string, realized
 func (t *FuturesTrader) StartOrderSync(traderID string, exchangeID string, exchangeType string, st *store.Store, interval time.Duration, stop <-chan struct{}) {
 	// 立即运行首次同步
 	go func() {
-		logger.Infof("🔄 Running initial Binance order sync...")
+		logger.Infof("🔄 正在执行首次 Binance 订单同步...")
 		if err := t.SyncOrdersFromBinance(traderID, exchangeID, exchangeType, st); err != nil {
-			logger.Infof("⚠️  Initial Binance order sync failed: %v", err)
+			logger.Infof("⚠️  首次 Binance 订单同步失败：%v", err)
 		}
 	}()
 

@@ -20,13 +20,13 @@ func (t *GateTrader) SetLeverage(symbol string, leverage int) error {
 	if err != nil {
 		// 如果杠杆已设置，Gate.io 可能返回错误
 		if strings.Contains(err.Error(), "RISK_LIMIT_EXCEEDED") {
-			logger.Warnf("  [Gate] Leverage %d exceeds limit for %s", leverage, symbol)
+			logger.Warnf("  [Gate] 杠杆 %d 超过 %s 的上限", leverage, symbol)
 			return nil
 		}
 		return fmt.Errorf("failed to set leverage: %w", err)
 	}
 
-	logger.Infof("  [Gate] Leverage set to %dx for %s", leverage, symbol)
+	logger.Infof("  [Gate] 杠杆已设为 %dx（标的：%s）", leverage, symbol)
 	return nil
 }
 
@@ -35,7 +35,7 @@ func (t *GateTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 	// Gate.io 使用 leverage=0 表示全仓，正数表示逐仓
 	// 这通过带 cross_leverage_limit 的 UpdatePositionLeverage 处理
 	// 目前跳过显式保证金模式设置，因为它与杠杆绑定
-	logger.Infof("  [Gate] Margin mode is set through leverage (0=cross)")
+	logger.Infof("  [Gate] 保证金模式通过杠杆设置（0=全仓）")
 	return nil
 }
 
@@ -45,12 +45,12 @@ func (t *GateTrader) OpenLong(symbol string, quantity float64, leverage int) (ma
 
 	// 先撤销旧订单
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
+		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
 	}
 
 	// 设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Warnf("  [Gate] Failed to set leverage: %v", err)
+		logger.Warnf("  [Gate] 设置杠杆失败：%v", err)
 	}
 
 	// 获取合约信息以计算数量
@@ -78,7 +78,7 @@ func (t *GateTrader) OpenLong(symbol string, quantity float64, leverage int) (ma
 		Text:     "t-nofx",
 	}
 
-	logger.Infof("  [Gate] OpenLong: symbol=%s, size=%d, leverage=%d", symbol, size, leverage)
+	logger.Infof("  [Gate] 开多：symbol=%s，数量=%d，杠杆=%d", symbol, size, leverage)
 
 	result, _, err := t.client.FuturesApi.CreateFuturesOrder(t.ctx, "usdt", order, nil)
 	if err != nil {
@@ -92,7 +92,7 @@ func (t *GateTrader) OpenLong(symbol string, quantity float64, leverage int) (ma
 	if err != nil {
 		return nil, fmt.Errorf("failed to confirm position: %w", err)
 	}
-	logger.Infof("  [Gate] Opened long position: orderId=%v status=%v", resultMap["orderId"], resultMap["status"])
+	logger.Infof("  [Gate] 已开多：orderId=%v，status=%v", resultMap["orderId"], resultMap["status"])
 	return resultMap, nil
 }
 
@@ -102,12 +102,12 @@ func (t *GateTrader) OpenShort(symbol string, quantity float64, leverage int) (m
 
 	// 先撤销旧订单
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
+		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
 	}
 
 	// 设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Warnf("  [Gate] Failed to set leverage: %v", err)
+		logger.Warnf("  [Gate] 设置杠杆失败：%v", err)
 	}
 
 	// 获取合约信息以计算数量
@@ -134,7 +134,7 @@ func (t *GateTrader) OpenShort(symbol string, quantity float64, leverage int) (m
 		Text:     "t-nofx",
 	}
 
-	logger.Infof("  [Gate] OpenShort: symbol=%s, size=%d, leverage=%d", symbol, -size, leverage)
+	logger.Infof("  [Gate] 开空：symbol=%s，数量=%d，杠杆=%d", symbol, -size, leverage)
 
 	result, _, err := t.client.FuturesApi.CreateFuturesOrder(t.ctx, "usdt", order, nil)
 	if err != nil {
@@ -148,7 +148,7 @@ func (t *GateTrader) OpenShort(symbol string, quantity float64, leverage int) (m
 	if err != nil {
 		return nil, fmt.Errorf("failed to confirm position: %w", err)
 	}
-	logger.Infof("  [Gate] Opened short position: orderId=%v status=%v", resultMap["orderId"], resultMap["status"])
+	logger.Infof("  [Gate] 已开空：orderId=%v，status=%v", resultMap["orderId"], resultMap["status"])
 	return resultMap, nil
 }
 
@@ -196,7 +196,7 @@ func (t *GateTrader) CloseLong(symbol string, quantity float64) (map[string]any,
 		Text:       "t-nofx-close",
 	}
 
-	logger.Infof("  [Gate] CloseLong: symbol=%s, size=%d", symbol, -size)
+	logger.Infof("  [Gate] 平多：symbol=%s，数量=%d", symbol, -size)
 
 	result, _, err := t.client.FuturesApi.CreateFuturesOrder(t.ctx, "usdt", order, nil)
 	if err != nil {
@@ -209,7 +209,7 @@ func (t *GateTrader) CloseLong(symbol string, quantity float64) (map[string]any,
 	// 从结果解析成交价
 	fillPrice, _ := strconv.ParseFloat(result.FillPrice, 64)
 
-	logger.Infof("  [Gate] Closed long position: orderId=%d, fillPrice=%.4f", result.Id, fillPrice)
+	logger.Infof("  [Gate] 已平多：orderId=%d，fillPrice=%.4f", result.Id, fillPrice)
 
 	return map[string]any{
 		"orderId":   fmt.Sprintf("%d", result.Id),
@@ -269,7 +269,7 @@ func (t *GateTrader) CloseShort(symbol string, quantity float64) (map[string]any
 		Text:       "t-nofx-close",
 	}
 
-	logger.Infof("  [Gate] CloseShort: symbol=%s, size=%d", symbol, size)
+	logger.Infof("  [Gate] 平空：symbol=%s，数量=%d", symbol, size)
 
 	result, _, err := t.client.FuturesApi.CreateFuturesOrder(t.ctx, "usdt", order, nil)
 	if err != nil {
@@ -282,7 +282,7 @@ func (t *GateTrader) CloseShort(symbol string, quantity float64) (map[string]any
 	// 从结果解析成交价
 	fillPrice, _ := strconv.ParseFloat(result.FillPrice, 64)
 
-	logger.Infof("  [Gate] Closed short position: orderId=%d, fillPrice=%.4f", result.Id, fillPrice)
+	logger.Infof("  [Gate] 已平空：orderId=%d，fillPrice=%.4f", result.Id, fillPrice)
 
 	return map[string]any{
 		"orderId":   fmt.Sprintf("%d", result.Id),
@@ -362,7 +362,7 @@ func (t *GateTrader) SetStopLoss(symbol string, positionSide string, quantity, s
 		return fmt.Errorf("failed to set stop loss: %w", err)
 	}
 
-	logger.Infof("  [Gate] Stop loss set: %s @ %.4f", symbol, stopPrice)
+	logger.Infof("  [Gate] 止损已设置：%s @ %.4f", symbol, stopPrice)
 	return nil
 }
 
@@ -413,7 +413,7 @@ func (t *GateTrader) SetTakeProfit(symbol string, positionSide string, quantity,
 		return fmt.Errorf("failed to set take profit: %w", err)
 	}
 
-	logger.Infof("  [Gate] Take profit set: %s @ %.4f", symbol, takeProfitPrice)
+	logger.Infof("  [Gate] 止盈已设置：%s @ %.4f", symbol, takeProfitPrice)
 	return nil
 }
 
@@ -445,7 +445,7 @@ func (t *GateTrader) cancelTriggerOrders(symbol string, orderType string) error 
 		// 为简化处理，撤销所有匹配 symbol 的订单
 		_, _, err := t.client.FuturesApi.CancelPriceTriggeredOrder(t.ctx, "usdt", fmt.Sprintf("%d", order.Id))
 		if err != nil {
-			logger.Warnf("  [Gate] Failed to cancel trigger order %d: %v", order.Id, err)
+			logger.Warnf("  [Gate] 撤销触发单 %d 失败：%v", order.Id, err)
 		}
 	}
 
@@ -461,7 +461,7 @@ func (t *GateTrader) CancelAllOrders(symbol string) error {
 	if err != nil {
 		// 如果没有可撤销订单则忽略
 		if !strings.Contains(err.Error(), "ORDER_NOT_FOUND") {
-			logger.Warnf("  [Gate] Error canceling orders: %v", err)
+			logger.Warnf("  [Gate] 撤销订单出错：%v", err)
 		}
 	}
 

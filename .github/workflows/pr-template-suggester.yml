@@ -89,4 +89,4 @@ jobs:
               labels: labels,
             });
 
-            console.log(`Applied labels: ${labels.join(', ')} (${totalChanged} lines changed)`);
+            console.log(`已应用标签：${labels.join(', ')}（共变更 ${totalChanged} 行）`);

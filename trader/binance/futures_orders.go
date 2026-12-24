@@ -33,7 +33,7 @@ func marketOrderResult(order *futures.CreateOrderResponse) map[string]any {
 func (t *FuturesTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// 先撤销此 symbol 的所有挂单（清理旧止损单和止盈单）
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
+		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
 	}
 
 	// 设置杠杆
@@ -74,8 +74,8 @@ func (t *FuturesTrader) OpenLong(symbol string, quantity float64, leverage int) 
 		return nil, fmt.Errorf("failed to open long position: %w", err)
 	}
 
-	logger.Infof("✓ Opened long position successfully: %s quantity: %s", symbol, quantityStr)
-	logger.Infof("  Order ID: %d", order.OrderID)
+	logger.Infof("✓ 开多成功：%s，数量：%s", symbol, quantityStr)
+	logger.Infof("  订单 ID：%d", order.OrderID)
 
 	return marketOrderResult(order), nil
 }
@@ -84,7 +84,7 @@ func (t *FuturesTrader) OpenLong(symbol string, quantity float64, leverage int) 
 func (t *FuturesTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// 先撤销此 symbol 的所有挂单（清理旧止损单和止盈单）
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
+		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
 	}
 
 	// 设置杠杆
@@ -125,8 +125,8 @@ func (t *FuturesTrader) OpenShort(symbol string, quantity float64, leverage int)
 		return nil, fmt.Errorf("failed to open short position: %w", err)
 	}
 
-	logger.Infof("✓ Opened short position successfully: %s quantity: %s", symbol, quantityStr)
-	logger.Infof("  Order ID: %d", order.OrderID)
+	logger.Infof("✓ 开空成功：%s，数量：%s", symbol, quantityStr)
+	logger.Infof("  订单 ID：%d", order.OrderID)
 
 	return marketOrderResult(order), nil
 }
@@ -172,7 +172,7 @@ func (t *FuturesTrader) CloseLong(symbol string, quantity float64) (map[string]a
 		return nil, fmt.Errorf("failed to close long position: %w", err)
 	}
 
-	logger.Infof("✓ Closed long position successfully: %s quantity: %s", symbol, quantityStr)
+	logger.Infof("✓ 平多成功：%s，数量：%s", symbol, quantityStr)
 	return marketOrderResult(order), nil
 }
 
@@ -217,7 +217,7 @@ func (t *FuturesTrader) CloseShort(symbol string, quantity float64) (map[string]
 		return nil, fmt.Errorf("failed to close short position: %w", err)
 	}
 
-	logger.Infof("✓ Closed short position successfully: %s quantity: %s", symbol, quantityStr)
+	logger.Infof("✓ 平空成功：%s，数量：%s", symbol, quantityStr)
 	return marketOrderResult(order), nil
 }
 
@@ -247,12 +247,12 @@ func (t *FuturesTrader) CancelStopLossOrders(symbol string) error {
 				if err != nil {
 					errMsg := fmt.Sprintf("Order ID %d: %v", order.OrderID, err)
 					cancelErrors = append(cancelErrors, fmt.Errorf("%s", errMsg))
-					logger.Infof("  ⚠ Failed to cancel legacy stop-loss order: %s", errMsg)
+					logger.Infof("  ⚠ 撤销旧版止损单失败：%s", errMsg)
 					continue
 				}
 
 				canceledCount++
-				logger.Infof("  ✓ Canceled legacy stop-loss order (Order ID: %d, Type: %s, Side: %s)", order.OrderID, orderType, order.PositionSide)
+				logger.Infof("  ✓ 已撤销旧版止损单（Order ID：%d，Type：%s，Side：%s）", order.OrderID, orderType, order.PositionSide)
 			}
 		}
 	}
@@ -273,20 +273,20 @@ func (t *FuturesTrader) CancelStopLossOrders(symbol string) error {
 				if err != nil {
 					errMsg := fmt.Sprintf("Algo ID %d: %v", algoOrder.AlgoId, err)
 					cancelErrors = append(cancelErrors, fmt.Errorf("%s", errMsg))
-					logger.Infof("  ⚠ Failed to cancel Algo stop-loss order: %s", errMsg)
+					logger.Infof("  ⚠ 撤销 Algo 止损单失败：%s", errMsg)
 					continue
 				}
 
 				canceledCount++
-				logger.Infof("  ✓ Canceled Algo stop-loss order (Algo ID: %d, Type: %s)", algoOrder.AlgoId, algoOrder.OrderType)
+				logger.Infof("  ✓ 已撤销 Algo 止损单（Algo ID：%d，Type：%s）", algoOrder.AlgoId, algoOrder.OrderType)
 			}
 		}
 	}
 
 	if canceledCount == 0 && len(cancelErrors) == 0 {
-		logger.Infof("  ℹ %s has no stop-loss orders to cancel", symbol)
+		logger.Infof("  ℹ %s 没有需要撤销的止损单", symbol)
 	} else if canceledCount > 0 {
-		logger.Infof("  ✓ Canceled %d stop-loss order(s) for %s", canceledCount, symbol)
+		logger.Infof("  ✓ 已撤销 %d 个止损订单（标的：%s）", canceledCount, symbol)
 	}
 
 	// 如果所有撤销均失败，返回错误
@@ -323,12 +323,12 @@ func (t *FuturesTrader) CancelTakeProfitOrders(symbol string) error {
 				if err != nil {
 					errMsg := fmt.Sprintf("Order ID %d: %v", order.OrderID, err)
 					cancelErrors = append(cancelErrors, fmt.Errorf("%s", errMsg))
-					logger.Infof("  ⚠ Failed to cancel legacy take-profit order: %s", errMsg)
+					logger.Infof("  ⚠ 撤销旧版止盈单失败：%s", errMsg)
 					continue
 				}
 
 				canceledCount++
-				logger.Infof("  ✓ Canceled legacy take-profit order (Order ID: %d, Type: %s, Side: %s)", order.OrderID, orderType, order.PositionSide)
+				logger.Infof("  ✓ 已撤销旧版止盈单（Order ID：%d，Type：%s，Side：%s）", order.OrderID, orderType, order.PositionSide)
 			}
 		}
 	}
@@ -349,20 +349,20 @@ func (t *FuturesTrader) CancelTakeProfitOrders(symbol string) error {
 				if err != nil {
 					errMsg := fmt.Sprintf("Algo ID %d: %v", algoOrder.AlgoId, err)
 					cancelErrors = append(cancelErrors, fmt.Errorf("%s", errMsg))
-					logger.Infof("  ⚠ Failed to cancel Algo take-profit order: %s", errMsg)
+					logger.Infof("  ⚠ 撤销 Algo 止盈单失败：%s", errMsg)
 					continue
 				}
 
 				canceledCount++
-				logger.Infof("  ✓ Canceled Algo take-profit order (Algo ID: %d, Type: %s)", algoOrder.AlgoId, algoOrder.OrderType)
+				logger.Infof("  ✓ 已撤销 Algo 止盈单（Algo ID：%d，Type：%s）", algoOrder.AlgoId, algoOrder.OrderType)
 			}
 		}
 	}
 
 	if canceledCount == 0 && len(cancelErrors) == 0 {
-		logger.Infof("  ℹ %s has no take-profit orders to cancel", symbol)
+		logger.Infof("  ℹ %s 没有需要撤销的止盈单", symbol)
 	} else if canceledCount > 0 {
-		logger.Infof("  ✓ Canceled %d take-profit order(s) for %s", canceledCount, symbol)
+		logger.Infof("  ✓ 已撤销 %d 个止盈订单（标的：%s）", canceledCount, symbol)
 	}
 
 	// 如果所有撤销均失败，返回错误
@@ -382,9 +382,9 @@ func (t *FuturesTrader) CancelAllOrders(symbol string) error {
 		Do(context.Background())
 
 	if err != nil {
-		logger.Infof("  ⚠ Failed to cancel legacy orders: %v", err)
+		logger.Infof("  ⚠ 撤销旧版订单失败：%v", err)
 	} else {
-		logger.Infof("  ✓ Canceled all legacy pending orders for %s", symbol)
+		logger.Infof("  ✓ 已撤销 %s 的所有旧版挂单", symbol)
 	}
 
 	// 2. 撤销所有 Algo 订单
@@ -395,10 +395,10 @@ func (t *FuturesTrader) CancelAllOrders(symbol string) error {
 	if err != nil {
 		// 忽略 "no algo orders" 错误
 		if !contains(err.Error(), "no algo") && !contains(err.Error(), "No algo") {
-			logger.Infof("  ⚠ Failed to cancel Algo orders: %v", err)
+			logger.Infof("  ⚠ 撤销 Algo 订单失败：%v", err)
 		}
 	} else {
-		logger.Infof("  ✓ Canceled all Algo orders for %s", symbol)
+		logger.Infof("  ✓ 已撤销 %s 的所有 Algo 订单", symbol)
 	}
 
 	return nil
@@ -422,7 +422,7 @@ func (t *FuturesTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Li
 	// 如果指定了杠杆则进行设置
 	if req.Leverage > 0 {
 		if err := t.SetLeverage(req.Symbol, req.Leverage); err != nil {
-			logger.Warnf("Failed to set leverage: %v", err)
+			logger.Warnf("设置杠杆失败：%v", err)
 		}
 	}
 
@@ -455,7 +455,7 @@ func (t *FuturesTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.Li
 		return nil, fmt.Errorf("failed to place limit order: %w", err)
 	}
 
-	logger.Infof("✓ [Grid] Placed limit order: %s %s %s @ %s, qty=%s, orderID=%d",
+	logger.Infof("✓ [Grid] 限价单已提交：%s %s %s @ %s，qty=%s，orderID=%d",
 		req.Symbol, req.Side, positionSide, priceStr, quantityStr, order.OrderID)
 
 	return &types.LimitOrderResult{
@@ -488,7 +488,7 @@ func (t *FuturesTrader) CancelOrder(symbol, orderID string) error {
 		return fmt.Errorf("failed to cancel order: %w", err)
 	}
 
-	logger.Infof("✓ [Grid] Cancelled order: %s/%s", symbol, orderID)
+	logger.Infof("✓ [Grid] 订单已撤销：%s/%s", symbol, orderID)
 	return nil
 }
 
@@ -550,12 +550,12 @@ func (t *FuturesTrader) CancelStopOrders(symbol string) error {
 					Do(context.Background())
 
 				if err != nil {
-					logger.Infof("  ⚠ Failed to cancel legacy order %d: %v", order.OrderID, err)
+					logger.Infof("  ⚠ 撤销旧版订单 %d 失败：%v", order.OrderID, err)
 					continue
 				}
 
 				canceledCount++
-				logger.Infof("  ✓ Canceled legacy stop order for %s (Order ID: %d, Type: %s)",
+				logger.Infof("  ✓ 已撤销 %s 的旧版条件单（Order ID：%d，Type：%s）",
 					symbol, order.OrderID, orderType)
 			}
 		}
@@ -569,15 +569,15 @@ func (t *FuturesTrader) CancelStopOrders(symbol string) error {
 	if err != nil {
 		// 忽略 "no algo orders" 错误
 		if !contains(err.Error(), "no algo") && !contains(err.Error(), "No algo") {
-			logger.Infof("  ⚠ Failed to cancel Algo orders: %v", err)
+			logger.Infof("  ⚠ 撤销 Algo 订单失败：%v", err)
 		}
 	} else {
-		logger.Infof("  ✓ Canceled all Algo orders for %s", symbol)
+		logger.Infof("  ✓ 已撤销 %s 的所有 Algo 订单", symbol)
 		canceledCount++
 	}
 
 	if canceledCount == 0 {
-		logger.Infof("  ℹ %s has no take-profit/stop-loss orders to cancel", symbol)
+		logger.Infof("  ℹ %s 没有需要撤销的止盈/止损单", symbol)
 	}
 
 	return nil
@@ -671,7 +671,7 @@ func (t *FuturesTrader) SetStopLoss(symbol string, positionSide string, quantity
 		return fmt.Errorf("failed to set stop-loss: %w", err)
 	}
 
-	logger.Infof("  Stop-loss price set (Algo Order): %.4f", stopPrice)
+	logger.Infof("  止损价格已设置（Algo 订单）：%.4f", stopPrice)
 	return nil
 }
 
@@ -705,7 +705,7 @@ func (t *FuturesTrader) SetTakeProfit(symbol string, positionSide string, quanti
 		return fmt.Errorf("failed to set take-profit: %w", err)
 	}
 
-	logger.Infof("  Take-profit price set (Algo Order): %.4f", takeProfitPrice)
+	logger.Infof("  止盈价格已设置（Algo 订单）：%.4f", takeProfitPrice)
 	return nil
 }
 

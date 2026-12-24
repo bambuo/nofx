@@ -41,7 +41,7 @@ func (s *Server) handleSyncBalance(c *gin.Context) {
 	userID := c.GetString("user_id")
 	traderID := c.Param("id")
 
-	logger.Infof("🔄 User %s requested balance sync for trader %s", userID, traderID)
+	logger.Infof("🔄 用户 %s 请求同步交易员 %s 的余额", userID, traderID)
 
 	// 从数据库获取交易员配置（包括交易所信息）
 	fullConfig, err := s.store.Trader().GetFullConfig(userID, traderID)
@@ -60,7 +60,7 @@ func (s *Server) handleSyncBalance(c *gin.Context) {
 
 	tempTrader, createErr := buildExchangeProbeTrader(exchangeCfg, userID)
 	if createErr != nil {
-		logger.Infof("⚠️ Failed to create temporary trader: %v", createErr)
+		logger.Infof("⚠️ 创建临时交易员失败：%v", createErr)
 		SafeInternalError(c, "Failed to connect to exchange", createErr)
 		return
 	}
@@ -68,7 +68,7 @@ func (s *Server) handleSyncBalance(c *gin.Context) {
 	// 查询实际余额
 	balanceInfo, balanceErr := tempTrader.GetBalance()
 	if balanceErr != nil {
-		logger.Infof("⚠️ Failed to query exchange balance: %v", balanceErr)
+		logger.Infof("⚠️ 查询交易所余额失败：%v", balanceErr)
 		SafeInternalError(c, "Failed to query balance", balanceErr)
 		return
 	}
@@ -91,13 +91,13 @@ func (s *Server) handleSyncBalance(c *gin.Context) {
 		changeType = "decrease"
 	}
 
-	logger.Infof("✓ Queried actual exchange balance: %.2f USDT (current config: %.2f USDT, change: %.2f%%)",
+	logger.Infof("✓ 已查询到交易所实际余额：%.2f USDT（当前配置：%.2f USDT，变化：%.2f%%）",
 		actualBalance, oldBalance, changePercent)
 
 	// 更新数据库中的 initial_balance
 	err = s.store.Trader().UpdateInitialBalance(userID, traderID, actualBalance)
 	if err != nil {
-		logger.Infof("❌ Failed to update initial_balance: %v", err)
+		logger.Infof("❌ 更新 initial_balance 失败：%v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update balance"})
 		return
 	}
@@ -105,10 +105,10 @@ func (s *Server) handleSyncBalance(c *gin.Context) {
 	// 将交易员重新加载到内存
 	err = s.traderManager.LoadUserTradersFromStore(s.store, userID)
 	if err != nil {
-		logger.Infof("⚠️ Failed to reload user traders into memory: %v", err)
+		logger.Infof("⚠️ 重新加载用户交易员到内存失败：%v", err)
 	}
 
-	logger.Infof("✅ Synced balance: %.2f → %.2f USDT (%s %.2f%%)", oldBalance, actualBalance, changeType, changePercent)
+	logger.Infof("✅ 已同步余额：%.2f → %.2f USDT（%s %.2f%%）", oldBalance, actualBalance, changeType, changePercent)
 
 	c.JSON(http.StatusOK, gin.H{
 		"message":        "Balance synced successfully",
@@ -134,7 +134,7 @@ func (s *Server) handleClosePosition(c *gin.Context) {
 		return
 	}
 
-	logger.Infof("🔻 User %s requested position close: trader=%s, symbol=%s, side=%s", userID, traderID, req.Symbol, req.Side)
+	logger.Infof("🔻 用户 %s 请求平仓：trader=%s，symbol=%s，side=%s", userID, traderID, req.Symbol, req.Side)
 
 	// 从数据库获取交易员配置（包括交易所信息）
 	fullConfig, err := s.store.Trader().GetFullConfig(userID, traderID)
@@ -218,7 +218,7 @@ func (s *Server) handleClosePosition(c *gin.Context) {
 	}
 
 	if createErr != nil {
-		logger.Infof("⚠️ Failed to create temporary trader: %v", createErr)
+		logger.Infof("⚠️ 创建临时交易员失败：%v", createErr)
 		SafeInternalError(c, "Failed to connect to exchange", createErr)
 		return
 	}
@@ -226,7 +226,7 @@ func (s *Server) handleClosePosition(c *gin.Context) {
 	// 平仓前先获取当前仓位信息（以取得数量和价格）
 	positions, err := tempTrader.GetPositions()
 	if err != nil {
-		logger.Infof("⚠️ Failed to get positions: %v", err)
+		logger.Infof("⚠️ 获取仓位失败：%v", err)
 	}
 
 	var posQty float64
@@ -260,17 +260,17 @@ func (s *Server) handleClosePosition(c *gin.Context) {
 	}
 
 	if closeErr != nil {
-		logger.Infof("❌ Close position failed: symbol=%s, side=%s, error=%v", req.Symbol, req.Side, closeErr)
+		logger.Infof("❌ 平仓失败：symbol=%s，side=%s，error=%v", req.Symbol, req.Side, closeErr)
 		SafeInternalError(c, "Close position", closeErr)
 		return
 	}
 
-	logger.Infof("✅ Position closed successfully: symbol=%s, side=%s, qty=%.6f, result=%v", req.Symbol, req.Side, posQty, result)
+	logger.Infof("✅ 平仓成功：symbol=%s，side=%s，qty=%.6f，result=%v", req.Symbol, req.Side, posQty, result)
 
 	// 立即回填刚完成的成交。手动平仓可能发生在
 	// 机器人运行时停止期间，因此仅靠后台 OrderSync 循环不够。
 	if syncErr := s.syncOrdersAfterManualClose(tempTrader, traderID, exchangeCfg.ID, exchangeCfg.ExchangeType); syncErr != nil {
-		logger.Infof("  ⚠️ Manual close sync failed: %v", syncErr)
+		logger.Infof("  ⚠️ 手动平仓同步失败：%v", syncErr)
 		s.recordClosePositionOrder(traderID, exchangeCfg.ID, exchangeCfg.ExchangeType, req.Symbol, req.Side, posQty, entryPrice, result)
 	}
 
@@ -330,14 +330,14 @@ func (s *Server) recordClosePositionOrder(traderID, exchangeID, exchangeType, sy
 	// 对支持 OrderSync 的交易所跳过 —— 由后台同步处理，避免重复
 	switch exchangeType {
 	case "binance", "lighter", "hyperliquid", "bybit", "okx", "bitget", "aster", "gate":
-		logger.Infof("  📝 Close order will be synced by OrderSync, skipping immediate record")
+		logger.Infof("  📝 平仓订单将由 OrderSync 同步，跳过即时记录")
 		return
 	}
 
 	// 检查订单是否已下单（NO_POSITION 时跳过）
 	status, _ := result["status"].(string)
 	if status == "NO_POSITION" {
-		logger.Infof("  ⚠️ No position to close, skipping order record")
+		logger.Infof("  ⚠️ 没有可平仓位，跳过订单记录")
 		return
 	}
 
@@ -355,7 +355,7 @@ func (s *Server) recordClosePositionOrder(traderID, exchangeID, exchangeType, sy
 	}
 
 	if orderID == "" || orderID == "0" {
-		logger.Infof("  ⚠️ Order ID is empty, skipping record")
+		logger.Infof("  ⚠️ 订单 ID 为空，跳过记录")
 		return
 	}
 
@@ -398,11 +398,11 @@ func (s *Server) recordClosePositionOrder(traderID, exchangeID, exchangeType, sy
 	}
 
 	if err := s.store.Order().CreateOrder(orderRecord); err != nil {
-		logger.Infof("  ⚠️ Failed to record order: %v", err)
+		logger.Infof("  ⚠️ 记录订单失败：%v", err)
 		return
 	}
 
-	logger.Infof("  ✅ Order recorded as FILLED: %s [%s] %s qty=%.6f price=%.6f", orderID, orderAction, symbol, quantity, exitPrice)
+	logger.Infof("  ✅ 订单已记录为 FILLED：%s [%s] %s qty=%.6f price=%.6f", orderID, orderAction, symbol, quantity, exitPrice)
 
 	// 立即创建成交记录
 	tradeID := fmt.Sprintf("%s-%d", orderID, time.Now().UnixNano())
@@ -426,9 +426,9 @@ func (s *Server) recordClosePositionOrder(traderID, exchangeID, exchangeType, sy
 	}
 
 	if err := s.store.Order().CreateFill(fillRecord); err != nil {
-		logger.Infof("  ⚠️ Failed to record fill: %v", err)
+		logger.Infof("  ⚠️ 记录成交失败：%v", err)
 	} else {
-		logger.Infof("  ✅ Fill record created: price=%.6f qty=%.6f", exitPrice, quantity)
+		logger.Infof("  ✅ 已创建成交记录：price=%.6f qty=%.6f", exitPrice, quantity)
 	}
 }
 
@@ -451,7 +451,7 @@ func (s *Server) pollAndUpdateOrderStatus(orderRecordID int64, traderID, exchang
 	for i := range 5 {
 		status, err := tempTrader.GetOrderStatus(symbol, orderID)
 		if err != nil {
-			logger.Infof("  ⚠️ GetOrderStatus failed (attempt %d/5): %v", i+1, err)
+			logger.Infof("  ⚠️ GetOrderStatus 失败（第 %d/5 次尝试）：%v", i+1, err)
 			time.Sleep(500 * time.Millisecond)
 			continue
 		}
@@ -471,11 +471,11 @@ func (s *Server) pollAndUpdateOrderStatus(orderRecordID int64, traderID, exchang
 					fee = commission
 				}
 
-				logger.Infof("  ✅ Order filled: avgPrice=%.6f, qty=%.6f, fee=%.6f", actualPrice, actualQty, fee)
+				logger.Infof("  ✅ 订单已成交：avgPrice=%.6f，qty=%.6f，fee=%.6f", actualPrice, actualQty, fee)
 
 				// 将订单状态更新为 FILLED
 				if err := s.store.Order().UpdateOrderStatus(orderRecordID, "FILLED", actualQty, actualPrice, fee); err != nil {
-					logger.Infof("  ⚠️ Failed to update order status: %v", err)
+					logger.Infof("  ⚠️ 更新订单状态失败：%v", err)
 					return
 				}
 
@@ -501,14 +501,14 @@ func (s *Server) pollAndUpdateOrderStatus(orderRecordID int64, traderID, exchang
 				}
 
 				if err := s.store.Order().CreateFill(fillRecord); err != nil {
-					logger.Infof("  ⚠️ Failed to record fill: %v", err)
+					logger.Infof("  ⚠️ 记录成交失败：%v", err)
 				} else {
-					logger.Infof("  📝 Fill recorded: price=%.6f, qty=%.6f", actualPrice, actualQty)
+					logger.Infof("  📝 已记录成交：price=%.6f，qty=%.6f", actualPrice, actualQty)
 				}
 
 				return
 			} else if statusStr == "CANCELED" || statusStr == "EXPIRED" || statusStr == "REJECTED" {
-				logger.Infof("  ⚠️ Order %s, updating status", statusStr)
+				logger.Infof("  ⚠️ 订单 %s，正在更新状态", statusStr)
 				s.store.Order().UpdateOrderStatus(orderRecordID, statusStr, 0, 0, 0)
 				return
 			}
@@ -516,7 +516,7 @@ func (s *Server) pollAndUpdateOrderStatus(orderRecordID int64, traderID, exchang
 		time.Sleep(500 * time.Millisecond)
 	}
 
-	logger.Infof("  ⚠️ Failed to confirm order fill after polling, order may still be pending")
+	logger.Infof("  ⚠️ 轮询后仍无法确认订单成交，订单可能仍在等待")
 }
 
 // pollLighterTradeHistory 已不再使用 —— Lighter 订单会立即标记为 FILLED
@@ -524,7 +524,7 @@ func (s *Server) pollAndUpdateOrderStatus(orderRecordID int64, traderID, exchang
 func (s *Server) pollLighterTradeHistory(orderRecordID int64, traderID, exchangeID, exchangeType, orderID, symbol, orderAction string, tempTrader trader.Trader) {
 	// 对 Lighter，订单现在会在 recordClosePositionOrder 中立即记录为 FILLED
 	// Lighter 交易所已不再调用此函数
-	logger.Infof("  ℹ️ pollLighterTradeHistory called but not needed (order already marked FILLED)")
+	logger.Infof("  ℹ️ 已调用 pollLighterTradeHistory，但无需处理（订单已标记为 FILLED）")
 }
 
 // getSideFromAction 从订单动作获取买卖方向（BUY/SELL）

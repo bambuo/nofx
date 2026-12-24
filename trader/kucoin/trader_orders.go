@@ -15,12 +15,12 @@ import (
 func (t *KuCoinTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// 撤销旧订单
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
+		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
 	}
 
 	// 设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("⚠️ Failed to set leverage: %v", err)
+		logger.Infof("⚠️ 设置杠杆失败：%v", err)
 	}
 
 	kcSymbol := t.convertSymbol(symbol)
@@ -59,7 +59,7 @@ func (t *KuCoinTrader) OpenLong(symbol string, quantity float64, leverage int) (
 		return nil, fmt.Errorf("failed to parse order response: %w", err)
 	}
 
-	logger.Infof("✓ KuCoin opened long position: %s, lots=%d, orderId=%s", symbol, lots, result.OrderId)
+	logger.Infof("✓ KuCoin 已开多：%s，lots=%d，orderId=%s", symbol, lots, result.OrderId)
 
 	return t.openOrderResult(symbol, result.OrderId, lots, contract.Multiplier)
 }
@@ -68,12 +68,12 @@ func (t *KuCoinTrader) OpenLong(symbol string, quantity float64, leverage int) (
 func (t *KuCoinTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
 	// 撤销旧订单
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ Failed to cancel old pending orders (may not have any): %v", err)
+		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
 	}
 
 	// 设置杠杆
 	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("⚠️ Failed to set leverage: %v", err)
+		logger.Infof("⚠️ 设置杠杆失败：%v", err)
 	}
 
 	kcSymbol := t.convertSymbol(symbol)
@@ -112,7 +112,7 @@ func (t *KuCoinTrader) OpenShort(symbol string, quantity float64, leverage int) 
 		return nil, fmt.Errorf("failed to parse order response: %w", err)
 	}
 
-	logger.Infof("✓ KuCoin opened short position: %s, lots=%d, orderId=%s", symbol, lots, result.OrderId)
+	logger.Infof("✓ KuCoin 已开空：%s，lots=%d，orderId=%s", symbol, lots, result.OrderId)
 
 	return t.openOrderResult(symbol, result.OrderId, lots, contract.Multiplier)
 }
@@ -192,7 +192,7 @@ func (t *KuCoinTrader) CloseLong(symbol string, quantity float64) (map[string]an
 		return nil, fmt.Errorf("failed to parse order response: %w", err)
 	}
 
-	logger.Infof("✓ KuCoin closed long position submitted: %s", symbol)
+	logger.Infof("✓ KuCoin 平多订单已提交：%s", symbol)
 	return t.openOrderResult(symbol, result.OrderId, lots, contract.Multiplier)
 }
 
@@ -269,7 +269,7 @@ func (t *KuCoinTrader) CloseShort(symbol string, quantity float64) (map[string]a
 		return nil, fmt.Errorf("failed to parse order response: %w", err)
 	}
 
-	logger.Infof("✓ KuCoin closed short position submitted: %s", symbol)
+	logger.Infof("✓ KuCoin 平空订单已提交：%s", symbol)
 	return t.openOrderResult(symbol, result.OrderId, lots, contract.Multiplier)
 }
 
@@ -331,7 +331,7 @@ func (t *KuCoinTrader) SetStopLoss(symbol string, positionSide string, quantity,
 		return fmt.Errorf("failed to set stop loss: %w", err)
 	}
 
-	logger.Infof("✓ Stop loss set: %.4f", stopPrice)
+	logger.Infof("✓ 止损已设置：%.4f", stopPrice)
 	return nil
 }
 
@@ -371,7 +371,7 @@ func (t *KuCoinTrader) SetTakeProfit(symbol string, positionSide string, quantit
 		return fmt.Errorf("failed to set take profit: %w", err)
 	}
 
-	logger.Infof("✓ Take profit set: %.4f", takeProfitPrice)
+	logger.Infof("✓ 止盈已设置：%.4f", takeProfitPrice)
 	return nil
 }
 
@@ -430,7 +430,7 @@ func (t *KuCoinTrader) cancelStopOrdersByType(symbol string, orderType string) e
 		cancelPath := fmt.Sprintf("%s/%s", kucoinCancelStopPath, order.Id)
 		_, err := t.doRequest("DELETE", cancelPath, nil)
 		if err != nil {
-			logger.Warnf("Failed to cancel stop order %s: %v", order.Id, err)
+			logger.Warnf("撤销条件单 %s 失败：%v", order.Id, err)
 		}
 	}
 
@@ -451,7 +451,7 @@ func (t *KuCoinTrader) CancelStopOrders(symbol string) error {
 		return err
 	}
 
-	logger.Infof("✓ Cancelled stop orders for %s", symbol)
+	logger.Infof("✓ 已撤销 %s 的条件单", symbol)
 	return nil
 }
 
@@ -463,7 +463,7 @@ func (t *KuCoinTrader) CancelAllOrders(symbol string) error {
 	path := fmt.Sprintf("%s?symbol=%s", kucoinCancelOrderPath, kcSymbol)
 	_, err := t.doRequest("DELETE", path, nil)
 	if err != nil && !strings.Contains(err.Error(), "not found") {
-		logger.Warnf("Failed to cancel regular orders: %v", err)
+		logger.Warnf("撤销普通订单失败：%v", err)
 	}
 
 	// 撤销条件单
@@ -475,7 +475,7 @@ func (t *KuCoinTrader) CancelAllOrders(symbol string) error {
 // SetMarginMode 设置保证金模式
 func (t *KuCoinTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 	// KuCoin 按仓位设置保证金模式，自动处理
-	logger.Infof("✓ KuCoin margin mode: %v (handled per position)", isCrossMargin)
+	logger.Infof("✓ KuCoin 保证金模式：%v（按仓位处理）", isCrossMargin)
 	return nil
 }
 
@@ -492,13 +492,13 @@ func (t *KuCoinTrader) SetLeverage(symbol string, leverage int) error {
 	if err != nil {
 		// 如果已是目标杠杆则忽略
 		if strings.Contains(err.Error(), "same") || strings.Contains(err.Error(), "already") {
-			logger.Infof("✓ %s leverage is already %dx", symbol, leverage)
+			logger.Infof("✓ %s 的杠杆已是 %dx", symbol, leverage)
 			return nil
 		}
 		return fmt.Errorf("failed to set leverage: %w", err)
 	}
 
-	logger.Infof("✓ %s leverage set to %dx", symbol, leverage)
+	logger.Infof("✓ %s 的杠杆已设为 %dx", symbol, leverage)
 	return nil
 }
 

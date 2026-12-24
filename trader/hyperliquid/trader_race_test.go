@@ -182,5 +182,5 @@ func TestMetaMutex_NoRaceCondition(t *testing.T) {
 	wg.Wait()
 
 	// 如果到达此处且竞态检测器无报错，测试通过
-	t.Log("No race conditions detected in concurrent meta access")
+	t.Log("并发访问元数据时未检测到竞态条件")
 }

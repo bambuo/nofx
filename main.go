@@ -35,23 +35,23 @@ func main() {
 	logger.Init(nil)
 
 	logger.Info("╔════════════════════════════════════════════════════════════╗")
-	logger.Info("║           🚀 NOFX - AI-Powered Trading System              ║")
+	logger.Info("║           🚀 NOFX - AI 驱动的交易系统                     ║")
 	logger.Info("╚════════════════════════════════════════════════════════════╝")
 
 	// 初始化全局配置（从 .env 加载）。
 	// MustInit 在不安全配置下（例如缺失或使用默认 JWT_SECRET）拒绝启动。
 	config.MustInit()
 	cfg := config.Get()
-	logger.Info("✅ Configuration loaded")
+	logger.Info("✅ 配置已加载")
 
 	// 在初始化数据库之前初始化加密服务（以便 EncryptedString 读取时能解密）
-	logger.Info("🔐 Initializing encryption service...")
+	logger.Info("🔐 正在初始化加密服务...")
 	cryptoService, err := crypto.NewCryptoService()
 	if err != nil {
-		logger.Fatalf("❌ Failed to initialize encryption service: %v", err)
+		logger.Fatalf("❌ 初始化加密服务失败：%v", err)
 	}
 	crypto.SetGlobalCryptoService(cryptoService)
-	logger.Info("✅ Encryption service initialized successfully")
+	logger.Info("✅ 加密服务初始化成功")
 
 	// 从配置初始化数据库
 	// 为向后兼容：命令行参数覆盖配置（仅 SQLite）
@@ -62,12 +62,12 @@ func main() {
 	if cfg.DBType == "sqlite" {
 		if dir := filepath.Dir(cfg.DBPath); dir != "." {
 			if err := os.MkdirAll(dir, 0755); err != nil {
-				logger.Errorf("Failed to create data directory: %v", err)
+				logger.Errorf("创建数据目录失败：%v", err)
 			}
 		}
 	}
 
-	logger.Infof("📋 Initializing database (%s)...", cfg.DBType)
+	logger.Infof("📋 正在初始化数据库（%s）...", cfg.DBType)
 	dbType := store.DBTypeSQLite
 	if cfg.DBType == "postgres" {
 		dbType = store.DBTypePostgres
@@ -83,7 +83,7 @@ func main() {
 		SSLMode:  cfg.DBSSLMode,
 	})
 	if err != nil {
-		logger.Fatalf("❌ Failed to initialize database: %v", err)
+		logger.Fatalf("❌ 初始化数据库失败：%v", err)
 	}
 	defer st.Close()
 
@@ -92,7 +92,7 @@ func main() {
 
 	// 设置 JWT 密钥
 	auth.SetJWTSecret(cfg.JWTSecret)
-	logger.Info("🔑 JWT secret configured")
+	logger.Info("🔑 JWT 密钥已配置")
 
 	// WebSocket 行情监控器已不再使用
 	// 所有 K 线数据现在来自 CoinAnk API，不再来自 Binance WebSocket 缓存
@@ -100,25 +100,25 @@ func main() {
 	// 旧调用（已停用）：go market.NewWSMonitor(150).Start(nil)
 	// 旧日志（已停用）：logger.Info("📊 WebSocket market monitor started")
 	// 旧等待（已停用）：time.Sleep(500 * time.Millisecond)
-	logger.Info("📊 Using CoinAnk API for all market data (WebSocket cache disabled)")
+	logger.Info("📊 所有市场数据使用 CoinAnk API（WebSocket 缓存已禁用）")
 
 	// 创建 TraderManager
 	traderManager := manager.NewTraderManager()
 
 	// 从数据库将所有交易员加载到内存（可能自动启动 IsRunning=true 的交易员）
 	if err := traderManager.LoadTradersFromStore(st); err != nil {
-		logger.Fatalf("❌ Failed to load traders: %v", err)
+		logger.Fatalf("❌ 加载交易员失败：%v", err)
 	}
 
 	// 显示已加载的交易员信息
 	traders, err := st.Trader().List("default")
 	if err != nil {
-		logger.Fatalf("❌ Failed to get trader list: %v", err)
+		logger.Fatalf("❌ 获取交易员列表失败：%v", err)
 	}
 
-	logger.Info("🤖 AI Trader Configurations in Database:")
+	logger.Info("🤖 数据库中的 AI 交易员配置：")
 	if len(traders) == 0 {
-		logger.Info("  (No trader configurations, please create via Web interface)")
+		logger.Info("  （暂无交易员配置，请通过 Web 界面创建）")
 	} else {
 		for _, t := range traders {
 			status := "❌ Stopped"
@@ -129,7 +129,7 @@ func main() {
 			if len(idShort) > 8 {
 				idShort = idShort[:8]
 			}
-			logger.Infof("  • %s [%s] %s - AI Model: %s, Exchange: %s",
+			logger.Infof("  • %s [%s] %s - AI 模型：%s，交易所：%s",
 				t.Name, idShort, status, t.AIModelID, t.ExchangeID)
 		}
 	}
@@ -139,7 +139,7 @@ func main() {
 
 	go func() {
 		if err := server.Start(); err != nil {
-			logger.Fatalf("❌ Failed to start API server: %v", err)
+			logger.Fatalf("❌ 启动 API 服务器失败：%v", err)
 		}
 	}()
 
@@ -147,22 +147,22 @@ func main() {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
-	logger.Info("✅ System started successfully, waiting for trading commands...")
-	logger.Info("📌 Tip: Use Ctrl+C to stop the system")
+	logger.Info("✅ 系统启动成功，等待交易指令...")
+	logger.Info("📌 提示：使用 Ctrl+C 停止系统")
 
 	<-quit
-	logger.Info("📴 Shutdown signal received, closing system...")
+	logger.Info("📴 已收到关闭信号，正在关闭系统...")
 
 	if err := server.Shutdown(); err != nil {
-		logger.Warnf("⚠️ HTTP server shutdown error: %v", err)
+		logger.Warnf("⚠️ HTTP 服务器关闭出错：%v", err)
 	}
-	logger.Info("✅ HTTP server stopped")
+	logger.Info("✅ HTTP 服务器已停止")
 
 	// nofxiAgent.Stop() 已由上方 defer 处理
 
 	// 停止所有交易员
 	traderManager.StopAll()
-	logger.Info("✅ System shut down safely")
+	logger.Info("✅ 系统已安全关闭")
 }
 
 // initInstallationID 为体验改进初始化匿名安装 ID
@@ -173,16 +173,16 @@ func initInstallationID(st *store.Store) {
 	// 尝试从数据库加载
 	installationID, err := st.GetSystemConfig(key)
 	if err != nil {
-		logger.Warnf("⚠️ Failed to load installation ID: %v", err)
+		logger.Warnf("⚠️ 加载安装 ID 失败：%v", err)
 	}
 
 	// 如果不存在则生成新 ID
 	if installationID == "" {
 		installationID = uuid.New().String()
 		if err := st.SetSystemConfig(key, installationID); err != nil {
-			logger.Warnf("⚠️ Failed to save installation ID: %v", err)
+			logger.Warnf("⚠️ 保存安装 ID 失败：%v", err)
 		}
-		logger.Infof("📊 Generated new installation ID: %s", installationID[:8]+"...")
+		logger.Infof("📊 已生成新的安装 ID：%s", installationID[:8]+"...")
 	}
 
 	// 在体验模块中设置安装 ID

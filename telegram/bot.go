@@ -23,7 +23,7 @@ func Start(cfg *config.Config, st *store.Store, reloadCh <-chan struct{}) {
 	for {
 		token := resolveToken(cfg, st)
 		if token == "" {
-			logger.Info("Telegram bot disabled (no token configured), waiting for reload signal...")
+			logger.Info("Telegram 机器人已禁用（未配置令牌），等待重载信号...")
 			<-reloadCh
 			continue
 		}
@@ -35,7 +35,7 @@ func Start(cfg *config.Config, st *store.Store, reloadCh <-chan struct{}) {
 
 		select {
 		case <-reloadCh:
-			logger.Info("Reloading Telegram bot with new token...")
+			logger.Info("正在使用新令牌重载 Telegram 机器人...")
 		}
 	}
 }
@@ -53,10 +53,10 @@ func resolveToken(cfg *config.Config, st *store.Store) string {
 func runBot(token string, cfg *config.Config, st *store.Store) bool {
 	bot, err := tgbotapi.NewBotAPI(token)
 	if err != nil {
-		logger.Errorf("Telegram bot failed to start: %v", err)
+		logger.Errorf("Telegram 机器人启动失败：%v", err)
 		return false
 	}
-	logger.Infof("Telegram bot @%s started", bot.Self.UserName)
+	logger.Infof("Telegram 机器人 @%s 已启动", bot.Self.UserName)
 
 	// 允许的 chat ID：从数据库绑定读取（0 = 未绑定，首次 /start 将执行绑定）。
 	allowedChatID := int64(0)
@@ -83,7 +83,7 @@ func runBot(token string, cfg *config.Config, st *store.Store) bool {
 		}
 		newToken, err := agent.GenerateBotToken(u.ID)
 		if err != nil {
-			logger.Errorf("Failed to generate bot JWT for user %s: %v", u.ID, err)
+			logger.Errorf("为用户 %s 生成机器人 JWT 失败：%v", u.ID, err)
 			return false
 		}
 		prev := botUserID
@@ -95,9 +95,9 @@ func runBot(token string, cfg *config.Config, st *store.Store) bool {
 			api.GetAPIDocs(),
 		)
 		if prev == "" {
-			logger.Infof("Bot: resolved user %s (%s)", botUserID, botUserEmail)
+			logger.Infof("Bot：已解析用户 %s（%s）", botUserID, botUserEmail)
 		} else {
-			logger.Infof("Bot: user changed → %s (%s)", botUserID, botUserEmail)
+			logger.Infof("Bot：用户已变更 → %s（%s）", botUserID, botUserEmail)
 		}
 		return true
 	}
@@ -140,12 +140,12 @@ func runBot(token string, cfg *config.Config, st *store.Store) bool {
 			if allowedChatID == 0 {
 				username := update.Message.From.UserName
 				if err := st.TelegramConfig().BindUser(chatID, "@"+username); err != nil {
-					logger.Errorf("Failed to bind Telegram user: %v", err)
+					logger.Errorf("绑定 Telegram 用户失败：%v", err)
 					sendMsg(bot, chatID, "Binding failed. Please try again.")
 					continue
 				}
 				allowedChatID = chatID
-				logger.Infof("Telegram bound to @%s (chatID: %d)", username, chatID)
+				logger.Infof("Telegram 已绑定到 @%s（chatID：%d）", username, chatID)
 			} else if chatID != allowedChatID {
 				sendMsg(bot, chatID, "This bot is already bound to another account.")
 				continue
@@ -274,7 +274,7 @@ func newLLMClient(st *store.Store, userID string) mcp.AIClient {
 			if apiKey != "" {
 				client := clientForProvider(model.Provider)
 				client.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
-				logger.Infof("Telegram agent: provider=%s user=%s", model.Provider, userID)
+				logger.Infof("Telegram 代理：提供商=%s，用户=%s", model.Provider, userID)
 				return client
 			}
 		}
@@ -286,7 +286,7 @@ func newLLMClient(st *store.Store, userID string) mcp.AIClient {
 		if apiKey != "" {
 			client := clientForProvider(model.Provider)
 			client.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
-			logger.Infof("Telegram agent: provider=%s user=%s", model.Provider, userID)
+			logger.Infof("Telegram 代理：提供商=%s，用户=%s", model.Provider, userID)
 			return client
 		}
 	}

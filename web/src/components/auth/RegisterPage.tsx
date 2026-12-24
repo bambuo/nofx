@@ -35,7 +35,7 @@ export function RegisterPage() {
         setRegistrationEnabled(config.initialized === false)
       })
       .catch((err) => {
-        console.error('Failed to fetch system config:', err)
+        console.error('获取系统配置失败：', err)
       })
   }, [])
 
@@ -91,7 +91,7 @@ export function RegisterPage() {
       }
       // 成功路径由 AuthContext 处理（自动登录 + 导航）
     } catch (e) {
-      console.error('Registration error:', e)
+      console.error('注册出错：', e)
       const errorMsg =
         e instanceof Error
           ? e.message

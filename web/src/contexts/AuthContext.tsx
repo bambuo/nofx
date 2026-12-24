@@ -61,7 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsLoading(false)
       })
       .catch((err) => {
-        console.error('Failed to fetch system config:', err)
+        console.error('获取系统配置失败：', err)
         // 出错时继续检查本地存储
         const savedToken = localStorage.getItem('auth_token')
         const savedUser = localStorage.getItem('auth_user')
@@ -77,7 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // 监听 httpClient 的未授权事件（401 响应）
   useEffect(() => {
     const handleUnauthorized = () => {
-      console.log('Unauthorized event received - clearing auth state')
+      console.log('收到未授权事件 - 正在清除认证状态')
       // 检测到 401 时清除认证状态
       setUser(null)
       setToken(null)
@@ -227,7 +227,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         message: result.message || 'Registration failed',
       }
     } catch (error) {
-      console.error('Auth register error:', error)
+      console.error('认证注册错误：', error)
       // 如果是关键错误则重新抛出，否则返回结构化错误
       // 由于 httpClient 在 500 时抛错，我们应返回结构化错误响应
       // 让 UI 优雅展示而不崩溃。

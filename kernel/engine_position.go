@@ -85,7 +85,7 @@ func proposalFromDecision(d *Decision, accountEquity float64, policy tradingdoma
 		}
 		for _, adjustment := range review.Adjustments {
 			if adjustment.Code == "leverage_clamped" {
-				logger.Infof("⚠️  [Leverage Fallback] %s %s", d.Symbol, adjustment.Message)
+				logger.Infof("⚠️  [杠杆回退] %s %s", d.Symbol, adjustment.Message)
 			}
 		}
 		d.Leverage = review.Proposal.Leverage()

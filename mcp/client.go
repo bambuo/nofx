@@ -167,14 +167,14 @@ func (client *Client) CallWithMessages(systemPrompt, userPrompt string) (string,
 
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		if attempt > 1 {
-			client.Log.Warnf("⚠️  AI API call failed, retrying (%d/%d)...", attempt, maxRetries)
+			client.Log.Warnf("⚠️  AI API 调用失败，正在重试（%d/%d）...", attempt, maxRetries)
 		}
 
 		// 调用固定的单次请求流程
 		result, err := client.Hooks.Call(systemPrompt, userPrompt)
 		if err == nil {
 			if attempt > 1 {
-				client.Log.Infof("✓ AI API retry succeeded")
+				client.Log.Infof("✓ AI API 重试成功")
 			}
 			return result, nil
 		}
@@ -188,7 +188,7 @@ func (client *Client) CallWithMessages(systemPrompt, userPrompt string) (string,
 		// 重试前等待
 		if attempt < maxRetries {
 			waitTime := client.Cfg.RetryWaitBase * time.Duration(attempt)
-			client.Log.Infof("⏳ Waiting %v before retry...", waitTime)
+			client.Log.Infof("⏳ 重试前等待 %v...", waitTime)
 			if err := sleepWithContext(context.Background(), waitTime); err != nil {
 				return "", err
 			}
@@ -223,7 +223,7 @@ func (client *Client) BuildMCPRequestBody(systemPrompt, userPrompt string) map[s
 	if client.Cfg.MaxContext > 0 {
 		truncated, removed := truncateMessages(messages, client.Cfg.MaxContext, client.MaxTokens)
 		if removed > 0 {
-			client.Log.Warnf("⚠️  [%s] Context guard: truncated %d oldest messages to fit within %d token limit",
+			client.Log.Warnf("⚠️  [%s] 上下文防护：已截断最早的 %d 条消息，以满足 %d token 上限",
 				client.String(), removed, client.Cfg.MaxContext)
 			messages = truncated
 		}
@@ -363,10 +363,10 @@ func sleepWithContext(ctx context.Context, d time.Duration) error {
 // 执行单次 AI API 调用（固定流程，不可重写）
 func (client *Client) Call(systemPrompt, userPrompt string) (string, error) {
 	// 输出当前 AI 配置
-	client.Log.Infof("📡 [%s] Request AI Server: BaseURL: %s", client.String(), client.BaseURL)
-	client.Log.Debugf("[%s] UseFullURL: %v", client.String(), client.UseFullURL)
+	client.Log.Infof("📡 [%s] 请求 AI 服务器：BaseURL：%s", client.String(), client.BaseURL)
+	client.Log.Debugf("[%s] 使用完整 URL：%v", client.String(), client.UseFullURL)
 	if len(client.APIKey) > 8 {
-		client.Log.Debugf("[%s]   API Key: %s...%s", client.String(), client.APIKey[:4], client.APIKey[len(client.APIKey)-4:])
+		client.Log.Debugf("[%s]   API 密钥：%s...%s", client.String(), client.APIKey[:4], client.APIKey[len(client.APIKey)-4:])
 	}
 
 	// 步骤 1：构建请求体（通过 hooks 动态分派）
@@ -380,7 +380,7 @@ func (client *Client) Call(systemPrompt, userPrompt string) (string, error) {
 
 	// 步骤 3：构建 URL（通过 hooks 动态分派）
 	url := client.Hooks.BuildUrl()
-	client.Log.Infof("📡 [MCP %s] Request URL: %s", client.String(), url)
+	client.Log.Infof("📡 [MCP %s] 请求 URL：%s", client.String(), url)
 
 	// 步骤 4：创建 HTTP 请求（固定逻辑）
 	req, err := client.Hooks.BuildRequest(url, jsonData)
@@ -456,14 +456,14 @@ func (client *Client) CallWithRequest(req *Request) (string, error) {
 
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		if attempt > 1 {
-			client.Log.Warnf("⚠️  AI API call failed, retrying (%d/%d)...", attempt, maxRetries)
+			client.Log.Warnf("⚠️  AI API 调用失败，正在重试（%d/%d）...", attempt, maxRetries)
 		}
 
 		// 执行单次请求
 		result, err := client.callWithRequest(req)
 		if err == nil {
 			if attempt > 1 {
-				client.Log.Infof("✓ AI API retry succeeded")
+				client.Log.Infof("✓ AI API 重试成功")
 			}
 			return result, nil
 		}
@@ -477,7 +477,7 @@ func (client *Client) CallWithRequest(req *Request) (string, error) {
 		// 重试前等待
 		if attempt < maxRetries {
 			waitTime := client.Cfg.RetryWaitBase * time.Duration(attempt)
-			client.Log.Infof("⏳ Waiting %v before retry...", waitTime)
+			client.Log.Infof("⏳ 重试前等待 %v...", waitTime)
 			if err := sleepWithContext(contextFromRequest(req), waitTime); err != nil {
 				return "", err
 			}
@@ -500,7 +500,7 @@ func (client *Client) CallWithRequestFull(req *Request) (*LLMResponse, error) {
 	maxRetries := client.Cfg.MaxRetries
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		if attempt > 1 {
-			client.Log.Warnf("⚠️  AI API call failed, retrying (%d/%d)...", attempt, maxRetries)
+			client.Log.Warnf("⚠️  AI API 调用失败，正在重试（%d/%d）...", attempt, maxRetries)
 		}
 		result, err := client.callWithRequestFull(req)
 		if err == nil {
@@ -522,7 +522,7 @@ func (client *Client) CallWithRequestFull(req *Request) (*LLMResponse, error) {
 
 // callWithRequestFull 执行单次调用并返回 LLMResponse（content + tool calls）。
 func (client *Client) callWithRequestFull(req *Request) (*LLMResponse, error) {
-	client.Log.Infof("📡 [%s] Request AI Server (full): BaseURL: %s", client.String(), client.BaseURL)
+	client.Log.Infof("📡 [%s] 请求 AI 服务器（完整）：BaseURL：%s", client.String(), client.BaseURL)
 
 	requestBody := client.Hooks.BuildRequestBodyFromRequest(req)
 	jsonData, err := client.Hooks.MarshalRequestBody(requestBody)
@@ -556,8 +556,8 @@ func (client *Client) callWithRequestFull(req *Request) (*LLMResponse, error) {
 // callWithRequest 执行单次 AI API 调用（使用 Request 对象）
 func (client *Client) callWithRequest(req *Request) (string, error) {
 	// 输出当前 AI 配置
-	client.Log.Infof("📡 [%s] Request AI Server with Builder: BaseURL: %s", client.String(), client.BaseURL)
-	client.Log.Debugf("[%s] Messages count: %d", client.String(), len(req.Messages))
+	client.Log.Infof("📡 [%s] 使用构建器请求 AI 服务器：BaseURL：%s", client.String(), client.BaseURL)
+	client.Log.Debugf("[%s] 消息数量：%d", client.String(), len(req.Messages))
 
 	requestBody := client.Hooks.BuildRequestBodyFromRequest(req)
 
@@ -567,7 +567,7 @@ func (client *Client) callWithRequest(req *Request) (string, error) {
 	}
 
 	url := client.Hooks.BuildUrl()
-	client.Log.Infof("📡 [MCP %s] Request URL: %s", client.String(), url)
+	client.Log.Infof("📡 [MCP %s] 请求 URL：%s", client.String(), url)
 
 	httpReq, err := client.buildHTTPRequestWithContext(contextFromRequest(req), url, jsonData)
 	if err != nil {
@@ -631,7 +631,7 @@ func (client *Client) BuildRequestBodyFromRequest(req *Request) map[string]any {
 	if client.Cfg.MaxContext > 0 {
 		truncated, removed := truncateMessagesAny(messages, client.Cfg.MaxContext, maxOut)
 		if removed > 0 {
-			client.Log.Warnf("⚠️  [%s] Context guard: truncated %d oldest messages to fit within %d token limit",
+			client.Log.Warnf("⚠️  [%s] 上下文防护：已截断最早的 %d 条消息，以满足 %d token 上限",
 				client.String(), removed, client.Cfg.MaxContext)
 			messages = truncated
 		}

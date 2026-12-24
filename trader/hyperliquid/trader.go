@@ -130,14 +130,14 @@ func NewHyperliquidTrader(privateKeyHex string, walletAddr string, testnet bool,
 
 	// 检查用户是否意外使用主钱包私钥（安全风险）
 	if strings.EqualFold(walletAddr, agentAddr) {
-		logger.Infof("⚠️⚠️⚠️ WARNING: Main wallet address (%s) matches Agent wallet address!", walletAddr)
-		logger.Infof("   This indicates you may be using your main wallet private key, which poses extremely high security risks!")
-		logger.Infof("   Recommendation: Immediately create a separate Agent Wallet on Hyperliquid official website")
-		logger.Infof("   Reference: https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/nonces-and-api-wallets")
+		logger.Infof("⚠️⚠️⚠️ 警告：主钱包地址（%s）与 Agent 钱包地址相同！", walletAddr)
+		logger.Infof("   这表明你可能正在使用主钱包私钥，存在极高的安全风险！")
+		logger.Infof("   建议：立即在 Hyperliquid 官网创建独立的 Agent 钱包")
+		logger.Infof("   参考资料：https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/nonces-and-api-wallets")
 	} else {
-		logger.Infof("✓ Using Agent Wallet mode (secure)")
-		logger.Infof("  └─ Agent wallet address: %s (for signing)", agentAddr)
-		logger.Infof("  └─ Main wallet address: %s (holds funds)", walletAddr)
+		logger.Infof("✓ 正在使用 Agent 钱包模式（安全）")
+		logger.Infof("  └─ Agent 钱包地址：%s（用于签名）", agentAddr)
+		logger.Infof("  └─ 主钱包地址：%s（持有资金）", walletAddr)
 	}
 
 	ctx := context.Background()
@@ -147,7 +147,7 @@ func NewHyperliquidTrader(privateKeyHex string, walletAddr string, testnet bool,
 		return nil, err
 	}
 
-	logger.Infof("✓ Hyperliquid trader initialized successfully (testnet=%v, wallet=%s)", testnet, walletAddr)
+	logger.Infof("✓ Hyperliquid 交易员初始化成功（testnet=%v，wallet=%s）", testnet, walletAddr)
 
 	// 获取 meta 信息（包括精度及其他配置）
 	meta, err := exchange.Info().Meta(ctx)
@@ -165,31 +165,31 @@ func NewHyperliquidTrader(privateKeyHex string, walletAddr string, testnet bool,
 
 			if agentBalance > 100 {
 				// 严重：Agent 钱包持有过多资金
-				logger.Infof("🚨🚨🚨 CRITICAL SECURITY WARNING 🚨🚨🚨")
-				logger.Infof("   Agent wallet balance: %.2f USDC (exceeds safe threshold of 100 USDC)", agentBalance)
-				logger.Infof("   Agent wallet address: %s", agentAddr)
-				logger.Infof("   ⚠️  Agent wallets should only be used for signing and hold minimal/zero balance")
-				logger.Infof("   ⚠️  High balance in Agent wallet poses security risks")
-				logger.Infof("   📖 Reference: https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/nonces-and-api-wallets")
-				logger.Infof("   💡 Recommendation: Transfer funds to main wallet and keep Agent wallet balance near 0")
+				logger.Infof("🚨🚨🚨 严重安全警告 🚨🚨🚨")
+				logger.Infof("   Agent 钱包余额：%.2f USDC（超过 100 USDC 安全阈值）", agentBalance)
+				logger.Infof("   Agent 钱包地址：%s", agentAddr)
+				logger.Infof("   ⚠️  Agent 钱包应仅用于签名，并保持最低或零余额")
+				logger.Infof("   ⚠️  Agent 钱包余额过高会带来安全风险")
+				logger.Infof("   📖 参考资料：https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/nonces-and-api-wallets")
+				logger.Infof("   💡 建议：将资金转入主钱包，并保持 Agent 钱包余额接近 0")
 				return nil, fmt.Errorf("security check failed: Agent wallet balance too high (%.2f USDC), exceeds 100 USDC threshold", agentBalance)
 			} else if agentBalance > 10 {
 				// 警告：Agent 钱包有余额（可接受但不理想）
-				logger.Infof("⚠️  Notice: Agent wallet address (%s) has some balance: %.2f USDC", agentAddr, agentBalance)
-				logger.Infof("   While not critical, it's recommended to keep Agent wallet balance near 0 for security")
+				logger.Infof("⚠️  提示：Agent 钱包地址（%s）存在余额：%.2f USDC", agentAddr, agentBalance)
+				logger.Infof("   虽然不严重，但为安全起见建议保持 Agent 钱包余额接近 0")
 			} else {
 				// 正常：Agent 钱包余额安全
-				logger.Infof("✓ Agent wallet balance is safe: %.2f USDC (near zero as recommended)", agentBalance)
+				logger.Infof("✓ Agent 钱包余额安全：%.2f USDC（符合建议，接近零）", agentBalance)
 			}
 		} else if err != nil {
 			// 查询 agent 余额失败 —— 记录警告但不阻塞初始化
-			logger.Infof("⚠️  Could not verify Agent wallet balance (query failed): %v", err)
-			logger.Infof("   Proceeding with initialization, but please manually verify Agent wallet balance is near 0")
+			logger.Infof("⚠️  无法验证 Agent 钱包余额（查询失败）：%v", err)
+			logger.Infof("   继续初始化，但请手动确认 Agent 钱包余额接近 0")
 		}
 	}
 
 	if unifiedAccount {
-		logger.Infof("✓ Unified Account mode enabled: Spot USDC will be used as collateral for Perp trading")
+		logger.Infof("✓ 已启用统一账户模式：现货 USDC 将用作永续合约交易保证金")
 	}
 
 	return &HyperliquidTrader{
@@ -221,7 +221,7 @@ func (t *HyperliquidTrader) getSzDecimals(coin string) int {
 	defer t.metaMutex.RUnlock()
 
 	if t.meta == nil {
-		logger.Infof("⚠️  meta information is empty, using default precision 4")
+		logger.Infof("⚠️  meta 信息为空，使用默认精度 4")
 		return 4 // 默认精度
 	}
 
@@ -232,7 +232,7 @@ func (t *HyperliquidTrader) getSzDecimals(coin string) int {
 		}
 	}
 
-	logger.Infof("⚠️  Precision information not found for %s, using default precision 4", coin)
+	logger.Infof("⚠️  未找到 %s 的精度信息，使用默认精度 4", coin)
 	return 4 // 默认精度
 }
 

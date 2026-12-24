@@ -132,18 +132,18 @@ func NewOKXTrader(apiKey, secretKey, passphrase string) *OKXTrader {
 
 	// 先获取当前持仓模式
 	if err := trader.detectPositionMode(); err != nil {
-		logger.Infof("⚠️ Failed to detect OKX position mode: %v, assuming dual mode", err)
+		logger.Infof("⚠️ 检测 OKX 持仓模式失败：%v，假定为双向持仓模式", err)
 		trader.positionMode = "long_short_mode"
 	}
 
 	// 尝试设置双向持仓模式（仅在尚未设置时）
 	if trader.positionMode != "long_short_mode" {
 		if err := trader.setPositionMode(); err != nil {
-			logger.Infof("⚠️ Failed to set OKX position mode: %v (current mode: %s)", err, trader.positionMode)
+			logger.Infof("⚠️ 设置 OKX 持仓模式失败：%v（当前模式：%s）", err, trader.positionMode)
 		}
 	}
 
-	logger.Infof("✓ OKX trader initialized with position mode: %s, default margin mode: %s",
+	logger.Infof("✓ OKX 交易员已初始化：持仓模式 %s，默认保证金模式 %s",
 		trader.positionMode, trader.marginMode())
 	return trader
 }
@@ -172,7 +172,7 @@ func (t *OKXTrader) detectPositionMode() error {
 
 	if len(configs) > 0 {
 		t.positionMode = configs[0].PosMode
-		logger.Infof("✓ Detected OKX position mode: %s", t.positionMode)
+		logger.Infof("✓ 检测到 OKX 持仓模式：%s", t.positionMode)
 	}
 
 	return nil
@@ -188,13 +188,13 @@ func (t *OKXTrader) setPositionMode() error {
 	if err != nil {
 		// 如果已是双向持仓模式则忽略错误
 		if strings.Contains(err.Error(), "already") || strings.Contains(err.Error(), "Position mode is not modified") {
-			logger.Infof("  ✓ OKX account is already in dual position mode")
+			logger.Infof("  ✓ OKX 账户已处于双向持仓模式")
 			return nil
 		}
 		return err
 	}
 
-	logger.Infof("  ✓ OKX account switched to dual position mode")
+	logger.Infof("  ✓ OKX 账户已切换为双向持仓模式")
 	return nil
 }
 

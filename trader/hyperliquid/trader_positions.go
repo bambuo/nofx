@@ -74,7 +74,7 @@ func (t *HyperliquidTrader) GetPositions() ([]map[string]any, error) {
 	_, _, xyzPositions, err := t.getXYZDexBalance()
 	if err != nil {
 		// xyz dex 查询失败 —— 记录警告但不失败
-		logger.Infof("⚠️  Failed to get xyz dex positions: %v", err)
+		logger.Infof("⚠️  获取 xyz dex 仓位失败：%v", err)
 	} else {
 		for _, pos := range xyzPositions {
 			posAmt, _ := strconv.ParseFloat(pos.Position.Szi, 64)
@@ -146,7 +146,7 @@ func (t *HyperliquidTrader) SetMarginMode(symbol string, isCrossMargin bool) err
 	if !isCrossMargin {
 		marginModeStr = "isolated margin"
 	}
-	logger.Infof("  ✓ %s will use %s mode", symbol, marginModeStr)
+	logger.Infof("  ✓ %s 将使用 %s 模式", symbol, marginModeStr)
 	return nil
 }
 
@@ -162,6 +162,6 @@ func (t *HyperliquidTrader) SetLeverage(symbol string, leverage int) error {
 		return fmt.Errorf("failed to set leverage: %w", err)
 	}
 
-	logger.Infof("  ✓ %s leverage switched to %dx", symbol, leverage)
+	logger.Infof("  ✓ %s 的杠杆已切换为 %dx", symbol, leverage)
 	return nil
 }

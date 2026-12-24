@@ -106,7 +106,7 @@ func (s *TraderStore) UpdateShowInCompetition(userID, id string, showInCompetiti
 
 // Update 更新交易员配置
 func (s *TraderStore) Update(trader *Trader) error {
-	fmt.Printf("📝 TraderStore.Update: ID=%s, Name=%s, AIModelID=%s, StrategyID=%s\n",
+	fmt.Printf("📝 更新交易员存储：ID=%s，Name=%s，AIModelID=%s，StrategyID=%s\n",
 		trader.ID, trader.Name, trader.AIModelID, trader.StrategyID)
 
 	updates := map[string]any{
@@ -132,9 +132,9 @@ func (s *TraderStore) Update(trader *Trader) error {
 	}
 	if trader.ScanIntervalMinutes > 0 {
 		updates["scan_interval_minutes"] = trader.ScanIntervalMinutes
-		fmt.Printf("📊 TraderStore.Update: scan_interval_minutes=%d will be saved\n", trader.ScanIntervalMinutes)
+		fmt.Printf("📊 TraderStore.Update：scan_interval_minutes=%d 将被保存\n", trader.ScanIntervalMinutes)
 	} else {
-		fmt.Printf("⚠️ TraderStore.Update: scan_interval_minutes=%d (<=0, NOT updating)\n", trader.ScanIntervalMinutes)
+		fmt.Printf("⚠️ TraderStore.Update：scan_interval_minutes=%d（<=0，不更新）\n", trader.ScanIntervalMinutes)
 	}
 
 	return s.db.Model(&Trader{}).

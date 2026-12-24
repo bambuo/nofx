@@ -68,15 +68,15 @@ func NewClaudeClientWithOptions(opts ...mcp.ClientOption) mcp.AIClient {
 func (c *ClaudeClient) SetAPIKey(apiKey, customURL, customModel string) {
 	c.APIKey = apiKey
 	if len(apiKey) > 8 {
-		c.Log.Infof("🔧 [MCP] Claude API Key: %s...%s", apiKey[:4], apiKey[len(apiKey)-4:])
+		c.Log.Infof("🔧 [MCP] Claude API 密钥：%s...%s", apiKey[:4], apiKey[len(apiKey)-4:])
 	}
 	if customURL != "" {
 		c.BaseURL = customURL
-		c.Log.Infof("🔧 [MCP] Claude BaseURL: %s", customURL)
+		c.Log.Infof("🔧 [MCP] Claude 基础 URL：%s", customURL)
 	}
 	if customModel != "" {
 		c.Model = customModel
-		c.Log.Infof("🔧 [MCP] Claude Model: %s", customModel)
+		c.Log.Infof("🔧 [MCP] Claude 模型：%s", customModel)
 	}
 }
 

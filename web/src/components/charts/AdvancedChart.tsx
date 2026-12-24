@@ -177,12 +177,12 @@ export function AdvancedChart({
       )
 
       if (rawData.length !== dedupedData.length) {
-        console.warn('[AdvancedChart] Removed', rawData.length - dedupedData.length, 'duplicate klines')
+        console.warn('[AdvancedChart] 已移除', rawData.length - dedupedData.length, 'duplicate klines')
       }
 
       return dedupedData
     } catch (err) {
-      console.error('[AdvancedChart] Error fetching kline:', err)
+      console.error('[AdvancedChart] 获取 K 线失败：', err)
       throw err
     }
   }
@@ -190,7 +190,7 @@ export function AdvancedChart({
   // 解析时间：支持 Unix 时间戳（数字）或字符串格式
   const parseCustomTime = (time: any): number => {
     if (!time) {
-      console.warn('[AdvancedChart] Empty time value')
+      console.warn('[AdvancedChart] 时间值为空')
       return 0
     }
 
@@ -199,21 +199,21 @@ export function AdvancedChart({
       // 判断毫秒还是秒：如果 > 10^12，则按毫秒处理
       if (time > 1000000000000) {
         const seconds = Math.floor(time / 1000)
-        console.log('[AdvancedChart] ✅ Unix timestamp (ms→s):', time, '→', seconds, '(', new Date(time).toISOString(), ')')
+        console.log('[AdvancedChart] ✅ Unix 时间戳（毫秒→秒）：', time, '→', seconds, '(', new Date(time).toISOString(), ')')
         return seconds
       }
-      console.log('[AdvancedChart] ✅ Unix timestamp (s):', time, '(', new Date(time * 1000).toISOString(), ')')
+      console.log('[AdvancedChart] ✅ Unix 时间戳（秒）：', time, '(', new Date(time * 1000).toISOString(), ')')
       return time
     }
 
     const timeStr = String(time)
-    console.log('[AdvancedChart] Parsing time string:', timeStr)
+    console.log('[AdvancedChart] 正在解析时间字符串：', timeStr)
 
     // 尝试标准 ISO 格式
     const isoTime = new Date(timeStr).getTime()
     if (!isNaN(isoTime) && isoTime > 0) {
       const timestamp = Math.floor(isoTime / 1000)
-      console.log('[AdvancedChart] ✅ Parsed as ISO:', timeStr, '→', timestamp, '(', new Date(timestamp * 1000).toISOString(), ')')
+      console.log('[AdvancedChart] ✅ 已按 ISO 格式解析：', timeStr, '→', timestamp, '(', new Date(timestamp * 1000).toISOString(), ')')
       return timestamp
     }
 
@@ -230,37 +230,37 @@ export function AdvancedChart({
         parseInt(minute)
       ))
       const timestamp = Math.floor(date.getTime() / 1000)
-      console.log('[AdvancedChart] ✅ Parsed as custom format:', timeStr, '→', timestamp, '(', new Date(timestamp * 1000).toISOString(), ')')
+      console.log('[AdvancedChart] ✅ 已按自定义格式解析：', timeStr, '→', timestamp, '(', new Date(timestamp * 1000).toISOString(), ')')
       return timestamp
     }
 
-    console.error('[AdvancedChart] ❌ Failed to parse time:', timeStr)
+    console.error('[AdvancedChart] ❌ 时间解析失败：', timeStr)
     return 0
   }
 
   // 获取订单数据
   const fetchOrders = async (traderID: string, symbol: string): Promise<OrderMarker[]> => {
     try {
-      console.log('[AdvancedChart] Fetching orders for trader:', traderID, 'symbol:', symbol)
+      console.log('[AdvancedChart] 正在获取交易员订单：', traderID, 'symbol:', symbol)
       // 获取已成交订单，最多 200 条以提供更多历史
       const result = await httpClient.request(
         `/api/orders?trader_id=${traderID}&symbol=${symbol}&status=FILLED&limit=200`,
         { silent: true }
       )
 
-      console.log('[AdvancedChart] Orders API response:', result)
+      console.log('[AdvancedChart] 订单 API 响应：', result)
 
       if (!result.success || !result.data) {
-        console.warn('[AdvancedChart] No orders found, result:', result)
+        console.warn('[AdvancedChart] 未找到订单，结果：', result)
         return []
       }
 
       const orders = result.data
-      console.log('[AdvancedChart] Raw orders data:', orders)
+      console.log('[AdvancedChart] 原始订单数据：', orders)
       const markers: OrderMarker[] = []
 
       orders.forEach((order: any) => {
-        console.log('[AdvancedChart] Processing order:', order)
+        console.log('[AdvancedChart] 正在处理订单：', order)
 
         // 处理字段名：同时支持 PascalCase 和 snake_case
         const filledAt = order.filled_at || order.FilledAt || order.created_at || order.CreatedAt
@@ -271,13 +271,13 @@ export function AdvancedChart({
 
         // 跳过缺少成交时间或价格的订单
         if (!filledAt || !avgPrice || avgPrice === 0) {
-          console.warn('[AdvancedChart] Skipping order - missing data:', { filledAt, avgPrice })
+          console.warn('[AdvancedChart] 跳过订单 - 缺少数据：', { filledAt, avgPrice })
           return
         }
 
         const timeSeconds = parseCustomTime(filledAt)
         if (timeSeconds === 0) {
-          console.warn('[AdvancedChart] Skipping order - invalid time:', filledAt)
+          console.warn('[AdvancedChart] 跳过订单 - 时间无效：', filledAt)
           return
         }
 
@@ -298,7 +298,7 @@ export function AdvancedChart({
           positionSide = side === 'buy' ? 'long' : 'short'
         }
 
-        console.log('[AdvancedChart] Order marker:', {
+        console.log('[AdvancedChart] 订单标记：', {
           time: timeSeconds,
           price: avgPrice,
           side: positionSide,
@@ -317,10 +317,10 @@ export function AdvancedChart({
         })
       })
 
-      console.log('[AdvancedChart] Final markers:', markers)
+      console.log('[AdvancedChart] 最终标记：', markers)
       return markers
     } catch (err) {
-      console.error('[AdvancedChart] Error fetching orders:', err)
+      console.error('[AdvancedChart] 获取订单失败：', err)
       return []
     }
   }
@@ -328,22 +328,22 @@ export function AdvancedChart({
   // 获取交易所挂单（TP/SL）
   const fetchOpenOrders = async (traderID: string, symbol: string): Promise<OpenOrder[]> => {
     try {
-      console.log('[AdvancedChart] Fetching open orders for trader:', traderID, 'symbol:', symbol)
+      console.log('[AdvancedChart] 正在获取交易员挂单：', traderID, 'symbol:', symbol)
       const result = await httpClient.request(
         `/api/open-orders?trader_id=${traderID}&symbol=${symbol}`,
         { silent: true }
       )
 
-      console.log('[AdvancedChart] Open orders API response:', result)
+      console.log('[AdvancedChart] 挂单 API 响应：', result)
 
       if (!result.success || !result.data) {
-        console.warn('[AdvancedChart] No open orders found')
+        console.warn('[AdvancedChart] 未找到挂单')
         return []
       }
 
       return result.data as OpenOrder[]
     } catch (err) {
-      console.error('[AdvancedChart] Error fetching open orders:', err)
+      console.error('[AdvancedChart] 获取挂单失败：', err)
       return []
     }
   }
@@ -522,7 +522,7 @@ export function AdvancedChart({
     const loadData = async (isRefresh = false) => {
       if (!candlestickSeriesRef.current) return
 
-      console.log('[AdvancedChart] Loading data for', symbol, interval, isRefresh ? '(refresh)' : '')
+      console.log('[AdvancedChart] 正在加载数据：', symbol, interval, isRefresh ? '(refresh)' : '')
       // 仅在首次加载时显示 loading，避免刷新闪烁
       if (!isRefresh) {
         setLoading(true)
@@ -532,7 +532,7 @@ export function AdvancedChart({
       try {
         // 1. 获取 K 线数据
         const klineData = await fetchKlineData(symbol, interval)
-        console.log('[AdvancedChart] Loaded', klineData.length, 'klines')
+        console.log('[AdvancedChart] 已加载', klineData.length, 'klines')
         candlestickSeriesRef.current.setData(klineData)
 
         // 保存 volume/quoteVolume 数据供提示框使用
@@ -593,18 +593,18 @@ export function AdvancedChart({
 
         // 4. 获取并显示订单标记
         if (traderID && candlestickSeriesRef.current) {
-          console.log('[AdvancedChart] Starting to fetch orders...')
+          console.log('[AdvancedChart] 开始获取订单...')
           const orders = await fetchOrders(traderID, symbol)
-          console.log('[AdvancedChart] Received orders:', orders)
+          console.log('[AdvancedChart] 收到订单：', orders)
 
           if (orders.length > 0) {
-            console.log('[AdvancedChart] Creating markers from', orders.length, 'orders')
+            console.log('[AdvancedChart] 正在创建标记，来源：', orders.length, 'orders')
 
             // 提取排序后的 K 线时间数组
             const klineTimes = klineData.map((k: any) => k.time as number)
             const klineMinTime = klineTimes[0] || 0
             const klineMaxTime = klineTimes[klineTimes.length - 1] || 0
-            console.log('[AdvancedChart] Kline time range:', klineMinTime, '-', klineMaxTime, '(', klineTimes.length, 'candles)')
+            console.log('[AdvancedChart] K 线时间范围：', klineMinTime, '-', klineMaxTime, '(', klineTimes.length, 'candles)')
 
             // 二分查找：找到订单时间对应的 K 线
             // 返回满足 kline time <= orderTime 的最大 K 线时间
@@ -636,7 +636,7 @@ export function AdvancedChart({
               const candleTime = findCandleTime(order.time)
 
               if (candleTime === null) {
-                console.warn('[AdvancedChart] ⚠️ Skipping order outside kline range:',
+                console.warn('[AdvancedChart] ⚠️ 跳过 K 线范围外的订单：',
                   order.time, '(', new Date(order.time * 1000).toISOString(), ')')
                 return
               }
@@ -688,10 +688,10 @@ export function AdvancedChart({
             // 按时间排序（lightweight-charts 要求时间顺序）
             markers.sort((a, b) => (a.time as number) - (b.time as number))
 
-            console.log('[AdvancedChart] Valid markers:', markers.length, 'out of', orders.length)
+            console.log('[AdvancedChart] 有效标记：', markers.length, 'out of', orders.length)
 
-            console.log('[AdvancedChart] Setting', markers.length, 'markers on candlestick series')
-            console.log('[AdvancedChart] Markers data:', JSON.stringify(markers, null, 2))
+            console.log('[AdvancedChart] 正在设置', markers.length, 'markers on candlestick series')
+            console.log('[AdvancedChart] 标记数据：', JSON.stringify(markers, null, 2))
 
             try {
               // 保存 marker 数据供后续切换开关使用
@@ -707,22 +707,22 @@ export function AdvancedChart({
                 // 首次创建 markers
                 seriesMarkersRef.current = createSeriesMarkers(candlestickSeriesRef.current, markersToShow)
               }
-              console.log('[AdvancedChart] ✅ Markers updated! Count:', markersToShow.length, 'Visible:', showOrderMarkers)
+              console.log('[AdvancedChart] ✅ 标记已更新！数量：', markersToShow.length, 'Visible:', showOrderMarkers)
             } catch (err) {
-              console.error('[AdvancedChart] ❌ Failed to set markers:', err)
+              console.error('[AdvancedChart] ❌ 设置标记失败：', err)
             }
           } else {
-            console.log('[AdvancedChart] No orders found, clearing markers')
+            console.log('[AdvancedChart] 未找到订单，正在清除标记')
             try {
               if (seriesMarkersRef.current) {
                 seriesMarkersRef.current.setMarkers([])
               }
             } catch (err) {
-              console.error('[AdvancedChart] Failed to clear markers:', err)
+              console.error('[AdvancedChart] 清除标记失败：', err)
             }
           }
         } else {
-          console.log('[AdvancedChart] Skipping markers:', {
+          console.log('[AdvancedChart] 跳过标记：', {
             hasTraderID: !!traderID,
             hasSeries: !!candlestickSeriesRef.current
           })
@@ -735,7 +735,7 @@ export function AdvancedChart({
         }
         setLoading(false)
       } catch (err: any) {
-        console.error('[AdvancedChart] Error loading data:', err)
+        console.error('[AdvancedChart] 加载数据出错：', err)
         setError(err.message || 'Failed to load chart data')
         setLoading(false)
       }
@@ -766,7 +766,7 @@ export function AdvancedChart({
         priceLinesRef.current = []
 
         const openOrders = await fetchOpenOrders(traderID, symbol)
-        console.log('[AdvancedChart] Open orders for price lines:', openOrders)
+        console.log('[AdvancedChart] 用于价格线的挂单：', openOrders)
 
         if (openOrders.length > 0 && candlestickSeriesRef.current) {
           openOrders.forEach(order => {
@@ -810,10 +810,10 @@ export function AdvancedChart({
               priceLinesRef.current.push(priceLine)
             }
           })
-          console.log('[AdvancedChart] ✅ Created', priceLinesRef.current.length, 'price lines for pending orders')
+          console.log('[AdvancedChart] ✅ 已创建', priceLinesRef.current.length, 'price lines for pending orders')
         }
       } catch (err) {
-        console.error('[AdvancedChart] Error loading open orders:', err)
+        console.error('[AdvancedChart] 加载挂单出错：', err)
       }
     }
 
@@ -836,9 +836,9 @@ export function AdvancedChart({
     try {
       const markersToShow = showOrderMarkers ? currentMarkersDataRef.current : []
       seriesMarkersRef.current.setMarkers(markersToShow)
-      console.log('[AdvancedChart] 🔄 Toggled markers visibility:', showOrderMarkers, 'Count:', markersToShow.length)
+      console.log('[AdvancedChart] 🔄 已切换标记可见性：', showOrderMarkers, 'Count:', markersToShow.length)
     } catch (err) {
-      console.error('[AdvancedChart] ❌ Failed to toggle markers:', err)
+      console.error('[AdvancedChart] ❌ 切换标记失败：', err)
     }
   }, [showOrderMarkers])
 

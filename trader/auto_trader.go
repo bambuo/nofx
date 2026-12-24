@@ -235,10 +235,10 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	}
 
 	mcpClient.SetAPIKey(apiKey, customURL, config.CustomModelName)
-	logger.Infof("🤖 [%s] Using %s AI", config.Name, aiModel)
+	logger.Infof("🤖 [%s] 正在使用 %s AI", config.Name, aiModel)
 
 	if config.CustomAPIURL != "" || config.CustomModelName != "" {
-		logger.Infof("🔧 [%s] Custom config - URL: %s, Model: %s", config.Name, config.CustomAPIURL, config.CustomModelName)
+		logger.Infof("🔧 [%s] 自定义配置 - URL：%s，模型：%s", config.Name, config.CustomAPIURL, config.CustomModelName)
 	}
 
 	// 设置默认交易平台
@@ -255,41 +255,41 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	if !config.IsCrossMargin {
 		marginModeStr = "Isolated Margin"
 	}
-	logger.Infof("📊 [%s] Position mode: %s", config.Name, marginModeStr)
+	logger.Infof("📊 [%s] 仓位模式：%s", config.Name, marginModeStr)
 
 	switch config.Exchange {
 	case "binance":
-		logger.Infof("🏦 [%s] Using Binance Futures trading", config.Name)
+		logger.Infof("🏦 [%s] 正在使用 Binance 期货交易", config.Name)
 		trader = binance.NewFuturesTrader(config.BinanceAPIKey, config.BinanceSecretKey, userID)
 	case "bybit":
-		logger.Infof("🏦 [%s] Using Bybit Futures trading", config.Name)
+		logger.Infof("🏦 [%s] 正在使用 Bybit 期货交易", config.Name)
 		trader = bybit.NewBybitTrader(config.BybitAPIKey, config.BybitSecretKey)
 	case "okx":
-		logger.Infof("🏦 [%s] Using OKX Futures trading", config.Name)
+		logger.Infof("🏦 [%s] 正在使用 OKX 期货交易", config.Name)
 		trader = okx.NewOKXTrader(config.OKXAPIKey, config.OKXSecretKey, config.OKXPassphrase)
 	case "bitget":
-		logger.Infof("🏦 [%s] Using Bitget Futures trading", config.Name)
+		logger.Infof("🏦 [%s] 正在使用 Bitget 期货交易", config.Name)
 		trader = bitget.NewBitgetTrader(config.BitgetAPIKey, config.BitgetSecretKey, config.BitgetPassphrase)
 	case "gate":
-		logger.Infof("🏦 [%s] Using Gate.io Futures trading", config.Name)
+		logger.Infof("🏦 [%s] 正在使用 Gate.io 期货交易", config.Name)
 		trader = gate.NewGateTrader(config.GateAPIKey, config.GateSecretKey)
 	case "kucoin":
-		logger.Infof("🏦 [%s] Using KuCoin Futures trading", config.Name)
+		logger.Infof("🏦 [%s] 正在使用 KuCoin 期货交易", config.Name)
 		trader = kucoin.NewKuCoinTrader(config.KuCoinAPIKey, config.KuCoinSecretKey, config.KuCoinPassphrase)
 	case "hyperliquid":
-		logger.Infof("🏦 [%s] Using Hyperliquid trading", config.Name)
+		logger.Infof("🏦 [%s] 正在使用 Hyperliquid 交易", config.Name)
 		trader, err = hyperliquid.NewHyperliquidTrader(config.HyperliquidPrivateKey, config.HyperliquidWalletAddr, config.HyperliquidTestnet, config.HyperliquidUnifiedAcct)
 		if err != nil {
 			return nil, fmt.Errorf("failed to initialize Hyperliquid trader: %w", err)
 		}
 	case "aster":
-		logger.Infof("🏦 [%s] Using Aster trading", config.Name)
+		logger.Infof("🏦 [%s] 正在使用 Aster 交易", config.Name)
 		trader, err = aster.NewAsterTrader(config.AsterUser, config.AsterSigner, config.AsterPrivateKey)
 		if err != nil {
 			return nil, fmt.Errorf("failed to initialize Aster trader: %w", err)
 		}
 	case "lighter":
-		logger.Infof("🏦 [%s] Using LIGHTER trading", config.Name)
+		logger.Infof("🏦 [%s] 正在使用 LIGHTER 交易", config.Name)
 
 		if config.LighterWalletAddr == "" || config.LighterAPIKeyPrivateKey == "" {
 			return nil, fmt.Errorf("Lighter requires wallet address and API Key private key")
@@ -305,9 +305,9 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		if err != nil {
 			return nil, fmt.Errorf("failed to initialize LIGHTER trader: %w", err)
 		}
-		logger.Infof("✓ LIGHTER trader initialized successfully")
+		logger.Infof("✓ LIGHTER 交易员初始化成功")
 	case "indodax":
-		logger.Infof("🏦 [%s] Using Indodax Spot trading", config.Name)
+		logger.Infof("🏦 [%s] 正在使用 Indodax 现货交易", config.Name)
 		trader = indodax.NewIndodaxTrader(config.IndodaxAPIKey, config.IndodaxSecretKey)
 	default:
 		return nil, fmt.Errorf("unsupported trading platform: %s", config.Exchange)
@@ -315,7 +315,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 
 	// 校验初始余额配置，为 0 时从交易所自动获取
 	if config.InitialBalance <= 0 {
-		logger.Infof("📊 [%s] Initial balance not set, attempting to fetch current balance from exchange...", config.Name)
+		logger.Infof("📊 [%s] 未设置初始余额，正在尝试从交易所获取当前余额...", config.Name)
 		account, err := trader.GetBalance()
 		if err != nil {
 			return nil, fmt.Errorf("initial balance not set and unable to fetch balance from exchange: %w", err)
@@ -331,13 +331,13 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		}
 		if foundBalance > 0 {
 			config.InitialBalance = foundBalance
-			logger.Infof("✓ [%s] Auto-fetched initial balance: %.2f USDT", config.Name, foundBalance)
+			logger.Infof("✓ [%s] 已自动获取初始余额：%.2f USDT", config.Name, foundBalance)
 			// 保存到数据库，使其跨重启持久保留
 			if st != nil {
 				if err := st.Trader().UpdateInitialBalance(userID, config.ID, foundBalance); err != nil {
-					logger.Infof("⚠️  [%s] Failed to save initial balance to database: %v", config.Name, err)
+					logger.Infof("⚠️  [%s] 保存初始余额到数据库失败：%v", config.Name, err)
 				} else {
-					logger.Infof("✓ [%s] Initial balance saved to database", config.Name)
+					logger.Infof("✓ [%s] 初始余额已保存到数据库", config.Name)
 				}
 			}
 		} else {
@@ -349,7 +349,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	var cycleNumber int
 	if st != nil {
 		cycleNumber, _ = st.Decision().GetLastCycleNumber(config.ID)
-		logger.Infof("📊 [%s] Decision records will be stored to database", config.Name)
+		logger.Infof("📊 [%s] 决策记录将存储到数据库", config.Name)
 	}
 
 	// 创建策略引擎（必须有策略配置）
@@ -361,7 +361,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	if err != nil {
 		return nil, fmt.Errorf("[%s] invalid strategy configuration: %w", config.Name, err)
 	}
-	logger.Infof("✓ [%s] Using strategy engine (strategy configuration loaded)", config.Name)
+	logger.Infof("✓ [%s] 正在使用策略引擎（策略配置已加载）", config.Name)
 
 	return &AutoTrader{
 		id:                    config.ID,
@@ -421,7 +421,7 @@ func (at *AutoTrader) reloadStrategyConfigIfChanged() error {
 	at.config.StrategyConfigRaw = strategy.Config
 	at.strategyEngine = kernel.NewStrategyEngine(strategyConfig)
 	at.strategySpec = strategySpec
-	at.logInfof("🔄 Strategy config refreshed from DB: %s", strategy.Name)
+	at.logInfof("🔄 已从数据库刷新策略配置：%s", strategy.Name)
 	return nil
 }
 
@@ -434,10 +434,10 @@ func (at *AutoTrader) Run() error {
 	at.stopMonitorCh = make(chan struct{})
 	at.startTime = time.Now()
 
-	logger.Info("🚀 AI-driven automatic trading system started")
-	at.logInfof("💰 Initial balance: %.2f USDT", at.initialBalance)
-	at.logInfof("⚙️  Scan interval: %v", at.config.ScanInterval)
-	logger.Info("🤖 AI will make full decisions on leverage, position size, stop loss/take profit, etc.")
+	logger.Info("🚀 AI 驱动的自动交易系统已启动")
+	at.logInfof("💰 初始余额：%.2f USDT", at.initialBalance)
+	at.logInfof("⚙️  扫描间隔：%v", at.config.ScanInterval)
+	logger.Info("🤖 AI 将自行决定杠杆、仓位规模、止损/止盈等全部交易参数。")
 
 	at.monitorWg.Add(1)
 	defer at.monitorWg.Done()
@@ -449,7 +449,7 @@ func (at *AutoTrader) Run() error {
 	if at.exchange == "lighter" {
 		if lighterTrader, ok := at.trader.(*lighter.LighterTraderV2); ok && at.store != nil {
 			lighterTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 Lighter order+position sync enabled (every 30s)")
+			at.logInfof("🔄 已启用 Lighter 订单与仓位同步（每 30 秒）")
 		}
 	}
 
@@ -457,7 +457,7 @@ func (at *AutoTrader) Run() error {
 	if at.exchange == "hyperliquid" {
 		if hyperliquidTrader, ok := at.trader.(*hyperliquid.HyperliquidTrader); ok && at.store != nil {
 			hyperliquidTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 Hyperliquid order+position sync enabled (every 30s)")
+			at.logInfof("🔄 已启用 Hyperliquid 订单与仓位同步（每 30 秒）")
 		}
 	}
 
@@ -465,7 +465,7 @@ func (at *AutoTrader) Run() error {
 	if at.exchange == "bybit" {
 		if bybitTrader, ok := at.trader.(*bybit.BybitTrader); ok && at.store != nil {
 			bybitTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 Bybit order+position sync enabled (every 30s)")
+			at.logInfof("🔄 已启用 Bybit 订单与仓位同步（每 30 秒）")
 		}
 	}
 
@@ -473,7 +473,7 @@ func (at *AutoTrader) Run() error {
 	if at.exchange == "okx" {
 		if okxTrader, ok := at.trader.(*okx.OKXTrader); ok && at.store != nil {
 			okxTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 OKX order+position sync enabled (every 30s)")
+			at.logInfof("🔄 已启用 OKX 订单与仓位同步（每 30 秒）")
 		}
 	}
 
@@ -481,7 +481,7 @@ func (at *AutoTrader) Run() error {
 	if at.exchange == "bitget" {
 		if bitgetTrader, ok := at.trader.(*bitget.BitgetTrader); ok && at.store != nil {
 			bitgetTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 Bitget order+position sync enabled (every 30s)")
+			at.logInfof("🔄 已启用 Bitget 订单与仓位同步（每 30 秒）")
 		}
 	}
 
@@ -489,7 +489,7 @@ func (at *AutoTrader) Run() error {
 	if at.exchange == "aster" {
 		if asterTrader, ok := at.trader.(*aster.AsterTrader); ok && at.store != nil {
 			asterTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 Aster order+position sync enabled (every 30s)")
+			at.logInfof("🔄 已启用 Aster 订单与仓位同步（每 30 秒）")
 		}
 	}
 
@@ -497,7 +497,7 @@ func (at *AutoTrader) Run() error {
 	if at.exchange == "binance" {
 		if binanceTrader, ok := at.trader.(*binance.FuturesTrader); ok && at.store != nil {
 			binanceTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 Binance order+position sync enabled (every 30s)")
+			at.logInfof("🔄 已启用 Binance 订单与仓位同步（每 30 秒）")
 		}
 	}
 
@@ -505,7 +505,7 @@ func (at *AutoTrader) Run() error {
 	if at.exchange == "gate" {
 		if gateTrader, ok := at.trader.(*gate.GateTrader); ok && at.store != nil {
 			gateTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 Gate order+position sync enabled (every 30s)")
+			at.logInfof("🔄 已启用 Gate 订单与仓位同步（每 30 秒）")
 		}
 	}
 
@@ -513,29 +513,29 @@ func (at *AutoTrader) Run() error {
 	if at.exchange == "kucoin" {
 		if kucoinTrader, ok := at.trader.(*kucoin.KuCoinTrader); ok && at.store != nil {
 			kucoinTrader.StartOrderSync(at.id, at.exchangeID, at.exchange, at.store, 30*time.Second, at.stopMonitorCh)
-			at.logInfof("🔄 KuCoin order+position sync enabled (every 30s)")
+			at.logInfof("🔄 已启用 KuCoin 订单与仓位同步（每 30 秒）")
 		}
 	}
 
 	// 检查是否为网格交易策略
 	isGridStrategy := at.IsGridStrategy()
 	if isGridStrategy {
-		at.logInfof("🔲 Grid trading strategy detected, initializing grid...")
+		at.logInfof("🔲 检测到网格交易策略，正在初始化网格...")
 		if err := at.InitializeGrid(); err != nil {
-			at.logErrorf("❌ Failed to initialize grid: %v", err)
+			at.logErrorf("❌ 初始化网格失败：%v", err)
 			return fmt.Errorf("grid initialization failed: %w", err)
 		}
 	}
 
 	// 首次运行时立即执行
-	at.logInfof("▶️ Running first trading cycle immediately; next cycle starts after %v", at.config.ScanInterval)
+	at.logInfof("▶️ 立即运行首个交易周期；下个周期将在 %v 后开始", at.config.ScanInterval)
 	if isGridStrategy {
 		if err := at.RunGridCycle(); err != nil {
-			at.logErrorf("❌ Grid execution failed: %v", err)
+			at.logErrorf("❌ 网格执行失败：%v", err)
 		}
 	} else {
 		if err := at.runCycle(); err != nil {
-			at.logErrorf("❌ Execution failed: %v", err)
+			at.logErrorf("❌ 执行失败：%v", err)
 		}
 	}
 
@@ -555,15 +555,15 @@ func (at *AutoTrader) Run() error {
 		case <-ticker.C:
 			if isGridStrategy {
 				if err := at.RunGridCycle(); err != nil {
-					at.logErrorf("❌ Grid execution failed: %v", err)
+					at.logErrorf("❌ 网格执行失败：%v", err)
 				}
 			} else {
 				if err := at.runCycle(); err != nil {
-					at.logErrorf("❌ Execution failed: %v", err)
+					at.logErrorf("❌ 执行失败：%v", err)
 				}
 			}
 		case <-at.stopMonitorCh:
-			at.logInfof("⏹ Stop signal received, exiting automatic trading main loop")
+			at.logInfof("⏹ 收到停止信号，退出自动交易主循环")
 			return nil
 		}
 	}
@@ -583,7 +583,7 @@ func (at *AutoTrader) Stop() {
 
 	close(at.stopMonitorCh) // 通知监控 goroutine 停止
 	at.monitorWg.Wait()     // 等待监控 goroutine 结束
-	logger.Info("⏹ Automatic trading system stopped")
+	logger.Info("⏹ 自动交易系统已停止")
 }
 
 // GetID 获取交易员 ID

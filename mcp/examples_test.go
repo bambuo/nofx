@@ -75,19 +75,19 @@ func Example_new_client_with_options() {
 type CustomLogger struct{}
 
 func (l *CustomLogger) Debugf(format string, args ...any) {
-	fmt.Printf("[DEBUG] "+format+"\n", args...)
+	fmt.Printf("[调试] "+format+"\n", args...)
 }
 
 func (l *CustomLogger) Infof(format string, args ...any) {
-	fmt.Printf("[INFO] "+format+"\n", args...)
+	fmt.Printf("[信息] "+format+"\n", args...)
 }
 
 func (l *CustomLogger) Warnf(format string, args ...any) {
-	fmt.Printf("[WARN] "+format+"\n", args...)
+	fmt.Printf("[警告] "+format+"\n", args...)
 }
 
 func (l *CustomLogger) Errorf(format string, args ...any) {
-	fmt.Printf("[ERROR] "+format+"\n", args...)
+	fmt.Printf("[错误] "+format+"\n", args...)
 }
 
 func Example_custom_logger() {
@@ -282,9 +282,9 @@ func Example_real_world_usage() {
 
 	result, err := client.CallWithMessages(systemPrompt, userPrompt)
 	if err != nil {
-		fmt.Printf("Error: %v\n", err)
+		fmt.Printf("错误：%v\n", err)
 		return
 	}
 
-	fmt.Printf("AI response: %s\n", result)
+	fmt.Printf("AI 响应：%s\n", result)
 }

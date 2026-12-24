@@ -35,7 +35,7 @@ func (s *Server) handleUpdateTraderPrompt(c *gin.Context) {
 	if err == nil {
 		trader.SetCustomPrompt(req.CustomPrompt)
 		trader.SetOverrideBasePrompt(req.OverrideBasePrompt)
-		logger.Infof("✓ Updated trader %s custom prompt (override base=%v)", trader.GetName(), req.OverrideBasePrompt)
+		logger.Infof("✓ 已更新交易员 %s 的自定义提示词（override base=%v）", trader.GetName(), req.OverrideBasePrompt)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Custom prompt updated"})
@@ -71,7 +71,7 @@ func (s *Server) handleToggleCompetition(c *gin.Context) {
 	if !req.ShowInCompetition {
 		status = "hidden"
 	}
-	logger.Infof("✓ Trader %s competition visibility updated: %s", traderID, status)
+	logger.Infof("✓ 交易员 %s 的竞赛可见性已更新：%s", traderID, status)
 	c.JSON(http.StatusOK, gin.H{
 		"message":             "Competition visibility updated",
 		"show_in_competition": req.ShowInCompetition,

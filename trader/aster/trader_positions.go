@@ -82,30 +82,30 @@ func (t *AsterTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
 		// 如果错误表示无需更改则忽略
 		if strings.Contains(err.Error(), "No need to change") ||
 			strings.Contains(err.Error(), "Margin type cannot be changed") {
-			logger.Infof("  ✓ %s margin mode is already %s or cannot be changed due to existing positions", symbol, marginType)
+			logger.Infof("  ✓ %s 的保证金模式已是 %s，或因现有仓位而无法更改", symbol, marginType)
 			return nil
 		}
 		// 检测多资产模式（错误码 -4168）
 		if strings.Contains(err.Error(), "Multi-Assets mode") ||
 			strings.Contains(err.Error(), "-4168") ||
 			strings.Contains(err.Error(), "4168") {
-			logger.Infof("  ⚠️ %s detected multi-assets mode, forcing cross margin mode", symbol)
-			logger.Infof("  💡 Tip: To use isolated margin mode, please disable multi-assets mode on the exchange")
+			logger.Infof("  ⚠️ %s 检测到多资产模式，强制使用全仓保证金模式", symbol)
+			logger.Infof("  💡 提示：如需使用逐仓保证金模式，请在交易所禁用多资产模式")
 			return nil
 		}
 		// 检测统一账户 API
 		if strings.Contains(err.Error(), "unified") ||
 			strings.Contains(err.Error(), "portfolio") ||
 			strings.Contains(err.Error(), "Portfolio") {
-			logger.Infof("  ❌ %s detected unified account API, cannot perform futures trading", symbol)
+			logger.Infof("  ❌ %s 检测到统一账户 API，无法进行期货交易", symbol)
 			return fmt.Errorf("please use 'Spot & Futures Trading' API permission, not 'Unified Account API'")
 		}
-		logger.Infof("  ⚠️ Failed to set margin mode: %v", err)
+		logger.Infof("  ⚠️ 设置保证金模式失败：%v", err)
 		// 不返回错误，让交易继续
 		return nil
 	}
 
-	logger.Infof("  ✓ %s margin mode has been set to %s", symbol, marginType)
+	logger.Infof("  ✓ %s 的保证金模式已设置为 %s", symbol, marginType)
 	return nil
 }
 

@@ -118,7 +118,7 @@ func (at *AutoTrader) openThrottleReasonFor(rawSymbol string, ctx *kernel.Contex
 
 	openCount, err := at.countRecentOpenOrders(time.Now().Add(-1 * time.Hour))
 	if err != nil {
-		at.logWarnf("⚠️ Trade throttle could not read recent open orders: %v", err)
+		at.logWarnf("⚠️ 交易节流无法读取近期开仓订单：%v", err)
 	} else if openCount >= autopilotMaxOpensPerHour {
 		return fmt.Sprintf("trade throttle: %d open order already executed in the last hour; max is %d", openCount, autopilotMaxOpensPerHour)
 	}
@@ -247,7 +247,7 @@ func (at *AutoTrader) countRecentOpenOrders(since time.Time) (int, error) {
 func (at *AutoTrader) findRecentCloseOrder(symbol string, since time.Time) *store.TraderOrder {
 	orders, err := at.recentOrders(100)
 	if err != nil {
-		at.logWarnf("⚠️ Trade throttle could not read recent close orders: %v", err)
+		at.logWarnf("⚠️ 交易节流无法读取近期平仓订单：%v", err)
 		return nil
 	}
 	sinceMs := since.UTC().UnixMilli()
@@ -265,7 +265,7 @@ func (at *AutoTrader) findRecentCloseOrder(symbol string, since time.Time) *stor
 func (at *AutoTrader) findRecentOpenOrder(symbol string, side string, since time.Time) *store.TraderOrder {
 	orders, err := at.recentOrders(100)
 	if err != nil {
-		at.logWarnf("⚠️ Trade throttle could not read recent open orders: %v", err)
+		at.logWarnf("⚠️ 交易节流无法读取近期开仓订单：%v", err)
 		return nil
 	}
 	sinceMs := since.UTC().UnixMilli()

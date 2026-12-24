@@ -26,23 +26,23 @@ GITHUB_RAW="https://raw.githubusercontent.com/NoFxAiOS/nofx/main"
 
 echo -e "${BLUE}"
 echo "╔════════════════════════════════════════════════════════════╗"
-echo "║                    NOFX AI Trading OS                      ║"
-echo "║                   One-Click Installation                   ║"
+echo "║                    NOFX AI 交易系统                         ║"
+echo "║                       一键安装                             ║"
 echo "╚════════════════════════════════════════════════════════════╝"
 echo -e "${NC}"
 
 # 检查 Docker
 check_docker() {
-    echo -e "${YELLOW}Checking Docker...${NC}"
+    echo -e "${YELLOW}正在检查 Docker...${NC}"
     if ! command -v docker &> /dev/null; then
-        echo -e "${RED}Error: Docker is not installed.${NC}"
-        echo "Please install Docker first: https://docs.docker.com/get-docker/"
+        echo -e "${RED}错误：未安装 Docker。${NC}"
+        echo "请先安装 Docker：https://docs.docker.com/get-docker/"
         exit 1
     fi
 
     if ! docker info &> /dev/null; then
-        echo -e "${RED}Error: Docker daemon is not running.${NC}"
-        echo "Please start Docker and try again."
+        echo -e "${RED}错误：Docker 守护进程未运行。${NC}"
+        echo "请启动 Docker 后重试。"
         exit 1
     fi
 
@@ -52,38 +52,38 @@ check_docker() {
     elif command -v docker-compose &> /dev/null; then
         COMPOSE_CMD="docker-compose"
     else
-        echo -e "${RED}Error: Docker Compose is not available.${NC}"
-        echo "Please install Docker Compose: https://docs.docker.com/compose/install/"
+        echo -e "${RED}错误：Docker Compose 不可用。${NC}"
+        echo "请安装 Docker Compose：https://docs.docker.com/compose/install/"
         exit 1
     fi
 
-    echo -e "${GREEN}✓ Docker is ready${NC}"
+    echo -e "${GREEN}✓ Docker 已就绪${NC}"
 }
 
 # 创建安装目录
 setup_directory() {
-    echo -e "${YELLOW}Setting up installation directory: ${INSTALL_DIR}${NC}"
+    echo -e "${YELLOW}正在设置安装目录：${INSTALL_DIR}${NC}"
     mkdir -p "$INSTALL_DIR"
     cd "$INSTALL_DIR"
-    echo -e "${GREEN}✓ Directory ready${NC}"
+    echo -e "${GREEN}✓ 目录已就绪${NC}"
 }
 
 # 下载 compose 文件
 download_files() {
-    echo -e "${YELLOW}Downloading configuration files...${NC}"
+    echo -e "${YELLOW}正在下载配置文件...${NC}"
 
     curl -fsSL "$GITHUB_RAW/$COMPOSE_FILE" -o docker-compose.yml
 
-    echo -e "${GREEN}✓ Files downloaded${NC}"
+    echo -e "${GREEN}✓ 文件已下载${NC}"
 }
 
 # 生成加密密钥并创建 .env 文件
 generate_env() {
-    echo -e "${YELLOW}Generating encryption keys...${NC}"
+    echo -e "${YELLOW}正在生成加密密钥...${NC}"
 
     # 如果 .env 已存在则跳过
     if [ -f ".env" ]; then
-        echo -e "${GREEN}✓ .env file already exists, skipping key generation${NC}"
+        echo -e "${GREEN}✓ .env 文件已存在，跳过密钥生成${NC}"
         return
     fi
 
@@ -118,14 +118,14 @@ DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY}
 RSA_PRIVATE_KEY=${RSA_PRIVATE_KEY}
 EOF
 
-    echo -e "${GREEN}✓ Encryption keys generated${NC}"
+    echo -e "${GREEN}✓ 加密密钥已生成${NC}"
 }
 
 # 拉取镜像
 pull_images() {
-    echo -e "${YELLOW}Pulling Docker images (this may take a few minutes)...${NC}"
+    echo -e "${YELLOW}正在拉取 Docker 镜像（可能需要几分钟）...${NC}"
     $COMPOSE_CMD pull
-    echo -e "${GREEN}✓ Images pulled${NC}"
+    echo -e "${GREEN}✓ 镜像已拉取${NC}"
 }
 
 # 询问用户是否要清空交易数据
@@ -140,31 +140,31 @@ ask_clear_trading_data() {
 
     echo ""
     echo -e "${YELLOW}═══════════════════════════════════════════════════════════════${NC}"
-    echo -e "${YELLOW}Do you want to clear trading data? (orders, fills, positions)${NC}"
-    echo -e "${BLUE}  • trader_orders    (Order records)${NC}"
-    echo -e "${BLUE}  • trader_fills     (Fill/execution records)${NC}"
-    echo -e "${BLUE}  • trader_positions (Position records)${NC}"
+    echo -e "${YELLOW}是否要清空交易数据？（订单、成交、仓位）${NC}"
+    echo -e "${BLUE}  • trader_orders    （订单记录）${NC}"
+    echo -e "${BLUE}  • trader_fills     （成交/执行记录）${NC}"
+    echo -e "${BLUE}  • trader_positions （仓位记录）${NC}"
     echo -e "${YELLOW}═══════════════════════════════════════════════════════════════${NC}"
     echo ""
-    echo -e "${BLUE}Type 'yes' to clear tables, press Enter or any other input to skip${NC}"
-    echo -n "Input: "
+    echo -e "${BLUE}输入 'yes' 清空数据表，直接回车或输入其他内容则跳过${NC}"
+    echo -n "输入："
     read -r confirm < /dev/tty
 
     if [ "$confirm" == "yes" ]; then
         CLEAR_TRADING_DATA="yes"
-        echo -e "${YELLOW}Trading data will be cleared after services start...${NC}"
+        echo -e "${YELLOW}交易数据将在服务启动后清空...${NC}"
     else
         CLEAR_TRADING_DATA="no"
-        echo -e "${BLUE}Skipping data clear${NC}"
+        echo -e "${BLUE}跳过清空数据${NC}"
     fi
     echo ""
 }
 
 # 启动服务
 start_services() {
-    echo -e "${YELLOW}Starting NOFX services...${NC}"
+    echo -e "${YELLOW}正在启动 NOFX 服务...${NC}"
     $COMPOSE_CMD up -d
-    echo -e "${GREEN}✓ Services started${NC}"
+    echo -e "${GREEN}✓ 服务已启动${NC}"
 }
 
 # 清空交易数据（在服务启动前调用）
@@ -176,44 +176,44 @@ clear_trading_data() {
     local db_file="data/data.db"
 
     if [ ! -f "$db_file" ]; then
-        echo -e "${YELLOW}Database file not found, skipping...${NC}"
+        echo -e "${YELLOW}未找到数据库文件，跳过...${NC}"
         return 0
     fi
 
-    echo -e "${YELLOW}Clearing trading data tables...${NC}"
+    echo -e "${YELLOW}正在清空交易数据表...${NC}"
 
     if command -v sqlite3 &> /dev/null; then
         sqlite3 "$db_file" 'DELETE FROM trader_fills; DELETE FROM trader_orders; DELETE FROM trader_positions;'
         if [ $? -eq 0 ]; then
-            echo -e "${GREEN}✓ Trading data tables cleared${NC}"
+            echo -e "${GREEN}✓ 交易数据表已清空${NC}"
         else
-            echo -e "${RED}Failed to clear trading data${NC}"
+            echo -e "${RED}清空交易数据失败${NC}"
         fi
     else
-        echo -e "${RED}sqlite3 not found. Please install sqlite3 and run manually:${NC}"
+        echo -e "${RED}未找到 sqlite3。请安装 sqlite3 后手动运行：${NC}"
         echo -e "${BLUE}  sqlite3 data/data.db 'DELETE FROM trader_fills; DELETE FROM trader_orders; DELETE FROM trader_positions;'${NC}"
     fi
 }
 
 # 等待服务启动
 wait_for_services() {
-    echo -e "${YELLOW}Waiting for services to be ready...${NC}"
+    echo -e "${YELLOW}正在等待服务就绪...${NC}"
 
     local max_attempts=30
     local attempt=1
 
     while [ $attempt -le $max_attempts ]; do
         if curl -s http://localhost:8080/api/health > /dev/null 2>&1; then
-            echo -e "${GREEN}✓ Backend is ready${NC}"
+            echo -e "${GREEN}✓ 后端已就绪${NC}"
             break
         fi
-        echo "  Waiting for backend... ($attempt/$max_attempts)"
+        echo "  正在等待后端...（$attempt/$max_attempts）"
         sleep 2
         ((attempt++))
     done
 
     if [ $attempt -gt $max_attempts ]; then
-        echo -e "${YELLOW}Backend is still starting, please wait a moment...${NC}"
+        echo -e "${YELLOW}后端仍在启动，请稍候...${NC}"
     fi
 }
 
@@ -240,40 +240,40 @@ print_success() {
 
     echo ""
     echo -e "${GREEN}╔════════════════════════════════════════════════════════════╗"
-    echo -e "║              🎉 Installation Complete! 🎉                   ║"
+    echo -e "║                  🎉 安装完成！🎉                          ║"
     echo -e "╚════════════════════════════════════════════════════════════╝${NC}"
     echo ""
-    echo -e "  ${BLUE}Web Interface:${NC}  http://${SERVER_IP}:3000"
-    echo -e "  ${BLUE}API Endpoint:${NC}   http://${SERVER_IP}:8080"
-    echo -e "  ${BLUE}Install Dir:${NC}    $INSTALL_DIR"
+    echo -e "  ${BLUE}Web 界面：${NC}     http://${SERVER_IP}:3000"
+    echo -e "  ${BLUE}API 地址：${NC}     http://${SERVER_IP}:8080"
+    echo -e "  ${BLUE}安装目录：${NC}     $INSTALL_DIR"
     echo ""
     echo -e "${CYAN}╔════════════════════════════════════════════════════════════╗"
-    echo -e "║  💡 Keep Updated: Run this command daily to stay current   ║"
+    echo -e "║  💡 保持更新：每日运行此命令以获取最新版本                 ║"
     echo -e "╚════════════════════════════════════════════════════════════╝${NC}"
     echo ""
     echo -e "  ${GREEN}curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bash${NC}"
     echo ""
-    echo -e "  Updates are frequent. This one-liner pulls the latest"
-    echo -e "  official images and restarts services automatically."
+    echo -e " 更新频繁。此一键命令会拉取最新的"
+    echo -e " 官方镜像并自动重启服务。"
     echo ""
-    echo -e "${YELLOW}Quick Commands:${NC}"
+    echo -e "${YELLOW}常用命令：${NC}"
     echo "  cd $INSTALL_DIR"
-    echo "  $COMPOSE_CMD logs -f       # View logs"
-    echo "  $COMPOSE_CMD restart       # Restart services"
-    echo "  $COMPOSE_CMD down          # Stop services"
-    echo "  $COMPOSE_CMD pull && $COMPOSE_CMD up -d  # Update to latest"
+    echo "  $COMPOSE_CMD logs -f       # 查看日志"
+    echo "  $COMPOSE_CMD restart       # 重启服务"
+    echo "  $COMPOSE_CMD down          # 停止服务"
+    echo "  $COMPOSE_CMD pull && $COMPOSE_CMD up -d  # 更新到最新版本"
     echo ""
-    echo -e "${YELLOW}Next Steps:${NC}"
-    echo "  1. Open http://${SERVER_IP}:3000 in your browser"
-    echo "  2. Configure AI Models (DeepSeek, OpenAI, etc.)"
-    echo "  3. Configure Exchanges (Binance, Hyperliquid, etc.)"
-    echo "  4. Create a Strategy in Strategy Studio"
-    echo "  5. Create a Trader and start trading!"
+    echo -e "${YELLOW}后续步骤：${NC}"
+    echo "  1. 在浏览器中打开 http://${SERVER_IP}:3000"
+    echo "  2. 配置 AI 模型（DeepSeek、OpenAI 等）"
+    echo "  3. 配置交易所（Binance、Hyperliquid 等）"
+    echo "  4. 在策略工作室中创建策略"
+    echo "  5. 创建交易员并开始交易！"
     echo ""
-    echo -e "${YELLOW}Note:${NC} If accessing from local machine, use http://127.0.0.1:3000"
+    echo -e "${YELLOW}提示：${NC} 如果从本机访问，请使用 http://127.0.0.1:3000"
     echo ""
-    echo -e "${RED}⚠️  Risk Warning: AI trading carries significant risks.${NC}"
-    echo -e "${RED}   Only use funds you can afford to lose!${NC}"
+    echo -e "${RED}⚠️  风险警告：AI 交易存在重大风险。${NC}"
+    echo -e "${RED}   请仅使用您能够承受损失的资金！${NC}"
     echo ""
 }
 

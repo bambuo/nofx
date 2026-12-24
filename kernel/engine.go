@@ -211,7 +211,7 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 	case "hyper_all":
 		// 所有 Hyperliquid 永续合约币种
 		if !coinSource.UseHyperAll {
-			logger.Infof("⚠️  source_type is 'hyper_all' but use_hyper_all is false, falling back to static coins")
+			logger.Infof("⚠️  source_type 为 'hyper_all'，但 use_hyper_all 为 false，回退到静态币种")
 			for _, symbol := range coinSource.StaticCoins {
 				symbol = market.Normalize(symbol)
 				candidates = append(candidates, CandidateCoin{
@@ -230,7 +230,7 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 	case "hyper_main":
 		// 按 24 小时成交量排名的前 N 个 Hyperliquid 币种
 		if !coinSource.UseHyperMain {
-			logger.Infof("⚠️  source_type is 'hyper_main' but use_hyper_main is false, falling back to static coins")
+			logger.Infof("⚠️  source_type 为 'hyper_main'，但 use_hyper_main 为 false，回退到静态币种")
 			for _, symbol := range coinSource.StaticCoins {
 				symbol = market.Normalize(symbol)
 				candidates = append(candidates, CandidateCoin{
@@ -257,7 +257,7 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 		if coinSource.UseHyperAll {
 			hyperCoins, err := e.getHyperAllCoins()
 			if err != nil {
-				logger.Infof("⚠️  Failed to get Hyperliquid All coins: %v", err)
+				logger.Infof("⚠️  获取 Hyperliquid All 币种失败：%v", err)
 			} else {
 				for _, coin := range hyperCoins {
 					symbolSources[coin.Symbol] = append(symbolSources[coin.Symbol], "hyper_all")
@@ -268,7 +268,7 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 		if coinSource.UseHyperMain {
 			hyperMainCoins, err := e.getHyperMainCoins(coinSource.HyperMainLimit)
 			if err != nil {
-				logger.Infof("⚠️  Failed to get Hyperliquid Main coins: %v", err)
+				logger.Infof("⚠️  获取 Hyperliquid Main 币种失败：%v", err)
 			} else {
 				for _, coin := range hyperMainCoins {
 					symbolSources[coin.Symbol] = append(symbolSources[coin.Symbol], "hyper_main")
@@ -317,7 +317,7 @@ func (e *StrategyEngine) filterExcludedCoins(candidates []CandidateCoin) []Candi
 		if !excluded[c.Symbol] {
 			filtered = append(filtered, c)
 		} else {
-			logger.Infof("🚫 Excluded coin: %s", c.Symbol)
+			logger.Infof("🚫 已排除币种：%s", c.Symbol)
 		}
 	}
 
@@ -341,7 +341,7 @@ func (e *StrategyEngine) getHyperAllCoins() ([]CandidateCoin, error) {
 			Sources: []string{"hyper_all"},
 		})
 	}
-	logger.Infof("✅ Loaded %d Hyperliquid coins (hyper_all)", len(candidates))
+	logger.Infof("✅ 已加载 %d 个 Hyperliquid 币种（hyper_all）", len(candidates))
 	return candidates, nil
 }
 
@@ -366,7 +366,7 @@ func (e *StrategyEngine) getHyperMainCoins(limit int) ([]CandidateCoin, error) {
 			Sources: []string{"hyper_main"},
 		})
 	}
-	logger.Infof("✅ Loaded %d Hyperliquid main coins (hyper_main) by 24h volume", len(candidates))
+	logger.Infof("✅ 已按 24 小时成交量加载 %d 个 Hyperliquid 主流币种（hyper_main）", len(candidates))
 	return candidates, nil
 }
 
@@ -450,7 +450,7 @@ func (e *StrategyEngine) getHyperRankCoins(category, direction string, limit int
 	for _, item := range ranked {
 		candidates = append(candidates, CandidateCoin{Symbol: item.symbol, Sources: []string{source}})
 	}
-	logger.Infof("✅ Loaded %d Hyperliquid rank coins (%s/%s, capped at %d)", len(candidates), category, direction, limit)
+	logger.Infof("✅ 已加载 %d 个 Hyperliquid 排名币种（%s/%s，上限 %d）", len(candidates), category, direction, limit)
 	return candidates, nil
 }
 
@@ -470,7 +470,7 @@ func (e *StrategyEngine) FetchExternalData() (map[string]any, error) {
 	for _, source := range e.config.Indicators.ExternalDataSources {
 		data, err := e.fetchSingleExternalSource(source)
 		if err != nil {
-			logger.Infof("⚠️  Failed to fetch external data source [%s]: %v", source.Name, err)
+			logger.Infof("⚠️  获取外部数据源 [%s] 失败：%v", source.Name, err)
 			continue
 		}
 		externalData[source.Name] = data

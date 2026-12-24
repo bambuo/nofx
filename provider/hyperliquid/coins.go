@@ -201,7 +201,7 @@ func GetPerpDexCoins(ctx context.Context, dex string) ([]CoinInfo, error) {
 	coins, err := fetchPerpDexCoinsFn(ctx, &http.Client{Timeout: 30 * time.Second}, dex)
 	if err != nil {
 		if hasCache {
-			logger.Infof("⚠️ Hyperliquid perp-dex fetch failed (%v); serving cached board for dex %q from %s",
+			logger.Infof("⚠️ Hyperliquid perp-dex 获取失败（%v）；返回 dex %q 的缓存列表（缓存时间：%s）",
 				err, dex, entry.fetchedAt.Format(time.RFC3339))
 			return copyCoins(entry.coins), nil
 		}
@@ -238,7 +238,7 @@ func (p *CoinProvider) fetchCoins(ctx context.Context) error {
 	}
 	p.lastUpdated = time.Now()
 
-	logger.Infof("✅ Hyperliquid coin list updated: %d total coins, top 20 by volume cached", len(coins))
+	logger.Infof("✅ Hyperliquid 币种列表已更新：共 %d 个币种，已缓存成交量前 20 名", len(coins))
 
 	return nil
 }

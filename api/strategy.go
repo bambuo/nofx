@@ -97,7 +97,7 @@ func (s *Server) handleGetStrategies(c *gin.Context) {
 		lang = "zh"
 	}
 	if err := s.createDefaultStrategies(userID, lang); err != nil {
-		logger.Warnf("Failed to sync default strategy presets for user %s: %v", userID, err)
+		logger.Warnf("同步用户 %s 的默认策略预设失败：%v", userID, err)
 	}
 
 	strategies, err := s.store.Strategy().List(userID)
@@ -570,7 +570,7 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 	// 获取候选币种
 	candidates, err := engine.GetCandidateCoins()
 	if err != nil {
-		logger.Errorf("[API Error] Failed to get candidate coins: %v", err)
+		logger.Errorf("[API 错误] 获取候选币种失败：%v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error":       "Failed to get candidate coins",
 			"ai_response": "",
@@ -602,7 +602,7 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 		klineCount = 30
 	}
 
-	fmt.Printf("📊 Using timeframes: %v, primary: %s, kline count: %d\n", timeframes, primaryTimeframe, klineCount)
+	fmt.Printf("📊 使用时间周期：%v，主周期：%s，K 线数量：%d\n", timeframes, primaryTimeframe, klineCount)
 
 	// 获取真实市场数据（使用多个时间周期）
 	marketDataMap := make(map[string]*market.Data)
@@ -610,7 +610,7 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 		data, err := market.GetWithTimeframes(coin.Symbol, timeframes, primaryTimeframe, klineCount)
 		if err != nil {
 			// 如果获取某个币种数据失败，记录日志但继续
-			fmt.Printf("⚠️  Failed to get market data for %s: %v\n", coin.Symbol, err)
+			fmt.Printf("⚠️  获取 %s 的市场数据失败：%v\n", coin.Symbol, err)
 			continue
 		}
 		marketDataMap[coin.Symbol] = data
