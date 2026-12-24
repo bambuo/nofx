@@ -80,6 +80,23 @@ func absFloat(x float64) float64 {
 	return x
 }
 
+func newExchangeClient(ctx context.Context, privateKey *ecdsa.PrivateKey, apiURL, walletAddr string) (*hyperliquid.Exchange, error) {
+	exchange, err := hyperliquid.NewExchange(
+		ctx,
+		privateKey,
+		apiURL,
+		nil,        // Meta — fetched automatically
+		"",         // vault address (empty for personal account)
+		walletAddr, // wallet address
+		nil,        // SpotMeta — fetched automatically
+		nil,        // perpDexs — fetched automatically
+	)
+	if err != nil {
+		return nil, fmt.Errorf("Hyperliquid API is temporarily unavailable, please retry: %w", err)
+	}
+	return exchange, nil
+}
+
 // NewHyperliquidTrader creates a Hyperliquid trader
 // unifiedAccount: when true, Spot USDC balance is used as collateral for Perp trading
 func NewHyperliquidTrader(privateKeyHex string, walletAddr string, testnet bool, unifiedAccount bool) (*HyperliquidTrader, error) {
@@ -125,21 +142,9 @@ func NewHyperliquidTrader(privateKeyHex string, walletAddr string, testnet bool,
 
 	ctx := context.Background()
 
-	// Create Exchange client (Exchange includes Info functionality).
-	// nil meta/spotMeta/perpDexs are auto-fetched; NewExchange returns an
-	// error if any of those API calls fail.
-	exchange, err := hyperliquid.NewExchange(
-		ctx,
-		privateKey,
-		apiURL,
-		nil,        // Meta — fetched automatically
-		"",         // vault address (empty for personal account)
-		walletAddr, // wallet address
-		nil,        // SpotMeta — fetched automatically
-		nil,        // perpDexs — fetched automatically
-	)
+	exchange, err := newExchangeClient(ctx, privateKey, apiURL, walletAddr)
 	if err != nil {
-		return nil, fmt.Errorf("Hyperliquid API is temporarily unavailable, please retry: %w", err)
+		return nil, err
 	}
 
 	logger.Infof("✓ Hyperliquid trader initialized successfully (testnet=%v, wallet=%s)", testnet, walletAddr)
