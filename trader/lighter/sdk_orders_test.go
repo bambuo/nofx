@@ -19,6 +19,23 @@ type offlineNonceClient struct {
 
 func (offlineNonceClient) GetNextNonce(int64, uint8) (int64, error) { return 1, nil }
 
+func newOfflineTrader(t *testing.T, server *httptest.Server) *LighterTraderV2 {
+	t.Helper()
+	signer, err := lighterClient.NewTxClient(offlineNonceClient{}, strings.Repeat("01", 32), 123, 3, 300)
+	require.NoError(t, err)
+	return &LighterTraderV2{
+		authToken:           "test_token",
+		tokenExpiry:         time.Now().Add(time.Hour),
+		client:              server.Client(),
+		baseURL:             server.URL,
+		txClient:            signer,
+		accountIndex:        123,
+		apiKeyIndex:         3,
+		marketListCache:     []MarketInfo{{Symbol: "BTC", MarketID: 300, SizeDecimals: 3, PriceDecimals: 2}},
+		marketListCacheTime: time.Now(),
+	}
+}
+
 func TestSDKOrderSerialization(t *testing.T) {
 	// Exercise the SDK signer and inspect the multipart payload before it reaches an exchange.
 	const marketID = 300
@@ -53,13 +70,8 @@ func TestSDKOrderSerialization(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			signer, err := lighterClient.NewTxClient(offlineNonceClient{}, strings.Repeat("01", 32), 123, 3, 300)
-			require.NoError(t, err)
-			trader := &LighterTraderV2{
-				client: server.Client(), baseURL: server.URL, txClient: signer, accountIndex: 123, apiKeyIndex: 3,
-				marketListCache:     []MarketInfo{{Symbol: "BTC", MarketID: marketID, SizeDecimals: 3, PriceDecimals: 2}},
-				marketListCacheTime: time.Now(),
-			}
+			trader := newOfflineTrader(t, server)
+			var err error
 			switch tc.name {
 			case "market":
 				_, err = trader.CreateOrder("BTC", tc.isAsk, 1.25, 0, "market", false)

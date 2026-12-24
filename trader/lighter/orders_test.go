@@ -266,76 +266,20 @@ func TestConvertOrderResponseToOpenOrder(t *testing.T) {
 	}
 }
 
-// TestGetActiveOrders_MockServer tests the full HTTP flow with a mock server
 func TestGetActiveOrders_MockServer(t *testing.T) {
-	// Create mock server
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Verify request path and auth parameter
-		assert.Contains(t, r.URL.Path, "/api/v1/accountActiveOrders")
-
-		// Check that auth query parameter is present
-		authParam := r.URL.Query().Get("auth")
-		if authParam == "" {
-			// Return error if no auth parameter
-			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(map[string]any{
-				"code":    29500,
-				"message": "internal server error: invalid signature",
-			})
-			return
-		}
-
-		// Return success response
-		response := map[string]any{
-			"code":    200,
-			"message": "success",
-			"orders": []map[string]any{
-				{
-					"order_id":              "123456",
-					"order_index":           123456,
-					"market_index":          0,
-					"side":                  "ask",
-					"type":                  "limit",
-					"is_ask":                true,
-					"price":                 "3150.50",
-					"initial_base_amount":   "1.5",
-					"remaining_base_amount": "1.5",
-					"filled_base_amount":    "0",
-					"status":                "open",
-					"trigger_price":         "",
-					"reduce_only":           false,
-				},
-			},
-		}
-		json.NewEncoder(w).Encode(response)
+		assert.Equal(t, "/api/v1/accountActiveOrders", r.URL.Path)
+		assert.Equal(t, "test_token", r.Header.Get("Authorization"))
+		assert.False(t, r.URL.Query().Has("auth"))
+		assert.Equal(t, "123", r.URL.Query().Get("account_index"))
+		assert.Equal(t, "300", r.URL.Query().Get("market_id"))
+		w.Write([]byte(`{"code":200,"orders":[{"order_id":"123456","order_index":123456,"market_index":300,"type":"limit"}]}`))
 	}))
 	defer server.Close()
-
-	// Test request without auth - should fail
-	resp, err := http.Get(server.URL + "/api/v1/accountActiveOrders?account_index=123&market_id=0")
+	orders, err := newOfflineTrader(t, server).GetActiveOrders("BTC")
 	require.NoError(t, err)
-	defer resp.Body.Close()
-
-	var errorResp struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
-	}
-	json.NewDecoder(resp.Body).Decode(&errorResp)
-	assert.Equal(t, 29500, errorResp.Code)
-
-	// Test request with auth - should succeed
-	resp2, err := http.Get(server.URL + "/api/v1/accountActiveOrders?account_index=123&market_id=0&auth=test_token")
-	require.NoError(t, err)
-	defer resp2.Body.Close()
-
-	var successResp struct {
-		Code    int             `json:"code"`
-		Message string          `json:"message"`
-		Orders  []OrderResponse `json:"orders"`
-	}
-	json.NewDecoder(resp2.Body).Decode(&successResp)
-	assert.Equal(t, 200, successResp.Code)
-	assert.Equal(t, 1, len(successResp.Orders))
+	require.Len(t, orders, 1)
+	assert.Equal(t, int64(123456), orders[0].OrderIndex)
 }
 
 // TestAuthTokenFormat tests the auth token format

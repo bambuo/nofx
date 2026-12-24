@@ -26,7 +26,7 @@ func (t *LighterTraderV2) OpenLong(symbol string, quantity float64, leverage int
 
 	// 1. First cancel all pending orders for this symbol (clean up old stop-loss and take-profit orders)
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("⚠️  Failed to cancel old pending orders: %v", err)
+		return nil, fmt.Errorf("cancel old pending orders before opening %s: %w", symbol, err)
 	}
 
 	// 2. Set leverage (if needed)
@@ -67,7 +67,7 @@ func (t *LighterTraderV2) OpenShort(symbol string, quantity float64, leverage in
 
 	// 1. First cancel all pending orders for this symbol (clean up old stop-loss and take-profit orders)
 	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("⚠️  Failed to cancel old pending orders: %v", err)
+		return nil, fmt.Errorf("cancel old pending orders before opening %s: %w", symbol, err)
 	}
 
 	// 2. Set leverage
@@ -98,92 +98,12 @@ func (t *LighterTraderV2) OpenShort(symbol string, quantity float64, leverage in
 	}, nil
 }
 
-// CloseLong Close long position (implements Trader interface)
 func (t *LighterTraderV2) CloseLong(symbol string, quantity float64) (map[string]any, error) {
-	if t.txClient == nil {
-		return nil, fmt.Errorf("TxClient not initialized")
-	}
-
-	// If quantity=0, get current position quantity
-	if quantity == 0 {
-		pos, err := t.GetPosition(symbol)
-		if err != nil {
-			return nil, fmt.Errorf("failed to get position: %w", err)
-		}
-		if pos == nil || pos.Size == 0 {
-			return map[string]any{
-				"symbol": symbol,
-				"status": "NO_POSITION",
-			}, nil
-		}
-		quantity = pos.Size
-	}
-
-	logger.Infof("🔻 LIGHTER closing long: %s, qty=%.4f", symbol, quantity)
-
-	// Cancel pending orders before closing
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("⚠️  Failed to cancel orders: %v", err)
-	}
-
-	// Create market sell order to close (reduceOnly=true)
-	orderResult, err := t.CreateOrder(symbol, true, quantity, 0, "market", true)
-	if err != nil {
-		return nil, fmt.Errorf("failed to close long: %w", err)
-	}
-
-	txHash, _ := orderResult["orderId"].(string)
-	logger.Infof("✓ LIGHTER closed long successfully: %s (tx: %s)", symbol, txHash)
-
-	return map[string]any{
-		"orderId": txHash,
-		"symbol":  symbol,
-		"status":  "FILLED",
-	}, nil
+	return t.closePosition(symbol, quantity, "long")
 }
 
-// CloseShort Close short position (implements Trader interface)
 func (t *LighterTraderV2) CloseShort(symbol string, quantity float64) (map[string]any, error) {
-	if t.txClient == nil {
-		return nil, fmt.Errorf("TxClient not initialized")
-	}
-
-	// If quantity=0, get current position quantity
-	if quantity == 0 {
-		pos, err := t.GetPosition(symbol)
-		if err != nil {
-			return nil, fmt.Errorf("failed to get position: %w", err)
-		}
-		if pos == nil || pos.Size == 0 {
-			return map[string]any{
-				"symbol": symbol,
-				"status": "NO_POSITION",
-			}, nil
-		}
-		quantity = pos.Size
-	}
-
-	logger.Infof("🔺 LIGHTER closing short: %s, qty=%.4f", symbol, quantity)
-
-	// Cancel pending orders before closing
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("⚠️  Failed to cancel orders: %v", err)
-	}
-
-	// Create market buy order to close (reduceOnly=true)
-	orderResult, err := t.CreateOrder(symbol, false, quantity, 0, "market", true)
-	if err != nil {
-		return nil, fmt.Errorf("failed to close short: %w", err)
-	}
-
-	txHash, _ := orderResult["orderId"].(string)
-	logger.Infof("✓ LIGHTER closed short successfully: %s (tx: %s)", symbol, txHash)
-
-	return map[string]any{
-		"orderId": txHash,
-		"symbol":  symbol,
-		"status":  "FILLED",
-	}, nil
+	return t.closePosition(symbol, quantity, "short")
 }
 
 // CreateOrder Create order (market or limit) - uses official SDK for signing
@@ -199,9 +119,7 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 	}
 	marketIndex := int64(marketInfo.MarketID)
 
-	// Build order request
-	// Use ClientOrderIndex=0 for market orders (same as web UI)
-	clientOrderIndex := int64(0)
+	clientOrderIndex := nextClientOrderIndex()
 
 	var orderTypeValue uint8 = 0 // 0=limit, 1=market
 	if orderType == "market" {
@@ -307,14 +225,16 @@ func (t *LighterTraderV2) CreateOrder(symbol string, isAsk bool, quantity float6
 	}
 	logger.Infof("✓ LIGHTER order created: %s %s qty=%.4f", symbol, side, quantity)
 
-	// For limit orders, poll for the actual order_index after submission
-	// This is needed because CancelOrder requires the numeric order_index, not tx_hash
-	if orderType == "limit" {
-		txHash, _ := orderResp["tx_hash"].(string)
-		if orderIndex, err := t.pollForOrderIndex(symbol, txHash); err == nil && orderIndex > 0 {
-			orderResp["orderId"] = fmt.Sprintf("%d", orderIndex)
-			orderResp["order_index"] = orderIndex
+	orderResp["client_order_index"] = clientOrderIndex
+	if orderType == "limit" || reduceOnly {
+		order, err := t.awaitOrder(marketInfo.MarketID, clientOrderIndex, orderType == "market")
+		if err != nil {
+			return orderResp, fmt.Errorf("submitted %s tx %v, client_order_index %d: %w; reconcile before retrying", symbol, orderResp["tx_hash"], clientOrderIndex, err)
 		}
+		orderResp["orderId"] = strconv.FormatInt(order.OrderIndex, 10)
+		orderResp["order_index"] = order.OrderIndex
+		orderResp["status"] = order.Status
+		orderResp["executedQty"] = order.FilledBaseAmount
 	}
 
 	return orderResp, nil
@@ -394,6 +314,9 @@ func (t *LighterTraderV2) submitOrder(txType int, txInfo string) (map[string]any
 		return nil, err
 	}
 
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("sendTx HTTP %d", resp.StatusCode)
+	}
 	// Parse response
 	var sendResp SendTxResponse
 	if err := json.Unmarshal(respBody, &sendResp); err != nil {
@@ -436,34 +359,6 @@ func (t *LighterTraderV2) submitOrder(txType int, txInfo string) (map[string]any
 	}
 
 	return result, nil
-}
-
-// pollForOrderIndex polls active orders to find the order_index for a newly created order
-// Returns the highest order_index (newest order) for the given symbol
-func (t *LighterTraderV2) pollForOrderIndex(symbol string, txHash string) (int64, error) {
-	// Wait a moment for the order to be processed
-	time.Sleep(500 * time.Millisecond)
-
-	// Get active orders
-	orders, err := t.GetActiveOrders(symbol)
-	if err != nil {
-		return 0, fmt.Errorf("failed to get active orders: %w", err)
-	}
-
-	if len(orders) == 0 {
-		return 0, fmt.Errorf("no active orders found (order may have been filled immediately)")
-	}
-
-	// Find the highest order_index (newest order)
-	var highestIndex int64
-	for _, order := range orders {
-		if order.OrderIndex > highestIndex {
-			highestIndex = order.OrderIndex
-		}
-	}
-
-	logger.Infof("✓ Order created with order_index: %d (tx_hash: %s)", highestIndex, txHash)
-	return highestIndex, nil
 }
 
 // normalizeSymbol Convert NOFX symbol format to Lighter format
@@ -762,7 +657,7 @@ func (t *LighterTraderV2) CreateStopOrder(symbol string, isAsk bool, quantity fl
 	marketIndex := int64(marketInfo.MarketID)
 
 	// Build order request
-	clientOrderIndex := time.Now().UnixMilli() % 281474976710655
+	clientOrderIndex := nextClientOrderIndex()
 
 	// Order type: StopLossOrder=2, TakeProfitOrder=4
 	var orderTypeValue uint8 = 2 // Default: StopLossOrder
@@ -876,9 +771,9 @@ func (t *LighterTraderV2) GetOpenOrders(symbol string) ([]tradertypes.OpenOrder,
 		orderType := "LIMIT"
 		if order.Type == "market" {
 			orderType = "MARKET"
-		} else if order.Type == "stop_loss" || order.Type == "stop" {
+		} else if protectiveType(order.Type) == "stop_loss" {
 			orderType = "STOP_MARKET"
-		} else if order.Type == "take_profit" {
+		} else if protectiveType(order.Type) == "take_profit" {
 			orderType = "TAKE_PROFIT_MARKET"
 		}
 
@@ -950,13 +845,7 @@ func (t *LighterTraderV2) PlaceLimitOrder(req *tradertypes.LimitOrderRequest) (*
 		return nil, fmt.Errorf("failed to place limit order: %w", err)
 	}
 
-	// Extract order ID from result
-	orderID := ""
-	if id, ok := orderResult["orderId"]; ok {
-		orderID = fmt.Sprintf("%v", id)
-	} else if txHash, ok := orderResult["tx_hash"]; ok {
-		orderID = fmt.Sprintf("%v", txHash)
-	}
+	orderID := orderResult["orderId"].(string)
 
 	logger.Infof("✓ LIGHTER limit order placed: %s %s @ %.4f, OrderID: %s",
 		req.Symbol, req.Side, req.Price, orderID)
@@ -969,6 +858,6 @@ func (t *LighterTraderV2) PlaceLimitOrder(req *tradertypes.LimitOrderRequest) (*
 		PositionSide: req.PositionSide,
 		Price:        req.Price,
 		Quantity:     req.Quantity,
-		Status:       "NEW",
+		Status:       orderResult["status"].(string),
 	}, nil
 }

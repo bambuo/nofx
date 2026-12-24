@@ -2,12 +2,14 @@ package lighter
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"nofx/logger"
 	"strconv"
+	"strings"
 
 	"github.com/elliottech/lighter-go/types"
 )
@@ -56,39 +58,8 @@ func (t *LighterTraderV2) SetTakeProfit(symbol string, positionSide string, quan
 	return nil
 }
 
-// CancelAllOrders Cancel all orders (implements Trader interface)
 func (t *LighterTraderV2) CancelAllOrders(symbol string) error {
-	if t.txClient == nil {
-		return fmt.Errorf("TxClient not initialized")
-	}
-
-	if err := t.ensureAuthToken(); err != nil {
-		return fmt.Errorf("invalid auth token: %w", err)
-	}
-
-	// Get all active orders
-	orders, err := t.GetActiveOrders(symbol)
-	if err != nil {
-		return fmt.Errorf("failed to get active orders: %w", err)
-	}
-
-	if len(orders) == 0 {
-		logger.Infof("✓ LIGHTER - No orders to cancel (no active orders)")
-		return nil
-	}
-
-	// Batch cancel
-	canceledCount := 0
-	for _, order := range orders {
-		if err := t.CancelOrder(symbol, order.OrderID); err != nil {
-			logger.Infof("⚠️  Failed to cancel order (ID: %s): %v", order.OrderID, err)
-		} else {
-			canceledCount++
-		}
-	}
-
-	logger.Infof("✓ LIGHTER - Canceled %d orders", canceledCount)
-	return nil
+	return t.cancelMatching(symbol, func(OrderResponse) bool { return true })
 }
 
 // GetOrderStatus Get order status (implements Trader interface)
@@ -155,114 +126,111 @@ func (t *LighterTraderV2) GetOrderStatus(symbol string, orderID string) (map[str
 	}, nil
 }
 
-// CancelStopLossOrders Cancel only stop-loss orders (implements Trader interface)
+// Accept the exchange's hyphenated types and the older underscore aliases.
+func protectiveType(kind string) string {
+	switch strings.ReplaceAll(strings.ToLower(kind), "_", "-") {
+	case "stop", "stop-loss", "stop-loss-limit":
+		return "stop_loss"
+	case "take-profit", "take-profit-limit":
+		return "take_profit"
+	}
+	return ""
+}
+
 func (t *LighterTraderV2) CancelStopLossOrders(symbol string) error {
-	// LIGHTER cannot distinguish between stop-loss and take-profit orders yet, will cancel all stop orders
-	logger.Infof("⚠️  LIGHTER cannot distinguish stop-loss/take-profit orders, will cancel all stop orders")
-	return t.CancelStopOrders(symbol)
+	return t.cancelMatching(symbol, func(o OrderResponse) bool { return protectiveType(o.Type) == "stop_loss" })
 }
 
-// CancelTakeProfitOrders Cancel only take-profit orders (implements Trader interface)
 func (t *LighterTraderV2) CancelTakeProfitOrders(symbol string) error {
-	// LIGHTER cannot distinguish between stop-loss and take-profit orders yet, will cancel all stop orders
-	logger.Infof("⚠️  LIGHTER cannot distinguish stop-loss/take-profit orders, will cancel all stop orders")
-	return t.CancelStopOrders(symbol)
+	return t.cancelMatching(symbol, func(o OrderResponse) bool { return protectiveType(o.Type) == "take_profit" })
 }
 
-// CancelStopOrders Cancel stop-loss/take-profit orders for this symbol (implements Trader interface)
 func (t *LighterTraderV2) CancelStopOrders(symbol string) error {
+	return t.cancelMatching(symbol, func(o OrderResponse) bool { return protectiveType(o.Type) != "" })
+}
+
+func (t *LighterTraderV2) cancelMatching(symbol string, match func(OrderResponse) bool) error {
 	if t.txClient == nil {
 		return fmt.Errorf("TxClient not initialized")
 	}
-
-	if err := t.ensureAuthToken(); err != nil {
-		return fmt.Errorf("invalid auth token: %w", err)
-	}
-
-	// Get active orders
 	orders, err := t.GetActiveOrders(symbol)
 	if err != nil {
-		return fmt.Errorf("failed to get active orders: %w", err)
+		return fmt.Errorf("get active orders: %w", err)
 	}
-
-	canceledCount := 0
+	var failures []error
 	for _, order := range orders {
-		// TODO: Check order type, only cancel stop orders
-		// For now, cancel all orders
-		if err := t.CancelOrder(symbol, order.OrderID); err != nil {
-			logger.Infof("⚠️  Failed to cancel order (ID: %s): %v", order.OrderID, err)
-		} else {
-			canceledCount++
+		if !match(order) {
+			continue
+		}
+		if order.OrderIndex <= 0 {
+			failures = append(failures, fmt.Errorf("order %q missing valid order_index", order.OrderID))
+			continue
+		}
+		id := strconv.FormatInt(order.OrderIndex, 10)
+		if err := t.CancelOrder(symbol, id); err != nil {
+			failures = append(failures, fmt.Errorf("cancel order %s: %w", id, err))
 		}
 	}
-
-	logger.Infof("✓ LIGHTER - Canceled %d stop orders", canceledCount)
-	return nil
+	return errors.Join(failures...)
 }
 
-// GetActiveOrders Get active orders
 func (t *LighterTraderV2) GetActiveOrders(symbol string) ([]OrderResponse, error) {
+	market, err := t.getMarketInfo(symbol)
+	if err != nil {
+		return nil, err
+	}
+	orders, err := t.queryOrders("accountActiveOrders", url.Values{"market_id": {strconv.Itoa(int(market.MarketID))}})
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range orders {
+		if o.MarketIndex != int(market.MarketID) {
+			return nil, fmt.Errorf("unexpected market %d for %s", o.MarketIndex, symbol)
+		}
+	}
+	return orders, nil
+}
+
+func (t *LighterTraderV2) queryOrders(endpoint string, params url.Values) ([]OrderResponse, error) {
 	if err := t.ensureAuthToken(); err != nil {
-		return nil, fmt.Errorf("invalid auth token: %w", err)
+		return nil, err
 	}
-
-	// Get market index
-	marketIndex, err := t.getMarketIndex(symbol)
+	params.Set("account_index", strconv.FormatInt(t.accountIndex, 10))
+	req, err := http.NewRequest(http.MethodGet, t.baseURL+"/api/v1/"+endpoint+"?"+params.Encode(), nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get market index: %w", err)
+		return nil, err
 	}
-
-	// URL encode auth token (contains colons that need encoding)
-	// Authentication: Use "auth" query parameter (not Authorization header)
-	encodedAuth := url.QueryEscape(t.authToken)
-
-	// Build request URL with auth query parameter
-	endpoint := fmt.Sprintf("%s/api/v1/accountActiveOrders?account_index=%d&market_id=%d&auth=%s",
-		t.baseURL, t.accountIndex, marketIndex, encodedAuth)
-
-	logger.Debugf("📋 LIGHTER GetActiveOrders: endpoint=%s", endpoint[:min(len(endpoint), 120)]+"...")
-
-	// Send GET request
-	req, err := http.NewRequest("GET", endpoint, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-
+	t.accountMutex.RLock()
+	req.Header.Set("Authorization", t.authToken)
+	t.accountMutex.RUnlock()
 	resp, err := t.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("request failed: %w", err)
+		return nil, err
 	}
 	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response: %w", err)
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s HTTP %d", endpoint, resp.StatusCode)
 	}
-
-	logger.Debugf("📋 LIGHTER GetActiveOrders raw response: %s", string(body))
-
-	// Parse response - Lighter API uses "orders" field, not "data"
-	var apiResp struct {
+	var result struct {
 		Code    int             `json:"code"`
 		Message string          `json:"message"`
 		Orders  []OrderResponse `json:"orders"`
 	}
-
-	if err := json.Unmarshal(body, &apiResp); err != nil {
-		return nil, fmt.Errorf("failed to parse response: %w, body: %s", err, string(body))
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, err
 	}
-
-	if apiResp.Code != 200 {
-		return nil, fmt.Errorf("failed to get active orders (code %d): %s", apiResp.Code, apiResp.Message)
+	if result.Code != 200 {
+		return nil, fmt.Errorf("%s (code %d): %s", endpoint, result.Code, result.Message)
 	}
-
-	logger.Infof("✓ LIGHTER - Retrieved %d active orders", len(apiResp.Orders))
-	for i, order := range apiResp.Orders {
-		logger.Debugf("   Order[%d]: order_id=%s, order_index=%d, market=%d", i, order.OrderID, order.OrderIndex, order.MarketIndex)
+	if result.Orders == nil {
+		return nil, fmt.Errorf("%s missing orders", endpoint)
 	}
-	return apiResp.Orders, nil
+	for _, o := range result.Orders {
+		if o.OwnerAccountIndex != 0 && o.OwnerAccountIndex != t.accountIndex {
+			return nil, fmt.Errorf("%s returned another account", endpoint)
+		}
+	}
+	return result.Orders, nil
 }
 
 // CancelOrder Cancel a single order

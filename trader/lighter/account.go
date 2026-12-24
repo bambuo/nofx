@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"nofx/logger"
 	"nofx/trader/types"
@@ -206,6 +207,9 @@ func (t *LighterTraderV2) GetPositionsRaw(symbol string) ([]Position, error) {
 		return nil, fmt.Errorf("failed to get account info: %w", err)
 	}
 
+	if accountInfo.AccountIndex != t.accountIndex || accountInfo.Positions == nil {
+		return nil, fmt.Errorf("missing positions for account %d", t.accountIndex)
+	}
 	// Normalize symbol for filtering
 	normalizedSymbol := ""
 	if symbol != "" {
@@ -221,7 +225,10 @@ func (t *LighterTraderV2) GetPositionsRaw(symbol string) ([]Position, error) {
 		}
 
 		// Parse fields from Lighter API response
-		size, _ := strconv.ParseFloat(lPos.Position, 64)            // API returns "position" not "size"
+		size, err := strconv.ParseFloat(lPos.Position, 64)
+		if err != nil || math.IsNaN(size) || math.IsInf(size, 0) || size < 0 || (size > 0 && lPos.Sign != 1 && lPos.Sign != -1) {
+			return nil, fmt.Errorf("invalid position for %s", lPos.Symbol)
+		}
 		entryPrice, _ := strconv.ParseFloat(lPos.AvgEntryPrice, 64) // API returns "avg_entry_price"
 		positionValue, _ := strconv.ParseFloat(lPos.PositionValue, 64)
 		liqPrice, _ := strconv.ParseFloat(lPos.LiquidationPrice, 64)
