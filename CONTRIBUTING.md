@@ -123,12 +123,7 @@ cd web
 npm install
 cd ..
 
-# 安装 TA-Lib（必需）
-# macOS 系统：
-brew install ta-lib
-
-# Ubuntu/Debian 系统：
-sudo apt-get install libta-lib0-dev
+# 技术指标由项目内置 Go 代码计算，无需安装 TA-Lib
 ```
 
 ### 4. 进行更改

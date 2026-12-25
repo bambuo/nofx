@@ -15,10 +15,6 @@ RUN apk add --no-cache ca-certificates tzdata sqlite nginx openssl gettext
 # 复制后端二进制文件
 COPY --from=backend /app/nofx /app/nofx
 
-# 复制 TA-Lib 库
-COPY --from=backend /usr/local/lib/libta_lib* /usr/local/lib/
-RUN ldconfig /usr/local/lib 2>/dev/null || true
-
 # 复制前端静态文件
 COPY --from=frontend /usr/share/nginx/html /usr/share/nginx/html
 

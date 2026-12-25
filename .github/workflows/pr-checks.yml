@@ -166,7 +166,7 @@ jobs:
               console.log('检测到 Fork PR，跳过添加标签/评论（将由 pr-checks-comment.yml 处理）');
             }
 
-  # 后端检查（简化版 —— 无需 TA-Lib）
+  # 后端检查
   backend-checks:
     name: Backend Code Quality (Go)
     runs-on: ubuntu-latest

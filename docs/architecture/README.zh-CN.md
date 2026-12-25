@@ -101,7 +101,7 @@ nofx/
 |---------|---------|
 | `gin-gonic/gin` | HTTP API 框架 |
 | `adshao/go-binance` | Binance API 客户端 |
-| `markcheno/go-talib` | 技术指标计算 |
+| `nofx/market`（基于标准库 `math`） | 技术指标计算（EMA、MACD、RSI、ATR、BOLL、唐奇安通道） |
 | `golang-jwt/jwt` | JWT 认证 |
 
 ### 前端 (React)

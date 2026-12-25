@@ -227,9 +227,9 @@ export const faqCategories: FAQCategory[] = [
         answerKey: 'faqDatabaseLockedAnswer',
       },
       {
-        id: 'talib-not-found',
-        questionKey: 'faqTALibNotFound',
-        answerKey: 'faqTALibNotFoundAnswer',
+        id: 'talib-requirement',
+        questionKey: 'faqNeedTALib',
+        answerKey: 'faqNeedTALibAnswer',
       },
       {
         id: 'ai-api-timeout',

@@ -53,7 +53,8 @@ cp config.json.example config.json
 ### 手动部署方式：
 - ✅ Go 1.21+
 - ✅ Node.js 18+
-- ✅ TA-Lib 库
+
+> 技术指标由项目内置 Go 代码计算，无需安装 TA-Lib。
 
 ---
 
@@ -89,9 +90,8 @@ cp config.json.example config.json
 **常见问题：**
 
 1. **Docker 构建失败** → 检查 Docker 版本，更新到 20.10+
-2. **找不到 TA-Lib** → `brew install ta-lib` (macOS) 或 `apt-get install libta-lib0-dev` (Ubuntu)
-3. **端口 8080 被占用** → 在 .env 文件中更改 `API_PORT`
-4. **前端无法连接** → 检查后端是否在端口 8080 上运行
+2. **端口 8080 被占用** → 在 .env 文件中更改 `API_PORT`
+3. **前端无法连接** → 检查后端是否在端口 8080 上运行
 
 **需要更多帮助？**
 - 📖 [常见问题](../guides/faq.zh-CN.md)

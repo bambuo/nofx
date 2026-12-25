@@ -185,9 +185,7 @@ docker compose -f docker-compose.prod.yml up -d
 ### 从源码构建
 
 ```bash
-# 前置条件：Go 1.21+、Node.js 18+、TA-Lib
-# macOS 系统：brew install ta-lib
-# Ubuntu 系统：sudo apt-get install libta-lib0-dev
+# 前置条件：Go 1.21+、Node.js 18+（技术指标由项目内置代码计算，无需安装 TA-Lib）
 
 git clone https://github.com/NoFxAiOS/nofx.git && cd nofx
 go build -o nofx && ./nofx

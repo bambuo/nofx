@@ -717,7 +717,7 @@ export const translations = {
 
     faqSystemRequirements: 'What are the system requirements?',
     faqSystemRequirementsAnswer:
-      'Minimum: 2 CPU cores, 2GB RAM, 1GB disk space, stable internet. Recommended: 4GB RAM for running multiple traders. Supported OS: Linux, macOS, or Windows (via Docker or WSL2). Docker is the easiest installation method. For manual installation, you need Go 1.21+, Node.js 18+, and TA-Lib library.',
+      'Minimum: 2 CPU cores, 2GB RAM, 1GB disk space, stable internet. Recommended: 4GB RAM for running multiple traders. Supported OS: Linux, macOS, or Windows (via Docker or WSL2). Docker is the easiest installation method. For manual installation, you need Go 1.21+ and Node.js 18+. Technical indicators are calculated by built-in project code, so TA-Lib is not required.',
 
     // ===== 安装 =====
     faqHowToInstall: 'How do I install NOFX?',
@@ -734,7 +734,7 @@ export const translations = {
 
     faqManualInstallation: 'How do I install manually for development?',
     faqManualInstallationAnswer:
-      'Prerequisites: Go 1.21+, Node.js 18+, TA-Lib. Steps: 1) Clone repo: "git clone https://github.com/NoFxAiOS/nofx.git"; 2) Install backend deps: "go mod download"; 3) Install frontend deps: "cd web && npm install"; 4) Build backend: "go build -o nofx"; 5) Run backend: "./nofx"; 6) Run frontend (new terminal): "cd web && npm run dev". Access at http://127.0.0.1:3000',
+      'Prerequisites: Go 1.21+, Node.js 18+ (TA-Lib is not required). Steps: 1) Clone repo: "git clone https://github.com/NoFxAiOS/nofx.git"; 2) Install backend deps: "go mod download"; 3) Install frontend deps: "cd web && npm install"; 4) Build backend: "go build -o nofx"; 5) Run backend: "./nofx"; 6) Run frontend (new terminal): "cd web && npm run dev". Access at http://127.0.0.1:3000',
 
     faqServerDeployment: 'How do I deploy to a remote server?',
     faqServerDeploymentAnswer:
@@ -815,9 +815,9 @@ export const translations = {
     faqDatabaseLockedAnswer:
       'Multiple processes accessing SQLite simultaneously. Solution: 1) Stop all processes: "docker compose down" or "pkill nofx"; 2) Remove lock files if present: "rm -f data/data.db-wal data/data.db-shm"; 3) Restart: "docker compose up -d". Only one backend instance should access the database.',
 
-    faqTALibNotFound: 'TA-Lib not found during build',
-    faqTALibNotFoundAnswer:
-      'TA-Lib is required for technical indicators. Install: macOS: "brew install ta-lib"; Ubuntu/Debian: "sudo apt-get install libta-lib0-dev"; CentOS: "yum install ta-lib-devel". After installing, rebuild: "go build -o nofx". Docker images include TA-Lib pre-installed.',
+    faqNeedTALib: 'Does NOFX require TA-Lib?',
+    faqNeedTALibAnswer:
+      'No. Technical indicators are calculated by built-in Go code on the backend and TypeScript code in the frontend. You do not need to install TA-Lib or any native technical-analysis library.',
 
     faqAIAPITimeout: 'AI API timeout or connection refused',
     faqAIAPITimeoutAnswer:
@@ -2021,7 +2021,7 @@ export const translations = {
 
     faqSystemRequirements: '系统要求是什么？',
     faqSystemRequirementsAnswer:
-      '最低配置：2 核 CPU，2GB 内存，1GB 硬盘，稳定网络。推荐：4GB 内存用于运行多个交易员。支持系统：Linux、macOS 或 Windows（通过 Docker 或 WSL2）。Docker 是最简单的安装方式。手动安装需要 Go 1.21+、Node.js 18+ 和 TA-Lib 库。',
+      '最低配置：2 核 CPU，2GB 内存，1GB 硬盘，稳定网络。推荐：4GB 内存用于运行多个交易员。支持系统：Linux、macOS 或 Windows（通过 Docker 或 WSL2）。Docker 是最简单的安装方式。手动安装需要 Go 1.21+ 和 Node.js 18+。技术指标由项目内置代码计算，无需安装 TA-Lib。',
 
     // ===== 安装部署 =====
     faqHowToInstall: '如何安装 NOFX？',
@@ -2038,7 +2038,7 @@ export const translations = {
 
     faqManualInstallation: '如何手动安装用于开发？',
     faqManualInstallationAnswer:
-      '前置条件：Go 1.21+、Node.js 18+、TA-Lib。步骤：1）克隆仓库："git clone https://github.com/NoFxAiOS/nofx.git"；2）安装后端依赖："go mod download"；3）安装前端依赖："cd web && npm install"；4）构建后端："go build -o nofx"；5）运行后端："./nofx"；6）运行前端（新终端）："cd web && npm run dev"。访问 http://127.0.0.1:3000',
+      '前置条件：Go 1.21+、Node.js 18+（无需安装 TA-Lib）。步骤：1）克隆仓库："git clone https://github.com/NoFxAiOS/nofx.git"；2）安装后端依赖："go mod download"；3）安装前端依赖："cd web && npm install"；4）构建后端："go build -o nofx"；5）运行后端："./nofx"；6）运行前端（新终端）："cd web && npm run dev"。访问 http://127.0.0.1:3000',
 
     faqServerDeployment: '如何部署到远程服务器？',
     faqServerDeploymentAnswer:
@@ -2119,9 +2119,9 @@ export const translations = {
     faqDatabaseLockedAnswer:
       '多个进程同时访问 SQLite 导致。解决方案：1）停止所有进程："docker compose down" 或 "pkill nofx"；2）如有锁文件删除："rm -f data/data.db-wal data/data.db-shm"；3）重启："docker compose up -d"。只能有一个后端实例访问数据库。',
 
-    faqTALibNotFound: '构建时找不到 TA-Lib',
-    faqTALibNotFoundAnswer:
-      'TA-Lib 是技术指标所需。安装：macOS："brew install ta-lib"；Ubuntu/Debian："sudo apt-get install libta-lib0-dev"；CentOS："yum install ta-lib-devel"。安装后重新构建："go build -o nofx"。Docker 镜像已预装 TA-Lib。',
+    faqNeedTALib: 'NOFX 需要安装 TA-Lib 吗？',
+    faqNeedTALibAnswer:
+      '不需要。后端技术指标由项目内置的 Go 代码计算，前端图表指标由内置 TypeScript 代码计算，无需安装 TA-Lib 或任何原生技术分析库。',
 
     faqAIAPITimeout: 'AI API 超时或连接被拒绝',
     faqAIAPITimeoutAnswer:
@@ -3318,7 +3318,7 @@ export const translations = {
       'NOFX mendukung 7+ model AI: DeepSeek (direkomendasikan untuk biaya/performa), Qwen, OpenAI (GPT), Claude, Gemini, Grok, dan Kimi. Anda juga dapat menggunakan endpoint API yang kompatibel dengan OpenAI.',
     faqSystemRequirements: 'Apa persyaratan sistem?',
     faqSystemRequirementsAnswer:
-      'Minimum: 2 core CPU, 2GB RAM, 1GB disk, internet stabil. Direkomendasikan: 4GB RAM untuk menjalankan beberapa trader. OS yang didukung: Linux, macOS, atau Windows (via Docker atau WSL2).',
+      'Minimum: 2 core CPU, 2GB RAM, 1GB disk, internet stabil. Direkomendasikan: 4GB RAM untuk menjalankan beberapa trader. OS yang didukung: Linux, macOS, atau Windows (via Docker atau WSL2). Indikator teknikal dihitung oleh kode bawaan proyek, jadi TA-Lib tidak diperlukan.',
     faqHowToInstall: 'Bagaimana cara menginstal NOFX?',
     faqHowToInstallAnswer:
       'Metode termudah (Linux/macOS): Jalankan "curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bash" - ini menginstal kontainer Docker secara otomatis. Lalu buka http://127.0.0.1:3000 di browser Anda.',
@@ -3331,7 +3331,7 @@ export const translations = {
     faqManualInstallation:
       'Bagaimana cara menginstal manual untuk pengembangan?',
     faqManualInstallationAnswer:
-      'Prasyarat: Go 1.21+, Node.js 18+, TA-Lib. Langkah: 1) Clone repo; 2) "go mod download"; 3) "cd web && npm install"; 4) "go build -o nofx"; 5) "./nofx"; 6) "cd web && npm run dev".',
+      'Prasyarat: Go 1.21+, Node.js 18+ (TA-Lib tidak diperlukan). Langkah: 1) Clone repo; 2) "go mod download"; 3) "cd web && npm install"; 4) "go build -o nofx"; 5) "./nofx"; 6) "cd web && npm run dev".',
     faqServerDeployment: 'Bagaimana cara deploy ke server remote?',
     faqServerDeploymentAnswer:
       'Jalankan skrip instal di server Anda. Akses via http://IP_SERVER:3000. Untuk HTTPS: Gunakan Cloudflare (gratis) dan aktifkan TRANSPORT_ENCRYPTION=true di .env.',
@@ -3389,9 +3389,9 @@ export const translations = {
     faqDatabaseLocked: 'Error database terkunci',
     faqDatabaseLockedAnswer:
       'Beberapa proses mengakses SQLite bersamaan. Hentikan semua, hapus file lock, restart.',
-    faqTALibNotFound: 'TA-Lib tidak ditemukan saat build',
-    faqTALibNotFoundAnswer:
-      'Instal TA-Lib: macOS: "brew install ta-lib"; Ubuntu: "sudo apt-get install libta-lib0-dev".',
+    faqNeedTALib: 'Apakah NOFX memerlukan TA-Lib?',
+    faqNeedTALibAnswer:
+      'Tidak. Indikator teknikal di backend dihitung oleh kode Go bawaan proyek, sedangkan indikator grafik di frontend dihitung oleh kode TypeScript bawaan. Anda tidak perlu menginstal TA-Lib atau pustaka analisis teknikal native apa pun.',
     faqAIAPITimeout: 'API AI timeout atau koneksi ditolak',
     faqAIAPITimeoutAnswer:
       'Periksa: 1) API key valid; 2) Jaringan bisa mengakses endpoint; 3) Penyedia tidak down; 4) VPN/firewall tidak memblokir.',

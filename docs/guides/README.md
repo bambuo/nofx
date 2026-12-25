@@ -23,14 +23,9 @@
 
 ### 常见问题
 
-**问题：找不到 TA-Lib**
-```bash
-# macOS 系统
-brew install ta-lib
+**问题：构建时提示找不到 TA-Lib？**
 
-# Ubuntu/Debian 系统
-sudo apt-get install libta-lib0-dev
-```
+当前版本的技术指标由项目内置 Go 代码计算，源码构建和运行均不依赖 TA-Lib。如果旧教程仍要求安装 TA-Lib，请更新到最新代码；无需执行 `brew install ta-lib` 或安装 `libta-lib0-dev`。
 
 **问题：精度错误**
 - 系统自动处理交易所的 LOT_SIZE
