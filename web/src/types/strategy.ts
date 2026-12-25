@@ -170,8 +170,11 @@ export interface RiskControlConfig {
   altcoin_max_position_value_ratio?: number;     // 默认：1（山寨币最大仓位 = 1x 净值）
 
   // 风险参数
-  max_margin_usage: number;        // 最大保证金利用率，例如 0.9 = 90%（由代码强制）
+  max_margin_usage: number;        // 最大保证金利用率，例如 0.9 = 90%
   min_position_size: number;       // 最小仓位规模，以 USDT 计（由代码强制）
-  min_risk_reward_ratio: number;   // 最小 take_profit / stop_loss 比率（AI 指导）
-  min_confidence: number;          // 开仓所需的最低 AI 置信度（AI 指导）
+  min_risk_reward_ratio: number;   // 最低盈亏比
+  min_confidence: number;          // 开仓所需的最低 AI 置信度
+  enforce_market_risk_reward?: boolean;
+  enforce_max_margin_usage?: boolean;
+  enforce_min_confidence?: boolean;
 }

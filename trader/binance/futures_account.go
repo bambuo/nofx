@@ -35,6 +35,11 @@ func (t *FuturesTrader) AccountSnapshot(ctx context.Context) (tradingdomain.Acco
 	}
 	t.balanceCacheMutex.RUnlock()
 
+	return t.FreshAccountSnapshot(ctx)
+}
+
+// FreshAccountSnapshot 使用当前交易所余额复核强制保证金规则。
+func (t *FuturesTrader) FreshAccountSnapshot(ctx context.Context) (tradingdomain.AccountSnapshot, error) {
 	account, err := t.client.NewGetAccountService().Do(ctx)
 	if err != nil {
 		logger.Infof("❌ Binance API 调用失败：%v", err)
@@ -70,6 +75,7 @@ func (t *FuturesTrader) AccountSnapshot(ctx context.Context) (tradingdomain.Acco
 		AvailableBalance: tradingdomain.NewMoney(available, "USDT"),
 		UnrealizedPnL:    tradingdomain.NewMoney(unrealized, "USDT"),
 		MarginUsed:       tradingdomain.NewMoney(marginUsed, "USDT"),
+		MarginUsedKnown:  strings.TrimSpace(account.TotalInitialMargin) != "" && !marginUsed.IsNegative(),
 		ObservedAt:       time.Now().UTC(),
 	}
 	logger.Infof("✓ Binance API 返回：总余额=%s，可用=%s，未实现 PnL=%s",

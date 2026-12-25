@@ -810,6 +810,10 @@ type ExternalDataSource struct {
 
 // RiskControlConfig 风控配置
 type RiskControlConfig struct {
+	EnforceMarketRiskReward bool `json:"enforce_market_risk_reward,omitempty"`
+	EnforceMaxMarginUsage   bool `json:"enforce_max_margin_usage,omitempty"`
+	EnforceMinConfidence    bool `json:"enforce_min_confidence,omitempty"`
+
 	// 同时持有的最大币种数（由代码强制）
 	MaxPositions int `json:"max_positions"`
 
@@ -823,14 +827,14 @@ type RiskControlConfig struct {
 	// 山寨币单仓最大价值 = 净值 × 此比例（由代码强制，默认：1）
 	AltcoinMaxPositionValueRatio float64 `json:"altcoin_max_position_value_ratio"`
 
-	// 最大保证金利用率（例如 0.9 = 90%），执行时观察并记录，余额约束单独强制执行。
+	// 最大保证金利用率（例如 0.9 = 90%），执行模式由 EnforceMaxMarginUsage 控制。
 	MaxMarginUsage float64 `json:"max_margin_usage"`
 	// 最小仓位规模，以 USDT 计（由代码强制）
 	MinPositionSize float64 `json:"min_position_size"`
 
-	// 最小 take_profit / stop_loss 比率（AI 指导）
+	// 最低盈亏比，按入场价到止盈与止损的距离计算。
 	MinRiskRewardRatio float64 `json:"min_risk_reward_ratio"`
-	// 开仓所需的最低 AI 置信度（AI 指导）
+	// 开仓所需的最低 AI 置信度。
 	MinConfidence int `json:"min_confidence"`
 }
 

@@ -156,7 +156,9 @@ type AccountSnapshot struct {
 	AvailableBalance Money
 	UnrealizedPnL    Money
 	MarginUsed       Money
-	ObservedAt       time.Time
+	// MarginUsedKnown 表示交易所适配器提供了可用于强制风控的保证金数据。
+	MarginUsedKnown bool
+	ObservedAt      time.Time
 }
 
 // PositionSnapshot 是交易所观测到的仓位敞口。数量始终非负，方向由 Side 明确表示。

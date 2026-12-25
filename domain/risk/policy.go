@@ -30,6 +30,10 @@ func ClassifyAsset(symbol string, isXYZ bool) AssetClass {
 
 // Limits 是风控策略的完整确定性输入，零值会在 NewPolicy 中归一化为生产默认值。
 type Limits struct {
+	EnforceMarketRiskReward bool
+	EnforceMaxMarginUsage   bool
+	EnforceMinConfidence    bool
+
 	MaxPositions                 int
 	MajorMaxLeverage             int
 	AltcoinMaxLeverage           int

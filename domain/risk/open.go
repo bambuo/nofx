@@ -23,6 +23,7 @@ type ExecutionContext struct {
 	EquityUSD        float64
 	AvailableBalance float64
 	MarginUsed       float64
+	MarginUsedKnown  bool
 	ReferencePrice   float64
 	OpenPositions    int
 }
@@ -57,9 +58,12 @@ func (p Policy) PreflightOpen(open trading.OpenPosition, equity float64, class A
 		{"equity", validEquity},
 		{MaxPositionValue, p.checkNotional},
 		{"min_entry", p.checkEntry},
-		{RiskReward, p.checkEstimatedReward},
-		{Confidence, p.observeConfidence},
 	}
+	// 实盘强制检查使用交易所报价，预检阶段保留对历史策略的兼容。
+	if !p.limits.EnforceMarketRiskReward {
+		rules = append(rules, Rule[sizing]{RiskReward, p.checkEstimatedReward})
+	}
+	rules = append(rules, Rule[sizing]{Confidence, p.observeConfidence})
 	return review(rules.Run(sizing{open, equity, class}))
 }
 
@@ -73,8 +77,9 @@ func (p Policy) ReviewOpenForExecution(open trading.OpenPosition, ctx ExecutionC
 		{MaxPositionValue, p.capNotional},
 		{AvailableMargin, availableMargin(ctx.AvailableBalance)},
 		{MinPositionSize, p.checkMinimum},
-		{MarginUsage, p.observeMargin(ctx.MarginUsed)},
-		{"market_risk_reward", p.observeReward(ctx.ReferencePrice)},
+		{Confidence, p.enforceConfidence},
+		{MarginUsage, p.checkMarginUsage(ctx.MarginUsed, ctx.MarginUsedKnown)},
+		{"market_risk_reward", p.checkMarketReward(ctx.ReferencePrice)},
 	}
 	return review(rules.Run(sizing{open, ctx.EquityUSD, ctx.AssetClass}))
 }

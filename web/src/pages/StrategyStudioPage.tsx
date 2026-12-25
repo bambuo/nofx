@@ -32,7 +32,7 @@ const timeframeOptions = ['5m', '15m', '30m', '1h', '4h', '1d']
 const barCountOptions = [20, 30, 50]
 const mainLimitOptions = [5, 10, 20, 30]
 const rankLimitOptions = [3, 5, 8, 10]
-const confidenceOptions = [60, 65, 70, 75, 80, 85]
+const confidenceOptions = Array.from({ length: 51 }, (_, index) => 50 + index)
 const maxPositionsOptions = [1, 2, 3, 4, 5]
 const leverageOptions = [1, 2, 3, 5, 8, 10]
 const rankCategoryOptions: RankCategory[] = [
@@ -126,6 +126,9 @@ function defaultRisk(risk?: Partial<RiskControlConfig>): RiskControlConfig {
     min_position_size: risk?.min_position_size || 12,
     min_risk_reward_ratio: risk?.min_risk_reward_ratio || 3,
     min_confidence: risk?.min_confidence || 75,
+    enforce_market_risk_reward: risk?.enforce_market_risk_reward ?? false,
+    enforce_max_margin_usage: risk?.enforce_max_margin_usage ?? false,
+    enforce_min_confidence: risk?.enforce_min_confidence ?? false,
   }
 }
 
@@ -954,6 +957,70 @@ export function StrategyStudioPage() {
                     </select>
                   </label>
                 </div>
+                <div className="mt-5 grid gap-4 border-t border-[rgba(26,24,19,0.14)] pt-4 sm:grid-cols-2">
+                  <label className="space-y-2 text-xs text-nofx-text-muted">
+                    <span>{text(language, '最低真实行情盈亏比', 'Rasio imbal hasil/risiko minimum', 'Minimum market reward-to-risk ratio')}</span>
+                    <input
+                      key={risk.min_risk_reward_ratio}
+                      type="number"
+                      min={1}
+                      max={10}
+                      step="any"
+                      defaultValue={risk.min_risk_reward_ratio}
+                      onBlur={(event) => {
+                        const input = event.currentTarget
+                        if (!input.value || !input.validity.valid) {
+                          input.value = String(risk.min_risk_reward_ratio)
+                          return
+                        }
+                        patchRisk({ min_risk_reward_ratio: input.valueAsNumber })
+                      }}
+                      className="w-full rounded-lg border border-[rgba(26,24,19,0.14)] bg-nofx-bg px-3 py-2 text-sm text-nofx-text"
+                    />
+                  </label>
+                  <label className="space-y-2 text-xs text-nofx-text-muted">
+                    <span>{text(language, '最大保证金利用率（%）', 'Penggunaan margin maksimum (%)', 'Maximum margin usage (%)')}</span>
+                    <input
+                      key={risk.max_margin_usage}
+                      type="number"
+                      min={10}
+                      max={100}
+                      step="any"
+                      defaultValue={Number((risk.max_margin_usage * 100).toPrecision(12))}
+                      onBlur={(event) => {
+                        const input = event.currentTarget
+                        if (!input.value || !input.validity.valid) {
+                          input.value = String(Number((risk.max_margin_usage * 100).toPrecision(12)))
+                          return
+                        }
+                        patchRisk({ max_margin_usage: input.valueAsNumber / 100 })
+                      }}
+                      className="w-full rounded-lg border border-[rgba(26,24,19,0.14)] bg-nofx-bg px-3 py-2 text-sm text-nofx-text"
+                    />
+                  </label>
+                </div>
+                <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                  {([
+                    ['enforce_market_risk_reward', text(language, '真实行情盈亏比', 'Rasio imbal hasil/risiko', 'Market reward-to-risk')],
+                    ['enforce_max_margin_usage', text(language, '保证金利用率', 'Penggunaan margin', 'Margin usage')],
+                    ['enforce_min_confidence', text(language, '最低 AI 置信度', 'Keyakinan AI minimum', 'Minimum AI confidence')],
+                  ] as const).map(([field, label]) => (
+                    <label key={field} className="space-y-2 text-xs text-nofx-text-muted">
+                      <span>{label}</span>
+                      <select
+                        value={risk[field] ? 'enforce' : 'observe'}
+                        onChange={(event) => patchRisk({ [field]: event.target.value === 'enforce' })}
+                        className="w-full rounded-lg border border-[rgba(26,24,19,0.14)] bg-nofx-bg px-3 py-2 text-sm text-nofx-text"
+                      >
+                        <option value="observe">{text(language, '观察', 'Pantau', 'Observe')}</option>
+                        <option value="enforce">{text(language, '强制执行', 'Terapkan', 'Enforce')}</option>
+                      </select>
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-3 text-xs text-nofx-text-muted">
+                  {text(language, '强制模式会拦截不符合阈值的开仓。交易所无法提供可信保证金数据时，强制保证金规则会拦截开仓。', 'Mode penegakan memblokir pembukaan posisi yang melanggar batas. Aturan margin juga memblokir saat data margin yang tepercaya tidak tersedia.', 'Enforced rules block entries that breach a threshold. The enforced margin rule also blocks entries when reliable margin data is unavailable.')}
+                </p>
               </section>
 
               <section className="rounded-lg border border-[rgba(26,24,19,0.14)] bg-nofx-bg-lighter p-4">

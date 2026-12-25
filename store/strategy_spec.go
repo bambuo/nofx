@@ -44,6 +44,10 @@ func (c StrategyConfig) Compile() (*strategyDomain.Spec, error) {
 
 func (r RiskControlConfig) RiskInput() strategyDomain.RiskInput {
 	return strategyDomain.RiskInput{
+		EnforceMarketRiskReward: r.EnforceMarketRiskReward,
+		EnforceMaxMarginUsage:   r.EnforceMaxMarginUsage,
+		EnforceMinConfidence:    r.EnforceMinConfidence,
+
 		MaxPositions:      r.MaxPositions,
 		BTCETHMaxLeverage: r.BTCETHMaxLeverage, AltcoinMaxLeverage: r.AltcoinMaxLeverage,
 		BTCETHMaxPositionValueRatio:  r.BTCETHMaxPositionValueRatio,

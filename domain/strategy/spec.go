@@ -56,6 +56,10 @@ type IndicatorsInput struct {
 }
 
 type RiskInput struct {
+	EnforceMarketRiskReward bool
+	EnforceMaxMarginUsage   bool
+	EnforceMinConfidence    bool
+
 	MaxPositions                 int
 	BTCETHMaxLeverage            int
 	AltcoinMaxLeverage           int
@@ -291,6 +295,10 @@ func positiveFinite(v float64) bool {
 // Policy 统一已编译策略、预检和执行回退路径的风控参数映射。
 func (r RiskInput) Policy() risk.Policy {
 	return risk.NewPolicy(risk.Limits{
+		EnforceMarketRiskReward: r.EnforceMarketRiskReward,
+		EnforceMaxMarginUsage:   r.EnforceMaxMarginUsage,
+		EnforceMinConfidence:    r.EnforceMinConfidence,
+
 		MaxPositions:                 r.MaxPositions,
 		MajorMaxLeverage:             r.BTCETHMaxLeverage,
 		AltcoinMaxLeverage:           r.AltcoinMaxLeverage,

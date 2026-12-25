@@ -34,15 +34,28 @@ func rewardAt(open trading.OpenPosition, entry float64) (ratio, risk, reward flo
 	return
 }
 
-// 以下规则仅记录偏差，未将 AI 指导项升级为强制交易限制。
-func (p Policy) observeReward(price float64) func(*sizing) Check {
+func ruleViolation(enforce bool, message string) Check {
+	if enforce {
+		return Check{Verdict: Reject, Message: message}
+	}
+	return warning(message)
+}
+
+func ruleDataMissing(enforce bool, message string) Check {
+	if enforce {
+		return unavailable(message)
+	}
+	return warning(message)
+}
+
+func (p Policy) checkMarketReward(price float64) func(*sizing) Check {
 	return func(s *sizing) Check {
 		if !positive(price) {
-			return warning("缺少参考行情，无法评估盈亏比")
+			return ruleDataMissing(p.limits.EnforceMarketRiskReward, "缺少参考行情，无法评估盈亏比")
 		}
 		ratio, _, _ := rewardAt(s.open, price)
 		if !positive(ratio) || ratio < p.limits.MinRiskRewardRatio {
-			return warning(fmt.Sprintf("参考价 %.8g 下盈亏比 %.2f，最低 %.2f", price, ratio, p.limits.MinRiskRewardRatio))
+			return ruleViolation(p.limits.EnforceMarketRiskReward, fmt.Sprintf("参考价 %.8g 下盈亏比 %.2f，最低 %.2f", price, ratio, p.limits.MinRiskRewardRatio))
 		}
 		return pass()
 	}
@@ -55,17 +68,35 @@ func (p Policy) observeConfidence(s *sizing) Check {
 	return pass()
 }
 
-func (p Policy) observeMargin(used float64) func(*sizing) Check {
+func (p Policy) enforceConfidence(s *sizing) Check {
+	if !p.limits.EnforceMinConfidence {
+		return pass()
+	}
+	check := p.observeConfidence(s)
+	if check.Verdict == Warn {
+		check.Verdict = Reject
+	}
+	return check
+}
+
+func (p Policy) checkMarginUsage(used float64, known bool) func(*sizing) Check {
 	return func(s *sizing) Check {
-		if p.limits.MaxMarginUsage <= 0 {
+		enforce := p.limits.EnforceMaxMarginUsage
+		if !positive(p.limits.MaxMarginUsage) || p.limits.MaxMarginUsage > 1 {
+			if enforce {
+				return unavailable("最大保证金利用率配置无效")
+			}
 			return pass()
 		}
+		if enforce && !known {
+			return unavailable("缺少可信的账户保证金或权益数据，无法执行保证金利用率限制")
+		}
 		if used < 0 || math.IsNaN(used) || math.IsInf(used, 0) {
-			return warning("已用保证金无效，无法评估利用率")
+			return ruleDataMissing(enforce, "已用保证金无效，无法评估利用率")
 		}
 		usage := (used + s.open.NotionalUSD()/float64(s.open.Leverage())) / s.equity
 		if usage > p.limits.MaxMarginUsage {
-			return warning(fmt.Sprintf("预计保证金利用率 %.2f%% 超过 %.2f%%", usage*100, p.limits.MaxMarginUsage*100))
+			return ruleViolation(enforce, fmt.Sprintf("预计保证金利用率 %.2f%% 超过 %.2f%%", usage*100, p.limits.MaxMarginUsage*100))
 		}
 		return pass()
 	}

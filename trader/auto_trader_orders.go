@@ -59,21 +59,36 @@ func (at *AutoTrader) executeOpenWithRecordContext(ctx context.Context, open tra
 		return errors.New(check.Message)
 	}
 
-	marketData, err := market.GetWithExchangeContext(ctx, open.Symbol(), at.exchange)
+	policy := at.riskPolicy()
+	var price float64
+	if policy.Limits().EnforceMarketRiskReward {
+		price, err = at.marketPrice(ctx, open.Symbol())
+	} else {
+		marketData, marketErr := market.GetWithExchangeContext(ctx, open.Symbol(), at.exchange)
+		err = marketErr
+		if marketData != nil {
+			price = marketData.CurrentPrice
+		}
+	}
 	if err != nil {
 		actionRecord.RiskChecks = append(actionRecord.RiskChecks, risk.Check{ID: "market_price", Verdict: risk.Unavailable, Message: "行情不可用"})
 		return fmt.Errorf("failed to get market data for %s: %w", open.Symbol(), err)
-	}
-	price := 0.0
-	if marketData != nil {
-		price = marketData.CurrentPrice
 	}
 	priceCheck := risk.MarketPrice(price)
 	actionRecord.RiskChecks = append(actionRecord.RiskChecks, priceCheck)
 	if priceCheck.Verdict != risk.Pass {
 		return errors.New(priceCheck.Message)
 	}
-	account, err := at.executionVenue().AccountSnapshot(ctx)
+	venue := at.executionVenue()
+	accountSnapshot := venue.AccountSnapshot
+	if policy.Limits().EnforceMaxMarginUsage {
+		if freshVenue, ok := venue.(interface {
+			FreshAccountSnapshot(context.Context) (tradingdomain.AccountSnapshot, error)
+		}); ok {
+			accountSnapshot = freshVenue.FreshAccountSnapshot
+		}
+	}
+	account, err := accountSnapshot(ctx)
 	if err != nil {
 		actionRecord.RiskChecks = append(actionRecord.RiskChecks, risk.Check{ID: "account", Verdict: risk.Unavailable, Message: "账户快照不可用"})
 		return fmt.Errorf("failed to get account balance: %w", err)
@@ -87,12 +102,13 @@ func (at *AutoTrader) executeOpenWithRecordContext(ctx context.Context, open tra
 		equity = availableBalance
 	}
 
-	review, err := at.riskPolicy().ReviewOpenForExecution(open, risk.ExecutionContext{
+	review, err := policy.ReviewOpenForExecution(open, risk.ExecutionContext{
 		AssetClass:       risk.ClassifyAsset(open.Symbol(), market.IsXyzDexAsset(open.Symbol())),
 		EquityUSD:        equity,
 		AvailableBalance: availableBalance,
 		OpenPositions:    len(positions),
 		MarginUsed:       account.MarginUsed.InexactFloat64(),
+		MarginUsedKnown:  account.MarginUsedKnown && account.TotalEquity.Amount().IsPositive(),
 		ReferencePrice:   price,
 	})
 	actionRecord.RiskChecks = append(actionRecord.RiskChecks, review.Trace...)
