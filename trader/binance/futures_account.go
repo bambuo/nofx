@@ -68,6 +68,24 @@ func (t *FuturesTrader) FreshAccountSnapshot(ctx context.Context) (tradingdomain
 	if err != nil {
 		return tradingdomain.AccountSnapshot{}, err
 	}
+	marginKnown := false
+	// 账户级初始保证金字段的逐仓口径有限。单资产账户使用 USDT 资产明细。
+	if !account.MultiAssetsMargin {
+		for _, asset := range account.Assets {
+			if asset == nil || asset.Asset != "USDT" {
+				continue
+			}
+			net, occupied, known := types.ParseMarginAmounts(asset.MarginBalance, asset.PositionInitialMargin, asset.OpenOrderInitialMargin)
+			if known && strings.TrimSpace(asset.AvailableBalance) != "" {
+				assetAvailable, parseErr := binanceDecimal(asset.AvailableBalance)
+				if parseErr == nil {
+					equity, marginUsed, available = net, occupied, assetAvailable
+					marginKnown = true
+				}
+			}
+			break
+		}
+	}
 	snapshot := tradingdomain.AccountSnapshot{
 		Currency:         "USDT",
 		TotalEquity:      tradingdomain.NewMoney(equity, "USDT"),
@@ -75,7 +93,7 @@ func (t *FuturesTrader) FreshAccountSnapshot(ctx context.Context) (tradingdomain
 		AvailableBalance: tradingdomain.NewMoney(available, "USDT"),
 		UnrealizedPnL:    tradingdomain.NewMoney(unrealized, "USDT"),
 		MarginUsed:       tradingdomain.NewMoney(marginUsed, "USDT"),
-		MarginUsedKnown:  strings.TrimSpace(account.TotalInitialMargin) != "" && !marginUsed.IsNegative(),
+		MarginUsedKnown:  marginKnown,
 		ObservedAt:       time.Now().UTC(),
 	}
 	logger.Infof("✓ Binance API 返回：总余额=%s，可用=%s，未实现 PnL=%s",

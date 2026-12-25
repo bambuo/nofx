@@ -52,4 +52,14 @@ func TestEnforcedOpenReviewUsesLiveQuoteAndFreshMargin(t *testing.T) {
 	require.Error(t, at.executeOpenWithRecordContext(t.Context(), open, action))
 	require.Equal(t, risk.RuleID("market_risk_reward"), action.RiskChecks[len(action.RiskChecks)-1].ID)
 	require.Empty(t, venue.request)
+	// A nonnegative amount is still unusable when its denomination differs from equity.
+	venue.fresh.MarginUsed = tradingdomain.ZeroMoney("BTC")
+	venue.price = testPrice(t, "96")
+	action = &store.DecisionAction{}
+	require.Error(t, at.executeOpenWithRecordContext(t.Context(), open, action))
+	last := action.RiskChecks[len(action.RiskChecks)-1]
+	require.Equal(t, risk.MarginUsage, last.ID)
+	require.Equal(t, risk.Unavailable, last.Verdict)
+	require.Empty(t, venue.request)
+
 }

@@ -102,13 +102,16 @@ func (at *AutoTrader) executeOpenWithRecordContext(ctx context.Context, open tra
 		equity = availableBalance
 	}
 
+	equityCurrency := account.TotalEquity.Currency()
+	marginKnown := account.MarginUsedKnown && account.TotalEquity.Amount().IsPositive() &&
+		equityCurrency != tradingdomain.CurrencyUnknown && equityCurrency == account.MarginUsed.Currency()
 	review, err := policy.ReviewOpenForExecution(open, risk.ExecutionContext{
 		AssetClass:       risk.ClassifyAsset(open.Symbol(), market.IsXyzDexAsset(open.Symbol())),
 		EquityUSD:        equity,
 		AvailableBalance: availableBalance,
 		OpenPositions:    len(positions),
 		MarginUsed:       account.MarginUsed.InexactFloat64(),
-		MarginUsedKnown:  account.MarginUsedKnown && account.TotalEquity.Amount().IsPositive(),
+		MarginUsedKnown:  marginKnown,
 		ReferencePrice:   price,
 	})
 	actionRecord.RiskChecks = append(actionRecord.RiskChecks, review.Trace...)

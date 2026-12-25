@@ -322,3 +322,49 @@ func (t *AsterTrader) OrderBook(ctx context.Context, instrument tradingdomain.In
 	}
 	return book, nil
 }
+
+// FreshAccountSnapshot uses the per-settlement-asset values from the authenticated
+// futures account API. The normal balance path may estimate margin from positions.
+func (t *AsterTrader) FreshAccountSnapshot(ctx context.Context) (tradingdomain.AccountSnapshot, error) {
+	body, err := t.requestContext(ctx, "GET", "/fapi/v3/account", nil)
+	if err != nil {
+		return tradingdomain.AccountSnapshot{}, err
+	}
+	return parseMarginAccount(body)
+}
+
+func parseMarginAccount(body []byte) (tradingdomain.AccountSnapshot, error) {
+	var account struct {
+		Assets []struct {
+			Asset      string `json:"asset"`
+			Equity     string `json:"marginBalance"`
+			PositionIM string `json:"positionInitialMargin"`
+			OrderIM    string `json:"openOrderInitialMargin"`
+			Available  string `json:"availableBalance"`
+			Wallet     string `json:"walletBalance"`
+			Unrealized string `json:"unrealizedProfit"`
+		} `json:"assets"`
+	}
+	if err := json.Unmarshal(body, &account); err != nil {
+		return tradingdomain.AccountSnapshot{}, err
+	}
+	for _, asset := range account.Assets {
+		if asset.Asset != "USDT" {
+			continue
+		}
+		equity, used, known := types.ParseMarginAmounts(asset.Equity, asset.PositionIM, asset.OrderIM)
+		available, err := decimal.NewFromString(strings.TrimSpace(asset.Available))
+		if !known || err != nil {
+			break
+		}
+		wallet, _ := asterDecimal(asset.Wallet)
+		pnl, _ := asterDecimal(asset.Unrealized)
+		return tradingdomain.AccountSnapshot{
+			Currency: "USDT", TotalEquity: tradingdomain.NewMoney(equity, "USDT"),
+			MarginUsed: tradingdomain.NewMoney(used, "USDT"), MarginUsedKnown: true,
+			AvailableBalance: tradingdomain.NewMoney(available, "USDT"), WalletBalance: tradingdomain.NewMoney(wallet, "USDT"),
+			UnrealizedPnL: tradingdomain.NewMoney(pnl, "USDT"), ObservedAt: time.Now().UTC(),
+		}, nil
+	}
+	return tradingdomain.AccountSnapshot{}, fmt.Errorf("Aster 未返回完整的 USDT 合约权益或初始保证金")
+}

@@ -51,9 +51,26 @@ AI 提议的预检结果保存在决策记录的 `decision_json` 内，每条决
 
 - AI 策略的 `risk_control` 支持三个独立开关。`enforce_market_risk_reward`、`enforce_max_margin_usage` 和 `enforce_min_confidence` 缺省或为 `false` 时只记录观察结果。设为 `true` 后，不符合对应阈值的开仓会被拒绝。
 - 真实盈亏比强制模式跳过历史 20% 隐含入场点检查，在下单前使用交易所报价核对止盈、止损和 `min_risk_reward_ratio`。观察模式保留原有预检和行情快照。参考价与最终成交价可能不同。
-- 保证金规则用已用保证金加上最终名义价值除以杠杆，再除以账户权益，与 `max_margin_usage` 比较。强制模式需要可信的保证金及权益数据。Binance 使用实时账户快照，其他尚未标记数据可信的适配器会拒绝强制保证金模式下的开仓。可用余额仍按原有规则缩量。
+- 保证金规则用已用保证金加上最终名义价值除以杠杆，再除以账户权益，与 `max_margin_usage` 比较。强制模式需要可信的保证金及权益数据。强制模式逐笔读取账户，字段缺失、权益非正、币种不一致或账户模式无法核实时拒绝开仓。可用余额仍按原有规则缩量。
 - 最低置信度在预检阶段记录偏差，强制模式在开仓执行阶段按 `min_confidence` 拦截，平仓继续使用原有流程。运行中的交易员在重新加载策略后使用新配置。
 - 节流沿用最近 100 条订单的查询范围。历史查询失败会记录警告，继续执行其余检查。账户、持仓和行情读取失败仍阻止开仓。
+
+#### 最大保证金利用率的适配器口径
+
+| 交易所 | 可强制执行的账户及数据来源 |
+| --- | --- |
+| Binance | USDⓈ-M 单资产账户的 USDT 资产权益、持仓初始保证金和挂单初始保证金。账户汇总字段用于旧数据展示，缺少 USDT 明细时不能用于强制执行。[账户接口](https://developers.binance.com/docs/derivatives/usds-margined-futures/account/rest-api/Account-Information-V2) |
+| Aster | 使用非 Join Margin 合约账户接口的 USDT 资产明细，包含权益、持仓与挂单初始保证金。旧余额接口的仓位估算仍用于观察。[合约账户接口](https://asterdex.github.io/aster-api-website/futures-v3/account%26trades/) |
+| Bitget | Classic USDT-FUTURES 单资产账户的权益、全仓占用与逐仓占用。采用账户接口报告的占用范围。[合约账户列表](https://www.bitget.com/docs/catalog/classic-contract-account/classic-contract-account) |
+| Bybit | UTA 普通全仓模式的 USD 总权益与总初始保证金。逐仓、组合保证金和未知模式拒绝强制校验。[账户模式](https://bybit-exchange.github.io/docs/v5/account/account-info) · [钱包余额](https://bybit-exchange.github.io/docs/v5/account/wallet-balance) |
+| Gate | USDT 经典合约账户。权益使用余额加未实现盈亏，占用使用仓位和挂单保证金。新版经典模式分别读取全仓和逐仓的仓位占用。统一账户、组合保证金及缺字段的响应无法用于强制执行。[合约账户接口](https://www.gate.com/docs/developers/apiv4/en/futures/#list-futures-accounts) |
+| KuCoin | USDT Futures 账户权益，加总持仓与挂单保证金作为已用保证金。币种和字段必须明确。[合约账户接口](https://www.kucoin.com/docs-new/docs-new/rest/account-info/account-funding/get-account-futures) |
+| OKX | 多币种保证金账户的 USD 总权益和全仓初始保证金。账户存在逐仓权益、币种级挂单冻结无法归属或缺少相关字段时拒绝开仓。[账户余额接口](https://tr.okx.com/docs-v5/en/#trading-account-rest-api-get-balance) |
+| Hyperliquid | 现有适配器组合主 DEX、XYZ 和现货响应。统一账户的抵押品按资产共享，现有估算无法核实同一范围的总占用与权益。[账户抽象模式](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/account-abstraction-modes) |
+| Lighter | 现有适配器从抵押品减可用余额估算占用，权益还有抵押品回退。当前账户响应不足以核实覆盖全部仓位和挂单的初始保证金。[账户模型](https://github.com/elliottech/lighter-python/blob/main/docs/DetailedAccount.md) |
+| Indodax | 接入的是现货账户。IDR 可用和冻结余额代表现金与订单冻结，无法用于合约保证金规则。[账户接口](https://indodax.com/downloads/INDODAXCOM-API-DOCUMENTATION.pdf#page=6) |
+
+策略缺省或显式关闭 `enforce_max_margin_usage` 时按观察模式运行。交易所返回的权益和已用保证金按同一币种比较。新增占用继续按项目现有的稳定币美元名义金额口径估算，实际占用以交易所结果为准。
 
 ### 执行层变化
 

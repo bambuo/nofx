@@ -9,6 +9,7 @@ import (
 
 	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
+	"nofx/trader/types"
 
 	"github.com/antihax/optional"
 	"github.com/gateio/gateapi-go/v6"
@@ -65,6 +66,10 @@ func (t *GateTrader) AccountSnapshot(ctx context.Context) (tradingdomain.Account
 		return cached, nil
 	}
 	t.balanceCacheMutex.RUnlock()
+	return t.FreshAccountSnapshot(ctx)
+}
+
+func (t *GateTrader) FreshAccountSnapshot(ctx context.Context) (tradingdomain.AccountSnapshot, error) {
 	accounts, _, err := t.client.FuturesApi.ListFuturesAccounts(t.authContext(ctx), "usdt")
 	if err != nil {
 		return tradingdomain.AccountSnapshot{}, fmt.Errorf("failed to get balance: %w", err)
@@ -75,10 +80,12 @@ func (t *GateTrader) AccountSnapshot(ctx context.Context) (tradingdomain.Account
 	if !okTotal || !okAvailable || !okPnL {
 		return tradingdomain.AccountSnapshot{}, fmt.Errorf("failed to parse Gate account balance")
 	}
+	marginUsed, marginKnown := futuresAccountMargin(accounts, total.Add(unrealized))
 	snapshot := tradingdomain.AccountSnapshot{
-		Currency: "USDT", TotalEquity: tradingdomain.NewMoney(total.Add(unrealized), "USDT"),
+		MarginUsedKnown: marginKnown,
+		Currency:        "USDT", TotalEquity: tradingdomain.NewMoney(total.Add(unrealized), "USDT"),
 		WalletBalance: tradingdomain.NewMoney(total, "USDT"), AvailableBalance: tradingdomain.NewMoney(available, "USDT"),
-		UnrealizedPnL: tradingdomain.NewMoney(unrealized, "USDT"), MarginUsed: tradingdomain.ZeroMoney("USDT"), ObservedAt: time.Now().UTC(),
+		UnrealizedPnL: tradingdomain.NewMoney(unrealized, "USDT"), MarginUsed: tradingdomain.NewMoney(marginUsed, "USDT"), ObservedAt: time.Now().UTC(),
 	}
 	t.balanceCacheMutex.Lock()
 	t.cachedAccount = &snapshot
@@ -136,6 +143,20 @@ func (t *GateTrader) Positions(ctx context.Context) ([]tradingdomain.PositionSna
 	t.positionsCacheTime = time.Now()
 	t.positionsCacheMutex.Unlock()
 	return result, nil
+}
+
+func futuresAccountMargin(account gateapi.FuturesAccount, equity decimal.Decimal) (decimal.Decimal, bool) {
+	if account.EnableCredit || account.MarginMode != 0 || account.PositionInitialMargin != "" ||
+		!strings.EqualFold(account.Currency, "USDT") || strings.TrimSpace(account.Total) == "" ||
+		strings.TrimSpace(account.UnrealisedPnl) == "" || strings.TrimSpace(account.Available) == "" {
+		return decimal.Zero, false
+	}
+	positions := []string{account.PositionMargin}
+	if account.EnableEvolvedClassic || account.CrossInitialMargin != "" || account.IsolatedPositionMargin != "" {
+		positions = []string{account.CrossInitialMargin, account.IsolatedPositionMargin}
+	}
+	_, used, known := types.ParseMarginAmounts(equity.String(), append(positions, account.OrderMargin)...)
+	return used, known
 }
 
 func decimalFromString(value string) (decimal.Decimal, bool) {

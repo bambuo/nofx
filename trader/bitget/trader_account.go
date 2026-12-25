@@ -11,6 +11,7 @@ import (
 
 	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
+	"nofx/trader/types"
 
 	"github.com/shopspring/decimal"
 )
@@ -37,6 +38,10 @@ func (t *BitgetTrader) AccountSnapshot(ctx context.Context) (tradingdomain.Accou
 	}
 	t.balanceCacheMutex.RUnlock()
 
+	return t.FreshAccountSnapshot(ctx)
+}
+
+func (t *BitgetTrader) FreshAccountSnapshot(ctx context.Context) (tradingdomain.AccountSnapshot, error) {
 	params := url.Values{"productType": {"USDT-FUTURES"}}
 	data, err := t.doRequestContext(ctx, "GET", bitgetAccountPath, params)
 	if err != nil {
@@ -44,11 +49,14 @@ func (t *BitgetTrader) AccountSnapshot(ctx context.Context) (tradingdomain.Accou
 	}
 
 	var accounts []struct {
-		MarginCoin    string `json:"marginCoin"`
-		Available     string `json:"available"`
-		AccountEquity string `json:"accountEquity"`
-		UsdtEquity    string `json:"usdtEquity"`
-		UnrealizedPL  string `json:"unrealizedPL"`
+		MarginCoin     string `json:"marginCoin"`
+		AssetMode      string `json:"assetMode"`
+		CrossedMargin  string `json:"crossedMargin"`
+		IsolatedMargin string `json:"isolatedMargin"`
+		Available      string `json:"available"`
+		AccountEquity  string `json:"accountEquity"`
+		UsdtEquity     string `json:"usdtEquity"`
+		UnrealizedPL   string `json:"unrealizedPL"`
 	}
 	if err := json.Unmarshal(data, &accounts); err != nil {
 		return tradingdomain.AccountSnapshot{}, fmt.Errorf("failed to parse balance data: %w, raw: %s", err, string(data))
@@ -56,6 +64,7 @@ func (t *BitgetTrader) AccountSnapshot(ctx context.Context) (tradingdomain.Accou
 
 	totalEquity, availableBalance, unrealizedPnL := decimal.Zero, decimal.Zero, decimal.Zero
 	found := false
+	marginUsed, marginKnown := decimal.Zero, false
 	for _, acc := range accounts {
 		if acc.MarginCoin != "USDT" {
 			continue
@@ -68,6 +77,9 @@ func (t *BitgetTrader) AccountSnapshot(ctx context.Context) (tradingdomain.Accou
 		}
 		if unrealizedPnL, err = bitgetDecimal(acc.UnrealizedPL); err != nil {
 			return tradingdomain.AccountSnapshot{}, fmt.Errorf("unrealizedPL: %w", err)
+		}
+		if acc.AssetMode == "single" && acc.Available != "" {
+			_, marginUsed, marginKnown = types.ParseMarginAmounts(acc.AccountEquity, acc.CrossedMargin, acc.IsolatedMargin)
 		}
 		found = true
 		break
@@ -82,7 +94,8 @@ func (t *BitgetTrader) AccountSnapshot(ctx context.Context) (tradingdomain.Accou
 		WalletBalance:    tradingdomain.NewMoney(totalEquity.Sub(unrealizedPnL), "USDT"),
 		AvailableBalance: tradingdomain.NewMoney(availableBalance, "USDT"),
 		UnrealizedPnL:    tradingdomain.NewMoney(unrealizedPnL, "USDT"),
-		MarginUsed:       tradingdomain.ZeroMoney("USDT"),
+		MarginUsed:       tradingdomain.NewMoney(marginUsed, "USDT"),
+		MarginUsedKnown:  marginKnown,
 		ObservedAt:       time.Now().UTC(),
 	}
 	logger.Infof("✓ [Bitget] 余额：equity=%.2f，available=%.2f", totalEquity.InexactFloat64(), availableBalance.InexactFloat64())

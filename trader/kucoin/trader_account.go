@@ -9,6 +9,7 @@ import (
 
 	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
+	"nofx/trader/types"
 
 	"github.com/shopspring/decimal"
 )
@@ -39,6 +40,10 @@ func (t *KuCoinTrader) AccountSnapshot(ctx context.Context) (tradingdomain.Accou
 	}
 	t.balanceCacheMutex.RUnlock()
 
+	return t.FreshAccountSnapshot(ctx)
+}
+
+func (t *KuCoinTrader) FreshAccountSnapshot(ctx context.Context) (tradingdomain.AccountSnapshot, error) {
 	data, err := t.doRequestContext(ctx, "GET", kucoinAccountPath+"?currency=USDT", nil)
 	if err != nil {
 		return tradingdomain.AccountSnapshot{}, fmt.Errorf("failed to get account balance: %w", err)
@@ -80,7 +85,13 @@ func (t *KuCoinTrader) AccountSnapshot(ctx context.Context) (tradingdomain.Accou
 	if currency == tradingdomain.CurrencyUnknown {
 		currency = "USDT"
 	}
+	_, occupied, marginKnown := types.ParseMarginAmounts(account.AccountEquity.String(), account.PositionMargin.String(), account.OrderMargin.String())
+	marginKnown = marginKnown && account.Currency == "USDT" && account.AvailableBalance != ""
+	if marginKnown {
+		positionMargin = occupied
+	}
 	snapshot := tradingdomain.AccountSnapshot{
+		MarginUsedKnown:  marginKnown,
 		Currency:         currency,
 		TotalEquity:      tradingdomain.NewMoney(equity, currency),
 		WalletBalance:    tradingdomain.NewMoney(wallet, currency),

@@ -10,6 +10,7 @@ import (
 
 	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
+	"nofx/trader/types"
 
 	"github.com/shopspring/decimal"
 )
@@ -37,22 +38,44 @@ func (t *OKXTrader) AccountSnapshot(ctx context.Context) (tradingdomain.AccountS
 	}
 	t.balanceCacheMutex.RUnlock()
 
+	return t.readAccountSnapshot(ctx, false)
+}
+
+func (t *OKXTrader) FreshAccountSnapshot(ctx context.Context) (tradingdomain.AccountSnapshot, error) {
+	data, err := t.doRequestContext(ctx, "GET", okxAccountConfigPath, nil)
+	if err != nil {
+		return tradingdomain.AccountSnapshot{}, err
+	}
+	var config []struct {
+		Level string `json:"acctLv"`
+	}
+	if err := json.Unmarshal(data, &config); err != nil {
+		return tradingdomain.AccountSnapshot{}, err
+	}
+	if len(config) != 1 || config[0].Level != "3" {
+		return tradingdomain.AccountSnapshot{}, fmt.Errorf("OKX 保证金利用率强制模式需要多币种保证金账户")
+	}
+	return t.readAccountSnapshot(ctx, true)
+}
+
+func (t *OKXTrader) readAccountSnapshot(ctx context.Context, verifiedAccount bool) (tradingdomain.AccountSnapshot, error) {
 	logger.Infof("🔄 正在调用 OKX API 获取账户余额...")
 	data, err := t.doRequestContext(ctx, "GET", okxAccountPath, nil)
 	if err != nil {
 		return tradingdomain.AccountSnapshot{}, fmt.Errorf("failed to get account balance: %w", err)
 	}
 	var balances []struct {
-		TotalEq string `json:"totalEq"`
-		AdjEq   string `json:"adjEq"`
-		IsoEq   string `json:"isoEq"`
-		OrdFroz string `json:"ordFroz"`
+		TotalEq       string `json:"totalEq"`
+		InitialMargin string `json:"imr"`
+		IsoEq         string `json:"isoEq"`
+
 		Details []struct {
-			Ccy      string `json:"ccy"`
-			Eq       string `json:"eq"`
-			CashBal  string `json:"cashBal"`
-			AvailBal string `json:"availBal"`
-			UPL      string `json:"upl"`
+			Ccy         string `json:"ccy"`
+			Eq          string `json:"eq"`
+			CashBal     string `json:"cashBal"`
+			AvailBal    string `json:"availBal"`
+			OrderFrozen string `json:"ordFrozen"`
+			UPL         string `json:"upl"`
 		} `json:"details"`
 	}
 	if err := json.Unmarshal(data, &balances); err != nil {
@@ -79,13 +102,27 @@ func (t *OKXTrader) AccountSnapshot(ctx context.Context) (tradingdomain.AccountS
 	if err != nil {
 		return tradingdomain.AccountSnapshot{}, fmt.Errorf("totalEq: %w", err)
 	}
+	_, marginUsed, validMargin := types.ParseMarginAmounts(balance.TotalEq, balance.InitialMargin)
+	isolated, isolatedErr := decimal.NewFromString(strings.TrimSpace(balance.IsoEq))
+	// USD imr includes cross exposure only. Currency-level order holds may include
+	// isolated orders, so require an explicit zero hold before trusting that total.
+	marginKnown := verifiedAccount && validMargin && isolatedErr == nil && isolated.IsZero() && len(balance.Details) > 0
+	usdtAvailableKnown := false
+	for _, detail := range balance.Details {
+		frozen, err := decimal.NewFromString(strings.TrimSpace(detail.OrderFrozen))
+		marginKnown = marginKnown && err == nil && frozen.IsZero()
+		if detail.Ccy == "USDT" {
+			usdtAvailableKnown = strings.TrimSpace(detail.AvailBal) != ""
+		}
+	}
 	snapshot := tradingdomain.AccountSnapshot{
-		Currency:         "USDT",
-		TotalEquity:      tradingdomain.NewMoney(totalEq, "USDT"),
-		WalletBalance:    tradingdomain.NewMoney(totalEq.Sub(usdtUPL), "USDT"),
+		MarginUsedKnown:  marginKnown && usdtAvailableKnown,
+		Currency:         "USD",
+		TotalEquity:      tradingdomain.NewMoney(totalEq, "USD"),
+		WalletBalance:    tradingdomain.NewMoney(totalEq.Sub(usdtUPL), "USD"),
 		AvailableBalance: tradingdomain.NewMoney(usdtAvail, "USDT"),
 		UnrealizedPnL:    tradingdomain.NewMoney(usdtUPL, "USDT"),
-		MarginUsed:       tradingdomain.ZeroMoney("USDT"),
+		MarginUsed:       tradingdomain.NewMoney(marginUsed, "USD"),
 		ObservedAt:       time.Now().UTC(),
 	}
 	logger.Infof("✓ OKX 余额：总净值=%.2f，可用=%.2f，未实现 PnL=%.2f",

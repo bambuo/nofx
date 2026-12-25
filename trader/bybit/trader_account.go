@@ -13,6 +13,7 @@ import (
 	"time"
 
 	tradingdomain "nofx/domain/trading"
+	"nofx/trader/types"
 
 	"github.com/shopspring/decimal"
 )
@@ -50,6 +51,31 @@ func (t *BybitTrader) AccountSnapshot(ctx context.Context) (tradingdomain.Accoun
 	}
 	t.balanceCacheMutex.RUnlock()
 
+	return t.readAccountSnapshot(ctx, false)
+}
+
+// FreshAccountSnapshot verifies the account margin mode before trusting account-wide USD totals.
+func (t *BybitTrader) FreshAccountSnapshot(ctx context.Context) (tradingdomain.AccountSnapshot, error) {
+	result, err := t.client.NewUtaBybitServiceWithParams(nil).GetAccountInfo(ctx)
+	if err != nil {
+		return tradingdomain.AccountSnapshot{}, fmt.Errorf("获取 Bybit 保证金模式失败：%w", err)
+	}
+	if result.RetCode != 0 {
+		return tradingdomain.AccountSnapshot{}, fmt.Errorf("获取 Bybit 保证金模式失败：%s", result.RetMsg)
+	}
+	var info struct {
+		MarginMode string `json:"marginMode"`
+	}
+	if err := decodeBybitResult(result.Result, &info); err != nil {
+		return tradingdomain.AccountSnapshot{}, err
+	}
+	if info.MarginMode != "REGULAR_MARGIN" {
+		return tradingdomain.AccountSnapshot{}, fmt.Errorf("Bybit 保证金利用率强制模式需要统一账户全仓模式")
+	}
+	return t.readAccountSnapshot(ctx, true)
+}
+
+func (t *BybitTrader) readAccountSnapshot(ctx context.Context, verifiedCross bool) (tradingdomain.AccountSnapshot, error) {
 	params := bybitParams(bybitAccountParams{AccountType: "UNIFIED"})
 	result, err := t.client.NewUtaBybitServiceWithParams(params).GetAccountWallet(ctx)
 	if err != nil {
@@ -60,6 +86,8 @@ func (t *BybitTrader) AccountSnapshot(ctx context.Context) (tradingdomain.Accoun
 	}
 	var data struct {
 		List []struct {
+			AccountType           string `json:"accountType"`
+			TotalInitialMargin    string `json:"totalInitialMargin"`
 			TotalEquity           string `json:"totalEquity"`
 			TotalAvailableBalance string `json:"totalAvailableBalance"`
 			TotalWalletBalance    string `json:"totalWalletBalance"`
@@ -70,8 +98,13 @@ func (t *BybitTrader) AccountSnapshot(ctx context.Context) (tradingdomain.Accoun
 		return tradingdomain.AccountSnapshot{}, err
 	}
 	totalEquity, availableBalance, walletBalance, perpUPL := decimal.Zero, decimal.Zero, decimal.Zero, decimal.Zero
-	if len(data.List) > 0 {
+	marginUsed, marginKnown := decimal.Zero, false
+	if len(data.List) == 1 {
 		account := data.List[0]
+		if account.AccountType == "UNIFIED" {
+			_, marginUsed, marginKnown = types.ParseMarginAmounts(account.TotalEquity, account.TotalInitialMargin)
+			marginKnown = marginKnown && verifiedCross && strings.TrimSpace(account.TotalAvailableBalance) != ""
+		}
 		if totalEquity, err = bybitDecimal(account.TotalEquity); err != nil {
 			return tradingdomain.AccountSnapshot{}, err
 		}
@@ -89,12 +122,13 @@ func (t *BybitTrader) AccountSnapshot(ctx context.Context) (tradingdomain.Accoun
 		walletBalance = totalEquity
 	}
 	snapshot := tradingdomain.AccountSnapshot{
-		Currency:         "USDT",
-		TotalEquity:      tradingdomain.NewMoney(totalEquity, "USDT"),
-		WalletBalance:    tradingdomain.NewMoney(walletBalance, "USDT"),
-		AvailableBalance: tradingdomain.NewMoney(availableBalance, "USDT"),
-		UnrealizedPnL:    tradingdomain.NewMoney(perpUPL, "USDT"),
-		MarginUsed:       tradingdomain.ZeroMoney("USDT"),
+		Currency:         "USD",
+		TotalEquity:      tradingdomain.NewMoney(totalEquity, "USD"),
+		WalletBalance:    tradingdomain.NewMoney(walletBalance, "USD"),
+		AvailableBalance: tradingdomain.NewMoney(availableBalance, "USD"),
+		UnrealizedPnL:    tradingdomain.NewMoney(perpUPL, "USD"),
+		MarginUsed:       tradingdomain.NewMoney(marginUsed, "USD"),
+		MarginUsedKnown:  marginKnown,
 		ObservedAt:       time.Now().UTC(),
 	}
 	t.balanceCacheMutex.Lock()
