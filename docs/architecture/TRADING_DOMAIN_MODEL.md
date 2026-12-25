@@ -66,9 +66,9 @@ AI 提议的预检结果保存在决策记录的 `decision_json` 内，每条决
 | Gate | USDT 经典合约账户。权益使用余额加未实现盈亏，占用使用仓位和挂单保证金。新版经典模式分别读取全仓和逐仓的仓位占用。统一账户、组合保证金及缺字段的响应无法用于强制执行。[合约账户接口](https://www.gate.com/docs/developers/apiv4/en/futures/#list-futures-accounts) |
 | KuCoin | USDT Futures 账户权益，加总持仓与挂单保证金作为已用保证金。币种和字段必须明确。[合约账户接口](https://www.kucoin.com/docs-new/docs-new/rest/account-info/account-funding/get-account-futures) |
 | OKX | 多币种保证金账户的 USD 总权益和全仓初始保证金。账户存在逐仓权益、币种级挂单冻结无法归属或缺少相关字段时拒绝开仓。[账户余额接口](https://tr.okx.com/docs-v5/en/#trading-account-rest-api-get-balance) |
-| Hyperliquid | 现有适配器组合主 DEX、XYZ 和现货响应。统一账户的抵押品按资产共享，现有估算无法核实同一范围的总占用与权益。[账户抽象模式](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/account-abstraction-modes) |
-| Lighter | 现有适配器从抵押品减可用余额估算占用，权益还有抵押品回退。当前账户响应不足以核实覆盖全部仓位和挂单的初始保证金。[账户模型](https://github.com/elliottech/lighter-python/blob/main/docs/DetailedAccount.md) |
-| Indodax | 接入的是现货账户。IDR 可用和冻结余额代表现金与订单冻结，无法用于合约保证金规则。[账户接口](https://indodax.com/downloads/INDODAXCOM-API-DOCUMENTATION.pdf#page=6) |
+| Hyperliquid | 账户 API 明确返回 `disabled` 的标准账户，按计划交易的主 DEX 或 XYZ 查询清算账户。使用该 DEX 的 `marginSummary.accountValue`、`marginSummary.totalMarginUsed` 与 `withdrawable`。XYZ 须核实使用 USDC 抵押品。存在无法核算占用的新增敞口挂单、缺字段、统一账户或其他抽象模式时拒绝开仓。[账户抽象模式](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/account-abstraction-modes) · [清算及挂单接口](https://hyperliquid.gitbook.io/Hyperliquid-docs/for-developers/api/info-endpoint) |
+| Lighter | 经典账户的全仓开仓。按实际下单的账户索引读取 `cross_asset_value` 和 `cross_initial_margin_requirement`。发现逐仓敞口、逐仓资金仍占用、无法核对的挂单或字段缺失时拒绝开仓。已有全仓挂单必须逐笔确认为只减仓，且数量与账户统计一致。[账户接口 OpenAPI](https://raw.githubusercontent.com/elliottech/lighter-python/main/openapi.json) |
+| Indodax | 现货账户的 IDR 余额和冻结余额只能描述现金及挂单资金。现货账户无合约保证金口径，保持观察，开启强制模式时无法校验开仓。[现货能力说明](https://help.indodax.com/hc/en-us/articles/34182765597209-Does-Indodax-have-a-maintenance-fee-margin-call-leverage-etc) |
 
 策略缺省或显式关闭 `enforce_max_margin_usage` 时按观察模式运行。交易所返回的权益和已用保证金按同一币种比较。新增占用继续按项目现有的稳定币美元名义金额口径估算，实际占用以交易所结果为准。
 

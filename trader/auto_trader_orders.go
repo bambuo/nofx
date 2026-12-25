@@ -79,13 +79,30 @@ func (at *AutoTrader) executeOpenWithRecordContext(ctx context.Context, open tra
 	if priceCheck.Verdict != risk.Pass {
 		return errors.New(priceCheck.Message)
 	}
+	instrument, err := at.instrument(open.Symbol())
+	if err != nil {
+		return err
+	}
+	marginMode := tradingdomain.MarginIsolated
+	if at.config.IsCrossMargin {
+		marginMode = tradingdomain.MarginCross
+	}
 	venue := at.executionVenue()
 	accountSnapshot := venue.AccountSnapshot
+	enforceScopedMargin := false
 	if policy.Limits().EnforceMaxMarginUsage {
-		if freshVenue, ok := venue.(interface {
+		switch fresh := venue.(type) {
+		case interface {
+			FreshAccountSnapshotForOpen(context.Context, tradingdomain.InstrumentID, tradingdomain.MarginMode) (tradingdomain.AccountSnapshot, error)
+		}:
+			enforceScopedMargin = true
+			accountSnapshot = func(ctx context.Context) (tradingdomain.AccountSnapshot, error) {
+				return fresh.FreshAccountSnapshotForOpen(ctx, instrument, marginMode)
+			}
+		case interface {
 			FreshAccountSnapshot(context.Context) (tradingdomain.AccountSnapshot, error)
-		}); ok {
-			accountSnapshot = freshVenue.FreshAccountSnapshot
+		}:
+			accountSnapshot = fresh.FreshAccountSnapshot
 		}
 	}
 	account, err := accountSnapshot(ctx)
@@ -131,15 +148,10 @@ func (at *AutoTrader) executeOpenWithRecordContext(ctx context.Context, open tra
 	actionRecord.Quantity = adjusted.NotionalUSD() / price
 	actionRecord.Price = price
 
-	instrument, err := tradingdomain.NewInstrumentID(at.executionVenueName(), adjusted.Symbol())
-	if err != nil {
-		return err
-	}
-	marginMode := tradingdomain.MarginIsolated
-	if at.config.IsCrossMargin {
-		marginMode = tradingdomain.MarginCross
-	}
-	if err := at.executionVenue().SetMarginMode(ctx, instrument, marginMode); err != nil {
+	if err := venue.SetMarginMode(ctx, instrument, marginMode); err != nil {
+		if enforceScopedMargin {
+			return fmt.Errorf("无法设置风控复核所用的保证金模式：%w", err)
+		}
 		logger.Infof("  ⚠️ 设置保证金模式失败：%v", err)
 	}
 	return at.submitOpenPositionContext(ctx, adjusted, actionRecord)

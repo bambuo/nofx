@@ -63,3 +63,39 @@ func TestEnforcedOpenReviewUsesLiveQuoteAndFreshMargin(t *testing.T) {
 	require.Empty(t, venue.request)
 
 }
+
+type scopedMarginReviewVenue struct {
+	*marginReviewVenue
+	instrument tradingdomain.InstrumentID
+	mode       tradingdomain.MarginMode
+}
+
+func (v *scopedMarginReviewVenue) FreshAccountSnapshotForOpen(_ context.Context, instrument tradingdomain.InstrumentID, mode tradingdomain.MarginMode) (tradingdomain.AccountSnapshot, error) {
+	v.instrument, v.mode = instrument, mode
+	return v.fresh, nil
+}
+
+func TestEnforcedMarginUsesOrderClearingScope(t *testing.T) {
+	money := func(value int64) tradingdomain.Money {
+		return tradingdomain.NewMoney(decimal.NewFromInt(value), "USDC")
+	}
+	base := &marginReviewVenue{executionStub: &executionStub{price: testPrice(t, "96")}, fresh: tradingdomain.AccountSnapshot{
+		TotalEquity: money(100), AvailableBalance: money(100), MarginUsed: money(85), MarginUsedKnown: true,
+	}}
+	venue := &scopedMarginReviewVenue{marginReviewVenue: base}
+	strategy := store.GetDefaultStrategyConfig("zh")
+	strategy.RiskControl.EnforceMaxMarginUsage = true
+	strategy.RiskControl.EnforceMarketRiskReward = true
+	at := &AutoTrader{execution: venue, exchange: "hyperliquid", config: AutoTraderConfig{StrategyConfig: &strategy, IsCrossMargin: true}}
+	open, err := tradingdomain.NewOpenPosition(tradingdomain.OpenPositionInput{
+		Symbol: "xyz:TSLA", Side: tradingdomain.PositionLong, Leverage: 5, NotionalUSD: 50, StopLoss: 90, TakeProfit: 120,
+	})
+	require.NoError(t, err)
+	action := &store.DecisionAction{}
+	require.Error(t, at.executeOpenWithRecordContext(t.Context(), open, action))
+	require.Equal(t, tradingdomain.InstrumentID{Venue: "hyperliquid", Symbol: "xyz:TSLA"}, venue.instrument)
+	require.Equal(t, tradingdomain.MarginCross, venue.mode)
+	require.Zero(t, venue.freshReads)
+	require.Equal(t, risk.MarginUsage, action.RiskChecks[len(action.RiskChecks)-1].ID)
+	require.Empty(t, venue.request)
+}
