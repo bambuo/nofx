@@ -8,8 +8,6 @@ import (
 	tradingdomain "nofx/domain/trading"
 )
 
-var _ tradingdomain.ExecutionVenue = (*HyperliquidTrader)(nil)
-
 // FormatQuantity 按币种数量精度向下格式化数量。
 func (t *HyperliquidTrader) FormatQuantity(_ context.Context, instrument tradingdomain.InstrumentID, quantity tradingdomain.Quantity) (tradingdomain.FormattedQuantity, error) {
 	coin := convertSymbolToHyperliquid(instrument.Symbol)

@@ -700,6 +700,8 @@ func (tm *TraderManager) addTraderFromStore(traderCfg *store.Trader, aiModelCfg 
 	case "indodax":
 		traderConfig.IndodaxAPIKey = string(exchangeCfg.APIKey)
 		traderConfig.IndodaxSecretKey = string(exchangeCfg.SecretKey)
+		traderConfig.IndodaxTAPI2APIKey = string(exchangeCfg.IndodaxTAPI2APIKey)
+		traderConfig.IndodaxTAPI2SecretKey = string(exchangeCfg.IndodaxTAPI2SecretKey)
 	}
 
 	// 根据 AI 模型设置 API 密钥（将 EncryptedString 转为 string）

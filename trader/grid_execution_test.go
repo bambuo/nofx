@@ -180,6 +180,23 @@ func (s *executionStub) OrderByClientIndex(_ context.Context, instrument trading
 	return report, nil
 }
 
+func (s *executionStub) OrderCapabilities(context.Context, tradingdomain.InstrumentID) (tradingdomain.OrderCapabilities, error) {
+	return tradingdomain.OrderCapabilities{
+		OrderTypes: []tradingdomain.OrderType{tradingdomain.OrderTypeMarket, tradingdomain.OrderTypeLimit},
+		Effects:    []tradingdomain.OrderEffect{tradingdomain.EffectOpen, tradingdomain.EffectClose},
+	}, nil
+}
+
+func (s *executionStub) ResolveOrder(ctx context.Context, instrument tradingdomain.InstrumentID, ref tradingdomain.OrderReference) (tradingdomain.OrderReport, error) {
+	if err := ref.Validate(); err != nil {
+		return tradingdomain.OrderReport{}, err
+	}
+	if ref.ClientOrderIndex > 0 {
+		return s.OrderByClientIndex(ctx, instrument, ref.ClientOrderIndex)
+	}
+	return s.Order(ctx, instrument, ref.VenueOrderID)
+}
+
 func (s *executionStub) OpenOrders(context.Context, tradingdomain.InstrumentID) ([]tradingdomain.RestingOrder, error) {
 	return nil, nil
 }
@@ -227,6 +244,29 @@ func (s *executionStub) SubmitProtection(_ context.Context, intent tradingdomain
 	return report, nil
 }
 
+func (s *executionStub) CancelProtection(ctx context.Context, request tradingdomain.ProtectionCancelRequest) error {
+	return s.CancelOrders(ctx, request.CancelOrderRequest())
+}
+
+func (s *executionStub) ApplyContractSettings(ctx context.Context, instrument tradingdomain.InstrumentID, settings tradingdomain.ContractSettings) error {
+	if err := settings.Validate(); err != nil {
+		return err
+	}
+	if settings.MarginMode != "" {
+		if err := s.SetMarginMode(ctx, instrument, settings.MarginMode); err != nil {
+			return err
+		}
+	}
+	if settings.Leverage > 0 {
+		return s.SetLeverage(ctx, instrument, settings.Leverage)
+	}
+	return nil
+}
+
+func (s *executionStub) ReviewOpenMargin(_ context.Context, _ tradingdomain.InstrumentID, _ tradingdomain.MarginMode) (tradingdomain.OpenMarginBasis, error) {
+	return tradingdomain.NewOpenMarginBasis(s.account)
+}
+
 func (s *executionStub) CancelOrders(_ context.Context, request tradingdomain.CancelOrderRequest) error {
 	if s.cancelErr != nil {
 		return s.cancelErr
@@ -245,7 +285,7 @@ func (s *executionStub) ClosedPnL(context.Context, tradingdomain.ClosedPnLQuery)
 	return nil, nil
 }
 
-func executionTrader(st tradingdomain.ExecutionVenue) *AutoTrader {
+func executionTrader(st tradingdomain.DerivativeVenue) *AutoTrader {
 	cfg := &store.GridStrategyConfig{TotalInvestment: 100, GridCount: 1, Leverage: 1, Symbol: "BTC"}
 	return &AutoTrader{
 		execution: st, config: AutoTraderConfig{StrategyConfig: &store.StrategyConfig{GridConfig: cfg}},

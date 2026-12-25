@@ -11,8 +11,6 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-var _ tradingdomain.ExecutionVenue = (*BybitTrader)(nil)
-
 // Bybit SDK 的通用入口要求动态参数表；这里把强类型请求结构集中转换为 SDK 参数。
 func bybitParams(request any) map[string]any {
 	raw, err := json.Marshal(request)

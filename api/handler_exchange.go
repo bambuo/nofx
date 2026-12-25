@@ -35,6 +35,8 @@ type SafeExchangeConfig struct {
 	HasAPIKey              bool   `json:"has_api_key"`
 	HasSecretKey           bool   `json:"has_secret_key"`
 	HasPassphrase          bool   `json:"has_passphrase"`
+	HasIndodaxTAPI2APIKey  bool   `json:"has_indodax_tapi2_api_key"`
+	HasIndodaxTAPI2Secret  bool   `json:"has_indodax_tapi2_secret_key"`
 	Testnet                bool   `json:"testnet,omitempty"`
 	HyperliquidWalletAddr  string `json:"hyperliquidWalletAddr"` // Hyperliquid 钱包地址（非敏感）
 	HyperliquidUnifiedAcct bool   `json:"hyperliquidUnifiedAccount"`
@@ -57,6 +59,8 @@ func safeExchangeConfigFromStore(exchange *store.Exchange) SafeExchangeConfig {
 		HasAPIKey:              exchange.APIKey != "",
 		HasSecretKey:           exchange.SecretKey != "",
 		HasPassphrase:          exchange.Passphrase != "",
+		HasIndodaxTAPI2APIKey:  exchange.IndodaxTAPI2APIKey != "",
+		HasIndodaxTAPI2Secret:  exchange.IndodaxTAPI2SecretKey != "",
 		Testnet:                exchange.Testnet,
 		HyperliquidWalletAddr:  exchange.HyperliquidWalletAddr,
 		HyperliquidUnifiedAcct: exchange.HyperliquidUnifiedAcct,
@@ -78,6 +82,8 @@ type ExchangeConfigUpdate struct {
 	APIKey                  string `json:"api_key"`
 	SecretKey               string `json:"secret_key"`
 	Passphrase              string `json:"passphrase"` // OKX 专用
+	IndodaxTAPI2APIKey      string `json:"indodax_tapi2_api_key"`
+	IndodaxTAPI2SecretKey   string `json:"indodax_tapi2_secret_key"`
 	Testnet                 bool   `json:"testnet"`
 	HyperliquidWalletAddr   string `json:"hyperliquid_wallet_addr"`
 	HyperliquidUnifiedAcct  *bool  `json:"hyperliquid_unified_account"` // 统一账户模式
@@ -102,6 +108,8 @@ type CreateExchangeRequest struct {
 	APIKey                  string `json:"api_key"`
 	SecretKey               string `json:"secret_key"`
 	Passphrase              string `json:"passphrase"`
+	IndodaxTAPI2APIKey      string `json:"indodax_tapi2_api_key"`
+	IndodaxTAPI2SecretKey   string `json:"indodax_tapi2_secret_key"`
 	Testnet                 bool   `json:"testnet"`
 	HyperliquidWalletAddr   string `json:"hyperliquid_wallet_addr"`
 	HyperliquidUnifiedAcct  *bool  `json:"hyperliquid_unified_account"` // 统一账户模式：现货作为永续合约保证金
@@ -238,6 +246,18 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 		if effectivePassphrase == "" {
 			effectivePassphrase = strings.TrimSpace(string(existing.Passphrase))
 		}
+		effectiveTAPI2APIKey := strings.TrimSpace(exchangeData.IndodaxTAPI2APIKey)
+		if effectiveTAPI2APIKey == "" {
+			effectiveTAPI2APIKey = strings.TrimSpace(string(existing.IndodaxTAPI2APIKey))
+		}
+		effectiveTAPI2Secret := strings.TrimSpace(exchangeData.IndodaxTAPI2SecretKey)
+		if effectiveTAPI2Secret == "" {
+			effectiveTAPI2Secret = strings.TrimSpace(string(existing.IndodaxTAPI2SecretKey))
+		}
+		if existing.ExchangeType == "indodax" && (effectiveTAPI2APIKey == "") != (effectiveTAPI2Secret == "") {
+			SafeBadRequest(c, "Indodax Trade API 2.0 API key and secret key must be configured together")
+			return
+		}
 		effectiveAsterPrivateKey := strings.TrimSpace(exchangeData.AsterPrivateKey)
 		if effectiveAsterPrivateKey == "" {
 			effectiveAsterPrivateKey = strings.TrimSpace(string(existing.AsterPrivateKey))
@@ -297,6 +317,12 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 		if err != nil {
 			SafeInternalError(c, fmt.Sprintf("Update exchange %s", exchangeID), err)
 			return
+		}
+		if existing.ExchangeType == "indodax" && effectiveTAPI2APIKey != "" {
+			if err := s.store.Exchange().SetIndodaxTAPI2Credentials(userID, exchangeID, effectiveTAPI2APIKey, effectiveTAPI2Secret); err != nil {
+				SafeInternalError(c, fmt.Sprintf("Update Indodax Trade API 2.0 credentials for %s", exchangeID), err)
+				return
+			}
 		}
 	}
 
@@ -398,6 +424,12 @@ func (s *Server) handleCreateExchange(c *gin.Context) {
 		return
 	}
 
+	tapi2APIKey := strings.TrimSpace(req.IndodaxTAPI2APIKey)
+	tapi2Secret := strings.TrimSpace(req.IndodaxTAPI2SecretKey)
+	if req.ExchangeType == "indodax" && (tapi2APIKey == "") != (tapi2Secret == "") {
+		SafeBadRequest(c, "Indodax Trade API 2.0 API key and secret key must be configured together")
+		return
+	}
 	// 交易所配置只在完整时持久化；持久化后的配置始终处于启用状态。
 	effectiveHyperliquidUnifiedAcct := effectiveHyperliquidUnifiedAccount(req.ExchangeType, req.HyperliquidUnifiedAcct)
 	id, err := s.store.Exchange().Create(
@@ -411,6 +443,12 @@ func (s *Server) handleCreateExchange(c *gin.Context) {
 		logger.Infof("❌ 创建交易所账户失败：%v", err)
 		SafeInternalError(c, "Failed to create exchange account", err)
 		return
+	}
+	if req.ExchangeType == "indodax" && tapi2APIKey != "" {
+		if err := s.store.Exchange().SetIndodaxTAPI2Credentials(userID, id, tapi2APIKey, tapi2Secret); err != nil {
+			SafeInternalError(c, "Save Indodax Trade API 2.0 credentials", err)
+			return
+		}
 	}
 
 	s.exchangeAccountStateCache.Invalidate(userID)

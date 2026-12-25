@@ -1,7 +1,6 @@
 package trading
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -161,24 +160,4 @@ type ClosedPnLQuery struct {
 type FormattedQuantity struct {
 	Text  string
 	Value decimal.Decimal
-}
-
-// ExecutionVenue 是交易核心访问交易所的全部类型化端口。原生 SDK、字符串状态和
-// map 载荷只能存在于适配器内部；调用方可依赖的账户、仓位、订单、精度及回执均使用
-// 本包的规范模型。所有方法都接受 context，允许交易循环和同步循环及时取消并等待。
-type ExecutionVenue interface {
-	AccountSnapshot(context.Context) (AccountSnapshot, error)
-	Positions(context.Context) ([]PositionSnapshot, error)
-	MarketPrice(context.Context, InstrumentID) (Price, error)
-	SetLeverage(context.Context, InstrumentID, int) error
-	SetMarginMode(context.Context, InstrumentID, MarginMode) error
-	FormatQuantity(context.Context, InstrumentID, Quantity) (FormattedQuantity, error)
-	SubmitOrder(context.Context, OrderIntent) (OrderReport, error)
-	Order(context.Context, InstrumentID, string) (OrderReport, error)
-	OrderByClientIndex(context.Context, InstrumentID, int64) (OrderReport, error)
-	OpenOrders(context.Context, InstrumentID) ([]RestingOrder, error)
-	SubmitProtection(context.Context, ProtectionIntent) (OrderReport, error)
-	CancelOrders(context.Context, CancelOrderRequest) error
-	OrderBook(context.Context, InstrumentID, int) (OrderBook, error)
-	ClosedPnL(context.Context, ClosedPnLQuery) ([]ClosedPnL, error)
 }

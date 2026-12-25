@@ -108,6 +108,13 @@ func (t *BybitTrader) SubmitOrder(ctx context.Context, intent tradingdomain.Orde
 		Commission:        tradingdomain.ZeroMoney("USDT"),
 		ObservedAt:        time.Now().UTC(),
 	}
+	caps, capsErr := t.OrderCapabilities(ctx, intent.Instrument)
+	if capsErr != nil {
+		return base, capsErr
+	}
+	if err := caps.Validate(intent); err != nil {
+		return base, err
+	}
 	if intent.Type != tradingdomain.OrderTypeMarket && intent.Type != tradingdomain.OrderTypeLimit {
 		return base, fmt.Errorf("Bybit typed venue supports market and limit orders only, got %s", intent.Type)
 	}
@@ -115,7 +122,7 @@ func (t *BybitTrader) SubmitOrder(ctx context.Context, intent tradingdomain.Orde
 		return base, fmt.Errorf("invalid order side %q", intent.Side)
 	}
 	if intent.Effect == tradingdomain.EffectProtect {
-		return base, fmt.Errorf("protective orders must use SubmitProtection")
+		return base, tradingdomain.UnsupportedCapability(intent.Instrument.Venue, tradingdomain.CapabilityDerivativeOrder, "protective orders must use ProtectionManager")
 	}
 	symbol := intent.Instrument.Symbol
 	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectOpen {
@@ -286,11 +293,6 @@ func (t *BybitTrader) Order(ctx context.Context, instrument tradingdomain.Instru
 		report.Commission = tradingdomain.NewMoney(feeRaw, "USDT")
 	}
 	return report, nil
-}
-
-// OrderByClientIndex 在 Bybit 上不支持按客户端序号查询。
-func (t *BybitTrader) OrderByClientIndex(context.Context, tradingdomain.InstrumentID, int64) (tradingdomain.OrderReport, error) {
-	return tradingdomain.OrderReport{}, fmt.Errorf("client order index lookup is not supported by Bybit")
 }
 
 // MarketPrice 获取市场价格。

@@ -1,27 +1,25 @@
 package indodax
 
 import (
-	"context"
-	"errors"
 	"testing"
 
 	tradingdomain "nofx/domain/trading"
 
-	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
 )
 
-func TestSpotProtectionIsExplicitlyUnsupported(t *testing.T) {
+func TestSpotProtectionAndContractRolesAreAbsent(t *testing.T) {
 	trader := &IndodaxTrader{}
-	quantity, _ := tradingdomain.NewQuantity(decimal.NewFromInt(1))
-	trigger, _ := tradingdomain.NewPrice(decimal.NewFromInt(100))
-	for _, kind := range []tradingdomain.ProtectionKind{tradingdomain.ProtectionStopLoss, tradingdomain.ProtectionTakeProfit} {
-		intent, err := tradingdomain.NewProtectionIntent("indodax", "BTCIDR", "protect-1", tradingdomain.PositionLong, kind, quantity, trigger)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, err = trader.SubmitProtection(context.Background(), intent)
-		if !errors.Is(err, tradingdomain.ErrProtectionUnsupported) {
-			t.Fatalf("%s error = %v", kind, err)
-		}
-	}
+	_, protection := any(trader).(tradingdomain.ProtectionManager)
+	_, marginReview := any(trader).(tradingdomain.OpenMarginReviewer)
+	_, derivative := any(trader).(tradingdomain.DerivativeVenue)
+	_, spot := any(trader).(tradingdomain.SpotVenue)
+	_, orderBook := any(trader).(tradingdomain.OrderBookReader)
+	_, spotHistory := any(trader).(tradingdomain.SpotTradeHistoryReader)
+	require.False(t, protection, "spot venue has no conditional protection orders")
+	require.False(t, marginReview, "spot balances are not contract margin")
+	require.False(t, derivative, "spot venue must not satisfy managed derivative trading")
+	require.True(t, spot)
+	require.True(t, orderBook, "Indodax exposes its official public depth endpoint")
+	require.True(t, spotHistory, "Indodax exposes TAPI v2 spot trade history with dedicated credentials")
 }

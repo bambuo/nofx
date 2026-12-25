@@ -712,15 +712,11 @@ func (at *AutoTrader) gridOrderStatusContext(ctx context.Context, symbol string,
 	if err != nil {
 		return nil, err
 	}
-	var report tradingdomain.OrderReport
-	if level.ClientOrderIndex > 0 {
-		report, err = at.executionVenue().OrderByClientIndex(ctx, instrument, level.ClientOrderIndex)
-	} else {
-		if level.OrderID == "" {
-			return nil, fmt.Errorf("missing order ID for %s", symbol)
-		}
-		report, err = at.executionVenue().Order(ctx, instrument, level.OrderID)
+	ref := tradingdomain.OrderReference{VenueOrderID: level.OrderID, ClientOrderIndex: level.ClientOrderIndex}
+	if err := ref.Validate(); err != nil {
+		return nil, fmt.Errorf("missing order reference for %s", symbol)
 	}
+	report, err := at.executionVenue().ResolveOrder(ctx, instrument, ref)
 	if err != nil {
 		return nil, err
 	}

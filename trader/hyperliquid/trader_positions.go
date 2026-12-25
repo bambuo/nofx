@@ -126,27 +126,25 @@ func hyperliquidPositionSnapshot(symbol, sizeRaw string, entryRaw, liquidationRa
 	}, true, nil
 }
 
-// SetMarginMode 设置保证金模式（与 SetLeverage 一起设置）。
-func (t *HyperliquidTrader) SetMarginMode(_ context.Context, instrument tradingdomain.InstrumentID, mode tradingdomain.MarginMode) error {
-	switch mode {
-	case tradingdomain.MarginCross:
-		t.isCrossMargin = true
-	case tradingdomain.MarginIsolated:
-		t.isCrossMargin = false
-	default:
-		return fmt.Errorf("invalid Hyperliquid margin mode %q", mode)
-	}
-	logger.Infof("  ✓ %s 将使用 %s 模式", instrument.Symbol, mode)
-	return nil
+func (t *HyperliquidTrader) crossMargin() bool {
+	t.marginModeMutex.RLock()
+	defer t.marginModeMutex.RUnlock()
+	return t.isCrossMargin
 }
 
-// SetLeverage 设置杠杆。
-func (t *HyperliquidTrader) SetLeverage(ctx context.Context, instrument tradingdomain.InstrumentID, leverage int) error {
+func (t *HyperliquidTrader) setCrossMargin(cross bool) {
+	t.marginModeMutex.Lock()
+	t.isCrossMargin = cross
+	t.marginModeMutex.Unlock()
+}
+
+// setLeverageWithRecordedMode 保留最近一次已确认的模式，供提交订单时更新杠杆。
+func (t *HyperliquidTrader) setLeverageWithRecordedMode(ctx context.Context, instrument tradingdomain.InstrumentID, leverage int) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	coin := convertSymbolToHyperliquid(instrument.Symbol)
-	if _, err := t.exchange.UpdateLeverage(ctx, leverage, coin, t.isCrossMargin); err != nil {
+	if _, err := t.exchange.UpdateLeverage(ctx, leverage, coin, t.crossMargin()); err != nil {
 		return fmt.Errorf("failed to set leverage: %w", err)
 	}
 	logger.Infof("  ✓ %s 的杠杆已切换为 %dx", instrument.Symbol, leverage)

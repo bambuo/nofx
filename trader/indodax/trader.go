@@ -19,18 +19,19 @@ import (
 
 // Indodax API 端点
 const (
-	indodaxBaseURL    = "https://indodax.com"
-	indodaxPublicAPI  = "/api"
-	indodaxPrivateAPI = "/tapi"
+	indodaxBaseURL      = "https://indodax.com"
+	indodaxPublicAPI    = "/api"
+	indodaxPrivateAPI   = "/tapi"
+	indodaxTAPI2BaseURL = "https://api.indodax.com"
 )
 
-// IndodaxTrader 为 Indodax 现货交易所实现 types.Trader 接口
-// Indodax 是印度尼西亚最大的加密货币交易所，支持 IDR（印尼盾）交易对。
-// 由于 Indodax 纯现货，期货专用方法（OpenShort、CloseShort、杠杆等）
-// 均优雅地以桩实现处理。
+// IndodaxTrader 实现现货余额、行情、现货订单和可选的 TAPI v2 成交历史能力。
+// TAPI v1 与 v2 使用独立密钥，现货成交历史需要单独配置 TAPI v2 凭证。
 type IndodaxTrader struct {
-	apiKey    string
-	secretKey string
+	apiKey         string
+	secretKey      string
+	tapi2APIKey    string
+	tapi2SecretKey string
 
 	httpClient *http.Client
 	nonce      int64
@@ -40,6 +41,12 @@ type IndodaxTrader struct {
 	pairCache      map[string]*IndodaxPair
 	pairCacheMutex sync.RWMutex
 	pairCacheTime  time.Time
+}
+
+// ConfigureTAPI2 配置只读成交历史所需的专用 Trade API 2.0 密钥。
+func (t *IndodaxTrader) ConfigureTAPI2(apiKey, secretKey string) {
+	t.tapi2APIKey = strings.TrimSpace(apiKey)
+	t.tapi2SecretKey = strings.TrimSpace(secretKey)
 }
 
 // IndodaxPair 表示 Indodax 上的交易对

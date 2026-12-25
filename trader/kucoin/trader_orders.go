@@ -55,15 +55,18 @@ func kucoinOrderState(value string) tradingdomain.OrderState {
 }
 
 type kucoinOrderRequest struct {
-	ClientOID  string `json:"clientOid"`
-	Symbol     string `json:"symbol"`
-	Side       string `json:"side"`
-	Type       string `json:"type"`
-	Size       int64  `json:"size"`
-	Leverage   string `json:"leverage,omitempty"`
-	ReduceOnly bool   `json:"reduceOnly"`
-	MarginMode string `json:"marginMode"`
-	CloseOrder bool   `json:"closeOrder,omitempty"`
+	ClientOID   string `json:"clientOid"`
+	Symbol      string `json:"symbol"`
+	Side        string `json:"side"`
+	Type        string `json:"type"`
+	Size        int64  `json:"size"`
+	Leverage    string `json:"leverage,omitempty"`
+	Price       string `json:"price,omitempty"`
+	TimeInForce string `json:"timeInForce,omitempty"`
+	PostOnly    bool   `json:"postOnly,omitempty"`
+	ReduceOnly  bool   `json:"reduceOnly"`
+	MarginMode  string `json:"marginMode"`
+	CloseOrder  bool   `json:"closeOrder,omitempty"`
 }
 
 type kucoinProtectionRequest struct {
@@ -79,7 +82,41 @@ type kucoinProtectionRequest struct {
 	CloseOrder    bool   `json:"closeOrder"`
 }
 
-// SubmitOrder 提交 KuCoin 市价订单。
+func kucoinLimitPrice(price tradingdomain.Price, tick float64) (string, error) {
+	if !price.IsPositive() {
+		return "", fmt.Errorf("KuCoin limit order requires a positive price")
+	}
+	if tick <= 0 || math.IsNaN(tick) || math.IsInf(tick, 0) {
+		return price.Decimal().String(), nil
+	}
+	precision, err := tradingdomain.NewPrecisionFromStep(decimal.NewFromFloat(tick))
+	if err != nil {
+		return "", err
+	}
+	aligned := precision.Align(price.Decimal(), tradingdomain.RoundNearest)
+	if !aligned.IsPositive() {
+		return "", fmt.Errorf("KuCoin limit price rounds below one tick")
+	}
+	return precision.Format(aligned), nil
+}
+
+func kucoinOrderTimeInForce(value tradingdomain.TimeInForce, postOnly bool) (string, error) {
+	if postOnly && value == tradingdomain.TimeInForceIOC {
+		return "", fmt.Errorf("KuCoin post-only order cannot use IOC")
+	}
+	switch value {
+	case "", tradingdomain.TimeInForceGTC:
+		return "GTC", nil
+	case tradingdomain.TimeInForceIOC:
+		return "IOC", nil
+	case tradingdomain.TimeInForceFOK:
+		return "FOK", nil
+	default:
+		return "", tradingdomain.UnsupportedCapability("kucoin", tradingdomain.CapabilityDerivativeOrder, fmt.Sprintf("unsupported time in force %s", value))
+	}
+}
+
+// SubmitOrder 提交 KuCoin 市价或限价合约订单。
 func (t *KuCoinTrader) SubmitOrder(ctx context.Context, intent tradingdomain.OrderIntent) (tradingdomain.OrderReport, error) {
 	base := tradingdomain.OrderReport{
 		ClientOrderID:     intent.ClientOrderID,
@@ -93,14 +130,18 @@ func (t *KuCoinTrader) SubmitOrder(ctx context.Context, intent tradingdomain.Ord
 		Commission:        tradingdomain.ZeroMoney("USDT"),
 		ObservedAt:        time.Now().UTC(),
 	}
-	if intent.Type != tradingdomain.OrderTypeMarket {
-		return base, fmt.Errorf("KuCoin typed venue supports market orders only, got %s", intent.Type)
+	caps, capsErr := t.OrderCapabilities(ctx, intent.Instrument)
+	if capsErr != nil {
+		return base, capsErr
+	}
+	if err := caps.Validate(intent); err != nil {
+		return base, err
 	}
 	if !intent.Side.Valid() {
 		return base, fmt.Errorf("invalid order side %q", intent.Side)
 	}
 	if intent.Effect == tradingdomain.EffectProtect {
-		return base, fmt.Errorf("protective orders must use SubmitProtection")
+		return base, tradingdomain.UnsupportedCapability(intent.Instrument.Venue, tradingdomain.CapabilityDerivativeOrder, "protective orders must use ProtectionManager")
 	}
 	symbol := intent.Instrument.Symbol
 	if intent.Effect == tradingdomain.EffectOpen {
@@ -121,6 +162,9 @@ func (t *KuCoinTrader) SubmitOrder(ctx context.Context, intent tradingdomain.Ord
 	}
 	quantity := intent.Quantity
 	marginMode := "CROSS"
+	if t.configuredMarginMode(intent.Instrument.Symbol) == tradingdomain.MarginIsolated {
+		marginMode = "ISOLATED"
+	}
 	if intent.Effect == tradingdomain.EffectClose {
 		t.InvalidatePositionCache()
 		positions, err := t.Positions(ctx)
@@ -167,17 +211,31 @@ func (t *KuCoinTrader) SubmitOrder(ctx context.Context, intent tradingdomain.Ord
 	kcSymbol := t.convertSymbol(symbol)
 	body := kucoinOrderRequest{
 		ClientOID: kucoinClientOID(intent.ClientOrderID, "nfx"),
-		Symbol:    kcSymbol, Side: strings.ToLower(intent.Side.String()), Type: "market", Size: lots,
+		Symbol:    kcSymbol, Side: strings.ToLower(intent.Side.String()), Type: strings.ToLower(intent.Type.String()), Size: lots,
 		ReduceOnly: intent.Effect == tradingdomain.EffectClose, MarginMode: marginMode,
 	}
-	if intent.Effect == tradingdomain.EffectOpen {
-		leverage := intent.Leverage
-		if leverage <= 0 {
-			leverage = 1
+	if intent.Type == tradingdomain.OrderTypeLimit {
+		price, err := kucoinLimitPrice(intent.Price, contract.TickSize)
+		if err != nil {
+			return base, err
 		}
-		body.Leverage = strconv.Itoa(leverage)
+		body.Price = price
+		timeInForce, err := kucoinOrderTimeInForce(intent.TimeInForce, intent.PostOnly)
+		if err != nil {
+			return base, err
+		}
+		body.TimeInForce, body.PostOnly = timeInForce, intent.PostOnly
+	}
+	if intent.Effect == tradingdomain.EffectOpen {
+		if marginMode == "ISOLATED" {
+			leverage := intent.Leverage
+			if leverage <= 0 {
+				leverage = 1
+			}
+			body.Leverage = strconv.Itoa(leverage)
+		}
 	} else {
-		body.CloseOrder = true
+		body.CloseOrder = intent.Type == tradingdomain.OrderTypeMarket
 	}
 	data, err := t.doRequestContext(ctx, "POST", kucoinOrderPath, body)
 	if err != nil {

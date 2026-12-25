@@ -16,7 +16,7 @@ import (
 // 1. 从数据库删除所有旧的 OPEN 仓位
 // 2. 从交易所获取当前真实仓位
 // 3. 为每个真实仓位创建 "snapshot" 记录
-func CreatePositionSnapshot(ctx context.Context, traderID, exchangeID, exchangeType string, venue tradingdomain.ExecutionVenue, st *store.Store) error {
+func CreatePositionSnapshot(ctx context.Context, traderID, exchangeID, exchangeType string, venue tradingdomain.DerivativePositionReader, st *store.Store) error {
 	logger.Infof("📸 正在为交易员 %s（%s）创建仓位快照...", traderID, exchangeType)
 
 	positionStore := st.Position()

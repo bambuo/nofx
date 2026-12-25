@@ -27,6 +27,8 @@ type Exchange struct {
 	Enabled                 bool                   `gorm:"default:false" json:"enabled"`
 	APIKey                  crypto.EncryptedString `gorm:"column:api_key;default:''" json:"apiKey"`
 	SecretKey               crypto.EncryptedString `gorm:"column:secret_key;default:''" json:"secretKey"`
+	IndodaxTAPI2APIKey      crypto.EncryptedString `gorm:"column:indodax_tapi2_api_key;default:''" json:"-"`
+	IndodaxTAPI2SecretKey   crypto.EncryptedString `gorm:"column:indodax_tapi2_secret_key;default:''" json:"-"`
 	Passphrase              crypto.EncryptedString `gorm:"column:passphrase;default:''" json:"passphrase"`
 	Testnet                 bool                   `gorm:"default:false" json:"testnet"`
 	HyperliquidWalletAddr   string                 `gorm:"column:hyperliquid_wallet_addr;default:''" json:"hyperliquidWalletAddr"`
@@ -56,6 +58,13 @@ func (s *ExchangeStore) initTables() error {
 		s.db.Raw(`SELECT COUNT(*) FROM information_schema.tables WHERE table_name = 'exchanges'`).Scan(&tableExists)
 		if tableExists > 0 {
 			// 仍执行 schema/数据迁移
+			for _, field := range []string{"IndodaxTAPI2APIKey", "IndodaxTAPI2SecretKey"} {
+				if !s.db.Migrator().HasColumn(&Exchange{}, field) {
+					if err := s.db.Migrator().AddColumn(&Exchange{}, field); err != nil {
+						return err
+					}
+				}
+			}
 			s.migrateToMultiAccount()
 			s.db.Model(&Exchange{}).Where("account_name = '' OR account_name IS NULL").Update("account_name", "Default")
 			if err := s.cleanupIncompleteExchangeConfigs(); err != nil {
@@ -80,6 +89,22 @@ func (s *ExchangeStore) initTables() error {
 		logger.Warnf("交易所清理迁移警告：%v", err)
 	}
 
+	return nil
+}
+
+// SetIndodaxTAPI2Credentials 保存独立的 Trade API 2.0 只读成交历史密钥。
+func (s *ExchangeStore) SetIndodaxTAPI2Credentials(userID, id, apiKey, secretKey string) error {
+	result := s.db.Model(&Exchange{}).Where("id = ? AND user_id = ?", id, userID).Updates(map[string]any{
+		"indodax_tapi2_api_key":    crypto.EncryptedString(strings.TrimSpace(apiKey)),
+		"indodax_tapi2_secret_key": crypto.EncryptedString(strings.TrimSpace(secretKey)),
+		"updated_at":               time.Now().UTC(),
+	})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("exchange not found: id=%s, userID=%s", id, userID)
+	}
 	return nil
 }
 

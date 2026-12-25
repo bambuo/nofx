@@ -246,8 +246,12 @@ func (at *AutoTrader) recordAndConfirmReportContext(ctx context.Context, report 
 			return
 		}
 		instrument, instrumentErr := tradingdomain.NewInstrumentID(at.executionVenueName(), symbol)
-		for attempt := 0; attempt < 5 && instrumentErr == nil; attempt++ {
-			next, err := at.executionVenue().Order(ctx, instrument, orderID)
+		reference := tradingdomain.OrderReferenceFromReport(report)
+		if reference.Validate() != nil && orderID != "" {
+			reference = tradingdomain.OrderReference{VenueOrderID: orderID}
+		}
+		for attempt := 0; attempt < 5 && instrumentErr == nil && reference.Validate() == nil; attempt++ {
+			next, err := at.executionVenue().ResolveOrder(ctx, instrument, reference)
 			if err == nil {
 				merged, mergeErr := tradingdomain.ApplyOrderReport(current, next)
 				if mergeErr == nil {

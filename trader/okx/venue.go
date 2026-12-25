@@ -11,8 +11,6 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-var _ tradingdomain.ExecutionVenue = (*OKXTrader)(nil)
-
 func okxCtValDecimal(inst *OKXInstrument) (decimal.Decimal, error) {
 	if inst == nil || !(inst.CtVal > 0) || math.IsNaN(inst.CtVal) || math.IsInf(inst.CtVal, 0) {
 		return decimal.Zero, fmt.Errorf("invalid OKX contract value")

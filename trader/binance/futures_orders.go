@@ -124,6 +124,13 @@ func (t *FuturesTrader) SubmitOrder(ctx context.Context, intent tradingdomain.Or
 		Commission:        tradingdomain.ZeroMoney("USDT"),
 		ObservedAt:        time.Now().UTC(),
 	}
+	caps, capsErr := t.OrderCapabilities(ctx, intent.Instrument)
+	if capsErr != nil {
+		return base, capsErr
+	}
+	if err := caps.Validate(intent); err != nil {
+		return base, err
+	}
 	if intent.Type != tradingdomain.OrderTypeMarket && intent.Type != tradingdomain.OrderTypeLimit {
 		return base, fmt.Errorf("Binance typed venue supports market and limit orders only, got %s", intent.Type)
 	}
@@ -131,7 +138,7 @@ func (t *FuturesTrader) SubmitOrder(ctx context.Context, intent tradingdomain.Or
 		return base, fmt.Errorf("invalid order side %q", intent.Side)
 	}
 	if intent.Effect == tradingdomain.EffectProtect {
-		return base, fmt.Errorf("protective orders must use SubmitProtection")
+		return base, tradingdomain.UnsupportedCapability(intent.Instrument.Venue, tradingdomain.CapabilityDerivativeOrder, "protective orders must use ProtectionManager")
 	}
 	symbol := intent.Instrument.Symbol
 	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectOpen {

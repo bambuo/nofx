@@ -292,6 +292,17 @@ func (at *AutoTrader) initializeGridContext(ctx context.Context) error {
 
 	gridConfig := at.config.StrategyConfig.GridConfig
 	at.gridState = NewGridState(gridConfig)
+	instrument, err := tradingdomain.NewInstrumentID(at.executionVenueName(), gridConfig.Symbol)
+	if err != nil {
+		return err
+	}
+	caps, err := at.executionVenue().OrderCapabilities(ctx, instrument)
+	if err != nil {
+		return fmt.Errorf("read grid order capabilities: %w", err)
+	}
+	if !caps.Supports(tradingdomain.OrderTypeLimit, tradingdomain.EffectOpen) || !caps.Supports(tradingdomain.OrderTypeMarket, tradingdomain.EffectClose) {
+		return tradingdomain.UnsupportedCapability(at.exchange, tradingdomain.CapabilityDerivativeOrder, "grid requires limit opens and market closes")
+	}
 
 	// 获取当前市场价格
 	price, err := at.marketPrice(ctx, gridConfig.Symbol)
@@ -324,27 +335,11 @@ func (at *AutoTrader) initializeGridContext(ctx context.Context) error {
 	at.gridState.IsInitialized = true
 
 	// 保持网格订单与交易员配置的全仓/逐仓模式一致。
-	instrument, err := tradingdomain.NewInstrumentID(at.executionVenueName(), gridConfig.Symbol)
-	if err != nil {
-		return err
-	}
 	marginMode := tradingdomain.MarginIsolated
 	if at.config.IsCrossMargin {
 		marginMode = tradingdomain.MarginCross
 	}
-	if err := at.executionVenue().SetMarginMode(ctx, instrument, marginMode); err != nil {
-		logger.Warnf("[Grid] 为 %s 设置保证金模式失败：%v", gridConfig.Symbol, err)
-	} else {
-		logger.Infof("[Grid] 保证金模式已设为 %s（标的：%s）", marginMode, gridConfig.Symbol)
-	}
-
-	// 关键：交易前在交易所设置杠杆
-	if err := at.executionVenue().SetLeverage(ctx, instrument, gridConfig.Leverage); err != nil {
-		logger.Warnf("[Grid] 在交易所设置 %dx 杠杆失败：%v", gridConfig.Leverage, err)
-		// 非致命 —— 使用默认杠杆继续
-	} else {
-		logger.Infof("[Grid] 杠杆已设为 %dx（标的：%s）", gridConfig.Leverage, gridConfig.Symbol)
-	}
+	at.configureContractBestEffort(ctx, instrument, tradingdomain.ContractSettings{Leverage: gridConfig.Leverage, MarginMode: marginMode})
 
 	logger.Infof("[Grid] 初始化完成：%d 个价位，$%.2f - $%.2f，间距 $%.2f",
 		gridConfig.GridCount, at.gridState.LowerPrice, at.gridState.UpperPrice, at.gridState.GridSpacing)

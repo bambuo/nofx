@@ -27,7 +27,7 @@ func gateJSONResponse(value any) *http.Response {
 }
 
 func TestGateTrader_InterfaceCompliance(t *testing.T) {
-	var _ tradingdomain.ExecutionVenue = (*GateTrader)(nil)
+	var _ tradingdomain.DerivativeVenue = (*GateTrader)(nil)
 }
 
 func TestNewGateTrader(t *testing.T) {

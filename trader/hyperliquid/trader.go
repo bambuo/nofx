@@ -21,8 +21,9 @@ type HyperliquidTrader struct {
 	walletAddr       string
 	meta             *hyperliquid.Meta // 缓存 meta 信息（包括精度）
 	metaMutex        sync.RWMutex      // 保护 meta 字段的并发访问
-	isCrossMargin    bool              // 是否使用全仓保证金模式
-	isUnifiedAccount bool              // 是否使用统一账户模式（现货作为永续合约保证金）
+	marginModeMutex  sync.RWMutex
+	isCrossMargin    bool // 是否使用全仓保证金模式
+	isUnifiedAccount bool // 是否使用统一账户模式（现货作为永续合约保证金）
 	// xyz dex 支持（股票、外汇、商品）
 	xyzMeta      *xyzDexMeta
 	xyzMetaMutex sync.RWMutex

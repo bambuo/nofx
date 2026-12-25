@@ -544,7 +544,9 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
     lighterWalletAddr?: string,
     lighterPrivateKey?: string,
     lighterApiKeyPrivateKey?: string,
-    lighterApiKeyIndex?: number
+    lighterApiKeyIndex?: number,
+    indodaxTapi2ApiKey?: string,
+    indodaxTapi2SecretKey?: string
   ) => {
     try {
       if (exchangeId) {
@@ -561,6 +563,8 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
               api_key: apiKey || '',
               secret_key: secretKey || '',
               passphrase: passphrase || '',
+              indodax_tapi2_api_key: indodaxTapi2ApiKey || '',
+              indodax_tapi2_secret_key: indodaxTapi2SecretKey || '',
               testnet: testnet || false,
               hyperliquid_wallet_addr: hyperliquidWalletAddr || '',
               hyperliquid_unified_account: exchangeType === 'hyperliquid',
@@ -585,6 +589,8 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
           api_key: apiKey || '',
           secret_key: secretKey || '',
           passphrase: passphrase || '',
+          indodax_tapi2_api_key: indodaxTapi2ApiKey || '',
+          indodax_tapi2_secret_key: indodaxTapi2SecretKey || '',
           testnet: testnet || false,
           hyperliquid_wallet_addr: hyperliquidWalletAddr || '',
           hyperliquid_unified_account: exchangeType === 'hyperliquid',

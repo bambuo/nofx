@@ -42,6 +42,8 @@ type SanitizedExchangeConfig struct {
 	APIKey               string `json:"api_key,omitempty"`
 	SecretKey            string `json:"secret_key,omitempty"`
 	Passphrase           string `json:"passphrase,omitempty"`
+	IndodaxTAPI2APIKey   string `json:"indodax_tapi2_api_key,omitempty"`
+	IndodaxTAPI2Secret   string `json:"indodax_tapi2_secret_key,omitempty"`
 	AsterPrivateKey      string `json:"aster_private_key,omitempty"`
 	LighterPrivateKey    string `json:"lighter_private_key,omitempty"`
 	LighterAPIKeyPrivate string `json:"lighter_api_key_private_key,omitempty"`
@@ -70,6 +72,12 @@ func SanitizeExchangeConfigForLog(exchanges map[string]ExchangeConfigUpdate) map
 		}
 		if cfg.Passphrase != "" {
 			safeExchange.Passphrase = MaskSensitiveString(cfg.Passphrase)
+		}
+		if cfg.IndodaxTAPI2APIKey != "" {
+			safeExchange.IndodaxTAPI2APIKey = MaskSensitiveString(cfg.IndodaxTAPI2APIKey)
+		}
+		if cfg.IndodaxTAPI2SecretKey != "" {
+			safeExchange.IndodaxTAPI2Secret = MaskSensitiveString(cfg.IndodaxTAPI2SecretKey)
 		}
 		if cfg.AsterPrivateKey != "" {
 			safeExchange.AsterPrivateKey = MaskSensitiveString(cfg.AsterPrivateKey)

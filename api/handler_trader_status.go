@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -156,18 +157,22 @@ func (s *Server) handleClosePosition(c *gin.Context) {
 	}
 
 	requestCtx := c.Request.Context()
+	requestedSide, sideErr := tradingdomain.ParsePositionSide(req.Side)
+	if sideErr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "side must be LONG or SHORT"})
+		return
+	}
 	positions, err := client.Positions(requestCtx)
+	if errors.Is(err, tradingdomain.ErrUnsupportedCapability) {
+		s.handleSpotClose(c, client, traderID, exchangeCfg, req.Symbol, requestedSide)
+		return
+	}
 	if err != nil {
 		logger.Infof("⚠️ 获取仓位失败：%v", err)
 	}
 
 	var posQty float64
 	var entryPrice float64
-	requestedSide, sideErr := tradingdomain.ParsePositionSide(req.Side)
-	if sideErr != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "side must be LONG or SHORT"})
-		return
-	}
 	for _, pos := range positions {
 		if strings.EqualFold(market.Normalize(pos.Instrument.Symbol), market.Normalize(req.Symbol)) && pos.Side == requestedSide {
 			posQty = pos.Quantity.Decimal().InexactFloat64()
@@ -348,4 +353,60 @@ func getSideFromAction(action string) string {
 	default:
 		return "BUY"
 	}
+}
+
+// handleSpotClose sells available spot holdings through the venue's spot role.
+// It never creates or closes a leveraged position.
+func (s *Server) handleSpotClose(c *gin.Context, client *trader.ExchangeClient, traderID string, exchangeCfg *store.Exchange, symbol string, side tradingdomain.PositionSide) {
+	if side != tradingdomain.PositionLong {
+		SafeBadRequest(c, "spot holdings cannot close a short position")
+		return
+	}
+	requestCtx := c.Request.Context()
+	balances, err := client.SpotBalances(requestCtx)
+	if err != nil {
+		SafeInternalError(c, "Read spot balances", err)
+		return
+	}
+	instrument, err := tradingdomain.NewInstrumentID(exchangeCfg.ExchangeType, symbol)
+	if err != nil {
+		SafeBadRequest(c, "Invalid spot instrument")
+		return
+	}
+	var available tradingdomain.Quantity
+	for _, balance := range balances {
+		if strings.EqualFold(string(balance.Asset)+"IDR", instrument.Symbol) {
+			available = balance.Available
+			break
+		}
+	}
+	if available.IsZero() {
+		SafeBadRequest(c, "No available spot balance to sell")
+		return
+	}
+	price, err := client.MarketPrice(requestCtx, instrument)
+	if err != nil {
+		SafeInternalError(c, "Read spot market price", err)
+		return
+	}
+	key := tradingdomain.DeriveIdempotencyKey("manual-spot-close", traderID, instrument.Symbol, fmt.Sprintf("%d", time.Now().UTC().UnixNano()))
+	intent, err := tradingdomain.NewSpotLimitIntent(instrument.Venue, instrument.Symbol, key.String(), tradingdomain.OrderSell, available, price)
+	if err != nil {
+		SafeBadRequest(c, "Invalid spot sell request")
+		return
+	}
+	report, err := client.SubmitSpotOrder(requestCtx, intent)
+	if err != nil {
+		logger.Infof("❌ 现货卖出失败：symbol=%s，error=%v", instrument.Symbol, err)
+		SafeInternalError(c, "Close spot holding", err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"message":    "Spot sell order submitted",
+		"orderId":    report.VenueOrderID,
+		"status":     report.State.String(),
+		"quantity":   report.RequestedQuantity.String(),
+		"limitPrice": report.LimitPrice.String(),
+		"result":     report,
+	})
 }

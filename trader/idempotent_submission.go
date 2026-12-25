@@ -22,6 +22,13 @@ var ErrIdempotentOrderPending = errors.New("idempotent order already pending")
 // PENDING_SUBMISSION 意图，再调用类型化交易所端口，并把规范化回执写回同一记录。
 // 重启后命中相同幂等键时只查询或阻断，不会重复发送订单。
 func (at *AutoTrader) submitOrder(ctx context.Context, intent tradingdomain.OrderIntent) (tradingdomain.OrderReport, error) {
+	caps, capsErr := at.executionVenue().OrderCapabilities(ctx, intent.Instrument)
+	if capsErr != nil {
+		return tradingdomain.OrderReport{}, capsErr
+	}
+	if err := caps.Validate(intent); err != nil {
+		return tradingdomain.OrderReport{}, err
+	}
 	if at.store == nil {
 		return at.executionVenue().SubmitOrder(ctx, intent)
 	}
@@ -35,10 +42,9 @@ func (at *AutoTrader) submitOrder(ctx context.Context, intent tradingdomain.Orde
 		if !report.IsTerminal() && (report.VenueOrderID != "" || report.ClientOrderIndex > 0) {
 			var current tradingdomain.OrderReport
 			var queryErr error
-			if report.ClientOrderIndex > 0 {
-				current, queryErr = at.executionVenue().OrderByClientIndex(ctx, intent.Instrument, report.ClientOrderIndex)
-			} else {
-				current, queryErr = at.executionVenue().Order(ctx, intent.Instrument, report.VenueOrderID)
+			reference := tradingdomain.OrderReferenceFromReport(report)
+			if reference.Validate() == nil {
+				current, queryErr = at.executionVenue().ResolveOrder(ctx, intent.Instrument, reference)
 			}
 			if queryErr == nil {
 				if merged, mergeErr := tradingdomain.ApplyOrderReport(report, current); mergeErr == nil {

@@ -18,6 +18,8 @@ func TestSafeExchangeConfigFromStoreIncludesCredentialPresenceFlags(t *testing.T
 		APIKey:                  crypto.EncryptedString("api-test-123"),
 		SecretKey:               crypto.EncryptedString("secret-test-123"),
 		Passphrase:              crypto.EncryptedString("passphrase-test-123"),
+		IndodaxTAPI2APIKey:      crypto.EncryptedString("tapi2-key"),
+		IndodaxTAPI2SecretKey:   crypto.EncryptedString("tapi2-secret"),
 		HyperliquidUnifiedAcct:  true,
 		AsterPrivateKey:         crypto.EncryptedString("aster-private-key"),
 		LighterPrivateKey:       crypto.EncryptedString("lighter-private-key"),
@@ -33,6 +35,9 @@ func TestSafeExchangeConfigFromStoreIncludesCredentialPresenceFlags(t *testing.T
 	}
 	if !safe.HasPassphrase {
 		t.Fatalf("expected has_passphrase to be true")
+	}
+	if !safe.HasIndodaxTAPI2APIKey || !safe.HasIndodaxTAPI2Secret {
+		t.Fatalf("expected Indodax TAPI v2 presence flags")
 	}
 	if !safe.HasAsterPrivateKey {
 		t.Fatalf("expected has_aster_private_key to be true")

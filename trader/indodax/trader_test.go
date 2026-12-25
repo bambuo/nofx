@@ -4,11 +4,11 @@ import (
 	"context"
 	"os"
 	"testing"
-	"time"
 
 	tradingdomain "nofx/domain/trading"
 
 	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
 )
 
 func getIndodaxTestCredentials(t *testing.T) (string, string) {
@@ -28,7 +28,7 @@ func createIndodaxTestTrader(t *testing.T) *IndodaxTrader {
 }
 
 func TestIndodaxTrader_InterfaceCompliance(t *testing.T) {
-	var _ tradingdomain.ExecutionVenue = (*IndodaxTrader)(nil)
+	var _ tradingdomain.SpotVenue = (*IndodaxTrader)(nil)
 }
 
 func TestNewIndodaxTrader(t *testing.T) {
@@ -89,26 +89,26 @@ func TestIndodaxTrader_SignAndNonce(t *testing.T) {
 
 func TestIndodaxTrader_SpotOnlyRestrictions(t *testing.T) {
 	trader := NewIndodaxTrader("test", "test")
-	instrument, _ := tradingdomain.NewInstrumentID("indodax", "BTCIDR")
 	ctx := context.Background()
 	qty, _ := tradingdomain.NewQuantity(decimal.RequireFromString("0.001"))
-	shortIntent, err := tradingdomain.NewMarketOpenIntent("indodax", "BTCIDR", "short-1", tradingdomain.PositionShort, qty, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := trader.SubmitOrder(ctx, shortIntent); err == nil {
-		t.Error("short open should fail on spot exchange")
-	}
-	closeShort, _ := tradingdomain.NewMarketCloseIntent("indodax", "BTCIDR", "close-short-1", tradingdomain.PositionShort, qty)
-	if _, err := trader.SubmitOrder(ctx, closeShort); err == nil {
-		t.Error("short close should fail on spot exchange")
-	}
-	if err := trader.SetLeverage(ctx, instrument, 10); err != nil {
-		t.Errorf("SetLeverage should be no-op: %v", err)
-	}
-	if err := trader.SetMarginMode(ctx, instrument, tradingdomain.MarginCross); err != nil {
-		t.Errorf("SetMarginMode should be no-op: %v", err)
-	}
+	price, _ := tradingdomain.NewPrice(decimal.RequireFromString("500000000"))
+	intent, err := tradingdomain.NewSpotLimitIntent("indodax", "BTCIDR", "spot-limit-1", tradingdomain.OrderBuy, qty, price)
+	require.NoError(t, err)
+	require.Equal(t, tradingdomain.OrderTypeLimit, intent.Type)
+	intent.TimeInForce = tradingdomain.TimeInForceFOK
+	_, err = trader.SubmitSpotOrder(ctx, intent)
+	require.ErrorIs(t, err, tradingdomain.ErrUnsupportedCapability)
+	require.ErrorContains(t, err, "spot_order")
+	_, leverage := any(trader).(tradingdomain.LeverageConfigurator)
+	_, settings := any(trader).(tradingdomain.ContractSettingsWriter)
+	_, protection := any(trader).(tradingdomain.ProtectionManager)
+	_, orderBook := any(trader).(tradingdomain.OrderBookReader)
+	_, history := any(trader).(tradingdomain.TradeHistoryReader)
+	require.False(t, leverage)
+	require.False(t, settings)
+	require.False(t, protection)
+	require.True(t, orderBook)
+	require.False(t, history)
 }
 
 func TestIndodaxTrader_ParseFloat(t *testing.T) {
@@ -128,14 +128,14 @@ func TestIndodaxConnection(t *testing.T) {
 	t.Logf("balance: %s", account.TotalEquity)
 }
 
-func TestIndodaxGetPositions(t *testing.T) {
+func TestIndodaxGetSpotBalances(t *testing.T) {
 	trader := createIndodaxTestTrader(t)
-	positions, err := trader.Positions(context.Background())
+	balances, err := trader.SpotBalances(context.Background())
 	if err != nil {
-		t.Fatalf("Positions failed: %v", err)
+		t.Fatalf("SpotBalances failed: %v", err)
 	}
-	for _, pos := range positions {
-		t.Logf("%s qty=%s mark=%s", pos.Instrument.Symbol, pos.Quantity, pos.MarkPrice)
+	for _, balance := range balances {
+		t.Logf("%s available=%s held=%s", balance.Asset, balance.Available, balance.Held)
 	}
 }
 
@@ -160,15 +160,6 @@ func TestIndodaxGetOpenOrders(t *testing.T) {
 		t.Fatalf("OpenOrders failed: %v", err)
 	}
 	t.Logf("open orders=%d", len(orders))
-}
-
-func TestIndodaxGetClosedPnL(t *testing.T) {
-	trader := createIndodaxTestTrader(t)
-	records, err := trader.ClosedPnL(context.Background(), tradingdomain.ClosedPnLQuery{Since: time.Now().Add(-7 * 24 * time.Hour), Limit: 10})
-	if err != nil {
-		t.Fatalf("ClosedPnL failed: %v", err)
-	}
-	t.Logf("closed pnl records=%d", len(records))
 }
 
 func TestIndodaxLoadPairs(t *testing.T) {

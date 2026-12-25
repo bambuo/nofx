@@ -28,6 +28,13 @@ func (t *LighterTraderV2) SubmitOrder(ctx context.Context, intent tradingdomain.
 		RequestedQuantity: intent.Quantity, LimitPrice: intent.Price,
 		Commission: tradingdomain.ZeroMoney("USDC"), ObservedAt: time.Now().UTC(),
 	}
+	caps, capsErr := t.OrderCapabilities(ctx, intent.Instrument)
+	if capsErr != nil {
+		return base, capsErr
+	}
+	if err := caps.Validate(intent); err != nil {
+		return base, err
+	}
 	if intent.Type != tradingdomain.OrderTypeMarket && intent.Type != tradingdomain.OrderTypeLimit {
 		return base, fmt.Errorf("Lighter typed venue supports market and limit orders only, got %s", intent.Type)
 	}
@@ -35,7 +42,7 @@ func (t *LighterTraderV2) SubmitOrder(ctx context.Context, intent tradingdomain.
 		return base, fmt.Errorf("invalid order side %q", intent.Side)
 	}
 	if intent.Effect == tradingdomain.EffectProtect {
-		return base, fmt.Errorf("protective orders must use SubmitProtection")
+		return base, tradingdomain.UnsupportedCapability(intent.Instrument.Venue, tradingdomain.CapabilityDerivativeOrder, "protective orders must use ProtectionManager")
 	}
 	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectOpen {
 		if err := t.CancelOrders(ctx, tradingdomain.CancelOrderRequest{Scope: tradingdomain.CancelAll, Instrument: intent.Instrument}); err != nil {
@@ -43,7 +50,7 @@ func (t *LighterTraderV2) SubmitOrder(ctx context.Context, intent tradingdomain.
 		}
 	}
 	if intent.Leverage > 0 {
-		if err := t.SetLeverage(ctx, intent.Instrument, intent.Leverage); err != nil {
+		if err := t.setLeveragePreservingMode(ctx, intent.Instrument, intent.Leverage); err != nil {
 			logger.Warnf("设置杠杆失败：%v", err)
 		}
 	}
@@ -472,22 +479,44 @@ func (t *LighterTraderV2) getFallbackMarketIndex(symbol string) (uint16, error) 
 	return 0, fmt.Errorf("unknown market symbol: %s (try fetching market list)", symbol)
 }
 
-// SetLeverage 设置杠杆。
-func (t *LighterTraderV2) SetLeverage(ctx context.Context, instrument tradingdomain.InstrumentID, leverage int) error {
+// rememberMarginMode records only a mode accepted by the exchange.
+func (t *LighterTraderV2) rememberMarginMode(symbol string, mode tradingdomain.MarginMode) {
+	t.marginModesMutex.Lock()
+	defer t.marginModesMutex.Unlock()
+	if t.marginModes == nil {
+		t.marginModes = make(map[string]tradingdomain.MarginMode)
+	}
+	t.marginModes[symbol] = mode
+}
+
+func (t *LighterTraderV2) configuredMarginMode(symbol string) tradingdomain.MarginMode {
+	t.marginModesMutex.RLock()
+	defer t.marginModesMutex.RUnlock()
+	if mode := t.marginModes[symbol]; mode != "" {
+		return mode
+	}
+	return tradingdomain.MarginCross
+}
+
+func (t *LighterTraderV2) updateLeverageAndMode(ctx context.Context, instrument tradingdomain.InstrumentID, leverage int, mode tradingdomain.MarginMode) error {
 	if t.txClient == nil {
 		return fmt.Errorf("TxClient not initialized")
 	}
 	if leverage < 1 || leverage > 50 {
 		return fmt.Errorf("leverage must be between 1 and 50, got %d", leverage)
 	}
+	marketNumber := uint8(0)
+	if mode == tradingdomain.MarginIsolated {
+		marketNumber = 1
+	} else if mode != tradingdomain.MarginCross {
+		return fmt.Errorf("invalid Lighter margin mode %q", mode)
+	}
 	marketInfo, err := t.getMarketInfo(instrument.Symbol)
 	if err != nil {
 		return fmt.Errorf("failed to get market info: %w", err)
 	}
 	initialMarginFraction := uint16((100.0 / float64(leverage)) * 100)
-	txReq := &types.UpdateLeverageTxReq{
-		MarketIndex: int64(marketInfo.MarketID), InitialMarginFraction: initialMarginFraction, MarginMode: 0,
-	}
+	txReq := &types.UpdateLeverageTxReq{MarketIndex: int64(marketInfo.MarketID), InitialMarginFraction: initialMarginFraction, MarginMode: marketNumber}
 	nonce := int64(-1)
 	tx, err := t.txClient.GetUpdateLeverageTransaction(txReq, &types.TransactOpts{Nonce: &nonce})
 	if err != nil {
@@ -497,54 +526,20 @@ func (t *LighterTraderV2) SetLeverage(ctx context.Context, instrument tradingdom
 	if err != nil {
 		return fmt.Errorf("failed to get tx info: %w", err)
 	}
-	result, err := t.submitTx(ctx, int(tx.GetTxType()), txInfo)
-	if err != nil {
-		return fmt.Errorf("failed to submit leverage transaction: %w", err)
+	if _, err := t.submitTx(ctx, int(tx.GetTxType()), txInfo); err != nil {
+		return err
 	}
-	logger.Infof("✓ 杠杆设置成功：%s = %dx（tx_hash：%v）", instrument.Symbol, leverage, result.TxHash)
 	return nil
 }
 
-// SetMarginMode 设置保证金模式。
-func (t *LighterTraderV2) SetMarginMode(ctx context.Context, instrument tradingdomain.InstrumentID, mode tradingdomain.MarginMode) error {
-	if t.txClient == nil {
-		return fmt.Errorf("TxClient not initialized")
+// setLeveragePreservingMode 保持最近一次已确认的保证金模式，避免杠杆更新隐式切回全仓。
+func (t *LighterTraderV2) setLeveragePreservingMode(ctx context.Context, instrument tradingdomain.InstrumentID, leverage int) error {
+	mode := t.configuredMarginMode(instrument.Symbol)
+	if err := t.updateLeverageAndMode(ctx, instrument, leverage, mode); err != nil {
+		return err
 	}
-	marketInfo, err := t.getMarketInfo(instrument.Symbol)
-	if err != nil {
-		return fmt.Errorf("failed to get market info: %w", err)
-	}
-	marginMode := uint8(0)
-	modeStr := "cross"
-	switch mode {
-	case tradingdomain.MarginCross:
-	case tradingdomain.MarginIsolated:
-		marginMode = 1
-		modeStr = "isolated"
-	default:
-		return fmt.Errorf("invalid Lighter margin mode %q", mode)
-	}
-	initialMarginFraction := uint16(1000)
-	if pos, err := t.getPositionContext(ctx, instrument.Symbol); err == nil && pos != nil && pos.Leverage > 0 {
-		initialMarginFraction = uint16((100.0 / pos.Leverage) * 100)
-	}
-	txReq := &types.UpdateLeverageTxReq{
-		MarketIndex: int64(marketInfo.MarketID), InitialMarginFraction: initialMarginFraction, MarginMode: marginMode,
-	}
-	nonce := int64(-1)
-	tx, err := t.txClient.GetUpdateLeverageTransaction(txReq, &types.TransactOpts{Nonce: &nonce})
-	if err != nil {
-		return fmt.Errorf("failed to sign margin mode transaction: %w", err)
-	}
-	txInfo, err := tx.GetTxInfo()
-	if err != nil {
-		return fmt.Errorf("failed to get tx info: %w", err)
-	}
-	result, err := t.submitTx(ctx, int(tx.GetTxType()), txInfo)
-	if err != nil {
-		return fmt.Errorf("failed to submit margin mode transaction: %w", err)
-	}
-	logger.Infof("✓ 保证金模式设置成功：%s = %s（tx_hash：%v）", instrument.Symbol, modeStr, result.TxHash)
+	t.rememberMarginMode(instrument.Symbol, mode)
+	logger.Infof("✓ 杠杆与保证金模式更新成功：%s = %dx，模式 %s", instrument.Symbol, leverage, mode)
 	return nil
 }
 

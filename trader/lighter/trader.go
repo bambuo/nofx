@@ -84,6 +84,10 @@ type LighterTraderV2 struct {
 	tokenExpiry  time.Time
 	accountMutex sync.RWMutex
 
+	// Desired venue margin modes persist across accepted leverage updates.
+	marginModesMutex sync.RWMutex
+	marginModes      map[string]tradingdomain.MarginMode
+
 	// 市场信息缓存
 	symbolPrecision map[string]SymbolPrecision
 	precisionMutex  sync.RWMutex

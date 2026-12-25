@@ -42,7 +42,7 @@ func (t *HyperliquidTrader) AccountSnapshot(ctx context.Context) (tradingdomain.
 		return tradingdomain.AccountSnapshot{}, fmt.Errorf("failed to get account information: %w", err)
 	}
 	var accountValue, totalMarginUsed float64
-	if t.isCrossMargin {
+	if t.crossMargin() {
 		accountValue, err = strconv.ParseFloat(accountState.CrossMarginSummary.AccountValue, 64)
 		if err != nil {
 			return tradingdomain.AccountSnapshot{}, fmt.Errorf("invalid accountValue: %w", err)

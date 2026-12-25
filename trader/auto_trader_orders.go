@@ -10,7 +10,6 @@ import (
 	"nofx/logger"
 	"nofx/market"
 	"nofx/store"
-	tradertypes "nofx/trader/types"
 	"slices"
 	"strconv"
 	"strings"
@@ -88,27 +87,28 @@ func (at *AutoTrader) executeOpenWithRecordContext(ctx context.Context, open tra
 		marginMode = tradingdomain.MarginCross
 	}
 	venue := at.executionVenue()
-	accountSnapshot := venue.AccountSnapshot
-	enforceScopedMargin := false
+	var account tradingdomain.AccountSnapshot
 	if policy.Limits().EnforceMaxMarginUsage {
-		switch fresh := venue.(type) {
-		case interface {
-			FreshAccountSnapshotForOpen(context.Context, tradingdomain.InstrumentID, tradingdomain.MarginMode) (tradingdomain.AccountSnapshot, error)
-		}:
-			enforceScopedMargin = true
-			accountSnapshot = func(ctx context.Context) (tradingdomain.AccountSnapshot, error) {
-				return fresh.FreshAccountSnapshotForOpen(ctx, instrument, marginMode)
-			}
-		case interface {
-			FreshAccountSnapshot(context.Context) (tradingdomain.AccountSnapshot, error)
-		}:
-			accountSnapshot = fresh.FreshAccountSnapshot
+		reviewer := at.openMarginCapability()
+		if reviewer == nil {
+			actionRecord.RiskChecks = append(actionRecord.RiskChecks, risk.Check{ID: "margin_review", Verdict: risk.Unavailable, Message: "交易所适配器不支持强制保证金复核"})
+			return unsupportedManagedCapability(at.exchange, tradingdomain.CapabilityOpenMarginReview, "maximum margin enforcement requires fresh venue margin data")
 		}
-	}
-	account, err := accountSnapshot(ctx)
-	if err != nil {
-		actionRecord.RiskChecks = append(actionRecord.RiskChecks, risk.Check{ID: "account", Verdict: risk.Unavailable, Message: "账户快照不可用"})
-		return fmt.Errorf("failed to get account balance: %w", err)
+		basis, reviewErr := reviewer.ReviewOpenMargin(ctx, instrument, marginMode)
+		if reviewErr != nil {
+			actionRecord.RiskChecks = append(actionRecord.RiskChecks, risk.Check{ID: "margin_review", Verdict: risk.Unavailable, Message: reviewErr.Error()})
+			return fmt.Errorf("review open margin: %w", reviewErr)
+		}
+		account = tradingdomain.AccountSnapshot{
+			TotalEquity: basis.TotalEquity, MarginUsed: basis.MarginUsed, AvailableBalance: basis.AvailableBalance,
+			MarginUsedKnown: true, ObservedAt: basis.ObservedAt,
+		}
+	} else {
+		account, err = venue.AccountSnapshot(ctx)
+		if err != nil {
+			actionRecord.RiskChecks = append(actionRecord.RiskChecks, risk.Check{ID: "account", Verdict: risk.Unavailable, Message: "账户快照不可用"})
+			return fmt.Errorf("failed to get account balance: %w", err)
+		}
 	}
 	availableBalance := account.AvailableBalance.InexactFloat64()
 	equity := account.TotalEquity.InexactFloat64()
@@ -148,12 +148,7 @@ func (at *AutoTrader) executeOpenWithRecordContext(ctx context.Context, open tra
 	actionRecord.Quantity = adjusted.NotionalUSD() / price
 	actionRecord.Price = price
 
-	if err := venue.SetMarginMode(ctx, instrument, marginMode); err != nil {
-		if enforceScopedMargin {
-			return fmt.Errorf("无法设置风控复核所用的保证金模式：%w", err)
-		}
-		logger.Infof("  ⚠️ 设置保证金模式失败：%v", err)
-	}
+	at.configureContractBestEffort(ctx, instrument, tradingdomain.ContractSettings{Leverage: adjusted.Leverage(), MarginMode: marginMode})
 	return at.submitOpenPositionContext(ctx, adjusted, actionRecord)
 }
 
@@ -343,26 +338,19 @@ func (at *AutoTrader) reconcilePendingOpensContext(ctx context.Context) {
 		}
 		var report tradingdomain.OrderReport
 		var err error
-		if p.index > 0 {
-			report, err = at.executionVenue().OrderByClientIndex(ctx, instrument, p.index)
-			if err != nil {
-				logger.Warnf("开仓 %s 的客户端索引 %d 仍未确认：%v", p.plan.symbol, p.index, err)
-				continue
-			}
-			if report.ClientOrderIndex != p.index || report.VenueOrderID == "" {
-				logger.Warnf("开仓 %s 订单未确认", p.plan.symbol)
-				continue
-			}
-		} else {
-			report, err = at.executionVenue().Order(ctx, instrument, p.orderID)
-			if err != nil {
-				logger.Warnf("开仓 %s 订单 %s 仍未确认：%v", p.plan.symbol, p.orderID, err)
-				continue
-			}
-			if report.VenueOrderID != p.orderID {
-				logger.Warnf("开仓 %s 订单 %s 返回了不同的订单 %q", p.plan.symbol, p.orderID, report.VenueOrderID)
-				continue
-			}
+		reference := tradingdomain.OrderReference{VenueOrderID: p.orderID, ClientOrderIndex: p.index}
+		report, err = at.executionVenue().ResolveOrder(ctx, instrument, reference)
+		if err != nil {
+			logger.Warnf("开仓 %s 的订单引用仍未确认：%v", p.plan.symbol, err)
+			continue
+		}
+		if p.index > 0 && (report.ClientOrderIndex != p.index || report.VenueOrderID == "") {
+			logger.Warnf("开仓 %s 订单未确认", p.plan.symbol)
+			continue
+		}
+		if p.index == 0 && report.VenueOrderID != p.orderID {
+			logger.Warnf("开仓 %s 订单 %s 返回了不同的订单 %q", p.plan.symbol, p.orderID, report.VenueOrderID)
+			continue
 		}
 		if p.lastReport.State != "" || p.lastReport.Instrument.Venue != "" {
 			merged, mergeErr := tradingdomain.ApplyOrderReport(p.lastReport, report)
@@ -522,7 +510,11 @@ func (at *AutoTrader) placeProtectionContext(ctx context.Context, p *pendingOpen
 			return nil
 		}
 		if leg.index > 0 {
-			report, err := at.executionVenue().OrderByClientIndex(ctx, instrument, leg.index)
+			reference, err := tradingdomain.NewClientIndexReference(leg.index)
+			if err != nil {
+				return err
+			}
+			report, err := at.executionVenue().ResolveOrder(ctx, instrument, reference)
 			if err != nil {
 				return err
 			}
@@ -556,13 +548,20 @@ func (at *AutoTrader) placeProtectionContext(ctx context.Context, p *pendingOpen
 		if err != nil {
 			return err
 		}
-		report, err := at.executionVenue().SubmitProtection(ctx, intent)
+		manager := at.protectionCapability()
+		if manager == nil {
+			logger.Warnf("⚠️ [能力限制] %s 不支持交易所侧保护单，%s 将依赖本地风险监控", at.exchange, p.plan.symbol)
+			leg.done = true
+			return nil
+		}
+		report, err := manager.SubmitProtection(ctx, intent)
 		if report.ClientOrderID != "" || report.VenueOrderID != "" || report.ClientOrderIndex > 0 {
 			leg.report = report
 			leg.index = report.ClientOrderIndex
+
 		}
 		if err != nil {
-			if errors.Is(err, tradertypes.ErrProtectionUnsupported) {
+			if errors.Is(err, tradingdomain.ErrUnsupportedCapability) || errors.Is(err, tradingdomain.ErrProtectionUnsupported) {
 				leg.done = true
 				return nil
 			}

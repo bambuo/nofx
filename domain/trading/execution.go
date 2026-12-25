@@ -193,6 +193,7 @@ const (
 	EffectOpen    OrderEffect = "open"
 	EffectClose   OrderEffect = "close"
 	EffectProtect OrderEffect = "protect"
+	EffectSpot    OrderEffect = "spot"
 )
 
 func (e OrderEffect) String() string { return string(e) }

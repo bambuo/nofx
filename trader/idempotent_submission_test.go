@@ -26,6 +26,16 @@ func (s *countingVenue) SubmitOrder(ctx context.Context, intent tradingdomain.Or
 	return s.executionStub.SubmitOrder(ctx, intent)
 }
 
+func (s *countingVenue) ResolveOrder(ctx context.Context, instrument tradingdomain.InstrumentID, ref tradingdomain.OrderReference) (tradingdomain.OrderReport, error) {
+	if err := ref.Validate(); err != nil {
+		return tradingdomain.OrderReport{}, err
+	}
+	if ref.VenueOrderID != "" {
+		return s.executionStub.Order(ctx, instrument, ref.VenueOrderID)
+	}
+	return s.OrderByClientIndex(ctx, instrument, ref.ClientOrderIndex)
+}
+
 func (s *countingVenue) OrderByClientIndex(_ context.Context, instrument tradingdomain.InstrumentID, index int64) (tradingdomain.OrderReport, error) {
 	if s.lookup == nil || s.lookup.ClientOrderIndex != index {
 		return tradingdomain.OrderReport{}, errors.New("order not visible")

@@ -13,8 +13,6 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-var _ tradingdomain.ExecutionVenue = (*LighterTraderV2)(nil)
-
 // FormatQuantity 将数量格式化为 Lighter 的 4 位小数精度。
 func (t *LighterTraderV2) FormatQuantity(_ context.Context, instrument tradingdomain.InstrumentID, quantity tradingdomain.Quantity) (tradingdomain.FormattedQuantity, error) {
 	_ = instrument

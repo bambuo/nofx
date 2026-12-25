@@ -73,7 +73,8 @@ func TestTypedVenueMapsUnknownStatusAndCloseIntent(t *testing.T) {
 	}
 	at := &AutoTrader{id: "trader-1", exchange: "okx", execution: stub}
 	instrument, _ := tradingdomain.NewInstrumentID("okx", "BTC-USDT-SWAP")
-	report, err := at.executionVenue().Order(context.Background(), instrument, "9")
+	reference, _ := tradingdomain.NewVenueOrderReference("9")
+	report, err := at.executionVenue().ResolveOrder(context.Background(), instrument, reference)
 	require.NoError(t, err)
 	require.Equal(t, tradingdomain.OrderUnknown, report.State)
 	require.False(t, report.IsTerminal())

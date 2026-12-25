@@ -9,15 +9,95 @@ import (
 	"nofx/store"
 )
 
-// ExchangeClient 是应用层访问交易所的唯一对象。它只公开 domain/trading 中的
-// 类型化执行端口以及受 context 管理的订单同步。
+// ExchangeClient 是应用层访问交易所账户、仓位和订单的组合入口。
+// 它只暴露各角色实际支持的操作，不把整个能力集合压成一个接口。
 type ExchangeClient struct {
-	tradingdomain.ExecutionVenue
+	venue        any
 	exchangeType string
 }
 
-func NewExchangeClient(venue tradingdomain.ExecutionVenue, exchangeType string) *ExchangeClient {
-	return &ExchangeClient{ExecutionVenue: venue, exchangeType: normalizedVenueName(exchangeType)}
+func NewExchangeClient(venue any, exchangeType string) *ExchangeClient {
+	return &ExchangeClient{venue: venue, exchangeType: normalizedVenueName(exchangeType)}
+}
+
+func (c *ExchangeClient) AccountSnapshot(ctx context.Context) (tradingdomain.AccountSnapshot, error) {
+	if c == nil {
+		return tradingdomain.AccountSnapshot{}, fmt.Errorf("exchange client is nil")
+	}
+	reader, ok := c.venue.(tradingdomain.AccountReader)
+	if !ok {
+		return tradingdomain.AccountSnapshot{}, tradingdomain.UnsupportedCapability(c.exchangeType, tradingdomain.CapabilityAccountSnapshot, "venue cannot read accounts")
+	}
+	return reader.AccountSnapshot(ctx)
+}
+
+// Positions 查询合约仓位。现货资产请使用 SpotBalances。
+func (c *ExchangeClient) Positions(ctx context.Context) ([]tradingdomain.PositionSnapshot, error) {
+	if c == nil {
+		return nil, fmt.Errorf("exchange client is nil")
+	}
+	reader, ok := c.venue.(tradingdomain.DerivativePositionReader)
+	if !ok {
+		return nil, tradingdomain.UnsupportedCapability(c.exchangeType, tradingdomain.CapabilityDerivativePositions, "venue has no derivative positions")
+	}
+	return reader.Positions(ctx)
+}
+
+func (c *ExchangeClient) MarketPrice(ctx context.Context, instrument tradingdomain.InstrumentID) (tradingdomain.Price, error) {
+	if c == nil {
+		return tradingdomain.Price{}, fmt.Errorf("exchange client is nil")
+	}
+	reader, ok := c.venue.(tradingdomain.MarketQuoteReader)
+	if !ok {
+		return tradingdomain.Price{}, tradingdomain.UnsupportedCapability(c.exchangeType, tradingdomain.CapabilityMarketQuote, "venue cannot read market quotes")
+	}
+	return reader.MarketPrice(ctx, instrument)
+}
+
+func (c *ExchangeClient) SpotBalances(ctx context.Context) ([]tradingdomain.SpotBalance, error) {
+	if c == nil {
+		return nil, fmt.Errorf("exchange client is nil")
+	}
+	reader, ok := c.venue.(tradingdomain.SpotBalanceReader)
+	if !ok {
+		return nil, tradingdomain.UnsupportedCapability(c.exchangeType, tradingdomain.CapabilitySpotBalances, "venue has no spot balances")
+	}
+	return reader.SpotBalances(ctx)
+}
+
+// SubmitOrder 提交合约开平仓订单。
+func (c *ExchangeClient) SubmitOrder(ctx context.Context, intent tradingdomain.OrderIntent) (tradingdomain.OrderReport, error) {
+	if c == nil {
+		return tradingdomain.OrderReport{}, fmt.Errorf("exchange client is nil")
+	}
+	executor, ok := c.venue.(tradingdomain.DerivativeOrderExecutor)
+	if !ok {
+		return tradingdomain.OrderReport{}, tradingdomain.UnsupportedCapability(c.exchangeType, tradingdomain.CapabilityDerivativeOrder, "venue cannot execute derivative orders")
+	}
+	return executor.SubmitOrder(ctx, intent)
+}
+
+// SpotTrades reads spot fills through a separately authenticated history role.
+func (c *ExchangeClient) SpotTrades(ctx context.Context, query tradingdomain.SpotTradeQuery) ([]tradingdomain.SpotTrade, error) {
+	if c == nil {
+		return nil, fmt.Errorf("exchange client is nil")
+	}
+	reader, ok := c.venue.(tradingdomain.SpotTradeHistoryReader)
+	if !ok {
+		return nil, tradingdomain.UnsupportedCapability(c.exchangeType, tradingdomain.CapabilityTradeHistory, "venue cannot read spot trade history")
+	}
+	return reader.SpotTrades(ctx, query)
+}
+
+func (c *ExchangeClient) SubmitSpotOrder(ctx context.Context, intent tradingdomain.SpotOrderIntent) (tradingdomain.OrderReport, error) {
+	if c == nil {
+		return tradingdomain.OrderReport{}, fmt.Errorf("exchange client is nil")
+	}
+	executor, ok := c.venue.(tradingdomain.SpotOrderExecutor)
+	if !ok {
+		return tradingdomain.OrderReport{}, tradingdomain.UnsupportedCapability(c.exchangeType, tradingdomain.CapabilitySpotOrder, "venue cannot execute spot orders")
+	}
+	return executor.SubmitSpotOrder(ctx, intent)
 }
 
 type orderSyncRunner interface {
@@ -29,36 +109,37 @@ type orderSyncOnce interface {
 }
 
 func (c *ExchangeClient) SupportsOrderSync() bool {
-	if c == nil || c.ExecutionVenue == nil {
+	if c == nil || c.venue == nil {
 		return false
 	}
-	_, ok := c.ExecutionVenue.(orderSyncRunner)
+	if _, ok := c.venue.(orderSyncRunner); ok {
+		return true
+	}
+	_, ok := c.venue.(orderSyncOnce)
 	return ok
 }
 
-// RunOrderSync 阻塞运行交易所同步器，调用方使用 WaitGroup 跟踪并等待退出。
 func (c *ExchangeClient) RunOrderSync(ctx context.Context, traderID, exchangeID, exchangeType string, st *store.Store, interval time.Duration) error {
-	if c == nil || c.ExecutionVenue == nil {
+	if c == nil || c.venue == nil {
 		return fmt.Errorf("exchange client is nil")
 	}
-	runner, ok := c.ExecutionVenue.(orderSyncRunner)
+	runner, ok := c.venue.(orderSyncRunner)
 	if !ok {
-		return fmt.Errorf("order sync is not supported by %s", c.exchangeType)
+		return tradingdomain.UnsupportedCapability(c.exchangeType, tradingdomain.CapabilityOrderSync, "order sync is not supported")
 	}
 	return runner.RunOrderSync(ctx, traderID, exchangeID, exchangeType, st, interval)
 }
 
-// SyncOrdersOnce 运行一次同步，供手动平仓等需要立即落账的调用者使用。
 func (c *ExchangeClient) SyncOrdersOnce(ctx context.Context, traderID, exchangeID, exchangeType string, st *store.Store) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if c == nil || c.ExecutionVenue == nil {
+	if c == nil || c.venue == nil {
 		return fmt.Errorf("exchange client is nil")
 	}
-	runner, ok := c.ExecutionVenue.(orderSyncOnce)
+	runner, ok := c.venue.(orderSyncOnce)
 	if !ok {
-		return fmt.Errorf("order sync is not available for exchange type %s", exchangeType)
+		return tradingdomain.UnsupportedCapability(c.exchangeType, tradingdomain.CapabilityOrderSync, "order sync is not available")
 	}
 	return runner.SyncOrdersOnce(ctx, traderID, exchangeID, exchangeType, st)
 }

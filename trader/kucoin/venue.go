@@ -11,8 +11,6 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-var _ tradingdomain.ExecutionVenue = (*KuCoinTrader)(nil)
-
 func kucoinLotsFromDecimal(quantity, multiplier decimal.Decimal) (int64, error) {
 	if !quantity.IsPositive() || !multiplier.IsPositive() {
 		return 0, fmt.Errorf("invalid quantity %s or contract multiplier %s", quantity, multiplier)
@@ -60,14 +58,4 @@ func (t *KuCoinTrader) FormatQuantity(ctx context.Context, instrument tradingdom
 	}
 	value := decimal.NewFromInt(lots)
 	return tradingdomain.FormattedQuantity{Text: value.String(), Value: value}, nil
-}
-
-// OrderBook 暂不支持 KuCoin 订单簿。
-func (t *KuCoinTrader) OrderBook(context.Context, tradingdomain.InstrumentID, int) (tradingdomain.OrderBook, error) {
-	return tradingdomain.OrderBook{}, fmt.Errorf("order book is not supported by KuCoin")
-}
-
-// OrderByClientIndex 在 KuCoin 上不支持按客户端序号查询。
-func (t *KuCoinTrader) OrderByClientIndex(context.Context, tradingdomain.InstrumentID, int64) (tradingdomain.OrderReport, error) {
-	return tradingdomain.OrderReport{}, fmt.Errorf("client order index lookup is not supported by KuCoin")
 }

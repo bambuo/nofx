@@ -128,6 +128,13 @@ func (t *BitgetTrader) SubmitOrder(ctx context.Context, intent tradingdomain.Ord
 			return base, fmt.Errorf("%s position not found for %s", intent.PositionSide, symbol)
 		}
 	}
+	caps, capsErr := t.OrderCapabilities(ctx, intent.Instrument)
+	if capsErr != nil {
+		return base, capsErr
+	}
+	if err := caps.Validate(intent); err != nil {
+		return base, err
+	}
 	if intent.Type == tradingdomain.OrderTypeLimit && !intent.Price.IsPositive() {
 		return base, fmt.Errorf("limit order requires a positive price")
 	}
@@ -288,11 +295,6 @@ func (t *BitgetTrader) Order(ctx context.Context, instrument tradingdomain.Instr
 		report.Commission = tradingdomain.NewMoney(fee.Neg(), "USDT")
 	}
 	return report, nil
-}
-
-// OrderByClientIndex 在 Bitget 上不支持按客户端序号查询。
-func (t *BitgetTrader) OrderByClientIndex(context.Context, tradingdomain.InstrumentID, int64) (tradingdomain.OrderReport, error) {
-	return tradingdomain.OrderReport{}, fmt.Errorf("client order index lookup is not supported by Bitget")
 }
 
 // OpenOrders 获取指定交易对象的全部挂单，包括计划单。

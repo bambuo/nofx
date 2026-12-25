@@ -114,7 +114,7 @@ func newTypedAsterTestTrader(t *testing.T, deletes *atomic.Int32) *AsterTrader {
 }
 
 func TestAsterTrader_InterfaceCompliance(t *testing.T) {
-	var _ tradingdomain.ExecutionVenue = (*AsterTrader)(nil)
+	var _ tradingdomain.DerivativeVenue = (*AsterTrader)(nil)
 }
 
 func TestAsterTypedVenueContract(t *testing.T) {

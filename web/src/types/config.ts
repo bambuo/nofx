@@ -26,6 +26,8 @@ export interface Exchange {
   has_api_key?: boolean
   has_secret_key?: boolean
   has_passphrase?: boolean
+  has_indodax_tapi2_api_key?: boolean
+  has_indodax_tapi2_secret_key?: boolean
   apiKey?: string
   secretKey?: string
   passphrase?: string // OKX 专用
@@ -79,6 +81,8 @@ export interface CreateExchangeRequest {
   api_key?: string
   secret_key?: string
   passphrase?: string
+  indodax_tapi2_api_key?: string
+  indodax_tapi2_secret_key?: string
   testnet?: boolean
   hyperliquid_wallet_addr?: string
   hyperliquid_unified_account?: boolean
@@ -128,6 +132,8 @@ export interface UpdateExchangeConfigRequest {
       api_key: string
       secret_key: string
       passphrase?: string
+      indodax_tapi2_api_key?: string
+      indodax_tapi2_secret_key?: string
       testnet?: boolean
       // Hyperliquid 专用字段
       hyperliquid_wallet_addr?: string

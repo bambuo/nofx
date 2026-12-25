@@ -120,7 +120,7 @@ func newTypedBinanceTestTrader(t *testing.T, cancelAllCalls *atomic.Int32) *Futu
 }
 
 func TestFuturesTrader_InterfaceCompliance(t *testing.T) {
-	var _ tradingdomain.ExecutionVenue = (*FuturesTrader)(nil)
+	var _ tradingdomain.DerivativeVenue = (*FuturesTrader)(nil)
 }
 
 func TestBinanceTypedVenueContract(t *testing.T) {

@@ -107,6 +107,13 @@ func (t *HyperliquidTrader) SubmitOrder(ctx context.Context, intent tradingdomai
 		RequestedQuantity: intent.Quantity, LimitPrice: intent.Price,
 		Commission: tradingdomain.ZeroMoney("USDC"), ObservedAt: time.Now().UTC(),
 	}
+	caps, capsErr := t.OrderCapabilities(ctx, intent.Instrument)
+	if capsErr != nil {
+		return base, capsErr
+	}
+	if err := caps.Validate(intent); err != nil {
+		return base, err
+	}
 	if intent.Type != tradingdomain.OrderTypeMarket && intent.Type != tradingdomain.OrderTypeLimit {
 		return base, fmt.Errorf("Hyperliquid typed venue supports market and limit orders only, got %s", intent.Type)
 	}
@@ -114,7 +121,7 @@ func (t *HyperliquidTrader) SubmitOrder(ctx context.Context, intent tradingdomai
 		return base, fmt.Errorf("invalid order side %q", intent.Side)
 	}
 	if intent.Effect == tradingdomain.EffectProtect {
-		return base, fmt.Errorf("protective orders must use SubmitProtection")
+		return base, tradingdomain.UnsupportedCapability(intent.Instrument.Venue, tradingdomain.CapabilityDerivativeOrder, "protective orders must use ProtectionManager")
 	}
 	coin := convertSymbolToHyperliquid(intent.Instrument.Symbol)
 	isXyz := strings.HasPrefix(coin, "xyz:")
@@ -124,7 +131,7 @@ func (t *HyperliquidTrader) SubmitOrder(ctx context.Context, intent tradingdomai
 		}
 	}
 	if intent.Leverage > 0 {
-		if err := t.SetLeverage(ctx, intent.Instrument, intent.Leverage); err != nil {
+		if err := t.setLeverageWithRecordedMode(ctx, intent.Instrument, intent.Leverage); err != nil {
 			if intent.Type == tradingdomain.OrderTypeMarket && !isXyz {
 				return base, err
 			}
@@ -749,11 +756,6 @@ func hyperliquidOrderStatusReport(instrument tradingdomain.InstrumentID, oid int
 	report.RequestedQuantity, _ = tradingdomain.NewQuantity(original)
 	report.FilledQuantity, _ = tradingdomain.NewQuantity(executed)
 	return report, nil
-}
-
-// OrderByClientIndex 在 Hyperliquid 上不支持按客户端序号查询。
-func (t *HyperliquidTrader) OrderByClientIndex(context.Context, tradingdomain.InstrumentID, int64) (tradingdomain.OrderReport, error) {
-	return tradingdomain.OrderReport{}, fmt.Errorf("client order index lookup is not supported by Hyperliquid")
 }
 
 func hyperliquidSideFromOpenOrder(side string) tradingdomain.OrderSide {

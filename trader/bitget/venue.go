@@ -6,8 +6,6 @@ import (
 	tradingdomain "nofx/domain/trading"
 )
 
-var _ tradingdomain.ExecutionVenue = (*BitgetTrader)(nil)
-
 // FormatQuantity 按合约数量精度格式化数量。
 func (t *BitgetTrader) FormatQuantity(ctx context.Context, instrument tradingdomain.InstrumentID, quantity tradingdomain.Quantity) (tradingdomain.FormattedQuantity, error) {
 	_ = ctx

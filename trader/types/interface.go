@@ -40,11 +40,9 @@ type TradeRecord struct {
 // ErrProtectionUnsupported 标记不支持在交易所侧提交止损单的交易所。
 var ErrProtectionUnsupported = tradingdomain.ErrProtectionUnsupported
 
-// Trader 是应用层使用的强类型交易边界。账户、仓位、订单、保护单、精度与
-// 生命周期均使用 domain/trading 值与 context 控制，不再暴露 map。
-type Trader interface {
-	tradingdomain.ExecutionVenue
-}
+// Trader 是自动合约交易核心角色的兼容名称。可选能力使用独立接口声明，
+// 所有调用继续使用 domain/trading 规范类型与 context。
+type Trader = tradingdomain.DerivativeVenue
 
 // OpenOrder 表示交易所中的挂单
 type OpenOrder struct {

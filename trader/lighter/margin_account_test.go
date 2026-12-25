@@ -61,7 +61,8 @@ func TestFreshMarginSnapshotVerifiesIndexAndCrossMargin(t *testing.T) {
 			require.Equal(t, "128.5", snapshot.MarginUsed.Amount().String())
 			require.Equal(t, "76", snapshot.AvailableBalance.Amount().String())
 			_, err = venue.FreshAccountSnapshotForOpen(t.Context(), tradingdomain.InstrumentID{}, tradingdomain.MarginIsolated)
-			require.ErrorContains(t, err, "仅支持全仓")
+			require.ErrorIs(t, err, tradingdomain.ErrUnsupportedCapability)
+			require.ErrorContains(t, err, "isolated margin")
 		})
 	}
 }

@@ -34,7 +34,7 @@ type crossMarginAccount struct {
 
 func (t *LighterTraderV2) FreshAccountSnapshotForOpen(ctx context.Context, _ tradingdomain.InstrumentID, mode tradingdomain.MarginMode) (tradingdomain.AccountSnapshot, error) {
 	if mode != tradingdomain.MarginCross {
-		return tradingdomain.AccountSnapshot{}, fmt.Errorf("Lighter 保证金强制风控仅支持全仓开仓，逐仓权益与初始保证金缺少可核实的同口径数据")
+		return tradingdomain.AccountSnapshot{}, tradingdomain.UnsupportedCapability("lighter", tradingdomain.CapabilityOpenMarginReview, "isolated margin requires verifiable equity and initial margin data")
 	}
 	t.accountMutex.RLock()
 	index := t.accountIndex

@@ -28,6 +28,7 @@ const (
 	kucoinPositionPath     = "/api/v1/positions"
 	kucoinOrderPath        = "/api/v1/orders"
 	kucoinLeveragePath     = "/api/v1/position/margin/leverage"
+	kucoinMarginModePath   = "/api/v2/position/changeMarginMode"
 	kucoinTickerPath       = "/api/v1/ticker"
 	kucoinContractsPath    = "/api/v1/contracts/active"
 	kucoinCancelOrderPath  = "/api/v1/orders"
@@ -63,10 +64,12 @@ type KuCoinTrader struct {
 	balanceCacheMutex sync.RWMutex
 
 	// 仓位缓存
-	cachedPositions     []tradingdomain.PositionSnapshot
-	positionMarginModes map[string]tradingdomain.MarginMode
-	positionsCacheTime  time.Time
-	positionsCacheMutex sync.RWMutex
+	cachedPositions       []tradingdomain.PositionSnapshot
+	positionMarginModes   map[string]tradingdomain.MarginMode
+	configuredMarginModes map[string]tradingdomain.MarginMode
+	marginConfigMutex     sync.RWMutex
+	positionsCacheTime    time.Time
+	positionsCacheMutex   sync.RWMutex
 
 	// 合约信息缓存
 	contractsCache      map[string]*KuCoinContract

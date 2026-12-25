@@ -23,6 +23,11 @@ func (v *marginReviewVenue) FreshAccountSnapshot(context.Context) (tradingdomain
 	return v.fresh, nil
 }
 
+func (v *marginReviewVenue) ReviewOpenMargin(context.Context, tradingdomain.InstrumentID, tradingdomain.MarginMode) (tradingdomain.OpenMarginBasis, error) {
+	v.freshReads++
+	return tradingdomain.NewOpenMarginBasis(v.fresh)
+}
+
 func TestEnforcedOpenReviewUsesLiveQuoteAndFreshMargin(t *testing.T) {
 	money := func(value int64) tradingdomain.Money {
 		return tradingdomain.NewMoney(decimal.NewFromInt(value), "USDT")
@@ -58,7 +63,7 @@ func TestEnforcedOpenReviewUsesLiveQuoteAndFreshMargin(t *testing.T) {
 	action = &store.DecisionAction{}
 	require.Error(t, at.executeOpenWithRecordContext(t.Context(), open, action))
 	last := action.RiskChecks[len(action.RiskChecks)-1]
-	require.Equal(t, risk.MarginUsage, last.ID)
+	require.Equal(t, risk.RuleID("margin_review"), last.ID)
 	require.Equal(t, risk.Unavailable, last.Verdict)
 	require.Empty(t, venue.request)
 
@@ -73,6 +78,11 @@ type scopedMarginReviewVenue struct {
 func (v *scopedMarginReviewVenue) FreshAccountSnapshotForOpen(_ context.Context, instrument tradingdomain.InstrumentID, mode tradingdomain.MarginMode) (tradingdomain.AccountSnapshot, error) {
 	v.instrument, v.mode = instrument, mode
 	return v.fresh, nil
+}
+
+func (v *scopedMarginReviewVenue) ReviewOpenMargin(_ context.Context, instrument tradingdomain.InstrumentID, mode tradingdomain.MarginMode) (tradingdomain.OpenMarginBasis, error) {
+	v.instrument, v.mode = instrument, mode
+	return tradingdomain.NewOpenMarginBasis(v.fresh)
 }
 
 func TestEnforcedMarginUsesOrderClearingScope(t *testing.T) {

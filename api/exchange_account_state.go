@@ -240,7 +240,9 @@ func buildExchangeProbeTrader(exchangeCfg *store.Exchange, userID string) (*trad
 	case "kucoin":
 		return trader.NewExchangeClient(kucoin.NewKuCoinTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey), string(exchangeCfg.Passphrase)), "kucoin"), nil
 	case "indodax":
-		return trader.NewExchangeClient(indodax.NewIndodaxTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey)), "indodax"), nil
+		spot := indodax.NewIndodaxTrader(string(exchangeCfg.APIKey), string(exchangeCfg.SecretKey))
+		spot.ConfigureTAPI2(string(exchangeCfg.IndodaxTAPI2APIKey), string(exchangeCfg.IndodaxTAPI2SecretKey))
+		return trader.NewExchangeClient(spot, "indodax"), nil
 	case "hyperliquid":
 		raw, err := hyperliquidtrader.NewHyperliquidTrader(
 			string(exchangeCfg.APIKey),

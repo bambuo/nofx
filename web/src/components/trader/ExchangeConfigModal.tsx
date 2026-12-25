@@ -52,7 +52,9 @@ interface ExchangeConfigModalProps {
     lighterWalletAddr?: string,
     lighterPrivateKey?: string,
     lighterApiKeyPrivateKey?: string,
-    lighterApiKeyIndex?: number
+    lighterApiKeyIndex?: number,
+    indodaxTapi2ApiKey?: string,
+    indodaxTapi2SecretKey?: string
   ) => Promise<void>
   onDelete: (exchangeId: string) => void
   onClose: () => void
@@ -162,6 +164,8 @@ export function ExchangeConfigModal({
   )
   const [apiKey, setApiKey] = useState('')
   const [secretKey, setSecretKey] = useState('')
+  const [indodaxTapi2ApiKey, setIndodaxTapi2ApiKey] = useState('')
+  const [indodaxTapi2SecretKey, setIndodaxTapi2SecretKey] = useState('')
   const [passphrase, setPassphrase] = useState('')
   const [testnet, setTestnet] = useState(false)
   const [showGuide, setShowGuide] = useState(false)
@@ -220,6 +224,8 @@ export function ExchangeConfigModal({
       setAccountName(selectedExchange.account_name || '')
       setApiKey(selectedExchange.apiKey || '')
       setSecretKey(selectedExchange.secretKey || '')
+      setIndodaxTapi2ApiKey('')
+      setIndodaxTapi2SecretKey('')
       setPassphrase('')
       setTestnet(selectedExchange.testnet || false)
       setAsterUser(selectedExchange.asterUser || '')
@@ -314,7 +320,16 @@ export function ExchangeConfigModal({
 
     setIsSaving(true)
     try {
-      if (currentExchangeType === 'binance' || currentExchangeType === 'bybit' || currentExchangeType === 'indodax') {
+      if (currentExchangeType === 'indodax') {
+        if (!apiKey.trim() || !secretKey.trim()) return
+        const tapi2Key = indodaxTapi2ApiKey.trim()
+        const tapi2Secret = indodaxTapi2SecretKey.trim()
+        if ((tapi2Key === '') !== (tapi2Secret === '')) {
+          toast.error(language === 'zh' ? 'Trade API 2.0 API Key 与 Secret Key 需要同时填写' : 'Enter both Trade API 2.0 credentials or leave both blank')
+          return
+        }
+        await onSave(exchangeId, exchangeType, trimmedAccountName, apiKey.trim(), secretKey.trim(), '', testnet, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, tapi2Key, tapi2Secret)
+      } else if (currentExchangeType === 'binance' || currentExchangeType === 'bybit') {
         if (!apiKey.trim() || !secretKey.trim()) return
         await onSave(exchangeId, exchangeType, trimmedAccountName, apiKey.trim(), secretKey.trim(), '', testnet)
       } else if (currentExchangeType === 'okx' || currentExchangeType === 'bitget' || currentExchangeType === 'kucoin') {
@@ -613,6 +628,35 @@ export function ExchangeConfigModal({
                         className="w-full px-4 py-3 rounded-xl"
                         style={{ background: '#F1ECE2', border: '1px solid rgba(26,24,19,0.14)', color: '#1A1813' }}
                         required
+                      />
+                    </div>
+                  )}
+
+                  {currentExchangeType === 'indodax' && (
+                    <div className="space-y-3 rounded-xl p-4" style={{ background: 'rgba(46, 139, 87, 0.06)', border: '1px solid rgba(46, 139, 87, 0.18)' }}>
+                      <div className="text-sm font-semibold" style={{ color: '#1A1813' }}>
+                        {language === 'zh' ? '现货成交历史（可选）' : 'Spot trade history (optional)'}
+                      </div>
+                      <p className="text-xs" style={{ color: '#8A8478' }}>
+                        {language === 'zh'
+                          ? '使用 Indodax 专用 Trade API 2.0 密钥，与上方交易密钥分开保存。未配置时仅停用成交历史查询；编辑时留空保留已保存密钥。'
+                          : 'Use a dedicated Indodax Trade API 2.0 key stored separately from the trading key. Without it, spot trade history is disabled. Leave blank while editing to keep saved credentials.'}
+                      </p>
+                      <input
+                        type="password"
+                        value={indodaxTapi2ApiKey}
+                        onChange={(event) => setIndodaxTapi2ApiKey(event.target.value)}
+                        placeholder={editingExchangeId && selectedExchange?.has_indodax_tapi2_api_key ? 'Saved. Re-enter to replace.' : 'Trade API 2.0 API Key'}
+                        className="w-full rounded-xl px-4 py-3"
+                        style={{ background: '#F1ECE2', border: '1px solid rgba(26,24,19,0.14)', color: '#1A1813' }}
+                      />
+                      <input
+                        type="password"
+                        value={indodaxTapi2SecretKey}
+                        onChange={(event) => setIndodaxTapi2SecretKey(event.target.value)}
+                        placeholder={editingExchangeId && selectedExchange?.has_indodax_tapi2_secret_key ? 'Saved. Re-enter to replace.' : 'Trade API 2.0 Secret Key'}
+                        className="w-full rounded-xl px-4 py-3"
+                        style={{ background: '#F1ECE2', border: '1px solid rgba(26,24,19,0.14)', color: '#1A1813' }}
                       />
                     </div>
                   )}

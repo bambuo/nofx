@@ -8,15 +8,12 @@ import (
 	"time"
 
 	tradingdomain "nofx/domain/trading"
-	"nofx/logger"
 	"nofx/trader/types"
 
 	"github.com/antihax/optional"
 	"github.com/gateio/gateapi-go/v6"
 	"github.com/shopspring/decimal"
 )
-
-var _ tradingdomain.ExecutionVenue = (*GateTrader)(nil)
 
 func (t *GateTrader) authContext(ctx context.Context) context.Context {
 	if ctx == nil {
@@ -189,21 +186,91 @@ func (t *GateTrader) MarketPrice(ctx context.Context, instrument tradingdomain.I
 	return tradingdomain.NewPrice(price)
 }
 
-func (t *GateTrader) SetLeverage(ctx context.Context, instrument tradingdomain.InstrumentID, leverage int) error {
-	symbol := t.convertSymbol(instrument.Symbol)
-	_, _, err := t.client.FuturesApi.UpdatePositionLeverage(t.authContext(ctx), "usdt", symbol, strconv.Itoa(leverage), nil)
-	if err != nil {
-		if strings.Contains(err.Error(), "RISK_LIMIT_EXCEEDED") {
-			logger.Warnf("[Gate] 杠杆 %d 超过 %s 的上限", leverage, symbol)
-			return nil
-		}
-		return fmt.Errorf("failed to set leverage: %w", err)
+// ApplyContractSettings maps Gate's single leverage endpoint to the requested
+// margin mode. Cross leverage is sent as leverage=0 with cross_leverage_limit;
+// isolated leverage is sent as the leverage value itself.
+func (t *GateTrader) ApplyContractSettings(ctx context.Context, instrument tradingdomain.InstrumentID, settings tradingdomain.ContractSettings) error {
+	if err := settings.Validate(); err != nil {
+		return err
 	}
+	symbol := t.convertSymbol(instrument.Symbol)
+	mode, leverage := settings.MarginMode, settings.Leverage
+	var current gateapi.Position
+	if mode == "" || leverage == 0 {
+		var err error
+		current, _, err = t.client.FuturesApi.GetPosition(t.authContext(ctx), "usdt", symbol)
+		if err != nil {
+			return tradingdomain.CapabilityUnavailable("gate", tradingdomain.CapabilityContractSettings, "read current position settings failed", err)
+		}
+	}
+	if mode == "" {
+		crossLimit, crossOK := decimalFromString(current.CrossLeverageLimit)
+		isolatedLeverage, isolatedOK := decimalFromString(current.Leverage)
+		if (crossOK && crossLimit.IsPositive()) || strings.TrimSpace(current.Leverage) == "0" {
+			mode = tradingdomain.MarginCross
+		} else if isolatedOK && isolatedLeverage.IsPositive() {
+			mode = tradingdomain.MarginIsolated
+		} else {
+			return tradingdomain.CapabilityUnavailable("gate", tradingdomain.CapabilityContractSettings, "cannot determine current Gate margin mode", nil)
+		}
+	}
+	if leverage == 0 {
+		raw := current.Leverage
+		if mode == tradingdomain.MarginCross {
+			raw = current.CrossLeverageLimit
+		}
+		parsed, err := strconv.Atoi(strings.TrimSpace(raw))
+		if err != nil || parsed <= 0 {
+			return tradingdomain.CapabilityUnavailable("gate", tradingdomain.CapabilityContractSettings, "cannot determine current Gate leverage", err)
+		}
+		leverage = parsed
+	}
+	leverageArg := strconv.Itoa(leverage)
+	var opts *gateapi.UpdatePositionLeverageOpts
+	if mode == tradingdomain.MarginCross {
+		leverageArg = "0"
+		opts = &gateapi.UpdatePositionLeverageOpts{CrossLeverageLimit: optional.NewString(strconv.Itoa(leverage))}
+	}
+	if _, _, err := t.client.FuturesApi.UpdatePositionLeverage(t.authContext(ctx), "usdt", symbol, leverageArg, opts); err != nil {
+		return tradingdomain.CapabilityUnavailable("gate", tradingdomain.CapabilityContractSettings, "Gate contract settings update failed", err)
+	}
+	t.clearCache()
 	return nil
 }
 
-func (t *GateTrader) SetMarginMode(context.Context, tradingdomain.InstrumentID, tradingdomain.MarginMode) error {
-	return nil
+func gateOrderPrice(price tradingdomain.Price, tick string) (string, error) {
+	if !price.IsPositive() {
+		return "", fmt.Errorf("limit order requires a positive price")
+	}
+	step, ok := decimalFromString(tick)
+	if !ok || !step.IsPositive() {
+		return price.Decimal().String(), nil
+	}
+	precision, err := tradingdomain.NewPrecisionFromStep(step)
+	if err != nil {
+		return "", fmt.Errorf("invalid Gate price tick %q: %w", tick, err)
+	}
+	aligned := precision.Align(price.Decimal(), tradingdomain.RoundNearest)
+	if !aligned.IsPositive() {
+		return "", fmt.Errorf("limit price rounds below one tick")
+	}
+	return precision.Format(aligned), nil
+}
+
+func gateTimeInForce(intent tradingdomain.OrderIntent) (string, error) {
+	if intent.PostOnly {
+		return "poc", nil
+	}
+	switch intent.TimeInForce {
+	case "", tradingdomain.TimeInForceGTC:
+		return "gtc", nil
+	case tradingdomain.TimeInForceIOC:
+		return "ioc", nil
+	case tradingdomain.TimeInForceFOK:
+		return "fok", nil
+	default:
+		return "", tradingdomain.UnsupportedCapability("gate", tradingdomain.CapabilityDerivativeOrder, fmt.Sprintf("unsupported time in force %s", intent.TimeInForce))
+	}
 }
 
 func (t *GateTrader) FormatQuantity(ctx context.Context, instrument tradingdomain.InstrumentID, quantity tradingdomain.Quantity) (tradingdomain.FormattedQuantity, error) {
@@ -228,8 +295,12 @@ func (t *GateTrader) SubmitOrder(ctx context.Context, intent tradingdomain.Order
 		PositionSide: intent.PositionSide, Side: intent.Side, State: tradingdomain.OrderUnknown,
 		RequestedQuantity: intent.Quantity, LimitPrice: intent.Price, Commission: tradingdomain.ZeroMoney("USDT"), ObservedAt: time.Now().UTC(),
 	}
-	if intent.Type != tradingdomain.OrderTypeMarket {
-		return base, fmt.Errorf("Gate typed venue supports market orders only, got %s", intent.Type)
+	caps, capsErr := t.OrderCapabilities(ctx, intent.Instrument)
+	if capsErr != nil {
+		return base, capsErr
+	}
+	if err := caps.Validate(intent); err != nil {
+		return base, err
 	}
 	quantity := intent.Quantity.Decimal()
 	if intent.CloseAll || quantity.IsZero() {
@@ -247,9 +318,12 @@ func (t *GateTrader) SubmitOrder(ctx context.Context, intent tradingdomain.Order
 			return base, fmt.Errorf("%s position not found for %s", intent.PositionSide, intent.Instrument.Symbol)
 		}
 	}
-	if intent.Effect == tradingdomain.EffectOpen {
+	if intent.Effect == tradingdomain.EffectOpen && intent.Type == tradingdomain.OrderTypeMarket {
 		_ = t.CancelOrders(ctx, tradingdomain.CancelOrderRequest{Scope: tradingdomain.CancelAll, Instrument: intent.Instrument})
-		_ = t.SetLeverage(ctx, intent.Instrument, intent.Leverage)
+	}
+	contract, err := t.contractContext(ctx, intent.Instrument.Symbol)
+	if err != nil {
+		return base, fmt.Errorf("failed to get Gate contract: %w", err)
 	}
 	multiplier, err := t.multipliers(ctx, intent.Instrument.Symbol)
 	if err != nil {
@@ -268,6 +342,16 @@ func (t *GateTrader) SubmitOrder(ctx context.Context, intent tradingdomain.Order
 		signedSize = -contracts
 	}
 	order := gateapi.FuturesOrder{Contract: t.convertSymbol(intent.Instrument.Symbol), Size: signedSize, Price: "0", Tif: "ioc", ReduceOnly: intent.ReduceOnly, Text: gateClientText(intent.ClientOrderID)}
+	if intent.Type == tradingdomain.OrderTypeLimit {
+		order.Price, err = gateOrderPrice(intent.Price, contract.OrderPriceRound)
+		if err != nil {
+			return base, err
+		}
+		order.Tif, err = gateTimeInForce(intent)
+		if err != nil {
+			return base, err
+		}
+	}
 	result, _, err := t.client.FuturesApi.CreateFuturesOrder(t.authContext(ctx), "usdt", order, nil)
 	if err != nil {
 		return base, fmt.Errorf("failed to submit Gate order: %w", err)
@@ -338,10 +422,6 @@ func (t *GateTrader) Order(ctx context.Context, instrument tradingdomain.Instrum
 	return report, nil
 }
 
-func (t *GateTrader) OrderByClientIndex(context.Context, tradingdomain.InstrumentID, int64) (tradingdomain.OrderReport, error) {
-	return tradingdomain.OrderReport{}, fmt.Errorf("client order index lookup is not supported by gate")
-}
-
 func (t *GateTrader) OpenOrders(ctx context.Context, instrument tradingdomain.InstrumentID) ([]tradingdomain.RestingOrder, error) {
 	symbol := t.convertSymbol(instrument.Symbol)
 	multiplier, _ := t.multipliers(ctx, instrument.Symbol)
@@ -385,6 +465,56 @@ func (t *GateTrader) OpenOrders(ctx context.Context, instrument tradingdomain.In
 		}
 	}
 	return result, nil
+}
+
+// OrderBook 查询 Gate 合约盘口，并把以合约张数表示的挂单量转换为基础资产数量。
+func (t *GateTrader) OrderBook(ctx context.Context, instrument tradingdomain.InstrumentID, depth int) (tradingdomain.OrderBook, error) {
+	contractSymbol := t.convertSymbol(instrument.Symbol)
+	contract, err := t.contractContext(ctx, instrument.Symbol)
+	if err != nil {
+		return tradingdomain.OrderBook{}, fmt.Errorf("failed to get Gate contract: %w", err)
+	}
+	multiplier, ok := decimalFromString(contract.QuantoMultiplier)
+	if !ok || !multiplier.IsPositive() {
+		return tradingdomain.OrderBook{}, fmt.Errorf("invalid Gate contract multiplier %q", contract.QuantoMultiplier)
+	}
+	var opts *gateapi.ListFuturesOrderBookOpts
+	if depth > 0 {
+		if depth > 100 {
+			depth = 100
+		}
+		opts = &gateapi.ListFuturesOrderBookOpts{Limit: optional.NewInt32(int32(depth))}
+	}
+	book, _, err := t.client.FuturesApi.ListFuturesOrderBook(t.authContext(ctx), "usdt", contractSymbol, opts)
+	if err != nil {
+		return tradingdomain.OrderBook{}, fmt.Errorf("failed to get Gate order book: %w", err)
+	}
+	convert := func(rows []gateapi.FuturesOrderBookItem) ([]tradingdomain.PriceLevel, error) {
+		levels := make([]tradingdomain.PriceLevel, 0, len(rows))
+		for _, row := range rows {
+			price, ok := decimalFromString(row.P)
+			if !ok || !price.IsPositive() || row.S <= 0 {
+				return nil, fmt.Errorf("invalid Gate order book level price=%q size=%d", row.P, row.S)
+			}
+			quantity := decimal.NewFromInt(row.S).Mul(multiplier)
+			priceValue, _ := tradingdomain.NewPrice(price)
+			quantityValue, err := tradingdomain.NewQuantity(quantity)
+			if err != nil {
+				return nil, err
+			}
+			levels = append(levels, tradingdomain.PriceLevel{Price: priceValue, Quantity: quantityValue})
+		}
+		return levels, nil
+	}
+	bids, err := convert(book.Bids)
+	if err != nil {
+		return tradingdomain.OrderBook{}, err
+	}
+	asks, err := convert(book.Asks)
+	if err != nil {
+		return tradingdomain.OrderBook{}, err
+	}
+	return tradingdomain.OrderBook{Instrument: instrument, Bids: bids, Asks: asks}, nil
 }
 
 func (t *GateTrader) SubmitProtection(ctx context.Context, intent tradingdomain.ProtectionIntent) (tradingdomain.OrderReport, error) {
@@ -462,10 +592,6 @@ func (t *GateTrader) CancelOrders(ctx context.Context, request tradingdomain.Can
 	default:
 		return fmt.Errorf("invalid cancel scope %q", request.Scope)
 	}
-}
-
-func (t *GateTrader) OrderBook(context.Context, tradingdomain.InstrumentID, int) (tradingdomain.OrderBook, error) {
-	return tradingdomain.OrderBook{}, fmt.Errorf("order book is not supported by gate")
 }
 
 func (t *GateTrader) ClosedPnL(ctx context.Context, query tradingdomain.ClosedPnLQuery) ([]tradingdomain.ClosedPnL, error) {

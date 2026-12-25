@@ -10,6 +10,7 @@ type (
 	ClosedPnLRecord = types.ClosedPnLRecord
 	TradeRecord     = types.TradeRecord
 	Trader          = types.Trader
-	ExecutionVenue  = tradingdomain.ExecutionVenue
+	DerivativeVenue = tradingdomain.DerivativeVenue
+	SpotVenue       = tradingdomain.SpotVenue
 	OpenOrder       = types.OpenOrder
 )

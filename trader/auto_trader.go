@@ -50,7 +50,7 @@ func (at *AutoTrader) logErrorf(format string, args ...any) {
 	logger.Errorf("%s "+format, values...)
 }
 
-func (at *AutoTrader) executionVenue() tradingdomain.ExecutionVenue {
+func (at *AutoTrader) executionVenue() tradingdomain.DerivativeVenue {
 	if at.execution == nil {
 		panic("trader execution venue is not configured")
 	}
@@ -109,8 +109,10 @@ type AutoTraderConfig struct {
 	KuCoinPassphrase string
 
 	// Indodax API 配置
-	IndodaxAPIKey    string
-	IndodaxSecretKey string
+	IndodaxAPIKey         string
+	IndodaxSecretKey      string
+	IndodaxTAPI2APIKey    string
+	IndodaxTAPI2SecretKey string
 
 	// Hyperliquid 配置
 	HyperliquidPrivateKey  string
@@ -172,7 +174,11 @@ type AutoTrader struct {
 	showInCompetition     bool   // 是否在竞赛页面展示
 	config                AutoTraderConfig
 	client                *ExchangeClient
-	execution             tradingdomain.ExecutionVenue
+	execution             tradingdomain.DerivativeVenue
+	protection            tradingdomain.ProtectionManager
+	marginReviewer        tradingdomain.OpenMarginReviewer
+	settingsWriter        tradingdomain.ContractSettingsWriter
+	leverageConfigurator  tradingdomain.LeverageConfigurator
 	mcpClient             mcp.AIClient
 	store                 *store.Store           // 数据存储（决策记录等）
 	strategyEngine        *kernel.StrategyEngine // 策略引擎（使用策略配置）
@@ -270,7 +276,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	}
 
 	// 根据配置创建相应交易员
-	var venue tradingdomain.ExecutionVenue
+	var venue any
 	var err error
 
 	// 记录持仓模式（通用）
@@ -331,15 +337,29 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		logger.Infof("✓ LIGHTER 交易员初始化成功")
 	case "indodax":
 		logger.Infof("🏦 [%s] 正在使用 Indodax 现货交易", config.Name)
-		venue = indodax.NewIndodaxTrader(config.IndodaxAPIKey, config.IndodaxSecretKey)
+		spot := indodax.NewIndodaxTrader(config.IndodaxAPIKey, config.IndodaxSecretKey)
+		spot.ConfigureTAPI2(config.IndodaxTAPI2APIKey, config.IndodaxTAPI2SecretKey)
+		venue = spot
 	default:
 		return nil, fmt.Errorf("unsupported trading platform: %s", config.Exchange)
+	}
+
+	derivativeVenue, ok := venue.(tradingdomain.DerivativeVenue)
+	if !ok {
+		return nil, fmt.Errorf("%s does not support managed derivative trading: %w", config.Exchange, tradingdomain.UnsupportedCapability(config.Exchange, tradingdomain.CapabilityDerivativeOrder, "managed trading requires account, derivative position, quote, order resolution, open-order and cancellation capabilities"))
+	}
+	protection, _ := venue.(tradingdomain.ProtectionManager)
+	marginReviewer, _ := venue.(tradingdomain.OpenMarginReviewer)
+	settingsWriter, _ := venue.(tradingdomain.ContractSettingsWriter)
+	leverageConfigurator, _ := venue.(tradingdomain.LeverageConfigurator)
+	if config.StrategyConfig != nil && config.StrategyConfig.RiskControl.EnforceMaxMarginUsage && marginReviewer == nil {
+		return nil, unsupportedManagedCapability(config.Exchange, tradingdomain.CapabilityOpenMarginReview, "strategy enables maximum margin enforcement but the venue has no fresh margin reviewer")
 	}
 
 	// 校验初始余额配置，为 0 时从交易所自动获取
 	if config.InitialBalance <= 0 {
 		logger.Infof("📊 [%s] 未设置初始余额，正在尝试从交易所获取当前余额...", config.Name)
-		account, err := venue.AccountSnapshot(context.Background())
+		account, err := derivativeVenue.AccountSnapshot(context.Background())
 		if err != nil {
 			return nil, fmt.Errorf("initial balance not set and unable to fetch balance from exchange: %w", err)
 		}
@@ -394,7 +414,11 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		showInCompetition:     config.ShowInCompetition,
 		config:                config,
 		client:                client,
-		execution:             client,
+		execution:             derivativeVenue,
+		protection:            protection,
+		marginReviewer:        marginReviewer,
+		settingsWriter:        settingsWriter,
+		leverageConfigurator:  leverageConfigurator,
 		mcpClient:             mcpClient,
 		store:                 st,
 		strategyEngine:        strategyEngine,

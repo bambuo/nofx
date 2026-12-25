@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"strconv"
+	"sort"
 	"strings"
 	"time"
 
@@ -14,7 +14,17 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-var _ tradingdomain.ExecutionVenue = (*IndodaxTrader)(nil)
+var (
+	_ tradingdomain.SpotVenue         = (*IndodaxTrader)(nil)
+	_ tradingdomain.AccountReader     = (*IndodaxTrader)(nil)
+	_ tradingdomain.SpotBalanceReader = (*IndodaxTrader)(nil)
+	_ tradingdomain.MarketQuoteReader = (*IndodaxTrader)(nil)
+	_ tradingdomain.SpotOrderExecutor = (*IndodaxTrader)(nil)
+	_ tradingdomain.OrderResolver     = (*IndodaxTrader)(nil)
+	_ tradingdomain.OpenOrderReader   = (*IndodaxTrader)(nil)
+	_ tradingdomain.OrderCanceler     = (*IndodaxTrader)(nil)
+	_ tradingdomain.OrderBookReader   = (*IndodaxTrader)(nil)
+)
 
 type indodaxAccountResponse struct {
 	ServerTime  int64                      `json:"server_time"`
@@ -70,43 +80,44 @@ func (t *IndodaxTrader) AccountSnapshot(ctx context.Context) (tradingdomain.Acco
 	}, nil
 }
 
-func (t *IndodaxTrader) Positions(ctx context.Context) ([]tradingdomain.PositionSnapshot, error) {
+// SpotBalances 返回现货资产的可用数量与挂单冻结数量。它不是合约仓位。
+func (t *IndodaxTrader) SpotBalances(ctx context.Context) ([]tradingdomain.SpotBalance, error) {
 	result, err := t.fetchAccount(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get positions: %w", err)
+		return nil, err
 	}
-	positions := make([]tradingdomain.PositionSnapshot, 0, len(result.Balance))
 	observedAt := time.Now().UTC()
-	for currency, rawAmount := range result.Balance {
-		if strings.EqualFold(currency, "idr") {
-			continue
-		}
-		amount := decodeJSONDecimal(rawAmount).Add(decodeJSONDecimal(result.BalanceHold[currency]))
-		if !amount.IsPositive() {
-			continue
-		}
-		symbol := strings.ToUpper(currency) + "IDR"
-		instrument, err := tradingdomain.NewInstrumentID("indodax", symbol)
-		if err != nil {
-			return nil, err
-		}
-		mark, err := t.MarketPrice(ctx, instrument)
-		if err != nil {
-			mark = tradingdomain.ZeroPrice()
-		}
-		quantity, err := tradingdomain.NewQuantity(amount)
-		if err != nil {
-			return nil, err
-		}
-		notional := amount.Mul(mark.Decimal())
-		positions = append(positions, tradingdomain.PositionSnapshot{
-			Instrument: instrument, Side: tradingdomain.PositionLong, Quantity: quantity,
-			EntryPrice: mark, MarkPrice: mark, Leverage: 1,
-			UnrealizedPnL: tradingdomain.ZeroMoney("IDR"), MarginUsed: tradingdomain.NewMoney(notional, "IDR"),
-			ObservedAt: observedAt,
-		})
+	availableByAsset := make(map[string]json.RawMessage, len(result.Balance))
+	heldByAsset := make(map[string]json.RawMessage, len(result.BalanceHold))
+	assets := make(map[string]bool)
+	for asset, raw := range result.Balance {
+		name := strings.ToLower(strings.TrimSpace(asset))
+		availableByAsset[name] = raw
+		assets[name] = true
 	}
-	return positions, nil
+	for asset, raw := range result.BalanceHold {
+		name := strings.ToLower(strings.TrimSpace(asset))
+		heldByAsset[name] = raw
+		assets[name] = true
+	}
+	names := make([]string, 0, len(assets))
+	for asset := range assets {
+		names = append(names, asset)
+	}
+	sort.Strings(names)
+	balances := make([]tradingdomain.SpotBalance, 0, len(names))
+	for _, asset := range names {
+		available, err := tradingdomain.NewQuantity(decodeJSONDecimal(availableByAsset[asset]))
+		if err != nil {
+			return nil, fmt.Errorf("invalid indodax available balance for %s: %w", asset, err)
+		}
+		held, err := tradingdomain.NewQuantity(decodeJSONDecimal(heldByAsset[asset]))
+		if err != nil {
+			return nil, fmt.Errorf("invalid indodax held balance for %s: %w", asset, err)
+		}
+		balances = append(balances, tradingdomain.SpotBalance{Asset: tradingdomain.ParseCurrency(asset), Available: available, Held: held, ObservedAt: observedAt})
+	}
+	return balances, nil
 }
 
 func (t *IndodaxTrader) MarketPrice(ctx context.Context, instrument tradingdomain.InstrumentID) (tradingdomain.Price, error) {
@@ -126,14 +137,6 @@ func (t *IndodaxTrader) MarketPrice(ctx context.Context, instrument tradingdomai
 	return tradingdomain.NewPrice(price)
 }
 
-func (t *IndodaxTrader) SetLeverage(context.Context, tradingdomain.InstrumentID, int) error {
-	return nil
-}
-
-func (t *IndodaxTrader) SetMarginMode(context.Context, tradingdomain.InstrumentID, tradingdomain.MarginMode) error {
-	return nil
-}
-
 func (t *IndodaxTrader) FormatQuantity(_ context.Context, instrument tradingdomain.InstrumentID, quantity tradingdomain.Quantity) (tradingdomain.FormattedQuantity, error) {
 	precisionDecimals := int32(8)
 	if pair, err := t.getPair(instrument.Symbol); err == nil && pair.PriceRound > 0 {
@@ -147,56 +150,106 @@ func (t *IndodaxTrader) FormatQuantity(_ context.Context, instrument tradingdoma
 	return tradingdomain.FormattedQuantity{Text: precision.Format(aligned), Value: aligned}, nil
 }
 
-func (t *IndodaxTrader) SubmitOrder(ctx context.Context, intent tradingdomain.OrderIntent) (tradingdomain.OrderReport, error) {
+// OrderCapabilities 报告现货限价单能力；合约订单类型不在此对象上声明。
+func (t *IndodaxTrader) OrderCapabilities(context.Context, tradingdomain.InstrumentID) (tradingdomain.OrderCapabilities, error) {
+	return tradingdomain.OrderCapabilities{
+		OrderTypes: []tradingdomain.OrderType{tradingdomain.OrderTypeLimit, tradingdomain.OrderTypeMarket},
+		Effects:    []tradingdomain.OrderEffect{tradingdomain.EffectSpot},
+	}, nil
+}
+
+// SubmitSpotOrder 提交现货限价或市价买卖。市价买入按官方接口要求使用计价币金额。
+func (t *IndodaxTrader) SubmitSpotOrder(ctx context.Context, intent tradingdomain.SpotOrderIntent) (tradingdomain.OrderReport, error) {
 	base := tradingdomain.OrderReport{
-		ClientOrderID: intent.ClientOrderID, Instrument: intent.Instrument, Effect: intent.Effect,
-		PositionSide: intent.PositionSide, Side: intent.Side, State: tradingdomain.OrderUnknown,
-		RequestedQuantity: intent.Quantity, LimitPrice: intent.Price, Commission: tradingdomain.ZeroMoney("IDR"),
-		ObservedAt: time.Now().UTC(),
+		ClientOrderID: intent.ClientOrderID, Instrument: intent.Instrument, Effect: tradingdomain.EffectSpot, Side: intent.Side,
+		State: tradingdomain.OrderUnknown, RequestedQuantity: intent.Quantity, LimitPrice: intent.Price,
+		Commission: tradingdomain.ZeroMoney("IDR"), ObservedAt: time.Now().UTC(),
 	}
-	if intent.PositionSide != tradingdomain.PositionLong || intent.Effect == tradingdomain.EffectProtect {
-		return base, fmt.Errorf("short selling is not supported on Indodax (spot-only exchange)")
-	}
-	quantity := intent.Quantity.Decimal()
-	if intent.CloseAll || quantity.IsZero() {
-		account, err := t.fetchAccount(ctx)
-		if err != nil {
-			return base, err
-		}
-		coin := t.getCoinFromSymbol(intent.Instrument.Symbol)
-		quantity = decodeJSONDecimal(account.Balance[coin]).Add(decodeJSONDecimal(account.BalanceHold[coin]))
-		if !quantity.IsPositive() {
-			return base, fmt.Errorf("no %s balance to sell", coin)
-		}
-	}
-	price := intent.Price
-	if !price.IsPositive() {
-		var err error
-		price, err = t.MarketPrice(ctx, intent.Instrument)
-		if err != nil {
-			return base, err
-		}
+	if !intent.Side.Valid() || intent.Instrument.Venue != "indodax" {
+		return base, fmt.Errorf("invalid indodax spot intent")
 	}
 	coin := t.getCoinFromSymbol(intent.Instrument.Symbol)
+	if coin == "" || !strings.HasSuffix(strings.ToUpper(intent.Instrument.Symbol), "IDR") {
+		return base, fmt.Errorf("invalid indodax spot instrument %q", intent.Instrument.Symbol)
+	}
 	params := url.Values{
 		"method": {"trade"}, "pair": {t.convertSymbol(intent.Instrument.Symbol)},
-		"type": {strings.ToLower(intent.Side.String())}, "price": {price.Decimal().StringFixed(0)},
-		coin: {quantity.StringFixed(8)}, "order_type": {"limit"},
+		"type": {strings.ToLower(intent.Side.String())}, "client_order_id": {intent.ClientOrderID.String()},
+	}
+	switch intent.Type {
+	case tradingdomain.OrderTypeLimit:
+		if intent.Quantity.IsZero() || !intent.Price.IsPositive() {
+			return base, fmt.Errorf("invalid indodax spot limit intent")
+		}
+		if intent.TimeInForce != "" && intent.TimeInForce != tradingdomain.TimeInForceGTC {
+			return base, tradingdomain.UnsupportedCapability("indodax", tradingdomain.CapabilitySpotOrder, "only GTC time in force is implemented for spot limit orders")
+		}
+		params.Set("price", intent.Price.Decimal().StringFixed(0))
+		params.Set(coin, intent.Quantity.Decimal().StringFixed(8))
+		params.Set("order_type", "limit")
+	case tradingdomain.OrderTypeMarket:
+		params.Set("order_type", "market")
+		if intent.Side == tradingdomain.OrderBuy {
+			if intent.QuoteAmount.Currency() != "IDR" || !intent.QuoteAmount.Amount().IsPositive() {
+				return base, fmt.Errorf("indodax spot market buy requires a positive IDR quote amount")
+			}
+			params.Set("idr", intent.QuoteAmount.Amount().StringFixed(0))
+			base.RequestedQuantity = tradingdomain.ZeroQuantity()
+		} else {
+			if intent.Quantity.IsZero() {
+				return base, fmt.Errorf("indodax spot market sell requires a positive base quantity")
+			}
+			params.Set(coin, intent.Quantity.Decimal().StringFixed(8))
+		}
+		base.LimitPrice = tradingdomain.ZeroPrice()
+	default:
+		return base, tradingdomain.UnsupportedCapability("indodax", tradingdomain.CapabilitySpotOrder, fmt.Sprintf("unsupported spot order type %s", intent.Type))
 	}
 	data, err := t.doPrivateRequestContext(ctx, params)
 	if err != nil {
-		return base, fmt.Errorf("failed to place %s order: %w", intent.Side, err)
+		return base, fmt.Errorf("failed to place %s spot order: %w", intent.Side, err)
 	}
 	var result map[string]json.RawMessage
 	if err := json.Unmarshal(data, &result); err != nil {
 		return base, fmt.Errorf("failed to parse trade response: %w", err)
 	}
-	base.RequestedQuantity, _ = tradingdomain.NewQuantity(quantity)
-	base.LimitPrice = price
 	base.VenueOrderID = decodeJSONScalar(result["order_id"])
+	if base.VenueOrderID == "" {
+		return base, tradingdomain.CapabilityUnavailable("indodax", tradingdomain.CapabilitySpotOrder, "spot order acknowledgement has no order ID", nil)
+	}
 	base.State = tradingdomain.OrderOpen
 	base.ObservedAt = time.Now().UTC()
 	return base, nil
+}
+
+func (t *IndodaxTrader) ResolveOrder(ctx context.Context, instrument tradingdomain.InstrumentID, ref tradingdomain.OrderReference) (tradingdomain.OrderReport, error) {
+	if err := ref.Validate(); err != nil {
+		return tradingdomain.OrderReport{}, err
+	}
+	if ref.VenueOrderID != "" {
+		return t.Order(ctx, instrument, ref.VenueOrderID)
+	}
+	if ref.ClientOrderID != "" {
+		return t.orderByClientOrderID(ctx, instrument, ref.ClientOrderID)
+	}
+	return tradingdomain.OrderReport{}, tradingdomain.UnsupportedCapability("indodax", tradingdomain.CapabilityOrderResolution, "client order index lookup is not supported")
+}
+
+func (t *IndodaxTrader) orderByClientOrderID(ctx context.Context, instrument tradingdomain.InstrumentID, clientOrderID tradingdomain.IdempotencyKey) (tradingdomain.OrderReport, error) {
+	base := tradingdomain.OrderReport{ClientOrderID: clientOrderID, Instrument: instrument, State: tradingdomain.OrderUnknown, Commission: tradingdomain.ZeroMoney("IDR")}
+	params := url.Values{"method": {"getOrderByClientOrderId"}, "client_order_id": {clientOrderID.String()}}
+	data, err := t.doPrivateRequestContext(ctx, params)
+	if err != nil {
+		return base, fmt.Errorf("failed to get order by client order ID: %w", err)
+	}
+	report, err := decodeIndodaxOrder(data, base)
+	if err != nil {
+		return base, err
+	}
+	if report.VenueOrderID == "" {
+		return base, fmt.Errorf("indodax client order lookup returned no order ID")
+	}
+	return report, nil
 }
 
 func (t *IndodaxTrader) Order(ctx context.Context, instrument tradingdomain.InstrumentID, orderID string) (tradingdomain.OrderReport, error) {
@@ -206,23 +259,38 @@ func (t *IndodaxTrader) Order(ctx context.Context, instrument tradingdomain.Inst
 	if err != nil {
 		return base, fmt.Errorf("failed to get order status: %w", err)
 	}
+	return decodeIndodaxOrder(data, base)
+}
+
+type indodaxOrderRecord struct {
+	OrderID       string `json:"order_id"`
+	ClientOrderID string `json:"client_order_id"`
+	Price         string `json:"price"`
+	Type          string `json:"type"`
+	Status        string `json:"status"`
+}
+
+func decodeIndodaxOrder(data []byte, base tradingdomain.OrderReport) (tradingdomain.OrderReport, error) {
 	var result struct {
-		Order struct {
-			OrderID string `json:"order_id"`
-			Price   string `json:"price"`
-			Type    string `json:"type"`
-			Status  string `json:"status"`
-		} `json:"order"`
+		Order *indodaxOrderRecord `json:"order"`
+		indodaxOrderRecord
 	}
 	if err := json.Unmarshal(data, &result); err != nil {
 		return base, fmt.Errorf("failed to parse order: %w", err)
 	}
-	if result.Order.OrderID != "" {
-		base.VenueOrderID = result.Order.OrderID
+	record := result.indodaxOrderRecord
+	if result.Order != nil {
+		record = *result.Order
 	}
-	base.Side = tradingdomain.OrderSide(strings.ToUpper(result.Order.Type))
-	base.State = tradingdomain.ParseOrderState(result.Order.Status)
-	if price, err := decimal.NewFromString(result.Order.Price); err == nil {
+	if record.OrderID != "" {
+		base.VenueOrderID = record.OrderID
+	}
+	if key, err := tradingdomain.NewIdempotencyKey(record.ClientOrderID); err == nil {
+		base.ClientOrderID = key
+	}
+	base.Side = tradingdomain.OrderSide(strings.ToUpper(record.Type))
+	base.State = tradingdomain.ParseOrderState(record.Status)
+	if price, err := decimal.NewFromString(record.Price); err == nil && price.IsPositive() {
 		base.LimitPrice, _ = tradingdomain.NewPrice(price)
 		if base.State == tradingdomain.OrderFilled {
 			base.AverageFillPrice = base.LimitPrice
@@ -232,8 +300,47 @@ func (t *IndodaxTrader) Order(ctx context.Context, instrument tradingdomain.Inst
 	return base, nil
 }
 
-func (t *IndodaxTrader) OrderByClientIndex(context.Context, tradingdomain.InstrumentID, int64) (tradingdomain.OrderReport, error) {
-	return tradingdomain.OrderReport{}, fmt.Errorf("client order index lookup is not supported by indodax")
+// OrderBook 使用 Indodax 官方公共深度接口。买盘映射为 Bids，卖盘映射为 Asks。
+func (t *IndodaxTrader) OrderBook(ctx context.Context, instrument tradingdomain.InstrumentID, depth int) (tradingdomain.OrderBook, error) {
+	pairID := strings.ToLower(strings.ReplaceAll(t.convertSymbol(instrument.Symbol), "_", ""))
+	data, err := t.doPublicRequestContext(ctx, "/depth/"+pairID)
+	if err != nil {
+		return tradingdomain.OrderBook{}, fmt.Errorf("failed to get Indodax order book: %w", err)
+	}
+	var result struct {
+		Buy  [][2]json.RawMessage `json:"buy"`
+		Sell [][2]json.RawMessage `json:"sell"`
+	}
+	if err := json.Unmarshal(data, &result); err != nil {
+		return tradingdomain.OrderBook{}, fmt.Errorf("failed to parse Indodax order book: %w", err)
+	}
+	convert := func(rows [][2]json.RawMessage) ([]tradingdomain.PriceLevel, error) {
+		if depth > 0 && len(rows) > depth {
+			rows = rows[:depth]
+		}
+		levels := make([]tradingdomain.PriceLevel, 0, len(rows))
+		for _, row := range rows {
+			price, err := tradingdomain.NewPrice(decodeJSONDecimal(row[0]))
+			if err != nil || !price.IsPositive() {
+				return nil, fmt.Errorf("invalid Indodax order book price")
+			}
+			quantity, err := tradingdomain.NewQuantity(decodeJSONDecimal(row[1]))
+			if err != nil || quantity.IsZero() {
+				return nil, fmt.Errorf("invalid Indodax order book quantity")
+			}
+			levels = append(levels, tradingdomain.PriceLevel{Price: price, Quantity: quantity})
+		}
+		return levels, nil
+	}
+	bids, err := convert(result.Buy)
+	if err != nil {
+		return tradingdomain.OrderBook{}, err
+	}
+	asks, err := convert(result.Sell)
+	if err != nil {
+		return tradingdomain.OrderBook{}, err
+	}
+	return tradingdomain.OrderBook{Instrument: instrument, Bids: bids, Asks: asks}, nil
 }
 
 func (t *IndodaxTrader) OpenOrders(ctx context.Context, instrument tradingdomain.InstrumentID) ([]tradingdomain.RestingOrder, error) {
@@ -270,14 +377,10 @@ func decodeIndodaxOpenOrders(data []byte, instrument tradingdomain.InstrumentID)
 	return orders, nil
 }
 
-func (t *IndodaxTrader) SubmitProtection(context.Context, tradingdomain.ProtectionIntent) (tradingdomain.OrderReport, error) {
-	return tradingdomain.OrderReport{}, fmt.Errorf("%w: protective orders are not supported on Indodax", tradingdomain.ErrProtectionUnsupported)
-}
-
 func (t *IndodaxTrader) CancelOrders(ctx context.Context, request tradingdomain.CancelOrderRequest) error {
 	pair := t.convertSymbol(request.Instrument.Symbol)
 	if request.Scope == tradingdomain.CancelStopLoss || request.Scope == tradingdomain.CancelTakeProfit || request.Scope == tradingdomain.CancelAllProtection {
-		return nil
+		return tradingdomain.UnsupportedCapability("indodax", tradingdomain.CapabilityProtection, "spot orders have no protective conditional orders")
 	}
 	params := url.Values{"method": {"openOrders"}, "pair": {pair}}
 	data, err := t.doPrivateRequestContext(ctx, params)
@@ -298,46 +401,4 @@ func (t *IndodaxTrader) CancelOrders(ctx context.Context, request tradingdomain.
 		}
 	}
 	return nil
-}
-
-func (t *IndodaxTrader) OrderBook(context.Context, tradingdomain.InstrumentID, int) (tradingdomain.OrderBook, error) {
-	return tradingdomain.OrderBook{}, fmt.Errorf("order book is not supported by indodax")
-}
-
-func (t *IndodaxTrader) ClosedPnL(ctx context.Context, query tradingdomain.ClosedPnLQuery) ([]tradingdomain.ClosedPnL, error) {
-	params := url.Values{"method": {"tradeHistory"}, "pair": {"btc_idr"}}
-	if query.Limit > 0 {
-		params.Set("count", strconv.Itoa(query.Limit))
-	}
-	if !query.Since.IsZero() {
-		params.Set("since", strconv.FormatInt(query.Since.Unix(), 10))
-	}
-	data, err := t.doPrivateRequestContext(ctx, params)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get trade history: %w", err)
-	}
-	var result struct {
-		Trades []struct {
-			OrderID   string `json:"order_id"`
-			Type      string `json:"type"`
-			Price     string `json:"price"`
-			Fee       string `json:"fee"`
-			TradeTime string `json:"trade_time"`
-		} `json:"trades"`
-	}
-	if err := json.Unmarshal(data, &result); err != nil {
-		return nil, nil
-	}
-	instrument, _ := tradingdomain.NewInstrumentID("indodax", "BTCIDR")
-	records := make([]tradingdomain.ClosedPnL, 0, len(result.Trades))
-	for _, trade := range result.Trades {
-		ts, _ := strconv.ParseInt(trade.TradeTime, 10, 64)
-		price, _ := tradingdomain.NewPrice(decodeJSONDecimal(json.RawMessage(trade.Price)))
-		records = append(records, tradingdomain.ClosedPnL{
-			Instrument: instrument, PositionSide: tradingdomain.PositionLong, ExitPrice: price,
-			RealizedPnL: tradingdomain.ZeroMoney("IDR"), Commission: tradingdomain.NewMoney(decodeJSONDecimal(json.RawMessage(trade.Fee)), "IDR"),
-			ClosedAt: time.Unix(ts, 0).UTC(), OrderID: trade.OrderID, CloseType: "manual",
-		})
-	}
-	return records, nil
 }

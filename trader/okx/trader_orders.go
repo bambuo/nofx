@@ -115,6 +115,13 @@ func (t *OKXTrader) SubmitOrder(ctx context.Context, intent tradingdomain.OrderI
 		Commission:        tradingdomain.ZeroMoney("USDT"),
 		ObservedAt:        time.Now().UTC(),
 	}
+	caps, capsErr := t.OrderCapabilities(ctx, intent.Instrument)
+	if capsErr != nil {
+		return base, capsErr
+	}
+	if err := caps.Validate(intent); err != nil {
+		return base, err
+	}
 	if intent.Type != tradingdomain.OrderTypeMarket && intent.Type != tradingdomain.OrderTypeLimit {
 		return base, fmt.Errorf("OKX typed venue does not support order type %s", intent.Type)
 	}
@@ -122,7 +129,7 @@ func (t *OKXTrader) SubmitOrder(ctx context.Context, intent tradingdomain.OrderI
 		return base, fmt.Errorf("invalid order side %q", intent.Side)
 	}
 	if intent.Effect == tradingdomain.EffectProtect {
-		return base, fmt.Errorf("protective orders must use SubmitProtection")
+		return base, tradingdomain.UnsupportedCapability(intent.Instrument.Venue, tradingdomain.CapabilityDerivativeOrder, "protective orders must use ProtectionManager")
 	}
 	symbol := intent.Instrument.Symbol
 	instID := t.convertSymbol(symbol)
@@ -370,11 +377,6 @@ func (t *OKXTrader) Order(ctx context.Context, instrument tradingdomain.Instrume
 		}
 	}
 	return report, nil
-}
-
-// OrderByClientIndex 在 OKX 上不支持按客户端序号查询。
-func (t *OKXTrader) OrderByClientIndex(context.Context, tradingdomain.InstrumentID, int64) (tradingdomain.OrderReport, error) {
-	return tradingdomain.OrderReport{}, fmt.Errorf("client order index lookup is not supported by OKX")
 }
 
 // OpenOrders 获取指定交易对象的所有挂单和条件单。

@@ -109,15 +109,6 @@ func (t *KuCoinTrader) FreshAccountSnapshot(ctx context.Context) (tradingdomain.
 	return snapshot, nil
 }
 
-// SetMarginMode 设置保证金模式。KuCoin 按仓位处理。
-func (t *KuCoinTrader) SetMarginMode(_ context.Context, instrument tradingdomain.InstrumentID, mode tradingdomain.MarginMode) error {
-	if mode != tradingdomain.MarginCross && mode != tradingdomain.MarginIsolated {
-		return fmt.Errorf("invalid KuCoin margin mode %q", mode)
-	}
-	logger.Infof("✓ KuCoin 保证金模式：%s（按仓位处理，标的 %s）", mode, instrument.Symbol)
-	return nil
-}
-
 // SetLeverage 设置标的杠杆。
 func (t *KuCoinTrader) SetLeverage(ctx context.Context, instrument tradingdomain.InstrumentID, leverage int) error {
 	if leverage <= 0 {

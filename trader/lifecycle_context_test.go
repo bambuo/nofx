@@ -10,7 +10,7 @@ import (
 )
 
 type blockingLifecycleVenue struct {
-	tradingdomain.ExecutionVenue
+	tradingdomain.DerivativeVenue
 	entered chan struct{}
 	exited  chan struct{}
 	once    sync.Once
