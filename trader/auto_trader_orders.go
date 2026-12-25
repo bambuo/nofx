@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"nofx/domain/risk"
 	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 	"nofx/logger"
 	"nofx/market"
 	"nofx/store"
 	tradertypes "nofx/trader/types"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,20 +47,35 @@ func (at *AutoTrader) executeOpenWithRecordContext(ctx context.Context, open tra
 
 	positions, err := at.executionVenue().Positions(ctx)
 	if err != nil {
+		actionRecord.RiskChecks = append(actionRecord.RiskChecks, risk.Check{ID: "positions", Verdict: risk.Unavailable, Message: "实时持仓不可用"})
 		return fmt.Errorf("failed to get positions: %w", err)
 	}
-	for _, pos := range positions {
-		if sameTradingSymbol(pos.Instrument.Symbol, open.Symbol()) && pos.Side == open.Side() {
-			return fmt.Errorf("❌ %s already has %s position, close it first", open.Symbol(), open.Side())
-		}
+	duplicate := slices.ContainsFunc(positions, func(pos tradingdomain.PositionSnapshot) bool {
+		return sameTradingSymbol(pos.Instrument.Symbol, open.Symbol()) && pos.Side == open.Side()
+	})
+	check := risk.SameSidePosition(open, duplicate)
+	actionRecord.RiskChecks = append(actionRecord.RiskChecks, check)
+	if check.Verdict != risk.Pass {
+		return errors.New(check.Message)
 	}
 
 	marketData, err := market.GetWithExchangeContext(ctx, open.Symbol(), at.exchange)
 	if err != nil {
+		actionRecord.RiskChecks = append(actionRecord.RiskChecks, risk.Check{ID: "market_price", Verdict: risk.Unavailable, Message: "行情不可用"})
 		return fmt.Errorf("failed to get market data for %s: %w", open.Symbol(), err)
+	}
+	price := 0.0
+	if marketData != nil {
+		price = marketData.CurrentPrice
+	}
+	priceCheck := risk.MarketPrice(price)
+	actionRecord.RiskChecks = append(actionRecord.RiskChecks, priceCheck)
+	if priceCheck.Verdict != risk.Pass {
+		return errors.New(priceCheck.Message)
 	}
 	account, err := at.executionVenue().AccountSnapshot(ctx)
 	if err != nil {
+		actionRecord.RiskChecks = append(actionRecord.RiskChecks, risk.Check{ID: "account", Verdict: risk.Unavailable, Message: "账户快照不可用"})
 		return fmt.Errorf("failed to get account balance: %w", err)
 	}
 	availableBalance := account.AvailableBalance.InexactFloat64()
@@ -70,24 +87,30 @@ func (at *AutoTrader) executeOpenWithRecordContext(ctx context.Context, open tra
 		equity = availableBalance
 	}
 
-	review, err := at.riskPolicy().ReviewOpenForExecution(open, tradingdomain.ExecutionRiskContext{
-		AssetClass:       tradingdomain.ClassifyAsset(open.Symbol(), market.IsXyzDexAsset(open.Symbol())),
+	review, err := at.riskPolicy().ReviewOpenForExecution(open, risk.ExecutionContext{
+		AssetClass:       risk.ClassifyAsset(open.Symbol(), market.IsXyzDexAsset(open.Symbol())),
 		EquityUSD:        equity,
 		AvailableBalance: availableBalance,
 		OpenPositions:    len(positions),
+		MarginUsed:       account.MarginUsed.InexactFloat64(),
+		ReferencePrice:   price,
 	})
+	actionRecord.RiskChecks = append(actionRecord.RiskChecks, review.Trace...)
 	if err != nil {
 		return err
 	}
-	for _, adjustment := range review.Adjustments {
+	for _, adjustment := range review.Trace {
+		if adjustment.Verdict != risk.Adjust && adjustment.Verdict != risk.Warn {
+			continue
+		}
 		logger.Infof("  ⚠️ [风控] %s", adjustment.Message)
 	}
 	adjusted := review.Proposal
 	actionRecord.Leverage = adjusted.Leverage()
 	actionRecord.StopLoss = adjusted.StopLoss()
 	actionRecord.TakeProfit = adjusted.TakeProfit()
-	actionRecord.Quantity = adjusted.NotionalUSD() / marketData.CurrentPrice
-	actionRecord.Price = marketData.CurrentPrice
+	actionRecord.Quantity = adjusted.NotionalUSD() / price
+	actionRecord.Price = price
 
 	instrument, err := tradingdomain.NewInstrumentID(at.executionVenueName(), adjusted.Symbol())
 	if err != nil {

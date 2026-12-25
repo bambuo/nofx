@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"nofx/domain/risk"
 	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 	"nofx/logger"
@@ -138,7 +139,15 @@ func (at *AutoTrader) runCycleContext(requestCtx context.Context) error {
 		record.CoTTrace = aiDecision.CoTTrace
 		record.RawResponse = aiDecision.RawResponse // 保存原始 AI 响应以供调试
 		if len(aiDecision.Decisions) > 0 {
-			decisionJSON, _ := json.MarshalIndent(aiDecision.Decisions, "", "  ")
+			type auditedDecision struct {
+				kernel.Decision
+				Checks risk.Trace `json:"preflight,omitempty"`
+			}
+			audited := make([]auditedDecision, len(aiDecision.Decisions))
+			for i, d := range aiDecision.Decisions {
+				audited[i] = auditedDecision{d, d.Preflight}
+			}
+			decisionJSON, _ := json.MarshalIndent(audited, "", "  ")
 			record.DecisionJSON = string(decisionJSON)
 		}
 	}
@@ -280,7 +289,8 @@ func (at *AutoTrader) runCycleContext(requestCtx context.Context) error {
 
 		actionRecord := decisionActionRecord(proposal)
 
-		if reason := at.proposalThrottleReason(proposal, tradeCtx, opensAllowedThisCycle); reason != "" {
+		actionRecord.RiskChecks = at.throttleChecks(proposal.Symbol(), proposal.Action(), tradeCtx, opensAllowedThisCycle)
+		if reason := actionRecord.RiskChecks.Rejection(); reason != "" {
 			at.logWarnf("🧊 %s %s 已阻止：%s", proposal.Symbol(), proposal.Action(), reason)
 			actionRecord.Error = reason
 			record.ExecutionLog = append(record.ExecutionLog, fmt.Sprintf("🧊 %s %s blocked: %s", proposal.Symbol(), proposal.Action(), reason))

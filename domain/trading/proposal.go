@@ -266,3 +266,32 @@ func RewriteSymbol(p Proposal, symbol string) Proposal {
 func positiveFinite(v float64) bool {
 	return v > 0 && !math.IsNaN(v) && !math.IsInf(v, 0)
 }
+
+// SortProposals 按平仓、开仓、持有/等待排序，并在各优先级内部保留原始顺序。
+func SortProposals(proposals []Proposal) []Proposal {
+	if len(proposals) <= 1 {
+		return proposals
+	}
+	priority := func(p Proposal) int {
+		if p == nil {
+			return 999
+		}
+		switch {
+		case p.Action().IsClose():
+			return 1
+		case p.Action().IsOpen():
+			return 2
+		default:
+			return 3
+		}
+	}
+	out := append([]Proposal(nil), proposals...)
+	for i := 0; i < len(out)-1; i++ {
+		for j := i + 1; j < len(out); j++ {
+			if priority(out[i]) > priority(out[j]) {
+				out[i], out[j] = out[j], out[i]
+			}
+		}
+	}
+	return out
+}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"nofx/domain/risk"
 	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"nofx/market"
@@ -101,8 +102,9 @@ type Context struct {
 
 // Decision AI 交易决策
 type Decision struct {
-	Symbol string `json:"symbol"`
-	Action string `json:"action"` // 标准动作："open_long"、"open_short"、"close_long"、"close_short"、"hold"、"wait"
+	Preflight risk.Trace `json:"-"` // 仅由本地预检生成，禁止从 AI 响应反序列化。
+	Symbol    string     `json:"symbol"`
+	Action    string     `json:"action"` // 标准动作："open_long"、"open_short"、"close_long"、"close_short"、"hold"、"wait"
 	// 网格动作："place_buy_limit"、"place_sell_limit"、"cancel_order"、"cancel_all_orders"、"pause_grid"、"resume_grid"、"adjust_grid"
 
 	// 开仓参数

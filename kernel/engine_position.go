@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"strings"
 
+	"nofx/domain/risk"
 	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"nofx/market"
-	"nofx/store"
 )
 
 // ============================================================================
@@ -24,31 +24,19 @@ func validateDecision(d *Decision, accountEquity float64, btcEthLeverage, altcoi
 	return err
 }
 
-func preflightRiskPolicy(btcEthLeverage, altcoinLeverage int, btcEthPosRatio, altcoinPosRatio float64) tradingdomain.RiskPolicy {
-	limits := tradingdomain.DefaultRiskLimits()
+func preflightRiskPolicy(btcEthLeverage, altcoinLeverage int, btcEthPosRatio, altcoinPosRatio float64) risk.Policy {
+	limits := risk.DefaultLimits()
 	limits.MajorMaxLeverage = btcEthLeverage
 	limits.AltcoinMaxLeverage = altcoinLeverage
 	limits.MajorMaxPositionValueRatio = btcEthPosRatio
 	limits.AltcoinMaxPositionValueRatio = altcoinPosRatio
-	return tradingdomain.NewRiskPolicy(limits)
-}
-
-func riskPolicyFromRiskControl(rc store.RiskControlConfig) tradingdomain.RiskPolicy {
-	limits := tradingdomain.DefaultRiskLimits()
-	limits.MaxPositions = rc.MaxPositions
-	limits.MajorMaxLeverage = rc.BTCETHMaxLeverage
-	limits.AltcoinMaxLeverage = rc.AltcoinMaxLeverage
-	limits.MajorMaxPositionValueRatio = rc.BTCETHMaxPositionValueRatio
-	limits.AltcoinMaxPositionValueRatio = rc.AltcoinMaxPositionValueRatio
-	limits.MinPositionSizeUSD = rc.MinPositionSize
-	limits.MinRiskRewardRatio = rc.MinRiskRewardRatio
-	return tradingdomain.NewRiskPolicy(limits)
+	return risk.NewPolicy(limits)
 }
 
 // buildDecisionProposals 是扁平 AI DTO 转换为
 // 经校验领域提议的唯一边界。原地调整 DTO 只是为了让现有
 // 审计/API 输出反映已接受的杠杆和名义价值。
-func buildDecisionProposals(decisions []Decision, accountEquity float64, policy tradingdomain.RiskPolicy) ([]tradingdomain.Proposal, error) {
+func buildDecisionProposals(decisions []Decision, accountEquity float64, policy risk.Policy) ([]tradingdomain.Proposal, error) {
 	proposals := make([]tradingdomain.Proposal, 0, len(decisions))
 	for i := range decisions {
 		proposal, err := proposalFromDecision(&decisions[i], accountEquity, policy)
@@ -60,7 +48,7 @@ func buildDecisionProposals(decisions []Decision, accountEquity float64, policy 
 	return proposals, nil
 }
 
-func proposalFromDecision(d *Decision, accountEquity float64, policy tradingdomain.RiskPolicy) (tradingdomain.Proposal, error) {
+func proposalFromDecision(d *Decision, accountEquity float64, policy risk.Policy) (tradingdomain.Proposal, error) {
 	action, err := tradingdomain.ParseAction(d.Action)
 	if err != nil {
 		return nil, err
@@ -78,13 +66,14 @@ func proposalFromDecision(d *Decision, accountEquity float64, policy tradingdoma
 		if err != nil {
 			return nil, err
 		}
-		class := tradingdomain.ClassifyAsset(d.Symbol, market.IsXyzDexAsset(d.Symbol))
+		class := risk.ClassifyAsset(d.Symbol, market.IsXyzDexAsset(d.Symbol))
 		review, err := policy.PreflightOpen(open, accountEquity, class)
+		d.Preflight = review.Trace
 		if err != nil {
 			return nil, err
 		}
 		for _, adjustment := range review.Adjustments {
-			if adjustment.Code == "leverage_clamped" {
+			if adjustment.ID == risk.MaxLeverage {
 				logger.Infof("⚠️  [杠杆回退] %s %s", d.Symbol, adjustment.Message)
 			}
 		}

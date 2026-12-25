@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	griddomain "nofx/domain/grid"
+	"nofx/domain/risk"
 	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 	"nofx/logger"
@@ -155,10 +156,12 @@ func (at *AutoTrader) reserveGridBudgetContext(ctx context.Context, d *kernel.De
 	if g.IsPaused || d.LevelIndex >= len(g.Levels) || g.Levels[d.LevelIndex].State != griddomain.LevelSubmitting {
 		return errors.New("grid submission no longer active")
 	}
-	limit := cfg.TotalInvestment * float64(cfg.Leverage)
-	total := g.exposureLocked(sizes, mark, d.Price) + g.pendingValueLocked() + quantity*d.Price
-	if !(total <= limit) {
-		return fmt.Errorf("total position value $%.2f would exceed limit $%.2f", total, limit)
+	budget := risk.GridBudget{
+		Limit:    cfg.TotalInvestment * float64(cfg.Leverage),
+		Exposure: g.exposureLocked(sizes, mark, d.Price), Pending: g.pendingValueLocked(), Requested: quantity * d.Price,
+	}
+	if check := budget.Check(); check.Verdict != risk.Pass {
+		return errors.New(check.Message)
 	}
 	g.Levels[d.LevelIndex].OrderQuantity = quantity
 	return nil
@@ -207,42 +210,19 @@ func (at *AutoTrader) placeGridLimitOrderContext(ctx context.Context, d *kernel.
 
 	// 关键：校验并限制数量，防止仓位过大
 	// 这可防止 AI 计算错误或杠杆配置错误
-	quantity := d.Quantity
-	if d.Price > 0 && gridConfig.TotalInvestment > 0 {
-		// 计算每个网格价位的最大允许仓位价值
-		// 每个价位按比例分配总投入
-		maxMarginPerLevel := gridConfig.TotalInvestment / float64(gridConfig.GridCount)
-		maxPositionValuePerLevel := maxMarginPerLevel * float64(gridConfig.Leverage)
-		maxQuantityPerLevel := maxPositionValuePerLevel / d.Price
-
-		levelAllocatedUSD := previous.AllocatedUSD
-
-		// 如可用则使用价位专用分配
-		if levelAllocatedUSD > 0 {
-			levelMaxPositionValue := levelAllocatedUSD * float64(gridConfig.Leverage)
-			levelMaxQuantity := levelMaxPositionValue / d.Price
-			if levelMaxQuantity < maxQuantityPerLevel {
-				maxQuantityPerLevel = levelMaxQuantity
-			}
-		}
-
-		// 如果数量超过最大允许值则限制
-		if quantity > maxQuantityPerLevel {
-			logger.Warnf("[Grid] 数量 %.4f 超过最大允许值 %.4f（position_value $%.2f > max $%.2f），已限制数量",
-				quantity, maxQuantityPerLevel, quantity*d.Price, maxPositionValuePerLevel)
-			quantity = maxQuantityPerLevel
-		}
-
-		// 安全检查：确保仓位价值合理（绝对上限为预期最大值的 2 倍）
-		positionValue := quantity * d.Price
-		absoluteMaxValue := gridConfig.TotalInvestment * float64(gridConfig.Leverage) * 2 // 2x 安全余量
-		if positionValue > absoluteMaxValue {
-			logger.Errorf("[Grid] 严重：仓位价值 $%.2f 超过绝对上限 $%.2f！拒绝订单。",
-				positionValue, absoluteMaxValue)
-			return fmt.Errorf("position value $%.2f exceeds safety limit $%.2f", positionValue, absoluteMaxValue)
+	entry, checks, err := risk.SizeGridEntry(risk.GridEntry{
+		Quantity: d.Quantity, Price: d.Price, Investment: gridConfig.TotalInvestment,
+		AllocatedUSD: previous.AllocatedUSD, Levels: gridConfig.GridCount, Leverage: gridConfig.Leverage,
+	})
+	if err != nil {
+		return err
+	}
+	for _, check := range checks {
+		if check.Verdict == risk.Adjust {
+			logger.Warnf("[Grid] %s", check.Message)
 		}
 	}
-
+	quantity := entry.Quantity
 	if err := at.reserveGridBudgetContext(ctx, d, quantity); err != nil {
 		return err
 	}
@@ -525,11 +505,11 @@ func (at *AutoTrader) checkAndExecuteStopLossContext(ctx context.Context) {
 		if price <= 0 {
 			continue
 		}
-		loss := (l.PositionEntry - price) / l.PositionEntry * 100
+		side := tradingdomain.PositionLong
 		if l.Side != griddomain.SideBuy {
-			loss = -loss
+			side = tradingdomain.PositionShort
 		}
-		if loss < cfg.StopLossPct {
+		if risk.StopLoss(side, l.PositionEntry, price, cfg.StopLossPct).Action != risk.ClosePosition {
 			continue
 		}
 		if l.State == griddomain.LevelPending {
@@ -550,21 +530,11 @@ func (at *AutoTrader) checkAndExecuteStopLossContext(ctx context.Context) {
 		if g.closeAttempts != nil {
 			attempt = g.closeAttempts[i]
 		}
-		side := "long"
-		if level.Side == griddomain.SideBuy {
-			result, closeErr := at.submitGridStopCloseContext(ctx, cfg.Symbol, side, level.PositionSize, i, attempt)
-			if closeErr != nil {
-				logger.Errorf("[Grid] 止损价位 %d：%v", i, closeErr)
-			}
-			at.applyGridCloseReport(g, i, level, result, closeErr, price)
-		} else {
-			side = "short"
-			result, closeErr := at.submitGridStopCloseContext(ctx, cfg.Symbol, side, level.PositionSize, i, attempt)
-			if closeErr != nil {
-				logger.Errorf("[Grid] 止损价位 %d：%v", i, closeErr)
-			}
-			at.applyGridCloseReport(g, i, level, result, closeErr, price)
+		result, closeErr := at.submitGridStopCloseContext(ctx, cfg.Symbol, side.String(), level.PositionSize, i, attempt)
+		if closeErr != nil {
+			logger.Errorf("[Grid] 止损价位 %d：%v", i, closeErr)
 		}
+		at.applyGridCloseReport(g, i, level, result, closeErr, price)
 		g.mu.Unlock()
 	}
 }

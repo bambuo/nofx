@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"nofx/domain/risk"
+
 	"gorm.io/gorm"
 )
 
@@ -80,19 +82,20 @@ type PositionSnapshot struct {
 
 // DecisionAction 决策动作
 type DecisionAction struct {
-	Action     string    `json:"action"`
-	Symbol     string    `json:"symbol"`
-	Quantity   float64   `json:"quantity"`
-	Leverage   int       `json:"leverage"`
-	Price      float64   `json:"price"`
-	StopLoss   float64   `json:"stop_loss,omitempty"`   // 止损价格
-	TakeProfit float64   `json:"take_profit,omitempty"` // 止盈价格
-	Confidence int       `json:"confidence,omitempty"`  // AI 置信度（0-100）
-	Reasoning  string    `json:"reasoning,omitempty"`   // 简要理由
-	OrderID    int64     `json:"order_id"`
-	Timestamp  time.Time `json:"timestamp"`
-	Success    bool      `json:"success"`
-	Error      string    `json:"error"`
+	RiskChecks risk.Trace `json:"risk_checks,omitempty"`
+	Action     string     `json:"action"`
+	Symbol     string     `json:"symbol"`
+	Quantity   float64    `json:"quantity"`
+	Leverage   int        `json:"leverage"`
+	Price      float64    `json:"price"`
+	StopLoss   float64    `json:"stop_loss,omitempty"`   // 止损价格
+	TakeProfit float64    `json:"take_profit,omitempty"` // 止盈价格
+	Confidence int        `json:"confidence,omitempty"`  // AI 置信度（0-100）
+	Reasoning  string     `json:"reasoning,omitempty"`   // 简要理由
+	OrderID    int64      `json:"order_id"`
+	Timestamp  time.Time  `json:"timestamp"`
+	Success    bool       `json:"success"`
+	Error      string     `json:"error"`
 }
 
 // Statistics 统计信息

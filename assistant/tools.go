@@ -76,6 +76,8 @@ type AccountSummary struct {
 }
 
 type InspectTraderResult struct {
+	RecentRisk       []RiskEvent       `json:"recent_risk,omitempty"`
+	RiskNote         string            `json:"risk_note,omitempty"`
 	TraderID         string            `json:"trader_id"`
 	Name             string            `json:"name"`
 	Running          bool              `json:"running"`
@@ -109,7 +111,7 @@ func (s *Service) assistantTools() ([]tool.Tool, error) {
 
 	inspectTool, err := functiontool.New(functiontool.Config{
 		Name:        "inspect_trader",
-		Description: "Inspect one trader owned by the current user. Returns its configuration summary, running state and, when available, live account and open-position data. Use exact IDs from list_resources.",
+		Description: "Inspect one trader owned by the current user. Returns its configuration summary, running state and, when available, live account and open-position data. Includes recent risk checks for rejected or adjusted proposals. Warnings do not block orders. Use exact IDs from list_resources.",
 	}, s.toolInspectTrader)
 	if err != nil {
 		return nil, err
@@ -176,6 +178,11 @@ func (s *Service) toolInspectTrader(ctx agent.Context, args InspectTraderArgs) (
 		StrategyID:       full.Trader.StrategyID,
 		ScanIntervalMins: full.Trader.ScanIntervalMinutes,
 		Positions:        []PositionSummary{},
+	}
+	if records, err := s.store.Decision().GetLatestRecords(full.Trader.ID, 5); err == nil {
+		result.RecentRisk = recentRiskEvents(records)
+	} else {
+		result.RiskNote = "近期风控记录暂时不可用"
 	}
 	if full.Exchange != nil {
 		result.ExchangeType = full.Exchange.ExchangeType

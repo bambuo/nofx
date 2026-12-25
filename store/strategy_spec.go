@@ -27,14 +27,7 @@ func (c StrategyConfig) Compile() (*strategyDomain.Spec, error) {
 				EMAPeriods:         c.Indicators.EMAPeriods, RSIPeriods: c.Indicators.RSIPeriods,
 				ATRPeriods: c.Indicators.ATRPeriods, BOLLPeriods: c.Indicators.BOLLPeriods,
 			},
-			Risk: strategyDomain.RiskInput{
-				MaxPositions:      c.RiskControl.MaxPositions,
-				BTCETHMaxLeverage: c.RiskControl.BTCETHMaxLeverage, AltcoinMaxLeverage: c.RiskControl.AltcoinMaxLeverage,
-				BTCETHMaxPositionValueRatio:  c.RiskControl.BTCETHMaxPositionValueRatio,
-				AltcoinMaxPositionValueRatio: c.RiskControl.AltcoinMaxPositionValueRatio,
-				MaxMarginUsage:               c.RiskControl.MaxMarginUsage, MinPositionSize: c.RiskControl.MinPositionSize,
-				MinRiskRewardRatio: c.RiskControl.MinRiskRewardRatio, MinConfidence: c.RiskControl.MinConfidence,
-			},
+			Risk: c.RiskControl.RiskInput(),
 		}
 	} else if c.StrategyType == "grid_trading" && c.GridConfig != nil {
 		g := c.GridConfig
@@ -47,4 +40,15 @@ func (c StrategyConfig) Compile() (*strategyDomain.Spec, error) {
 		}
 	}
 	return strategyDomain.Compile(in)
+}
+
+func (r RiskControlConfig) RiskInput() strategyDomain.RiskInput {
+	return strategyDomain.RiskInput{
+		MaxPositions:      r.MaxPositions,
+		BTCETHMaxLeverage: r.BTCETHMaxLeverage, AltcoinMaxLeverage: r.AltcoinMaxLeverage,
+		BTCETHMaxPositionValueRatio:  r.BTCETHMaxPositionValueRatio,
+		AltcoinMaxPositionValueRatio: r.AltcoinMaxPositionValueRatio,
+		MaxMarginUsage:               r.MaxMarginUsage, MinPositionSize: r.MinPositionSize,
+		MinRiskRewardRatio: r.MinRiskRewardRatio, MinConfidence: r.MinConfidence,
+	}
 }

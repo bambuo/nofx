@@ -1,7 +1,7 @@
 package trader
 
 import (
-	"fmt"
+	"nofx/domain/risk"
 	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 	"nofx/market"
@@ -9,64 +9,6 @@ import (
 	"strings"
 	"time"
 )
-
-const (
-	autopilotMinHoldDuration        = 45 * time.Minute
-	autopilotNoiseCloseHoldDuration = 90 * time.Minute
-	autopilotReentryCooldown        = 30 * time.Minute
-	// 每个周期允许一个多头 + 一个空头。真正的风险敞口/换手限制来自
-	// MaxPositions（并发）+ 45 分钟最短持有 + 90 分钟单 symbol 再次入场
-	// 冷却时间，因此每小时上限只需足够高，不至于在仓位关闭后阻止
-	// 方向组合重新建立。过于紧张的值
-	// （例如 2）会让策略“饿死”：一旦开出几单，之后每个
-	// 周期都被阻塞，账面仓位逐渐清空。请保持宽松。
-	autopilotMaxOpensPerHour      = 30
-	autopilotMaxOpensPerCycle     = 6
-	earlyCloseStopLossBypassPct   = -2.5
-	earlyCloseTakeProfitBypassPct = 5.0
-	noiseCloseLossFloorPct        = -1.0
-	noiseCloseProfitCeilingPct    = 2.0
-)
-
-func isOpenAction(action string) bool {
-	switch strings.ToLower(strings.TrimSpace(action)) {
-	case "open_long", "open_short":
-		return true
-	default:
-		return false
-	}
-}
-
-func isCloseAction(action string) bool {
-	switch strings.ToLower(strings.TrimSpace(action)) {
-	case "close_long", "close_short":
-		return true
-	default:
-		return false
-	}
-}
-
-func closeActionSide(action string) string {
-	switch strings.ToLower(strings.TrimSpace(action)) {
-	case "close_long":
-		return "long"
-	case "close_short":
-		return "short"
-	default:
-		return ""
-	}
-}
-
-func openActionSide(action string) string {
-	switch strings.ToLower(strings.TrimSpace(action)) {
-	case "open_long":
-		return "long"
-	case "open_short":
-		return "short"
-	default:
-		return ""
-	}
-}
 
 func normalizedDecisionSymbol(symbol string) string {
 	return market.Normalize(strings.TrimSpace(symbol))
@@ -77,120 +19,85 @@ func (at *AutoTrader) tradeThrottleReason(decision kernel.Decision, ctx *kernel.
 	if err != nil {
 		return ""
 	}
-	return at.throttleReasonFor(decision.Symbol, action, ctx, opensQueuedThisCycle)
+	return at.throttleChecks(decision.Symbol, action, ctx, opensQueuedThisCycle).Rejection()
 }
 
 func (at *AutoTrader) proposalThrottleReason(proposal tradingdomain.Proposal, ctx *kernel.Context, opensQueuedThisCycle int) string {
 	if proposal == nil {
 		return ""
 	}
-	return at.throttleReasonFor(proposal.Symbol(), proposal.Action(), ctx, opensQueuedThisCycle)
+	return at.throttleChecks(proposal.Symbol(), proposal.Action(), ctx, opensQueuedThisCycle).Rejection()
 }
 
-func (at *AutoTrader) throttleReasonFor(symbol string, action tradingdomain.Action, ctx *kernel.Context, opensQueuedThisCycle int) string {
-	if ctx == nil {
-		return ""
+// 一次读取订单历史，按同一时间点构造节流快照。历史查询异常沿用原有放行行为并记录警告。
+func (at *AutoTrader) throttleChecks(raw string, action tradingdomain.Action, ctx *kernel.Context, queued int) risk.Trace {
+	symbol := normalizedDecisionSymbol(raw)
+	if ctx == nil || symbol == "" || (!action.IsOpen() && !action.IsClose()) {
+		return nil
 	}
-
-	switch {
-	case action.IsOpen():
-		return at.openThrottleReasonFor(symbol, ctx, opensQueuedThisCycle)
-	case action.IsClose():
-		return at.closeThrottleReasonFor(symbol, action, ctx)
-	default:
-		return ""
+	now := time.Now()
+	if action.IsOpen() {
+		a := risk.Activity{Symbol: symbol, Now: now, Queued: queued}
+		if pos := findAnyContextPosition(ctx, symbol); pos != nil {
+			side, err := tradingdomain.ParsePositionSide(pos.Side)
+			if err != nil {
+				side = tradingdomain.PositionSide("unknown")
+			}
+			a.ExistingSide = &side
+		}
+		if a.ExistingSide == nil && queued < risk.MaxOpensPerCycle {
+			orders, err := at.recentOrders(100)
+			if err != nil {
+				at.logWarnf("⚠️ 交易节流无法读取近期订单：%v", err)
+				a.HistoryUnavailable = true
+			}
+			for _, order := range orders {
+				if order == nil || isCanceledOrder(order) || order.CreatedAt < now.Add(-time.Hour).UnixMilli() {
+					continue
+				}
+				act, _ := tradingdomain.ParseAction(order.OrderAction)
+				if act.IsOpen() {
+					a.HourlyOpens++
+				}
+				if act.IsClose() && normalizedDecisionSymbol(order.Symbol) == symbol && a.LastClose.IsZero() {
+					a.LastClose = time.UnixMilli(order.CreatedAt)
+				}
+			}
+		}
+		return risk.CheckOpenActivity(a)
 	}
-}
-
-func (at *AutoTrader) openThrottleReasonFor(rawSymbol string, ctx *kernel.Context, opensQueuedThisCycle int) string {
-	symbol := normalizedDecisionSymbol(rawSymbol)
-	if symbol == "" {
-		return ""
+	side := tradingdomain.PositionLong
+	open := tradingdomain.ActionOpenLong
+	if action == tradingdomain.ActionCloseShort {
+		side = tradingdomain.PositionShort
+		open = tradingdomain.ActionOpenShort
 	}
-
-	if opensQueuedThisCycle >= autopilotMaxOpensPerCycle {
-		return fmt.Sprintf("trade throttle: only %d new position may be opened per cycle", autopilotMaxOpensPerCycle)
+	h := risk.Holding{Symbol: symbol, Side: side, Now: now}
+	if pos := findContextPosition(ctx, symbol, side.String()); pos != nil {
+		h.PnLPct = pos.UnrealizedPnLPct
+		if pos.UpdateTime > 0 {
+			h.Entry = time.UnixMilli(pos.UpdateTime)
+		}
 	}
-
-	if pos := findAnyContextPosition(ctx, symbol); pos != nil {
-		return fmt.Sprintf("trade throttle: %s already has an open %s position; manage or close it before opening another side", symbol, pos.Side)
-	}
-
-	openCount, err := at.countRecentOpenOrders(time.Now().Add(-1 * time.Hour))
+	orders, err := at.recentOrders(100)
 	if err != nil {
 		at.logWarnf("⚠️ 交易节流无法读取近期开仓订单：%v", err)
-	} else if openCount >= autopilotMaxOpensPerHour {
-		return fmt.Sprintf("trade throttle: %d open order already executed in the last hour; max is %d", openCount, autopilotMaxOpensPerHour)
+		h.HistoryUnavailable = true
 	}
-
-	if order := at.findRecentCloseOrder(symbol, time.Now().Add(-autopilotReentryCooldown)); order != nil {
-		age := time.Since(time.UnixMilli(order.CreatedAt))
-		remaining := max(autopilotReentryCooldown-age, 0)
-		return fmt.Sprintf("trade throttle: %s was closed %s ago; wait %s before re-entry", symbol, roundDuration(age), roundDuration(remaining))
-	}
-
-	return ""
-}
-
-func (at *AutoTrader) closeThrottleReasonFor(rawSymbol string, action tradingdomain.Action, ctx *kernel.Context) string {
-	symbol := normalizedDecisionSymbol(rawSymbol)
-	side := closeActionSide(action.String())
-	if symbol == "" || side == "" {
-		return ""
-	}
-
-	pos := findContextPosition(ctx, symbol, side)
-	pnlPct := 0.0
-	entryTime := int64(0)
-	if pos != nil {
-		pnlPct = pos.UnrealizedPnLPct
-		entryTime = pos.UpdateTime
-	}
-
-	if order := at.findRecentOpenOrder(symbol, side, time.Now().Add(-autopilotNoiseCloseHoldDuration)); order != nil && order.CreatedAt > entryTime {
-		entryTime = order.CreatedAt
-	}
-	if entryTime <= 0 {
-		return ""
-	}
-
-	heldFor := max(time.Since(time.UnixMilli(entryTime)), 0)
-	if heldFor >= autopilotMinHoldDuration {
-		if heldFor >= autopilotNoiseCloseHoldDuration ||
-			pnlPct <= noiseCloseLossFloorPct ||
-			pnlPct >= noiseCloseProfitCeilingPct {
-			return ""
+	for _, order := range orders {
+		if order == nil || isCanceledOrder(order) || order.CreatedAt < now.Add(-risk.NoiseWindow).UnixMilli() {
+			continue
 		}
-
-		remaining := autopilotNoiseCloseHoldDuration - heldFor
-		return fmt.Sprintf(
-			"trade throttle: %s %s has been held for %s with PnL %.2f%%; it is still inside the noise band %.1f%% to %.1f%%, so wait about %s before a flat/small close",
-			symbol,
-			side,
-			roundDuration(heldFor),
-			pnlPct,
-			noiseCloseLossFloorPct,
-			noiseCloseProfitCeilingPct,
-			roundDuration(remaining),
-		)
+		act, _ := tradingdomain.ParseAction(order.OrderAction)
+		if act == open && normalizedDecisionSymbol(order.Symbol) == symbol {
+			entry := time.UnixMilli(order.CreatedAt)
+			if entry.After(h.Entry) {
+				h.Entry = entry
+			}
+			break
+		}
 	}
-
-	// 不要阻止真正的风控退出或特别强的止盈退出。
-	if pnlPct <= earlyCloseStopLossBypassPct || pnlPct >= earlyCloseTakeProfitBypassPct {
-		return ""
-	}
-
-	remaining := autopilotMinHoldDuration - heldFor
-	return fmt.Sprintf(
-		"trade throttle: %s %s has only been held for %s with PnL %.2f%%; min AI-managed hold is %s unless loss <= %.1f%% or profit >= %.1f%%",
-		symbol,
-		side,
-		roundDuration(heldFor),
-		pnlPct,
-		roundDuration(autopilotMinHoldDuration),
-		earlyCloseStopLossBypassPct,
-		earlyCloseTakeProfitBypassPct,
-	) + fmt.Sprintf("; wait about %s", roundDuration(remaining))
+	return risk.CheckHolding(h)
 }
 
 func findContextPosition(ctx *kernel.Context, symbol string, side string) *kernel.PositionInfo {
@@ -226,69 +133,7 @@ func (at *AutoTrader) recentOrders(limit int) ([]*store.TraderOrder, error) {
 	return at.store.Order().GetTraderOrders(at.id, limit)
 }
 
-func (at *AutoTrader) countRecentOpenOrders(since time.Time) (int, error) {
-	orders, err := at.recentOrders(100)
-	if err != nil {
-		return 0, err
-	}
-	sinceMs := since.UTC().UnixMilli()
-	count := 0
-	for _, order := range orders {
-		if order == nil || order.CreatedAt < sinceMs || isCanceledOrder(order) {
-			continue
-		}
-		if isOpenAction(order.OrderAction) {
-			count++
-		}
-	}
-	return count, nil
-}
-
-func (at *AutoTrader) findRecentCloseOrder(symbol string, since time.Time) *store.TraderOrder {
-	orders, err := at.recentOrders(100)
-	if err != nil {
-		at.logWarnf("⚠️ 交易节流无法读取近期平仓订单：%v", err)
-		return nil
-	}
-	sinceMs := since.UTC().UnixMilli()
-	for _, order := range orders {
-		if order == nil || order.CreatedAt < sinceMs || isCanceledOrder(order) {
-			continue
-		}
-		if normalizedDecisionSymbol(order.Symbol) == symbol && isCloseAction(order.OrderAction) {
-			return order
-		}
-	}
-	return nil
-}
-
-func (at *AutoTrader) findRecentOpenOrder(symbol string, side string, since time.Time) *store.TraderOrder {
-	orders, err := at.recentOrders(100)
-	if err != nil {
-		at.logWarnf("⚠️ 交易节流无法读取近期开仓订单：%v", err)
-		return nil
-	}
-	sinceMs := since.UTC().UnixMilli()
-	for _, order := range orders {
-		if order == nil || order.CreatedAt < sinceMs || isCanceledOrder(order) {
-			continue
-		}
-		if normalizedDecisionSymbol(order.Symbol) == symbol &&
-			strings.EqualFold(openActionSide(order.OrderAction), side) {
-			return order
-		}
-	}
-	return nil
-}
-
 func isCanceledOrder(order *store.TraderOrder) bool {
 	status := strings.ToUpper(strings.TrimSpace(order.Status))
 	return status == "CANCELED" || status == "CANCELLED" || status == "REJECTED" || status == "EXPIRED"
-}
-
-func roundDuration(d time.Duration) string {
-	if d < time.Minute {
-		return "0m"
-	}
-	return d.Round(time.Minute).String()
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"nofx/domain/risk"
 	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"time"
@@ -88,14 +89,10 @@ func (at *AutoTrader) checkPositionDrawdownContext(ctx context.Context) {
 			at.UpdatePeakPnL(symbol, side, currentPnLPct)
 		}
 
-		// 计算回撤（从峰值的下降幅度）
-		var drawdownPct float64
-		if peakPnLPct > 0 && currentPnLPct < peakPnLPct {
-			drawdownPct = ((peakPnLPct - currentPnLPct) / peakPnLPct) * 100
-		}
-
-		// 检查平仓条件：利润 > 5% 且回撤 >= 40%
-		if currentPnLPct > 5.0 && drawdownPct >= 40.0 {
+		rule := risk.TrailingDrawdown{ActivationPct: 5, LimitPct: 40}
+		result := rule.Evaluate(peakPnLPct, currentPnLPct)
+		drawdownPct := result.Percent
+		if result.Action == risk.ClosePosition {
 			logger.Infof("🚨 已触发回撤平仓条件：%s %s | 当前收益：%.2f%% | 峰值收益：%.2f%% | 回撤：%.2f%%",
 				symbol, side, currentPnLPct, peakPnLPct, drawdownPct)
 
@@ -107,7 +104,7 @@ func (at *AutoTrader) checkPositionDrawdownContext(ctx context.Context) {
 				// 平仓后清除此仓位的缓存
 				at.ClearPeakPnLCache(symbol, side)
 			}
-		} else if currentPnLPct > 5.0 {
+		} else if currentPnLPct > rule.ActivationPct {
 			// 记录接近平仓条件的情况（用于调试）
 			logger.Infof("📊 回撤监控：%s %s | 收益：%.2f%% | 峰值：%.2f%% | 回撤：%.2f%%",
 				symbol, side, currentPnLPct, peakPnLPct, drawdownPct)
@@ -183,22 +180,14 @@ func (at *AutoTrader) ClearPeakPnLCache(symbol, side string) {
 // 风控辅助函数
 // ============================================================================
 
-func (at *AutoTrader) riskPolicy() tradingdomain.RiskPolicy {
+func (at *AutoTrader) riskPolicy() risk.Policy {
 	if at.strategySpec != nil && at.strategySpec.AI() != nil {
 		return at.strategySpec.AI().RiskPolicy()
 	}
-	limits := tradingdomain.DefaultRiskLimits()
 	if at.config.StrategyConfig != nil {
-		rc := at.config.StrategyConfig.RiskControl
-		limits.MaxPositions = rc.MaxPositions
-		limits.MajorMaxLeverage = rc.BTCETHMaxLeverage
-		limits.AltcoinMaxLeverage = rc.AltcoinMaxLeverage
-		limits.MajorMaxPositionValueRatio = rc.BTCETHMaxPositionValueRatio
-		limits.AltcoinMaxPositionValueRatio = rc.AltcoinMaxPositionValueRatio
-		limits.MinPositionSizeUSD = rc.MinPositionSize
-		limits.MinRiskRewardRatio = rc.MinRiskRewardRatio
+		return at.config.StrategyConfig.RiskControl.RiskInput().Policy()
 	}
-	return tradingdomain.NewRiskPolicy(limits)
+	return risk.NewPolicy(risk.DefaultLimits())
 }
 
 // getSideFromAction 将订单动作转换为买卖方向（BUY/SELL）

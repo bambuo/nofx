@@ -4,14 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	tradingdomain "nofx/domain/trading"
+	"regexp"
+	"strings"
+	"time"
+
+	"nofx/domain/risk"
 	"nofx/logger"
 	"nofx/market"
 	"nofx/mcp"
 	"nofx/store"
-	"regexp"
-	"strings"
-	"time"
 )
 
 // ============================================================================
@@ -123,7 +124,7 @@ func GetFullDecisionWithStrategyContext(requestCtx context.Context, ctx *Context
 	decision, err := parseFullDecisionResponse(
 		aiResponse,
 		ctx.Account.TotalEquity,
-		riskPolicyFromRiskControl(riskConfig),
+		riskConfig.RiskInput().Policy(),
 	)
 
 	if decision != nil {
@@ -248,7 +249,7 @@ func pruneCandidateCoinsWithoutMarketData(ctx *Context) {
 // AI 响应解析
 // ============================================================================
 
-func parseFullDecisionResponse(aiResponse string, accountEquity float64, policy tradingdomain.RiskPolicy) (*FullDecision, error) {
+func parseFullDecisionResponse(aiResponse string, accountEquity float64, policy risk.Policy) (*FullDecision, error) {
 	cotTrace := extractCoTTrace(aiResponse)
 
 	decisions, err := extractDecisions(aiResponse)

@@ -7,7 +7,7 @@ import (
 	"math"
 	"strings"
 
-	tradingdomain "nofx/domain/trading"
+	"nofx/domain/risk"
 )
 
 const CurrentSchemaVersion = 1
@@ -94,11 +94,9 @@ type Spec struct {
 }
 
 type AISpec struct {
-	universe       UniverseInput
-	indicators     IndicatorsInput
-	risk           tradingdomain.RiskPolicy
-	minConfidence  int
-	maxMarginUsage float64
+	universe   UniverseInput
+	indicators IndicatorsInput
+	risk       risk.Policy
 }
 
 type GridSpec struct{ GridInput }
@@ -124,9 +122,9 @@ func (a *AISpec) Indicators() IndicatorsInput {
 	v.BOLLPeriods = append([]int(nil), v.BOLLPeriods...)
 	return v
 }
-func (a *AISpec) RiskPolicy() tradingdomain.RiskPolicy { return a.risk }
-func (a *AISpec) MinConfidence() int                   { return a.minConfidence }
-func (a *AISpec) MaxMarginUsage() float64              { return a.maxMarginUsage }
+func (a *AISpec) RiskPolicy() risk.Policy { return a.risk }
+func (a *AISpec) MinConfidence() int      { return a.risk.Limits().MinConfidence }
+func (a *AISpec) MaxMarginUsage() float64 { return a.risk.Limits().MaxMarginUsage }
 
 func Compile(in Input) (*Spec, error) {
 	version := in.SchemaVersion
@@ -226,11 +224,7 @@ func compileAI(in AIInput) (*AISpec, error) {
 	if r.MinConfidence < 0 || r.MinConfidence > 100 {
 		return nil, fmt.Errorf("min_confidence must be between 0 and 100")
 	}
-	policy := tradingdomain.NewRiskPolicy(tradingdomain.RiskLimits{
-		MaxPositions: r.MaxPositions, MajorMaxLeverage: r.BTCETHMaxLeverage, AltcoinMaxLeverage: r.AltcoinMaxLeverage,
-		MajorMaxPositionValueRatio: r.BTCETHMaxPositionValueRatio, AltcoinMaxPositionValueRatio: r.AltcoinMaxPositionValueRatio,
-		MinPositionSizeUSD: r.MinPositionSize, MinRiskRewardRatio: r.MinRiskRewardRatio,
-	})
+	policy := r.Policy()
 	u.StaticCoins = append([]string(nil), u.StaticCoins...)
 	u.ExcludedCoins = append([]string(nil), u.ExcludedCoins...)
 	ind.SelectedTimeframes = append([]string(nil), ind.SelectedTimeframes...)
@@ -238,7 +232,7 @@ func compileAI(in AIInput) (*AISpec, error) {
 	ind.RSIPeriods = append([]int(nil), ind.RSIPeriods...)
 	ind.ATRPeriods = append([]int(nil), ind.ATRPeriods...)
 	ind.BOLLPeriods = append([]int(nil), ind.BOLLPeriods...)
-	return &AISpec{universe: u, indicators: ind, risk: policy, minConfidence: r.MinConfidence, maxMarginUsage: r.MaxMarginUsage}, nil
+	return &AISpec{universe: u, indicators: ind, risk: policy}, nil
 }
 
 func compileGrid(in GridInput) (GridSpec, error) {
@@ -292,4 +286,19 @@ func validTimeframe(v string) bool {
 
 func positiveFinite(v float64) bool {
 	return v > 0 && !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+// Policy 统一已编译策略、预检和执行回退路径的风控参数映射。
+func (r RiskInput) Policy() risk.Policy {
+	return risk.NewPolicy(risk.Limits{
+		MaxPositions:                 r.MaxPositions,
+		MajorMaxLeverage:             r.BTCETHMaxLeverage,
+		AltcoinMaxLeverage:           r.AltcoinMaxLeverage,
+		MajorMaxPositionValueRatio:   r.BTCETHMaxPositionValueRatio,
+		AltcoinMaxPositionValueRatio: r.AltcoinMaxPositionValueRatio,
+		MinPositionSizeUSD:           r.MinPositionSize,
+		MinRiskRewardRatio:           r.MinRiskRewardRatio,
+		MaxMarginUsage:               r.MaxMarginUsage,
+		MinConfidence:                r.MinConfidence,
+	})
 }

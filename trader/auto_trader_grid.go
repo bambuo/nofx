@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	griddomain "nofx/domain/grid"
+	"nofx/domain/risk"
 	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 	"nofx/logger"
@@ -182,7 +183,8 @@ func (at *AutoTrader) checkMaxDrawdownContext(ctx context.Context) (bool, float6
 	}
 
 	// 计算当前回撤
-	drawdown := (peakEquity - currentEquity) / peakEquity * 100
+	result := risk.EquityDrawdown(peakEquity, currentEquity, gridConfig.MaxDrawdownPct)
+	drawdown := result.Percent
 
 	// 更新最大回撤跟踪
 	at.gridState.mu.Lock()
@@ -191,7 +193,7 @@ func (at *AutoTrader) checkMaxDrawdownContext(ctx context.Context) (bool, float6
 	}
 	at.gridState.mu.Unlock()
 
-	return drawdown >= gridConfig.MaxDrawdownPct, drawdown
+	return result.Action == risk.ExitGrid, drawdown
 }
 
 // checkDailyLossLimit 检查当日亏损是否超过限额
@@ -213,13 +215,8 @@ func (at *AutoTrader) checkDailyLossLimit() (bool, float64) {
 	dailyPnL := at.gridState.DailyPnL
 	at.gridState.mu.Unlock()
 
-	// 计算当日亏损占总投入的百分比
-	dailyLossPct := 0.0
-	if gridConfig.TotalInvestment > 0 && dailyPnL < 0 {
-		dailyLossPct = (-dailyPnL) / gridConfig.TotalInvestment * 100
-	}
-
-	return dailyLossPct >= gridConfig.DailyLossLimitPct, dailyLossPct
+	result := risk.DailyLoss(dailyPnL, gridConfig.TotalInvestment, gridConfig.DailyLossLimitPct)
+	return result.Action == risk.PauseEntries, result.Percent
 }
 
 // updateDailyPnL 更新当日 PnL 跟踪

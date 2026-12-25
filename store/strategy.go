@@ -823,7 +823,7 @@ type RiskControlConfig struct {
 	// 山寨币单仓最大价值 = 净值 × 此比例（由代码强制，默认：1）
 	AltcoinMaxPositionValueRatio float64 `json:"altcoin_max_position_value_ratio"`
 
-	// 最大保证金利用率（例如 0.9 = 90%）（由代码强制）
+	// 最大保证金利用率（例如 0.9 = 90%），执行时观察并记录，余额约束单独强制执行。
 	MaxMarginUsage float64 `json:"max_margin_usage"`
 	// 最小仓位规模，以 USDT 计（由代码强制）
 	MinPositionSize float64 `json:"min_position_size"`
