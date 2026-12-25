@@ -295,7 +295,7 @@ func (t *IndodaxTrader) getPair(symbol string) (*IndodaxPair, error) {
 	return nil, fmt.Errorf("pair not found: %s", symbol)
 }
 
-// parseFloat 安全地从 interface{} 解析浮点数
+// parseFloat 安全地从 any 解析浮点数
 func parseFloat(v any) float64 {
 	if v == nil {
 		return 0

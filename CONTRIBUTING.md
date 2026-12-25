@@ -1,6 +1,6 @@
 # 🤝 为 NOFX 做贡献
 
-**语言：** [English](../../../CONTRIBUTING.md) | [中文](CONTRIBUTING.md)
+**语言：** 中文
 
 > **语言声明：** 本中文版本文档仅为方便海外华人社区阅读而提供，不代表本软件面向中国大陆、香港、澳门或台湾地区用户开放。如您位于上述地区，请勿使用本软件。
 
@@ -23,7 +23,7 @@
 
 ## 📜 行为准则
 
-本项目遵守[行为准则](../../../CODE_OF_CONDUCT.md)。参与项目即表示您同意遵守此准则。
+本项目遵守[行为准则](CODE_OF_CONDUCT.md)。参与项目即表示您同意遵守此准则。
 
 ---
 
@@ -31,16 +31,16 @@
 
 ### 1. 报告 Bug 🐛
 
-- 使用 [Bug 报告模板](../../../.github/ISSUE_TEMPLATE/bug_report.md)
+- 使用 [Bug 报告模板](.github/ISSUE_TEMPLATE/bug_report.md)
 - 检查 bug 是否已被报告
 - 包含详细的重现步骤
 - 提供环境信息（操作系统、Go 版本等）
 
 ### 2. 建议功能 ✨
 
-- 使用[功能请求模板](../../../.github/ISSUE_TEMPLATE/feature_request.md)
+- 使用[功能请求模板](.github/ISSUE_TEMPLATE/feature_request.md)
 - 解释使用场景和好处
-- 检查是否与[项目路线图](../../roadmap/README.zh-CN.md)一致
+- 检查是否与[项目路线图](docs/roadmap/README.md)一致
 
 ### 3. 提交 Pull Request 🔧
 
@@ -211,7 +211,7 @@ refactor(core): extract common exchange interface
 
 ### PR 描述
 
-使用 [PR 模板](../../../.github/PULL_REQUEST_TEMPLATE.md)并确保：
+使用 [PR 模板](.github/PULL_REQUEST_TEMPLATE.md)并确保：
 
 1. **清晰描述**更改内容和原因
 2. **变更类型**已标记
@@ -445,7 +445,7 @@ docs: update Docker deployment guide
 
 ### 指南
 
-- 阅读[悬赏指南](../../community/bounty-guide.md)
+- 阅读[悬赏指南](docs/community/bounty-guide.md)
 - 满足所有验收标准
 - 包含演示视频/截图
 - 遵循所有贡献指南
@@ -457,17 +457,17 @@ docs: update Docker deployment guide
 
 - **一般问题：** 加入我们的 [Telegram 社区](https://t.me/nofx_dev_community)
 - **技术问题：** 开启[讨论](https://github.com/NoFxAiOS/nofx/discussions)
-- **安全问题：** 查看[安全政策](../../../SECURITY.md)
-- **Bug 报告：** 使用 [Bug 报告模板](../../../.github/ISSUE_TEMPLATE/bug_report.md)
+- **安全问题：** 查看[安全政策](SECURITY.md)
+- **Bug 报告：** 使用 [Bug 报告模板](.github/ISSUE_TEMPLATE/bug_report.md)
 
 ---
 
 ## 📚 其他资源
 
-- [项目路线图](../../roadmap/README.zh-CN.md)
-- [架构文档](../../architecture/README.zh-CN.md)
-- [API 文档](../../api/README.md)
-- [部署指南](../../getting-started/docker-deploy.zh-CN.md)
+- [项目路线图](docs/roadmap/README.md)
+- [架构文档](docs/architecture/README.md)
+- [API 文档](docs/README.md)
+- [部署指南](docs/getting-started/README.md)
 
 ---
 

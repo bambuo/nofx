@@ -244,9 +244,9 @@ git push -f origin <your-pr-branch>
 - 在你的 PR 中提问 - 我们在这里帮助！
 
 **想了解更多？**
-- [贡献指南](../../docs/i18n/zh-CN/CONTRIBUTING.md)
-- [迁移公告](MIGRATION_ANNOUNCEMENT.zh-CN.md)
-- [PR 审核指南](../maintainers/PR_REVIEW_GUIDE.zh-CN.md)
+- [贡献指南](../../CONTRIBUTING.md)
+- [迁移公告](MIGRATION_ANNOUNCEMENT.md)
+- [PR 审核指南](../maintainers/PR_REVIEW_GUIDE.md)
 
 ---
 

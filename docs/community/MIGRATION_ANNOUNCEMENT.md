@@ -10,7 +10,7 @@
 
 我们正在引入：
 
-✅ **清晰的贡献指南** 与我们的[路线图](../roadmap/README.zh-CN.md)对齐
+✅ **清晰的贡献指南** 与我们的[路线图](../roadmap/README.md)对齐
 ✅ **自动化检查**（测试、linting、安全扫描）
 ✅ **更好的标签** 用于组织和优先级排序
 ✅ **更快的审核周转** 通过预检查
@@ -76,7 +76,7 @@
 git push -f origin <your-branch>
 ```
 
-**📖 完整指南：** [如何迁移你的 PR](HOW_TO_MIGRATE_YOUR_PR.zh-CN.md)
+**📖 完整指南：** [如何迁移你的 PR](HOW_TO_MIGRATE_YOUR_PR.md)
 
 **记住：** 对于现有 PR，这是完全**可选的**！
 
@@ -90,13 +90,13 @@ git push -f origin <your-branch>
 - ✅ 自动化检查将运行（测试、linting、安全性）
 - ⚠️ **检查仅是建议性的** - 不会阻塞你的 PR
 - ✅ 这是一个学习期 - 我们在这里帮助！
-- ✅ 熟悉新的[贡献指南](../../docs/i18n/zh-CN/CONTRIBUTING.md)
+- ✅ 熟悉新的[贡献指南](../../CONTRIBUTING.md)
 
 #### 第 4 周+（完全启动）：
 - ✅ 所有自动化检查必须通过才能合并
 - ✅ PR 必须遵循 [Conventional Commits](https://www.conventionalcommits.org/) 格式
 - ✅ 必须填写 PR 模板
-- ✅ 必须与[路线图](../roadmap/README.zh-CN.md)优先级对齐
+- ✅ 必须与[路线图](../roadmap/README.md)优先级对齐
 
 ---
 
@@ -104,7 +104,7 @@ git push -f origin <your-branch>
 
 ### 1. 阅读贡献指南
 
-📖 [CONTRIBUTING.md](../../docs/i18n/zh-CN/CONTRIBUTING.md)
+📖 [CONTRIBUTING.md](../../CONTRIBUTING.md)
 
 **关键点：**
 - 我们接受与路线图对齐的 PR（安全性、AI、交易所、UI/UX）
@@ -114,7 +114,7 @@ git push -f origin <your-branch>
 
 ### 2. 查看路线图
 
-🗺️ [路线图](../roadmap/README.zh-CN.md)
+🗺️ [路线图](../roadmap/README.md)
 
 **当前优先级（Phase 1）：**
 - 🔒 安全增强
@@ -318,13 +318,13 @@ perf(ai): optimize prompt generation
 ## 📚 资源
 
 ### 必读
-- [贡献指南](../../docs/i18n/zh-CN/CONTRIBUTING.md) - 完整指南
-- [路线图](../roadmap/README.zh-CN.md) - 当前优先级
+- [贡献指南](../../CONTRIBUTING.md) - 完整指南
+- [路线图](../roadmap/README.md) - 当前优先级
 
 ### 有用链接
 - [Conventional Commits](https://www.conventionalcommits.org/) - Commit 格式
 - [Good First Issues](https://github.com/NoFxAiOS/nofx/labels/good%20first%20issue) - 适合初学者的任务
-- [悬赏计划](../bounty-guide.md) - 获得报酬来贡献
+- [悬赏计划](bounty-guide.md) - 获得报酬来贡献
 
 ### 获取帮助
 - [GitHub Discussions](https://github.com/NoFxAiOS/nofx/discussions) - 提问

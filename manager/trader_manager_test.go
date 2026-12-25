@@ -3,7 +3,7 @@ package manager
 import (
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -159,7 +159,7 @@ func TestGetTraderIDs(t *testing.T) {
 		}
 
 		got := tm.GetTraderIDs()
-		sort.Strings(got)
+		slices.Sort(got)
 		if len(got) != len(want) {
 			t.Fatalf("GetTraderIDs returned %d IDs, want %d", len(got), len(want))
 		}

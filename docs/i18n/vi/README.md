@@ -177,7 +177,7 @@ docker compose -f docker-compose.prod.yml up -d
 ### 从源码构建
 
 ```bash
-# 前置条件：Go 1.21+、Node.js 18+（技术指标由项目内置代码计算，无需安装 TA-Lib）
+# 前置条件：Go 1.27.4+、Node.js 18+（技术指标由项目内置代码计算，无需安装 TA-Lib）
 
 git clone https://github.com/NoFxAiOS/nofx.git && cd nofx
 go build -o nofx && ./nofx
@@ -258,7 +258,7 @@ curl -fsSL https://raw.githubusercontent.com/NoFxAiOS/nofx/main/install.sh | bas
 | :--- | :--- |
 | [架构概览](../../architecture/README.md) | 系统设计和模块索引 |
 | [策略模块](../../architecture/STRATEGY_MODULE.md) | 币种选择、AI 提示词、执行 |
-| [常见问题](../../faq/README.md) | FAQ |
+| [常见问题](../../guides/faq.md) | FAQ |
 | [快速开始](../../getting-started/README.md) | 部署指南 |
 
 ---

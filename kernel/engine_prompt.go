@@ -302,10 +302,7 @@ func writeHardConstraints(sb *strings.Builder, accountEquity float64, riskContro
 	}
 
 	if singleSymbol {
-		lev := riskControl.AltcoinMaxLeverage
-		if riskControl.BTCETHMaxLeverage > lev {
-			lev = riskControl.BTCETHMaxLeverage
-		}
+		lev := max(riskControl.BTCETHMaxLeverage, riskControl.AltcoinMaxLeverage)
 		if zh {
 			sb.WriteString(fmt.Sprintf("- Trading Leverage (%s): max %dx\n", primarySymbol, lev))
 		} else {
@@ -381,10 +378,7 @@ func writeOutputFormat(sb *strings.Builder, accountEquity, btcEthPosValueRatio f
 	// 仅在确实包含 BTC/ETH 的多标策略中回退到旧版
 	// BTC/ETH 双行示例。
 	if singleSymbol {
-		lev := riskControl.AltcoinMaxLeverage
-		if riskControl.BTCETHMaxLeverage > lev {
-			lev = riskControl.BTCETHMaxLeverage
-		}
+		lev := max(riskControl.BTCETHMaxLeverage, riskControl.AltcoinMaxLeverage)
 		ratio := btcEthPosValueRatio // 单标的时已在上方选择较大值
 		size := accountEquity * ratio
 		sb.WriteString(fmt.Sprintf("  {\"symbol\": \"%s\", \"action\": \"open_long\", \"leverage\": %d, \"position_size_usd\": %.0f, \"stop_loss\": 0, \"take_profit\": 0, \"confidence\": 85, \"risk_usd\": 0},\n", primarySymbol, lev, size))

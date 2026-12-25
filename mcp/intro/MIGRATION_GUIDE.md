@@ -258,7 +258,7 @@ client := mcp.NewClient(
 ```go
 module github.com/yourorg/mcp
 
-go 1.21
+go 1.27.4
 
 // 无外部依赖！
 ```

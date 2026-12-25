@@ -305,7 +305,7 @@ func TestRecoveryProtectionClearsAfterConfirmedAbsence(t *testing.T) {
 	}
 	require.Error(t, at.finishOpen(report, &kernel.Decision{Symbol: "BTCUSDT", StopLoss: 110, TakeProfit: 80}, &store.DecisionAction{}, "short"))
 	s.fresh = nil
-	for i := 0; i < protectionAbsentChecks; i++ {
+	for range protectionAbsentChecks {
 		at.reconcilePendingOpens()
 	}
 	require.Empty(t, at.pendingOpens)

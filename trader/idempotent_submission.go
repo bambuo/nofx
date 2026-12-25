@@ -119,8 +119,8 @@ func (at *AutoTrader) orderReportFromRecord(order *store.TraderOrder, intent tra
 		reason = tradingdomain.OrderPendingSubmission.String()
 	}
 	clientIndex := int64(0)
-	if strings.HasPrefix(venueID, "index:") {
-		clientIndex, _ = strconv.ParseInt(strings.TrimPrefix(venueID, "index:"), 10, 64)
+	if after, ok := strings.CutPrefix(venueID, "index:"); ok {
+		clientIndex, _ = strconv.ParseInt(after, 10, 64)
 		venueID = ""
 	}
 	state := tradingdomain.ParseOrderState(order.Status)

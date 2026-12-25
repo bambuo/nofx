@@ -601,10 +601,10 @@ docker compose up -d
 
 ## 📚 其他资源
 
-- **[FAQ](faq.zh-CN.md)** - 常见问题
-- **[快速开始](../getting-started/README.zh-CN.md)** - 安装指南
-- **[架构文档](../architecture/README.zh-CN.md)** - 系统工作原理
-- **[CLAUDE.md](../../CLAUDE.md)** - 开发者文档
+- **[FAQ](faq.md)** - 常见问题
+- **[快速开始](../getting-started/README.md)** - 安装指南
+- **[架构文档](../architecture/README.md)** - 系统工作原理
+- **[Agent 开发规范](../../agents.md)** - 开发者文档
 
 ---
 

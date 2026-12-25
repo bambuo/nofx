@@ -14,14 +14,14 @@ import (
 var _ tradingdomain.ExecutionVenue = (*BybitTrader)(nil)
 
 // Bybit SDK 的通用入口要求动态参数表；这里把强类型请求结构集中转换为 SDK 参数。
-func bybitParams(request any) map[string]interface{} {
+func bybitParams(request any) map[string]any {
 	raw, err := json.Marshal(request)
 	if err != nil {
-		return map[string]interface{}{}
+		return map[string]any{}
 	}
-	params := make(map[string]interface{})
+	params := make(map[string]any)
 	if err := json.Unmarshal(raw, &params); err != nil {
-		return map[string]interface{}{}
+		return map[string]any{}
 	}
 	return params
 }

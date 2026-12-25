@@ -117,7 +117,7 @@
 
 ### 已知实现事实
 
-- 时间不同步是 `invalid signature` / `timestamp` 的高频根因，见 `docs/guides/TROUBLESHOOTING.zh-CN.md`
+- 时间不同步是 `invalid signature` / `timestamp` 的高频根因，见 `docs/guides/TROUBLESHOOTING.md`
 - OKX 的 passphrase 缺失会导致签名相关问题，见 `docs/getting-started/okx-api.md`
 
 ### 输出格式

@@ -517,7 +517,7 @@ tool 更像“系统能力”或“执行接口”，而不是用户直接感知
 
 第一批诊断与配置类 skill 已开始沉淀，见：
 
-- `docs/agent-skills/diagnostic-skills.zh-CN.md`
+- `docs/agent-skills/diagnostic-skills.md`
 
 当前实现优先覆盖：
 

@@ -197,8 +197,8 @@ jobs:
 
 ### 对于贡献者
 
-1. **阅读** [CONTRIBUTING.md](../../../CONTRIBUTING.md)
-2. **查看** [路线图](../../roadmap/README.zh-CN.md)了解优先级
+1. **阅读** [CONTRIBUTING.md](../../CONTRIBUTING.md)
+2. **查看** [路线图](../roadmap/README.md)了解优先级
 3. **开启 issue** 或找到现有的
 4. **使用模板创建 PR**
 5. **处理审核反馈**
@@ -209,8 +209,8 @@ jobs:
 1. **每日：** 分类新 issue/PR（15分钟）
 2. **每日：** 审查分配的 PR
 3. **每周：** Sprint 计划（周一）和回顾（周五）
-4. **遵循：** [PR 审核指南](PR_REVIEW_GUIDE.zh-CN.md)
-5. **遵循：** [项目管理指南](PROJECT_MANAGEMENT.zh-CN.md)
+4. **遵循：** [PR 审核指南](PR_REVIEW_GUIDE.md)
+5. **遵循：** [项目管理指南](PROJECT_MANAGEMENT.md)
 
 ### 对于悬赏猎人
 

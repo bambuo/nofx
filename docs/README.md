@@ -19,7 +19,7 @@
 ## 📘 使用指南
 
 - [指南索引](guides/README.md)
-- [常见问题](guides/faq.zh-CN.md)
+- [常见问题](guides/faq.md)
 - [故障排查](guides/TROUBLESHOOTING.md)
 - [Prompt 编写指南](prompt-guide.md)
 - [盈亏指标说明](pnl.md)
@@ -28,11 +28,11 @@
 
 - [架构文档索引](architecture/README.md)
 - [策略模块](architecture/STRATEGY_MODULE.md)
-- [Agent 当前设计](architecture/AGENT_CURRENT_DESIGN.zh-CN.md)
+- [Agent 当前设计](architecture/AGENT_CURRENT_DESIGN.md)
 - [Agent 记忆与规划](architecture/AGENT_MEMORY_AND_PLANNING.md)
-- [NOFXi ADK 对话助手](architecture/NOFXi_ADK_ASSISTANT.zh-CN.md)
-- [交易领域模型](architecture/TRADING_DOMAIN_MODEL.zh-CN.md)
-- [策略诊断技能](agent-skills/diagnostic-skills.zh-CN.md)
+- [NOFXi ADK 对话助手](architecture/NOFXi_ADK_ASSISTANT.md)
+- [交易领域模型](architecture/TRADING_DOMAIN_MODEL.md)
+- [策略诊断技能](agent-skills/diagnostic-skills.md)
 - [维护者指南](maintainers/README.md)
 
 ## 👥 社区与贡献

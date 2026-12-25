@@ -119,8 +119,8 @@ nofx/
 ## 快速链接
 
 - [策略模块](STRATEGY_MODULE.md) - 策略如何运作
-- [快速开始](../getting-started/README.zh-CN.md) - 部署指南
-- [常见问题](../faq/README.md) - FAQ
+- [快速开始](../getting-started/README.md) - 部署指南
+- [常见问题](../guides/faq.md) - FAQ
 
 ---
 

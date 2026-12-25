@@ -7,12 +7,13 @@ NOFX 项目文档已统一使用中文编写。原有英文、日文、韩文、
 | 入口 | 文档 | 状态 |
 | --- | --- | --- |
 | 项目主页 | [README](../../README.md) | ✅ 中文 |
-| 中文文档目录 | [README](zh-CN/README.md) | ✅ 中文 |
-| 服务条款 | [TERMS OF SERVICE](zh-CN/TERMS%20OF%20SERVICE.md) | ✅ 中文 |
-| 隐私政策 | [PRIVACY POLICY](zh-CN/PRIVACY%20POLICY.md) | ✅ 中文 |
+| 贡献指南 | [CONTRIBUTING](../../CONTRIBUTING.md) | ✅ 中文 |
+| 服务条款 | [TERMS OF SERVICE](en/TERMS%20OF%20SERVICE.md) | ✅ 中文 |
+| 隐私政策 | [PRIVACY POLICY](en/PRIVACY%20POLICY.md) | ✅ 中文 |
 
 ## 维护规则
 
 - 新增文档统一使用中文。
+- 中文文档统一保留在根目录及 `docs/` 主路径，不再维护 `zh-CN` 副本。
 - 技术标识符、API 字段名、交易所专有名称和命令保持原样。
 - 如保留多语言路径，应同步更新为中文内容或提供明确跳转，避免产生内容分叉。

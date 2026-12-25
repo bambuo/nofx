@@ -10,9 +10,6 @@
 
 **适合：** 初学者、快速部署、生产环境
 
-- **中文文档：** [docker-deploy.zh-CN.md](docker-deploy.zh-CN.md)
-- **英文：** [docker-deploy.en.md](docker-deploy.en.md)
-
 **优势：**
 - ✅ 一键启动
 - ✅ 包含所有依赖
@@ -51,7 +48,7 @@ cp config.json.example config.json
 - ✅ Docker Compose V2
 
 ### 手动部署方式：
-- ✅ Go 1.21+
+- ✅ Go 1.27.4+
 - ✅ Node.js 18+
 
 > 技术指标由项目内置 Go 代码计算，无需安装 TA-Lib。
@@ -111,7 +108,7 @@ cp config.json.example config.json
 3. **前端无法连接** → 检查后端是否在端口 8080 上运行
 
 **需要更多帮助？**
-- 📖 [常见问题](../guides/faq.zh-CN.md)
+- 📖 [常见问题](../guides/faq.md)
 - 💬 [Telegram 社区](https://t.me/nofx_dev_community)
 - 🐛 [GitHub Issues](https://github.com/NoFxAiOS/nofx/issues)
 

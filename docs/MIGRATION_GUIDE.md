@@ -20,10 +20,10 @@ NOFX 文档已整理到结构化的 `docs/` 目录中，便于分类维护和导
 
 ### 国际化文档
 
-- `README.zh-CN.md` → `docs/i18n/zh-CN/README.md`。
+- 根目录中文说明 → 已合并至 [README.md](../README.md)，不再保留语言副本。
 - `README.ru.md` → `docs/i18n/ru/README.md`。
 - `README.uk.md` → `docs/i18n/uk/README.md`。
-- `常见问题.md` → `docs/guides/faq.zh-CN.md`。
+- `常见问题.md` → `docs/guides/faq.md`。
 
 ## 根目录保留文件
 

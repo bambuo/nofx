@@ -3,7 +3,7 @@ package kernel
 import (
 	"fmt"
 	"nofx/market"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 )
@@ -512,7 +512,7 @@ func formatKlineDataEN(symbol string, tfData map[string]*market.TimeframeSeriesD
 	// 对时间周期排序以保持输出一致
 	sortedTF := make([]string, len(timeframes))
 	copy(sortedTF, timeframes)
-	sort.Strings(sortedTF)
+	slices.Sort(sortedTF)
 
 	for _, tf := range sortedTF {
 		if data, ok := tfData[tf]; ok && len(data.Klines) > 0 {
