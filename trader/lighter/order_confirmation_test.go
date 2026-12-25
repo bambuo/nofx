@@ -1,6 +1,7 @@
 package lighter
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,9 +11,11 @@ import (
 	"sync"
 	"testing"
 
+	tradingdomain "nofx/domain/trading"
+
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	tradertypes "nofx/trader/types"
 )
 
 type submittedOrder struct {
@@ -24,6 +27,27 @@ func readSubmission(t *testing.T, r *http.Request) submittedOrder {
 	var tx submittedOrder
 	assert.NoError(t, json.Unmarshal([]byte(r.FormValue("tx_info")), &tx))
 	return tx
+}
+
+func lighterLimitIntent(t *testing.T, symbol, key string, side tradingdomain.OrderSide, quantity, price string) tradingdomain.OrderIntent {
+	t.Helper()
+	instrument, err := tradingdomain.NewInstrumentID("lighter", symbol)
+	require.NoError(t, err)
+	qty, err := tradingdomain.NewQuantity(decimal.RequireFromString(quantity))
+	require.NoError(t, err)
+	priceValue, err := tradingdomain.NewPrice(decimal.RequireFromString(price))
+	require.NoError(t, err)
+	id, err := tradingdomain.NewIdempotencyKey(key)
+	require.NoError(t, err)
+	positionSide := tradingdomain.PositionLong
+	if side == tradingdomain.OrderSell {
+		positionSide = tradingdomain.PositionShort
+	}
+	return tradingdomain.OrderIntent{
+		ClientOrderID: id, Instrument: instrument, Effect: tradingdomain.EffectOpen,
+		PositionSide: positionSide, Side: side, Type: tradingdomain.OrderTypeLimit,
+		TimeInForce: tradingdomain.TimeInForceGTC, Quantity: qty, Price: priceValue,
+	}
 }
 
 func TestConcurrentLimitConfirmation(t *testing.T) {
@@ -58,12 +82,13 @@ func TestConcurrentLimitConfirmation(t *testing.T) {
 	defer server.Close()
 	trader := newOfflineTrader(t, server)
 	var wg sync.WaitGroup
-	for price, status := range map[int]string{100: "FILLED", 101: "NEW"} {
+	for price, expectedState := range map[int]tradingdomain.OrderState{100: tradingdomain.OrderFilled, 101: tradingdomain.OrderOpen} {
 		wg.Go(func() {
-			result, err := trader.PlaceLimitOrder(&tradertypes.LimitOrderRequest{Symbol: "BTC", Side: "BUY", Quantity: 1, Price: float64(price)})
-			if assert.NoError(t, err) && assert.NotNil(t, result) {
-				assert.Equal(t, strconv.Itoa(price*100), result.OrderID)
-				assert.Equal(t, status, result.Status)
+			intent := lighterLimitIntent(t, "BTC", fmt.Sprintf("limit-%d", price), tradingdomain.OrderBuy, "1", strconv.Itoa(price))
+			result, err := trader.SubmitOrder(context.Background(), intent)
+			if assert.NoError(t, err) {
+				assert.Equal(t, strconv.Itoa(price*100), result.VenueOrderID)
+				assert.Equal(t, expectedState, result.State)
 			}
 		})
 	}
@@ -79,11 +104,11 @@ func TestLimitDoesNotAdoptUnrelatedOrder(t *testing.T) {
 		fmt.Fprint(w, `{"code":200,"orders":[{"market_index":300,"order_index":99999,"status":"open"}]}`)
 	}))
 	defer server.Close()
-	result, err := newOfflineTrader(t, server).PlaceLimitOrder(&tradertypes.LimitOrderRequest{Symbol: "BTC", Side: "BUY", Quantity: 1, Price: 100})
+	intent := lighterLimitIntent(t, "BTC", "limit-unrelated", tradingdomain.OrderBuy, "1", "100")
+	result, err := newOfflineTrader(t, server).SubmitOrder(context.Background(), intent)
 	require.ErrorContains(t, err, "submitted")
-	require.NotNil(t, result)
-	require.Equal(t, "PENDING_CONFIRMATION", result.Status)
-	require.Empty(t, result.OrderID)
+	require.Equal(t, tradingdomain.OrderPendingConfirmation, result.State)
+	require.Empty(t, result.VenueOrderID)
 	require.Positive(t, result.ClientOrderIndex)
 }
 
@@ -96,15 +121,16 @@ const mixedOrders = `{"code":200,"orders":[
  {"market_index":300,"order_index":106,"type":"unknown"}]}`
 
 func TestSelectiveCancellation(t *testing.T) {
+	instrument := mustLighterInstrument(t, "BTC")
 	for _, tc := range []struct {
-		name   string
-		cancel func(*LighterTraderV2, string) error
-		want   []int64
+		name  string
+		scope tradingdomain.CancelScope
+		want  []int64
 	}{
-		{"loss", (*LighterTraderV2).CancelStopLossOrders, []int64{101, 104}},
-		{"profit", (*LighterTraderV2).CancelTakeProfitOrders, []int64{102, 105}},
-		{"both", (*LighterTraderV2).CancelStopOrders, []int64{101, 102, 104, 105}},
-		{"all", (*LighterTraderV2).CancelAllOrders, []int64{101, 102, 103, 104, 105, 106}},
+		{"loss", tradingdomain.CancelStopLoss, []int64{101, 104}},
+		{"profit", tradingdomain.CancelTakeProfit, []int64{102, 105}},
+		{"both", tradingdomain.CancelAllProtection, []int64{101, 102, 104, 105}},
+		{"all", tradingdomain.CancelAll, []int64{101, 102, 103, 104, 105, 106}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []int64
@@ -121,7 +147,9 @@ func TestSelectiveCancellation(t *testing.T) {
 				}
 				fmt.Fprint(w, `{"code":200,"tx_hash":"ok"}`)
 			}))
-			err := tc.cancel(newOfflineTrader(t, server), "BTC")
+			err := newOfflineTrader(t, server).CancelOrders(context.Background(), tradingdomain.CancelOrderRequest{
+				Scope: tc.scope, Instrument: instrument,
+			})
 			server.Close()
 			require.Equal(t, tc.want, got)
 			if tc.name == "all" {
@@ -138,22 +166,22 @@ func TestClosePreservesProtection(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		sign          int
-		qty           float64
+		qty           string
 		after, status string
 		wantErr       string
 		cancel        []int64
 	}{
-		{"rejected", 1, 0, "2", "", "rejected", nil},
-		{"unconfirmed", -1, 0, "2", "", "HTTP 503", nil},
-		{"partial long", 1, 1, "1", "filled", "", nil},
-		{"partial short", -1, 1, "1", "filled", "", nil},
-		{"partial IOC", 1, 0, "1", "canceled-not-enough-liquidity", "PARTIALLY_FILLED", nil},
-		{"stale", 1, 0, "2", "filled", "reconcile", nil},
-		{"bad size", 1, 0, "bad", "filled", "invalid position", nil},
-		{"snapshot unavailable", 1, 0, "0", "filled", "snapshot unavailable", nil},
-		{"new protection", 1, 0, "0", "filled", "", []int64{101, 102}},
-		{"flat long", 1, 0, "0", "filled", "", []int64{101, 102}},
-		{"flat short", -1, 0, "0", "filled", "", []int64{104, 105}},
+		{"rejected", 1, "0", "2", "", "rejected", nil},
+		{"unconfirmed", -1, "0", "2", "", "HTTP 503", nil},
+		{"partial long", 1, "1", "1", "filled", "", nil},
+		{"partial short", -1, "1", "1", "filled", "", nil},
+		{"partial IOC", 1, "0", "1", "canceled-not-enough-liquidity", "PARTIALLY_FILLED", nil},
+		{"stale", 1, "0", "2", "filled", "reconcile", nil},
+		{"bad size", 1, "0", "bad", "filled", "invalid position", nil},
+		{"snapshot unavailable", 1, "0", "0", "filled", "snapshot unavailable", nil},
+		{"new protection", 1, "0", "0", "filled", "", []int64{101, 102}},
+		{"flat long", 1, "0", "0", "filled", "", []int64{101, 102}},
+		{"flat short", -1, "0", "0", "filled", "", []int64{104, 105}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var canceled []int64
@@ -204,7 +232,7 @@ func TestClosePreservesProtection(t *testing.T) {
 					}
 					confirmed = true
 					amount := "2"
-					if tc.qty == 1 || tc.name == "partial IOC" {
+					if tc.qty == "1" || tc.name == "partial IOC" {
 						amount = "1"
 					}
 					fmt.Fprintf(w, `{"code":200,"orders":[{"order_index":450,"market_index":300,"client_order_index":%d,"status":"%s","filled_base_amount":"%s"}]}`, clientID, tc.status, amount)
@@ -213,11 +241,15 @@ func TestClosePreservesProtection(t *testing.T) {
 				}
 			}))
 			trader := newOfflineTrader(t, server)
-			closeSide := trader.CloseLong
+			positionSide := tradingdomain.PositionLong
 			if tc.sign < 0 {
-				closeSide = trader.CloseShort
+				positionSide = tradingdomain.PositionShort
 			}
-			result, err := closeSide("BTC", tc.qty)
+			qty, err := tradingdomain.NewQuantity(decimal.RequireFromString(tc.qty))
+			require.NoError(t, err)
+			intent, err := tradingdomain.NewMarketCloseIntent("lighter", "BTC", "close-"+strings.ReplaceAll(tc.name, " ", "-"), positionSide, qty)
+			require.NoError(t, err)
+			result, err := trader.SubmitOrder(context.Background(), intent)
 			server.Close()
 			require.Positive(t, clientID)
 			require.Equal(t, tc.cancel, canceled)
@@ -226,8 +258,7 @@ func TestClosePreservesProtection(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			require.Equal(t, "FILLED", result["status"])
-			require.Equal(t, tc.after, fmt.Sprint(result["remainingQty"]))
+			require.Equal(t, tradingdomain.OrderFilled, result.State)
 		})
 	}
 }

@@ -21,9 +21,60 @@ func traderLogTag(traderID, traderName string) string {
 	return fmt.Sprintf("[trader_id=%s]", traderID)
 }
 
+// ComparisonTrader 交易员对比条目。
+type ComparisonTrader struct {
+	TraderID      string  `json:"trader_id"`
+	TraderName    string  `json:"trader_name"`
+	AIModel       string  `json:"ai_model"`
+	Exchange      string  `json:"exchange"`
+	TotalEquity   float64 `json:"total_equity"`
+	TotalPnL      float64 `json:"total_pnl"`
+	TotalPnLPct   float64 `json:"total_pnl_pct"`
+	PositionCount int     `json:"position_count"`
+	MarginUsedPct float64 `json:"margin_used_pct"`
+	CallCount     int     `json:"call_count"`
+	IsRunning     bool    `json:"is_running"`
+}
+
+// ComparisonResponse 交易员对比响应。
+type ComparisonResponse struct {
+	Traders []ComparisonTrader `json:"traders"`
+	Count   int                `json:"count"`
+}
+
+// CompetitionTrader 竞赛/排行条目。
+type CompetitionTrader struct {
+	TraderID             string  `json:"trader_id"`
+	TraderName           string  `json:"trader_name"`
+	AIModel              string  `json:"ai_model"`
+	Exchange             string  `json:"exchange"`
+	TotalEquity          float64 `json:"total_equity"`
+	TotalPnL             float64 `json:"total_pnl"`
+	TotalPnLPct          float64 `json:"total_pnl_pct"`
+	PositionCount        int     `json:"position_count"`
+	MarginUsedPct        float64 `json:"margin_used_pct"`
+	IsRunning            bool    `json:"is_running"`
+	SystemPromptTemplate string  `json:"system_prompt_template"`
+	Error                string  `json:"error,omitempty"`
+}
+
+// CompetitionResponse 竞赛响应。
+type CompetitionResponse struct {
+	Traders    []CompetitionTrader `json:"traders"`
+	Count      int                 `json:"count"`
+	TotalCount int                 `json:"total_count,omitempty"`
+}
+
+// TopTradersResponse 前五名交易员响应。
+type TopTradersResponse struct {
+	Traders []CompetitionTrader `json:"traders"`
+	Count   int                 `json:"count"`
+}
+
 // CompetitionCache 竞赛数据缓存
 type CompetitionCache struct {
-	data      map[string]any
+	data      CompetitionResponse
+	valid     bool
 	timestamp time.Time
 	mu        sync.RWMutex
 }
@@ -39,11 +90,9 @@ type TraderManager struct {
 // NewTraderManager 创建交易员管理器
 func NewTraderManager() *TraderManager {
 	return &TraderManager{
-		traders:    make(map[string]*trader.AutoTrader),
-		loadErrors: make(map[string]error),
-		competitionCache: &CompetitionCache{
-			data: make(map[string]any),
-		},
+		traders:          make(map[string]*trader.AutoTrader),
+		loadErrors:       make(map[string]error),
+		competitionCache: &CompetitionCache{},
 	}
 }
 
@@ -154,13 +203,12 @@ func (tm *TraderManager) AutoStartRunningTraders(st *store.Store) {
 	}
 }
 
-// GetComparisonData 获取对比数据
-func (tm *TraderManager) GetComparisonData() (map[string]any, error) {
+// GetComparisonData 获取对比数据。
+func (tm *TraderManager) GetComparisonData() (ComparisonResponse, error) {
 	tm.mu.RLock()
 	defer tm.mu.RUnlock()
 
-	comparison := make(map[string]any)
-	traders := make([]map[string]any, 0, len(tm.traders))
+	response := ComparisonResponse{Traders: make([]ComparisonTrader, 0, len(tm.traders))}
 
 	for _, t := range tm.traders {
 		account, err := t.GetAccountInfo()
@@ -170,35 +218,25 @@ func (tm *TraderManager) GetComparisonData() (map[string]any, error) {
 
 		status := t.GetStatus()
 
-		traders = append(traders, map[string]any{
-			"trader_id":       t.GetID(),
-			"trader_name":     t.GetName(),
-			"ai_model":        t.GetAIModel(),
-			"exchange":        t.GetExchange(),
-			"total_equity":    account["total_equity"],
-			"total_pnl":       account["total_pnl"],
-			"total_pnl_pct":   account["total_pnl_pct"],
-			"position_count":  account["position_count"],
-			"margin_used_pct": account["margin_used_pct"],
-			"call_count":      status["call_count"],
-			"is_running":      status["is_running"],
+		response.Traders = append(response.Traders, ComparisonTrader{
+			TraderID: t.GetID(), TraderName: t.GetName(), AIModel: t.GetAIModel(), Exchange: t.GetExchange(),
+			TotalEquity: account.TotalEquity, TotalPnL: account.TotalPnL, TotalPnLPct: account.TotalPnLPct,
+			PositionCount: account.PositionCount, MarginUsedPct: account.MarginUsedPct,
+			CallCount: status.CallCount, IsRunning: status.IsRunning,
 		})
 	}
 
-	comparison["traders"] = traders
-	comparison["count"] = len(traders)
-
-	return comparison, nil
+	response.Count = len(response.Traders)
+	return response, nil
 }
 
-// GetCompetitionData 获取竞赛数据（全平台所有交易员）
-func (tm *TraderManager) GetCompetitionData() (map[string]any, error) {
+// GetCompetitionData 获取竞赛数据（全平台所有交易员）。
+func (tm *TraderManager) GetCompetitionData() (CompetitionResponse, error) {
 	// 检查缓存是否有效（30 秒内）
 	tm.competitionCache.mu.RLock()
-	if time.Since(tm.competitionCache.timestamp) < 30*time.Second && len(tm.competitionCache.data) > 0 {
-		// 返回缓存数据
-		cachedData := make(map[string]any)
-		maps.Copy(cachedData, tm.competitionCache.data)
+	if tm.competitionCache.valid && time.Since(tm.competitionCache.timestamp) < 30*time.Second {
+		cachedData := tm.competitionCache.data
+		cachedData.Traders = append([]CompetitionTrader(nil), tm.competitionCache.data.Traders...)
 		tm.competitionCache.mu.RUnlock()
 		logger.Infof("📋 返回竞赛数据缓存（缓存年龄：%.1f 秒）", time.Since(tm.competitionCache.timestamp).Seconds())
 		return cachedData, nil
@@ -226,15 +264,7 @@ func (tm *TraderManager) GetCompetitionData() (map[string]any, error) {
 
 	// 按收益率降序排序
 	sort.Slice(traders, func(i, j int) bool {
-		pnlPctI, okI := traders[i]["total_pnl_pct"].(float64)
-		pnlPctJ, okJ := traders[j]["total_pnl_pct"].(float64)
-		if !okI {
-			pnlPctI = 0
-		}
-		if !okJ {
-			pnlPctJ = 0
-		}
-		return pnlPctI > pnlPctJ
+		return traders[i].TotalPnLPct > traders[j].TotalPnLPct
 	})
 
 	// 限制为前 50 名
@@ -244,25 +274,25 @@ func (tm *TraderManager) GetCompetitionData() (map[string]any, error) {
 		traders = traders[:limit]
 	}
 
-	comparison := make(map[string]any)
-	comparison["traders"] = traders
-	comparison["count"] = len(traders)
-	comparison["total_count"] = totalCount // 交易员总数
+	comparison := CompetitionResponse{
+		Traders: traders, Count: len(traders), TotalCount: totalCount,
+	}
 
 	// 更新缓存
 	tm.competitionCache.mu.Lock()
 	tm.competitionCache.data = comparison
+	tm.competitionCache.valid = true
 	tm.competitionCache.timestamp = time.Now()
 	tm.competitionCache.mu.Unlock()
 
 	return comparison, nil
 }
 
-// getConcurrentTraderData 并发获取多个交易员的数据
-func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) []map[string]any {
+// getConcurrentTraderData 并发获取多个交易员的数据。
+func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) []CompetitionTrader {
 	type traderResult struct {
 		index int
-		data  map[string]any
+		data  CompetitionTrader
 	}
 
 	// 创建结果通道
@@ -277,46 +307,27 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 
 			status := trader.GetStatus()
 			account, accountErr := trader.GetAccountInfoContext(ctx)
-			var traderData map[string]any
+			var traderData CompetitionTrader
 			switch {
 			case accountErr == nil:
-				// 成功获取账户信息
-				traderData = map[string]any{
-					"trader_id":              trader.GetID(),
-					"trader_name":            trader.GetName(),
-					"ai_model":               trader.GetAIModel(),
-					"exchange":               trader.GetExchange(),
-					"total_equity":           account["total_equity"],
-					"total_pnl":              account["total_pnl"],
-					"total_pnl_pct":          account["total_pnl_pct"],
-					"position_count":         account["position_count"],
-					"margin_used_pct":        account["margin_used_pct"],
-					"is_running":             status["is_running"],
-					"system_prompt_template": trader.GetSystemPromptTemplate(),
+				traderData = CompetitionTrader{
+					TraderID: trader.GetID(), TraderName: trader.GetName(), AIModel: trader.GetAIModel(), Exchange: trader.GetExchange(),
+					TotalEquity: account.TotalEquity, TotalPnL: account.TotalPnL, TotalPnLPct: account.TotalPnLPct,
+					PositionCount: account.PositionCount, MarginUsedPct: account.MarginUsedPct,
+					IsRunning: status.IsRunning, SystemPromptTemplate: trader.GetSystemPromptTemplate(),
 				}
 			case errors.Is(accountErr, context.DeadlineExceeded):
 				logger.Infof("⏰ 获取交易员 %s（%s/%s）的账户信息超时（10 秒）", trader.GetName(), trader.GetID(), trader.GetExchange())
-				traderData = map[string]any{
-					"trader_id": trader.GetID(), "trader_name": trader.GetName(), "ai_model": trader.GetAIModel(), "exchange": trader.GetExchange(),
-					"total_equity": 0.0, "total_pnl": 0.0, "total_pnl_pct": 0.0, "position_count": 0, "margin_used_pct": 0.0,
-					"is_running": status["is_running"], "system_prompt_template": trader.GetSystemPromptTemplate(), "error": "Request timeout",
+				traderData = CompetitionTrader{
+					TraderID: trader.GetID(), TraderName: trader.GetName(), AIModel: trader.GetAIModel(), Exchange: trader.GetExchange(),
+					IsRunning: status.IsRunning, SystemPromptTemplate: trader.GetSystemPromptTemplate(), Error: "Request timeout",
 				}
 			default:
 				// 获取账户信息失败
 				logger.Infof("⚠️ 获取交易员 %s（%s/%s）的账户信息失败：%v", trader.GetName(), trader.GetID(), trader.GetExchange(), accountErr)
-				traderData = map[string]any{
-					"trader_id":              trader.GetID(),
-					"trader_name":            trader.GetName(),
-					"ai_model":               trader.GetAIModel(),
-					"exchange":               trader.GetExchange(),
-					"total_equity":           0.0,
-					"total_pnl":              0.0,
-					"total_pnl_pct":          0.0,
-					"position_count":         0,
-					"margin_used_pct":        0.0,
-					"is_running":             status["is_running"],
-					"system_prompt_template": trader.GetSystemPromptTemplate(),
-					"error":                  "Failed to get account data",
+				traderData = CompetitionTrader{
+					TraderID: trader.GetID(), TraderName: trader.GetName(), AIModel: trader.GetAIModel(), Exchange: trader.GetExchange(),
+					IsRunning: status.IsRunning, SystemPromptTemplate: trader.GetSystemPromptTemplate(), Error: "Failed to get account data",
 				}
 			}
 
@@ -325,7 +336,7 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 	}
 
 	// 收集所有结果
-	results := make([]map[string]any, len(traders))
+	results := make([]CompetitionTrader, len(traders))
 	for range traders {
 		result := <-resultChan
 		results[result.index] = result.data
@@ -334,33 +345,22 @@ func (tm *TraderManager) getConcurrentTraderData(traders []*trader.AutoTrader) [
 	return results
 }
 
-// GetTopTradersData 获取前 5 名交易员的数据（用于表现对比）
-func (tm *TraderManager) GetTopTradersData() (map[string]any, error) {
+// GetTopTradersData 获取前 5 名交易员的数据（用于表现对比）。
+func (tm *TraderManager) GetTopTradersData() (TopTradersResponse, error) {
 	// 复用竞赛数据缓存，因为前 5 名是从全量数据中筛选的
 	competitionData, err := tm.GetCompetitionData()
 	if err != nil {
-		return nil, err
-	}
-
-	// 从竞赛数据中提取前 5 名
-	allTraders, ok := competitionData["traders"].([]map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("invalid competition data format")
+		return TopTradersResponse{}, err
 	}
 
 	// 限制为前 5 名
 	limit := 5
-	topTraders := allTraders
-	if len(allTraders) > limit {
-		topTraders = allTraders[:limit]
+	topTraders := competitionData.Traders
+	if len(topTraders) > limit {
+		topTraders = topTraders[:limit]
 	}
 
-	result := map[string]any{
-		"traders": topTraders,
-		"count":   len(topTraders),
-	}
-
-	return result, nil
+	return TopTradersResponse{Traders: topTraders, Count: len(topTraders)}, nil
 }
 
 // RemoveTrader 从内存中移除交易员（不影响数据库）
@@ -373,7 +373,7 @@ func (tm *TraderManager) RemoveTrader(traderID string) {
 	if t, exists := tm.traders[traderID]; exists {
 		// 如果交易员正在运行则停止它（确保 goroutine 退出）
 		status := t.GetStatus()
-		if isRunning, ok := status["is_running"].(bool); ok && isRunning {
+		if status.IsRunning {
 			logger.Infof("⏹ 正在停止交易员 %s，随后从内存移除...", traderID)
 			t.Stop()
 		}

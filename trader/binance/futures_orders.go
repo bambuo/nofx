@@ -3,747 +3,541 @@ package binance
 import (
 	"context"
 	"fmt"
-	"nofx/logger"
-	"nofx/trader/types"
 	"strconv"
+	"strings"
+	"time"
+
+	tradingdomain "nofx/domain/trading"
+	"nofx/logger"
 
 	"github.com/adshao/go-binance/v2/futures"
 )
 
-// 保留交易所返回的成交量，而非根据请求推断执行情况。
-func marketOrderResult(order *futures.CreateOrderResponse) map[string]any {
-	result := map[string]any{
-		"orderId": order.OrderID,
-		"symbol":  order.Symbol,
-		"status":  order.Status,
+func binanceOrderSide(side futures.SideType) tradingdomain.OrderSide {
+	if side == futures.SideTypeSell {
+		return tradingdomain.OrderSell
 	}
-	if qty, err := strconv.ParseFloat(order.OrigQuantity, 64); err == nil && qty > 0 {
-		result["quantity"] = qty
-	}
-	if qty, err := strconv.ParseFloat(order.ExecutedQuantity, 64); err == nil && qty >= 0 {
-		result["executedQty"] = qty
-	}
-	if price, err := strconv.ParseFloat(order.AvgPrice, 64); err == nil && price >= 0 {
-		result["avgPrice"] = price
-	}
-	return result
+	return tradingdomain.OrderBuy
 }
 
-// OpenLong 开多仓
-func (t *FuturesTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	// 先撤销此 symbol 的所有挂单（清理旧止损单和止盈单）
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
+func binancePositionSide(side futures.PositionSideType, orderSide tradingdomain.OrderSide, orderType tradingdomain.OrderType) tradingdomain.PositionSide {
+	switch side {
+	case futures.PositionSideTypeLong:
+		return tradingdomain.PositionLong
+	case futures.PositionSideTypeShort:
+		return tradingdomain.PositionShort
 	}
-
-	// 设置杠杆
-	if err := t.SetLeverage(symbol, leverage); err != nil {
-		return nil, err
-	}
-
-	// 注意：开仓前调用方（AutoTrader）应通过 SetMarginMode 设置保证金模式
-
-	// 按正确精度格式化数量
-	quantityStr, err := t.FormatQuantity(symbol, quantity)
-	if err != nil {
-		return nil, err
-	}
-
-	// 检查格式化后数量是否为 0（防止舍入误差）
-	quantityFloat, parseErr := strconv.ParseFloat(quantityStr, 64)
-	if parseErr != nil || quantityFloat <= 0 {
-		return nil, fmt.Errorf("position size too small, rounded to 0 (original: %.8f → formatted: %s). Suggest increasing position amount or selecting a lower-priced coin", quantity, quantityStr)
-	}
-
-	// 检查最低名义价值（Binance 至少要求 10 USDT）
-	if err := t.CheckMinNotional(symbol, quantityFloat); err != nil {
-		return nil, err
-	}
-
-	// 创建市价买单（使用 broker ID）
-	order, err := t.client.NewCreateOrderService().
-		Symbol(symbol).
-		Side(futures.SideTypeBuy).
-		PositionSide(futures.PositionSideTypeLong).
-		Type(futures.OrderTypeMarket).
-		Quantity(quantityStr).
-		NewClientOrderID(getBrOrderID()).
-		Do(context.Background())
-
-	if err != nil {
-		return nil, fmt.Errorf("failed to open long position: %w", err)
-	}
-
-	logger.Infof("✓ 开多成功：%s，数量：%s", symbol, quantityStr)
-	logger.Infof("  订单 ID：%d", order.OrderID)
-
-	return marketOrderResult(order), nil
-}
-
-// OpenShort 开空仓
-func (t *FuturesTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	// 先撤销此 symbol 的所有挂单（清理旧止损单和止盈单）
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
-	}
-
-	// 设置杠杆
-	if err := t.SetLeverage(symbol, leverage); err != nil {
-		return nil, err
-	}
-
-	// 注意：开仓前调用方（AutoTrader）应通过 SetMarginMode 设置保证金模式
-
-	// 按正确精度格式化数量
-	quantityStr, err := t.FormatQuantity(symbol, quantity)
-	if err != nil {
-		return nil, err
-	}
-
-	// 检查格式化后数量是否为 0（防止舍入误差）
-	quantityFloat, parseErr := strconv.ParseFloat(quantityStr, 64)
-	if parseErr != nil || quantityFloat <= 0 {
-		return nil, fmt.Errorf("position size too small, rounded to 0 (original: %.8f → formatted: %s). Suggest increasing position amount or selecting a lower-priced coin", quantity, quantityStr)
-	}
-
-	// 检查最低名义价值（Binance 至少要求 10 USDT）
-	if err := t.CheckMinNotional(symbol, quantityFloat); err != nil {
-		return nil, err
-	}
-
-	// 创建市价卖单（使用 broker ID）
-	order, err := t.client.NewCreateOrderService().
-		Symbol(symbol).
-		Side(futures.SideTypeSell).
-		PositionSide(futures.PositionSideTypeShort).
-		Type(futures.OrderTypeMarket).
-		Quantity(quantityStr).
-		NewClientOrderID(getBrOrderID()).
-		Do(context.Background())
-
-	if err != nil {
-		return nil, fmt.Errorf("failed to open short position: %w", err)
-	}
-
-	logger.Infof("✓ 开空成功：%s，数量：%s", symbol, quantityStr)
-	logger.Infof("  订单 ID：%d", order.OrderID)
-
-	return marketOrderResult(order), nil
-}
-
-// CloseLong 平多仓
-func (t *FuturesTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
-	// 如果数量为 0，则获取当前仓位数量
-	if quantity == 0 {
-		positions, err := t.GetPositions()
-		if err != nil {
-			return nil, err
+	if orderType == tradingdomain.OrderTypeStopMarket || orderType == tradingdomain.OrderTypeTakeProfitMarket {
+		if orderSide == tradingdomain.OrderSell {
+			return tradingdomain.PositionLong
 		}
+		return tradingdomain.PositionShort
+	}
+	if orderSide == tradingdomain.OrderSell {
+		return tradingdomain.PositionShort
+	}
+	return tradingdomain.PositionLong
+}
 
-		for _, pos := range positions {
-			if pos["symbol"] == symbol && pos["side"] == "long" {
-				quantity = pos["positionAmt"].(float64)
-				break
+func binanceOrderState(status string) tradingdomain.OrderState {
+	state := tradingdomain.ParseOrderState(status)
+	if state == tradingdomain.OrderUnknown && strings.Contains(strings.ToUpper(status), "EXPIRED") {
+		return tradingdomain.OrderExpired
+	}
+	return state
+}
+
+func binanceOrderType(orderType string) tradingdomain.OrderType {
+	switch strings.ToUpper(strings.TrimSpace(orderType)) {
+	case "MARKET":
+		return tradingdomain.OrderTypeMarket
+	case "LIMIT":
+		return tradingdomain.OrderTypeLimit
+	case "STOP_MARKET", "STOP":
+		return tradingdomain.OrderTypeStopMarket
+	case "TAKE_PROFIT_MARKET", "TAKE_PROFIT":
+		return tradingdomain.OrderTypeTakeProfitMarket
+	default:
+		return tradingdomain.OrderType(strings.ToUpper(strings.TrimSpace(orderType)))
+	}
+}
+
+// marketOrderResult 保留交易所返回的实际成交量、均价与状态，而非根据请求推断执行情况。
+func marketOrderResult(base tradingdomain.OrderReport, order *futures.CreateOrderResponse) (tradingdomain.OrderReport, error) {
+	if order == nil {
+		return base, fmt.Errorf("missing Binance order response")
+	}
+	report := base
+	report.VenueOrderID = strconv.FormatInt(order.OrderID, 10)
+	if order.Symbol != "" {
+		if instrument, err := tradingdomain.NewInstrumentID("binance", order.Symbol); err == nil {
+			report.Instrument = instrument
+		}
+	}
+	report.Side = binanceOrderSide(order.Side)
+	report.State = binanceOrderState(string(order.Status))
+	if key, err := tradingdomain.NewIdempotencyKey(order.ClientOrderID); err == nil {
+		report.ClientOrderID = key
+	}
+	if qty, err := binanceDecimal(order.OrigQuantity); err != nil {
+		return base, err
+	} else if qty.IsPositive() {
+		report.RequestedQuantity, _ = tradingdomain.NewQuantity(qty)
+	}
+	if filled, err := binanceDecimal(order.ExecutedQuantity); err != nil {
+		return base, err
+	} else if !filled.IsNegative() {
+		report.FilledQuantity, _ = tradingdomain.NewQuantity(filled)
+	}
+	if avg, err := binanceDecimal(order.AvgPrice); err != nil {
+		return base, err
+	} else if avg.IsPositive() {
+		report.AverageFillPrice, _ = tradingdomain.NewPrice(avg)
+	}
+	if price, err := binanceDecimal(order.Price); err != nil {
+		return base, err
+	} else if price.IsPositive() {
+		report.LimitPrice, _ = tradingdomain.NewPrice(price)
+	}
+	report.ObservedAt = time.Now().UTC()
+	return report, nil
+}
+
+func binanceClientOrderID(key tradingdomain.IdempotencyKey) string {
+	if value := strings.TrimSpace(key.String()); value != "" {
+		return value
+	}
+	return getBrOrderID()
+}
+
+// SubmitOrder 提交市价或限价订单。
+func (t *FuturesTrader) SubmitOrder(ctx context.Context, intent tradingdomain.OrderIntent) (tradingdomain.OrderReport, error) {
+	base := tradingdomain.OrderReport{
+		ClientOrderID:     intent.ClientOrderID,
+		Instrument:        intent.Instrument,
+		Effect:            intent.Effect,
+		PositionSide:      intent.PositionSide,
+		Side:              intent.Side,
+		State:             tradingdomain.OrderUnknown,
+		RequestedQuantity: intent.Quantity,
+		LimitPrice:        intent.Price,
+		Commission:        tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:        time.Now().UTC(),
+	}
+	if intent.Type != tradingdomain.OrderTypeMarket && intent.Type != tradingdomain.OrderTypeLimit {
+		return base, fmt.Errorf("Binance typed venue supports market and limit orders only, got %s", intent.Type)
+	}
+	if !intent.Side.Valid() {
+		return base, fmt.Errorf("invalid order side %q", intent.Side)
+	}
+	if intent.Effect == tradingdomain.EffectProtect {
+		return base, fmt.Errorf("protective orders must use SubmitProtection")
+	}
+	symbol := intent.Instrument.Symbol
+	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectOpen {
+		if err := t.CancelOrders(ctx, tradingdomain.CancelOrderRequest{
+			Scope: tradingdomain.CancelAll, Instrument: intent.Instrument,
+		}); err != nil {
+			logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
+		}
+	}
+	if intent.Leverage > 0 {
+		if err := t.SetLeverage(ctx, intent.Instrument, intent.Leverage); err != nil {
+			if intent.Type == tradingdomain.OrderTypeMarket {
+				return base, err
 			}
-		}
-
-		if quantity == 0 {
-			return nil, fmt.Errorf("no long position found for %s", symbol)
-		}
-	}
-
-	// 格式化数量
-	quantityStr, err := t.FormatQuantity(symbol, quantity)
-	if err != nil {
-		return nil, err
-	}
-
-	// 创建市价卖单（平多，使用 broker ID）
-	order, err := t.client.NewCreateOrderService().
-		Symbol(symbol).
-		Side(futures.SideTypeSell).
-		PositionSide(futures.PositionSideTypeLong).
-		Type(futures.OrderTypeMarket).
-		Quantity(quantityStr).
-		NewClientOrderID(getBrOrderID()).
-		Do(context.Background())
-
-	if err != nil {
-		return nil, fmt.Errorf("failed to close long position: %w", err)
-	}
-
-	logger.Infof("✓ 平多成功：%s，数量：%s", symbol, quantityStr)
-	return marketOrderResult(order), nil
-}
-
-// CloseShort 平空仓
-func (t *FuturesTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
-	// 如果数量为 0，则获取当前仓位数量
-	if quantity == 0 {
-		positions, err := t.GetPositions()
-		if err != nil {
-			return nil, err
-		}
-
-		for _, pos := range positions {
-			if pos["symbol"] == symbol && pos["side"] == "short" {
-				quantity = -pos["positionAmt"].(float64) // 空头仓位数量为负，取绝对值
-				break
-			}
-		}
-
-		if quantity == 0 {
-			return nil, fmt.Errorf("no short position found for %s", symbol)
-		}
-	}
-
-	// 格式化数量
-	quantityStr, err := t.FormatQuantity(symbol, quantity)
-	if err != nil {
-		return nil, err
-	}
-
-	// 创建市价买单（平空，使用 broker ID）
-	order, err := t.client.NewCreateOrderService().
-		Symbol(symbol).
-		Side(futures.SideTypeBuy).
-		PositionSide(futures.PositionSideTypeShort).
-		Type(futures.OrderTypeMarket).
-		Quantity(quantityStr).
-		NewClientOrderID(getBrOrderID()).
-		Do(context.Background())
-
-	if err != nil {
-		return nil, fmt.Errorf("failed to close short position: %w", err)
-	}
-
-	logger.Infof("✓ 平空成功：%s，数量：%s", symbol, quantityStr)
-	return marketOrderResult(order), nil
-}
-
-// CancelStopLossOrders 仅撤销止损单（不影响止盈单）
-// 同时使用旧版 API 和新版条件单 API
-func (t *FuturesTrader) CancelStopLossOrders(symbol string) error {
-	canceledCount := 0
-	var cancelErrors []error
-
-	// 1. 撤销旧版止损单
-	orders, err := t.client.NewListOpenOrdersService().
-		Symbol(symbol).
-		Do(context.Background())
-
-	if err == nil {
-		for _, order := range orders {
-			orderType := string(order.Type)
-
-			// 仅撤销止损单（不撤销止盈单）
-			// 由于 v2.8.9 移除了 OrderType 常量，改用字符串比较
-			if orderType == "STOP_MARKET" || orderType == "STOP" {
-				_, err := t.client.NewCancelOrderService().
-					Symbol(symbol).
-					OrderID(order.OrderID).
-					Do(context.Background())
-
-				if err != nil {
-					errMsg := fmt.Sprintf("Order ID %d: %v", order.OrderID, err)
-					cancelErrors = append(cancelErrors, fmt.Errorf("%s", errMsg))
-					logger.Infof("  ⚠ 撤销旧版止损单失败：%s", errMsg)
-					continue
-				}
-
-				canceledCount++
-				logger.Infof("  ✓ 已撤销旧版止损单（Order ID：%d，Type：%s，Side：%s）", order.OrderID, orderType, order.PositionSide)
-			}
-		}
-	}
-
-	// 2. 撤销 Algo 止损单
-	algoOrders, err := t.client.NewListOpenAlgoOrdersService().
-		Symbol(symbol).
-		Do(context.Background())
-
-	if err == nil {
-		for _, algoOrder := range algoOrders {
-			// 仅撤销止损单
-			if algoOrder.OrderType == futures.AlgoOrderTypeStopMarket || algoOrder.OrderType == futures.AlgoOrderTypeStop {
-				_, err := t.client.NewCancelAlgoOrderService().
-					AlgoID(algoOrder.AlgoId).
-					Do(context.Background())
-
-				if err != nil {
-					errMsg := fmt.Sprintf("Algo ID %d: %v", algoOrder.AlgoId, err)
-					cancelErrors = append(cancelErrors, fmt.Errorf("%s", errMsg))
-					logger.Infof("  ⚠ 撤销 Algo 止损单失败：%s", errMsg)
-					continue
-				}
-
-				canceledCount++
-				logger.Infof("  ✓ 已撤销 Algo 止损单（Algo ID：%d，Type：%s）", algoOrder.AlgoId, algoOrder.OrderType)
-			}
-		}
-	}
-
-	if canceledCount == 0 && len(cancelErrors) == 0 {
-		logger.Infof("  ℹ %s 没有需要撤销的止损单", symbol)
-	} else if canceledCount > 0 {
-		logger.Infof("  ✓ 已撤销 %d 个止损订单（标的：%s）", canceledCount, symbol)
-	}
-
-	// 如果所有撤销均失败，返回错误
-	if len(cancelErrors) > 0 && canceledCount == 0 {
-		return fmt.Errorf("failed to cancel stop-loss orders: %v", cancelErrors)
-	}
-
-	return nil
-}
-
-// CancelTakeProfitOrders 仅撤销止盈单（不影响止损单）
-// 同时使用旧版 API 和新版条件单 API
-func (t *FuturesTrader) CancelTakeProfitOrders(symbol string) error {
-	canceledCount := 0
-	var cancelErrors []error
-
-	// 1. 撤销旧版止盈单
-	orders, err := t.client.NewListOpenOrdersService().
-		Symbol(symbol).
-		Do(context.Background())
-
-	if err == nil {
-		for _, order := range orders {
-			orderType := string(order.Type)
-
-			// 仅撤销止盈单（不撤销止损单）
-			// 由于 v2.8.9 移除了 OrderType 常量，改用字符串比较
-			if orderType == "TAKE_PROFIT_MARKET" || orderType == "TAKE_PROFIT" {
-				_, err := t.client.NewCancelOrderService().
-					Symbol(symbol).
-					OrderID(order.OrderID).
-					Do(context.Background())
-
-				if err != nil {
-					errMsg := fmt.Sprintf("Order ID %d: %v", order.OrderID, err)
-					cancelErrors = append(cancelErrors, fmt.Errorf("%s", errMsg))
-					logger.Infof("  ⚠ 撤销旧版止盈单失败：%s", errMsg)
-					continue
-				}
-
-				canceledCount++
-				logger.Infof("  ✓ 已撤销旧版止盈单（Order ID：%d，Type：%s，Side：%s）", order.OrderID, orderType, order.PositionSide)
-			}
-		}
-	}
-
-	// 2. 撤销 Algo 止盈单
-	algoOrders, err := t.client.NewListOpenAlgoOrdersService().
-		Symbol(symbol).
-		Do(context.Background())
-
-	if err == nil {
-		for _, algoOrder := range algoOrders {
-			// 仅撤销止盈单
-			if algoOrder.OrderType == futures.AlgoOrderTypeTakeProfitMarket || algoOrder.OrderType == futures.AlgoOrderTypeTakeProfit {
-				_, err := t.client.NewCancelAlgoOrderService().
-					AlgoID(algoOrder.AlgoId).
-					Do(context.Background())
-
-				if err != nil {
-					errMsg := fmt.Sprintf("Algo ID %d: %v", algoOrder.AlgoId, err)
-					cancelErrors = append(cancelErrors, fmt.Errorf("%s", errMsg))
-					logger.Infof("  ⚠ 撤销 Algo 止盈单失败：%s", errMsg)
-					continue
-				}
-
-				canceledCount++
-				logger.Infof("  ✓ 已撤销 Algo 止盈单（Algo ID：%d，Type：%s）", algoOrder.AlgoId, algoOrder.OrderType)
-			}
-		}
-	}
-
-	if canceledCount == 0 && len(cancelErrors) == 0 {
-		logger.Infof("  ℹ %s 没有需要撤销的止盈单", symbol)
-	} else if canceledCount > 0 {
-		logger.Infof("  ✓ 已撤销 %d 个止盈订单（标的：%s）", canceledCount, symbol)
-	}
-
-	// 如果所有撤销均失败，返回错误
-	if len(cancelErrors) > 0 && canceledCount == 0 {
-		return fmt.Errorf("failed to cancel take-profit orders: %v", cancelErrors)
-	}
-
-	return nil
-}
-
-// CancelAllOrders 撤销此 symbol 的所有挂单
-// 同时使用旧版 API 和新版条件单 API
-func (t *FuturesTrader) CancelAllOrders(symbol string) error {
-	// 1. 撤销所有旧版订单
-	err := t.client.NewCancelAllOpenOrdersService().
-		Symbol(symbol).
-		Do(context.Background())
-
-	if err != nil {
-		logger.Infof("  ⚠ 撤销旧版订单失败：%v", err)
-	} else {
-		logger.Infof("  ✓ 已撤销 %s 的所有旧版挂单", symbol)
-	}
-
-	// 2. 撤销所有 Algo 订单
-	err = t.client.NewCancelAllAlgoOpenOrdersService().
-		Symbol(symbol).
-		Do(context.Background())
-
-	if err != nil {
-		// 忽略 "no algo orders" 错误
-		if !contains(err.Error(), "no algo") && !contains(err.Error(), "No algo") {
-			logger.Infof("  ⚠ 撤销 Algo 订单失败：%v", err)
-		}
-	} else {
-		logger.Infof("  ✓ 已撤销 %s 的所有 Algo 订单", symbol)
-	}
-
-	return nil
-}
-
-// PlaceLimitOrder 为网格交易提交限价单
-// 为 FuturesTrader 实现 GridTrader 接口
-func (t *FuturesTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitOrderResult, error) {
-	// 按正确精度格式化数量
-	quantityStr, err := t.FormatQuantity(req.Symbol, req.Quantity)
-	if err != nil {
-		return nil, fmt.Errorf("failed to format quantity: %w", err)
-	}
-
-	// 将价格格式化为正确精度
-	priceStr, err := t.FormatPrice(req.Symbol, req.Price)
-	if err != nil {
-		return nil, fmt.Errorf("failed to format price: %w", err)
-	}
-
-	// 如果指定了杠杆则进行设置
-	if req.Leverage > 0 {
-		if err := t.SetLeverage(req.Symbol, req.Leverage); err != nil {
 			logger.Warnf("设置杠杆失败：%v", err)
 		}
 	}
-
-	// 确定买卖方向与仓位方向
-	var side futures.SideType
-	var positionSide futures.PositionSideType
-
-	if req.Side == "BUY" {
-		side = futures.SideTypeBuy
-		positionSide = futures.PositionSideTypeLong
-	} else {
-		side = futures.SideTypeSell
-		positionSide = futures.PositionSideTypeShort
-	}
-
-	// 使用 broker ID 构建订单服务
-	orderService := t.client.NewCreateOrderService().
-		Symbol(req.Symbol).
-		Side(side).
-		PositionSide(positionSide).
-		Type(futures.OrderTypeLimit).
-		TimeInForce(futures.TimeInForceTypeGTC).
-		Quantity(quantityStr).
-		Price(priceStr).
-		NewClientOrderID(getBrOrderID())
-
-	// 执行订单
-	order, err := orderService.Do(context.Background())
-	if err != nil {
-		return nil, fmt.Errorf("failed to place limit order: %w", err)
-	}
-
-	logger.Infof("✓ [Grid] 限价单已提交：%s %s %s @ %s，qty=%s，orderID=%d",
-		req.Symbol, req.Side, positionSide, priceStr, quantityStr, order.OrderID)
-
-	return &types.LimitOrderResult{
-		OrderID:      fmt.Sprintf("%d", order.OrderID),
-		ClientID:     order.ClientOrderID,
-		Symbol:       order.Symbol,
-		Side:         string(order.Side),
-		PositionSide: string(order.PositionSide),
-		Price:        req.Price,
-		Quantity:     req.Quantity,
-		Status:       string(order.Status),
-	}, nil
-}
-
-// CancelOrder 按订单 ID 撤销指定订单
-// 为 FuturesTrader 实现 GridTrader 接口
-func (t *FuturesTrader) CancelOrder(symbol, orderID string) error {
-	// 将订单 ID 解析为 int64
-	orderIDInt, err := strconv.ParseInt(orderID, 10, 64)
-	if err != nil {
-		return fmt.Errorf("invalid order ID: %w", err)
-	}
-
-	_, err = t.client.NewCancelOrderService().
-		Symbol(symbol).
-		OrderID(orderIDInt).
-		Do(context.Background())
-
-	if err != nil {
-		return fmt.Errorf("failed to cancel order: %w", err)
-	}
-
-	logger.Infof("✓ [Grid] 订单已撤销：%s/%s", symbol, orderID)
-	return nil
-}
-
-// GetOrderBook 获取指定交易对象的订单簿
-// 为 FuturesTrader 实现 GridTrader 接口
-func (t *FuturesTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]float64, err error) {
-	book, err := t.client.NewDepthService().
-		Symbol(symbol).
-		Limit(depth).
-		Do(context.Background())
-
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to get order book: %w", err)
-	}
-
-	// 转换买盘
-	bids = make([][]float64, len(book.Bids))
-	for i, bid := range book.Bids {
-		price, _ := strconv.ParseFloat(bid.Price, 64)
-		qty, _ := strconv.ParseFloat(bid.Quantity, 64)
-		bids[i] = []float64{price, qty}
-	}
-
-	// 转换卖盘
-	asks = make([][]float64, len(book.Asks))
-	for i, ask := range book.Asks {
-		price, _ := strconv.ParseFloat(ask.Price, 64)
-		qty, _ := strconv.ParseFloat(ask.Quantity, 64)
-		asks[i] = []float64{price, qty}
-	}
-
-	return bids, asks, nil
-}
-
-// CancelStopOrders 撤销此 symbol 的止盈/止损单（用于调整 TP/SL 位置）
-// 现在同时使用旧版 API 和新 Algo Order API（Binance 已将条件单迁移到 Algo 系统）
-func (t *FuturesTrader) CancelStopOrders(symbol string) error {
-	canceledCount := 0
-
-	// 1. 撤销旧版条件单（向后兼容）
-	orders, err := t.client.NewListOpenOrdersService().
-		Symbol(symbol).
-		Do(context.Background())
-
-	if err == nil {
-		for _, order := range orders {
-			orderType := string(order.Type)
-
-			// 仅撤销止损单和止盈单
-			// 由于 v2.8.9 移除了 OrderType 常量，改用字符串比较
-			if orderType == "STOP_MARKET" ||
-				orderType == "TAKE_PROFIT_MARKET" ||
-				orderType == "STOP" ||
-				orderType == "TAKE_PROFIT" {
-
-				_, err := t.client.NewCancelOrderService().
-					Symbol(symbol).
-					OrderID(order.OrderID).
-					Do(context.Background())
-
-				if err != nil {
-					logger.Infof("  ⚠ 撤销旧版订单 %d 失败：%v", order.OrderID, err)
-					continue
-				}
-
-				canceledCount++
-				logger.Infof("  ✓ 已撤销 %s 的旧版条件单（Order ID：%d，Type：%s）",
-					symbol, order.OrderID, orderType)
+	quantity := intent.Quantity
+	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectClose && (intent.CloseAll || quantity.IsZero()) {
+		positions, err := t.Positions(ctx)
+		if err != nil {
+			return base, err
+		}
+		found := false
+		for _, pos := range positions {
+			if strings.EqualFold(pos.Instrument.Symbol, symbol) && pos.Side == intent.PositionSide {
+				quantity = pos.Quantity
+				found = true
+				break
 			}
 		}
-	}
-
-	// 2. 撤销 Algo 订单（新 API）
-	err = t.client.NewCancelAllAlgoOpenOrdersService().
-		Symbol(symbol).
-		Do(context.Background())
-
-	if err != nil {
-		// 忽略 "no algo orders" 错误
-		if !contains(err.Error(), "no algo") && !contains(err.Error(), "No algo") {
-			logger.Infof("  ⚠ 撤销 Algo 订单失败：%v", err)
+		if !found || quantity.IsZero() {
+			return base, fmt.Errorf("no %s position found for %s", intent.PositionSide, symbol)
 		}
+	}
+	if quantity.IsZero() {
+		return base, fmt.Errorf("order quantity must be greater than zero")
+	}
+	formatted, err := t.FormatQuantity(ctx, intent.Instrument, quantity)
+	if err != nil {
+		return base, err
+	}
+	if !formatted.Value.IsPositive() {
+		return base, fmt.Errorf("formatted quantity %q is not positive", formatted.Text)
+	}
+	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectOpen {
+		if err := t.CheckMinNotional(ctx, intent.Instrument, formatted.Value); err != nil {
+			return base, err
+		}
+	}
+	var side futures.SideType
+	var positionSide futures.PositionSideType
+	if intent.Side == tradingdomain.OrderBuy {
+		side = futures.SideTypeBuy
 	} else {
-		logger.Infof("  ✓ 已撤销 %s 的所有 Algo 订单", symbol)
-		canceledCount++
+		side = futures.SideTypeSell
 	}
-
-	if canceledCount == 0 {
-		logger.Infof("  ℹ %s 没有需要撤销的止盈/止损单", symbol)
+	if intent.PositionSide == tradingdomain.PositionShort {
+		positionSide = futures.PositionSideTypeShort
+	} else {
+		positionSide = futures.PositionSideTypeLong
 	}
-
-	return nil
+	orderType := futures.OrderTypeMarket
+	service := t.client.NewCreateOrderService().
+		Symbol(symbol).
+		Side(side).
+		PositionSide(positionSide).
+		Quantity(formatted.Text).
+		NewClientOrderID(binanceClientOrderID(intent.ClientOrderID))
+	if intent.Type == tradingdomain.OrderTypeLimit {
+		if !intent.Price.IsPositive() {
+			return base, fmt.Errorf("limit order requires positive price")
+		}
+		orderType = futures.OrderTypeLimit
+		priceStr, err := t.formatPrice(ctx, symbol, intent.Price.Decimal())
+		if err != nil {
+			return base, err
+		}
+		timeInForce := futures.TimeInForceTypeGTC
+		switch intent.TimeInForce {
+		case tradingdomain.TimeInForceIOC:
+			timeInForce = futures.TimeInForceTypeIOC
+		case tradingdomain.TimeInForceFOK:
+			timeInForce = futures.TimeInForceTypeFOK
+		}
+		if intent.PostOnly {
+			timeInForce = futures.TimeInForceTypeGTX
+		}
+		service = service.Type(orderType).TimeInForce(timeInForce).Price(priceStr)
+	} else {
+		service = service.Type(orderType)
+	}
+	order, err := service.Do(ctx)
+	if err != nil {
+		return base, fmt.Errorf("failed to submit Binance order: %w", err)
+	}
+	return marketOrderResult(base, order)
 }
 
-// GetOpenOrders 获取指定交易对象的全部挂单
-func (t *FuturesTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
-	var result []types.OpenOrder
+// Order 查询订单状态。
+func (t *FuturesTrader) Order(ctx context.Context, instrument tradingdomain.InstrumentID, orderID string) (tradingdomain.OrderReport, error) {
+	orderIDInt, err := strconv.ParseInt(orderID, 10, 64)
+	if err != nil {
+		return tradingdomain.OrderReport{}, fmt.Errorf("invalid order ID: %s", orderID)
+	}
+	order, err := t.client.NewGetOrderService().Symbol(instrument.Symbol).OrderID(orderIDInt).Do(ctx)
+	if err != nil {
+		return tradingdomain.OrderReport{}, fmt.Errorf("failed to get order status: %w", err)
+	}
+	report := tradingdomain.OrderReport{
+		VenueOrderID: orderID,
+		Instrument:   instrument,
+		Side:         binanceOrderSide(order.Side),
+		State:        binanceOrderState(string(order.Status)),
+		Commission:   tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:   time.Now().UTC(),
+	}
+	if order.OrderID != 0 {
+		report.VenueOrderID = strconv.FormatInt(order.OrderID, 10)
+	}
+	if key, err := tradingdomain.NewIdempotencyKey(order.ClientOrderID); err == nil {
+		report.ClientOrderID = key
+	}
+	if order.Status != "" && report.State == tradingdomain.OrderUnknown {
+		report.Reason = string(order.Status)
+	}
+	if raw, err := binanceDecimal(order.OrigQuantity); err != nil {
+		return report, err
+	} else if raw.IsPositive() {
+		report.RequestedQuantity, _ = tradingdomain.NewQuantity(raw)
+	}
+	if raw, err := binanceDecimal(order.ExecutedQuantity); err != nil {
+		return report, err
+	} else if !raw.IsNegative() {
+		report.FilledQuantity, _ = tradingdomain.NewQuantity(raw)
+	}
+	if raw, err := binanceDecimal(order.AvgPrice); err != nil {
+		return report, err
+	} else if raw.IsPositive() {
+		report.AverageFillPrice, _ = tradingdomain.NewPrice(raw)
+	}
+	if raw, err := binanceDecimal(order.Price); err != nil {
+		return report, err
+	} else if raw.IsPositive() {
+		report.LimitPrice, _ = tradingdomain.NewPrice(raw)
+	}
+	return report, nil
+}
 
-	// 1. 获取旧版挂单
-	orders, err := t.client.NewListOpenOrdersService().
-		Symbol(symbol).
-		Do(context.Background())
-
+// OpenOrders 获取指定交易对象的普通挂单和 Algo 条件单。
+func (t *FuturesTrader) OpenOrders(ctx context.Context, instrument tradingdomain.InstrumentID) ([]tradingdomain.RestingOrder, error) {
+	orders, err := t.client.NewListOpenOrdersService().Symbol(instrument.Symbol).Do(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get open orders: %w", err)
 	}
-
+	result := make([]tradingdomain.RestingOrder, 0, len(orders))
 	for _, order := range orders {
-		price, _ := strconv.ParseFloat(order.Price, 64)
-		stopPrice, _ := strconv.ParseFloat(order.StopPrice, 64)
-		quantity, _ := strconv.ParseFloat(order.OrigQuantity, 64)
-
-		result = append(result, types.OpenOrder{
-			OrderID:      fmt.Sprintf("%d", order.OrderID),
-			Symbol:       order.Symbol,
-			Side:         string(order.Side),
-			PositionSide: string(order.PositionSide),
-			Type:         string(order.Type),
+		priceRaw, err := binanceDecimal(order.Price)
+		if err != nil {
+			return nil, err
+		}
+		stopRaw, err := binanceDecimal(order.StopPrice)
+		if err != nil {
+			return nil, err
+		}
+		qtyRaw, err := binanceDecimal(order.OrigQuantity)
+		if err != nil {
+			return nil, err
+		}
+		price, _ := tradingdomain.NewPrice(priceRaw)
+		stopPrice, _ := tradingdomain.NewPrice(stopRaw)
+		quantity, _ := tradingdomain.NewQuantity(qtyRaw)
+		side := binanceOrderSide(order.Side)
+		orderType := binanceOrderType(string(order.Type))
+		state := binanceOrderState(string(order.Status))
+		if state == tradingdomain.OrderUnknown {
+			state = tradingdomain.OrderOpen
+		}
+		resting := tradingdomain.RestingOrder{
+			OrderID:      strconv.FormatInt(order.OrderID, 10),
+			Instrument:   instrument,
+			Side:         side,
+			PositionSide: binancePositionSide(order.PositionSide, side, orderType),
+			Type:         orderType,
 			Price:        price,
-			StopPrice:    stopPrice,
+			TriggerPrice: stopPrice,
 			Quantity:     quantity,
-			Status:       string(order.Status),
-		})
+			State:        state,
+		}
+		if key, err := tradingdomain.NewIdempotencyKey(order.ClientOrderID); err == nil {
+			resting.ClientOrderID = key
+		}
+		result = append(result, resting)
 	}
-
-	// 2. 获取 Algo 订单（用于止损/止盈的新 API）
-	algoOrders, err := t.client.NewListOpenAlgoOrdersService().
-		Symbol(symbol).
-		Do(context.Background())
-
+	algoOrders, err := t.client.NewListOpenAlgoOrdersService().Symbol(instrument.Symbol).Do(ctx)
 	if err == nil {
 		for _, algoOrder := range algoOrders {
-			triggerPrice, _ := strconv.ParseFloat(algoOrder.TriggerPrice, 64)
-			quantity, _ := strconv.ParseFloat(algoOrder.Quantity, 64)
-
-			result = append(result, types.OpenOrder{
-				OrderID:      fmt.Sprintf("%d", algoOrder.AlgoId),
-				Symbol:       algoOrder.Symbol,
-				Side:         string(algoOrder.Side),
-				PositionSide: string(algoOrder.PositionSide),
-				Type:         string(algoOrder.OrderType),
-				Price:        0, // Algo 订单使用触发价
-				StopPrice:    triggerPrice,
+			triggerRaw, err := binanceDecimal(algoOrder.TriggerPrice)
+			if err != nil {
+				return nil, err
+			}
+			qtyRaw, err := binanceDecimal(algoOrder.Quantity)
+			if err != nil {
+				return nil, err
+			}
+			triggerPrice, _ := tradingdomain.NewPrice(triggerRaw)
+			quantity, _ := tradingdomain.NewQuantity(qtyRaw)
+			side := binanceOrderSide(algoOrder.Side)
+			orderType := binanceOrderType(string(algoOrder.OrderType))
+			resting := tradingdomain.RestingOrder{
+				OrderID:      strconv.FormatInt(algoOrder.AlgoId, 10),
+				Instrument:   instrument,
+				Side:         side,
+				PositionSide: binancePositionSide(algoOrder.PositionSide, side, orderType),
+				Type:         orderType,
+				TriggerPrice: triggerPrice,
 				Quantity:     quantity,
-				Status:       "NEW",
-			})
+				State:        tradingdomain.OrderOpen,
+			}
+			if key, err := tradingdomain.NewIdempotencyKey(algoOrder.ClientAlgoId); err == nil {
+				resting.ClientOrderID = key
+			}
+			result = append(result, resting)
 		}
 	}
-
 	return result, nil
 }
 
-// SetStopLoss 使用新 Algo Order API 设置止损单
-// Binance 已将条件单迁移到 Algo Order 系统（错误 -4120 STOP_ORDER_SWITCH_ALGO）
-func (t *FuturesTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
+// SubmitProtection 使用 Algo Order API 提交止损或止盈单。
+func (t *FuturesTrader) SubmitProtection(ctx context.Context, intent tradingdomain.ProtectionIntent) (tradingdomain.OrderReport, error) {
+	base := tradingdomain.OrderReport{
+		ClientOrderID:     intent.ClientOrderID,
+		Instrument:        intent.Instrument,
+		Effect:            tradingdomain.EffectProtect,
+		PositionSide:      intent.PositionSide,
+		State:             tradingdomain.OrderUnknown,
+		RequestedQuantity: intent.Quantity,
+		Commission:        tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:        time.Now().UTC(),
+	}
 	var side futures.SideType
 	var posSide futures.PositionSideType
-
-	if positionSide == "LONG" {
+	var algoType futures.AlgoOrderType
+	switch intent.PositionSide {
+	case tradingdomain.PositionLong:
 		side = futures.SideTypeSell
 		posSide = futures.PositionSideTypeLong
-	} else {
+	case tradingdomain.PositionShort:
 		side = futures.SideTypeBuy
 		posSide = futures.PositionSideTypeShort
+	default:
+		return base, fmt.Errorf("invalid protection position side %q", intent.PositionSide)
 	}
-
-	// 使用新 Algo Order API
-	_, err := t.client.NewCreateAlgoOrderService().
-		Symbol(symbol).
+	switch intent.Kind {
+	case tradingdomain.ProtectionStopLoss:
+		algoType = futures.AlgoOrderTypeStopMarket
+	case tradingdomain.ProtectionTakeProfit:
+		algoType = futures.AlgoOrderTypeTakeProfitMarket
+	default:
+		return base, fmt.Errorf("invalid protection kind %q", intent.Kind)
+	}
+	response, err := t.client.NewCreateAlgoOrderService().
+		Symbol(intent.Instrument.Symbol).
 		Side(side).
 		PositionSide(posSide).
-		Type(futures.AlgoOrderTypeStopMarket).
-		TriggerPrice(fmt.Sprintf("%.8f", stopPrice)).
+		Type(algoType).
+		TriggerPrice(intent.TriggerPrice.Decimal().StringFixed(8)).
 		WorkingType(futures.WorkingTypeContractPrice).
 		ClosePosition(true).
-		ClientAlgoId(getBrOrderID()).
-		Do(context.Background())
-
+		ClientAlgoId(binanceClientOrderID(intent.ClientOrderID)).
+		Do(ctx)
 	if err != nil {
-		return fmt.Errorf("failed to set stop-loss: %w", err)
+		return base, fmt.Errorf("failed to submit Binance protection: %w", err)
 	}
+	base.Side = binanceOrderSide(side)
+	if response != nil && response.AlgoId != 0 {
+		base.VenueOrderID = strconv.FormatInt(response.AlgoId, 10)
+	}
+	base.State = tradingdomain.OrderOpen
+	base.ObservedAt = time.Now().UTC()
+	return base, nil
+}
 
-	logger.Infof("  止损价格已设置（Algo 订单）：%.4f", stopPrice)
+func (t *FuturesTrader) cancelConditionalOrders(ctx context.Context, instrument tradingdomain.InstrumentID, kind tradingdomain.ProtectionKind) error {
+	canceledCount := 0
+	var cancelErrors []error
+	orders, err := t.client.NewListOpenOrdersService().Symbol(instrument.Symbol).Do(ctx)
+	if err == nil {
+		for _, order := range orders {
+			orderType := strings.ToUpper(string(order.Type))
+			if !matchesBinanceProtection(kind, orderType) {
+				continue
+			}
+			if _, err := t.client.NewCancelOrderService().Symbol(instrument.Symbol).OrderID(order.OrderID).Do(ctx); err != nil {
+				cancelErrors = append(cancelErrors, fmt.Errorf("order ID %d: %w", order.OrderID, err))
+				logger.Infof("  ⚠ 撤销旧版条件单失败：%v", err)
+				continue
+			}
+			canceledCount++
+		}
+	}
+	algoOrders, err := t.client.NewListOpenAlgoOrdersService().Symbol(instrument.Symbol).Do(ctx)
+	if err == nil {
+		for _, algoOrder := range algoOrders {
+			if !matchesBinanceProtection(kind, string(algoOrder.OrderType)) {
+				continue
+			}
+			if _, err := t.client.NewCancelAlgoOrderService().AlgoID(algoOrder.AlgoId).Do(ctx); err != nil {
+				cancelErrors = append(cancelErrors, fmt.Errorf("algo ID %d: %w", algoOrder.AlgoId, err))
+				logger.Infof("  ⚠ 撤销 Algo 条件单失败：%v", err)
+				continue
+			}
+			canceledCount++
+		}
+	}
+	if canceledCount == 0 && len(cancelErrors) > 0 {
+		return fmt.Errorf("failed to cancel Binance protection orders: %v", cancelErrors)
+	}
 	return nil
 }
 
-// SetTakeProfit 使用新 Algo Order API 设置止盈单
-// Binance 已将条件单迁移到 Algo Order 系统（错误 -4120 STOP_ORDER_SWITCH_ALGO）
-func (t *FuturesTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
-	var side futures.SideType
-	var posSide futures.PositionSideType
-
-	if positionSide == "LONG" {
-		side = futures.SideTypeSell
-		posSide = futures.PositionSideTypeLong
-	} else {
-		side = futures.SideTypeBuy
-		posSide = futures.PositionSideTypeShort
+func matchesBinanceProtection(kind tradingdomain.ProtectionKind, orderType string) bool {
+	orderType = strings.ToUpper(orderType)
+	isStop := orderType == "STOP_MARKET" || orderType == "STOP"
+	isTakeProfit := orderType == "TAKE_PROFIT_MARKET" || orderType == "TAKE_PROFIT"
+	switch kind {
+	case tradingdomain.ProtectionStopLoss:
+		return isStop
+	case tradingdomain.ProtectionTakeProfit:
+		return isTakeProfit
+	default:
+		return isStop || isTakeProfit
 	}
-
-	// 使用新 Algo Order API
-	_, err := t.client.NewCreateAlgoOrderService().
-		Symbol(symbol).
-		Side(side).
-		PositionSide(posSide).
-		Type(futures.AlgoOrderTypeTakeProfitMarket).
-		TriggerPrice(fmt.Sprintf("%.8f", takeProfitPrice)).
-		WorkingType(futures.WorkingTypeContractPrice).
-		ClosePosition(true).
-		ClientAlgoId(getBrOrderID()).
-		Do(context.Background())
-
-	if err != nil {
-		return fmt.Errorf("failed to set take-profit: %w", err)
-	}
-
-	logger.Infof("  止盈价格已设置（Algo 订单）：%.4f", takeProfitPrice)
-	return nil
 }
 
-// GetOrderStatus 获取订单状态
-func (t *FuturesTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
-	// 将 orderID 转换为 int64
-	orderIDInt, err := strconv.ParseInt(orderID, 10, 64)
+// CancelOrders 按作用域撤销订单。
+func (t *FuturesTrader) CancelOrders(ctx context.Context, request tradingdomain.CancelOrderRequest) error {
+	switch request.Scope {
+	case tradingdomain.CancelSingle:
+		orderID, err := strconv.ParseInt(request.OrderID, 10, 64)
+		if err != nil {
+			return fmt.Errorf("invalid order ID: %w", err)
+		}
+		if _, err := t.client.NewCancelOrderService().Symbol(request.Instrument.Symbol).OrderID(orderID).Do(ctx); err != nil {
+			return fmt.Errorf("failed to cancel order: %w", err)
+		}
+		return nil
+	case tradingdomain.CancelStopLoss:
+		return t.cancelConditionalOrders(ctx, request.Instrument, tradingdomain.ProtectionStopLoss)
+	case tradingdomain.CancelTakeProfit:
+		return t.cancelConditionalOrders(ctx, request.Instrument, tradingdomain.ProtectionTakeProfit)
+	case tradingdomain.CancelAllProtection:
+		return t.cancelConditionalOrders(ctx, request.Instrument, "")
+	case tradingdomain.CancelAll:
+		if err := t.client.NewCancelAllOpenOrdersService().Symbol(request.Instrument.Symbol).Do(ctx); err != nil {
+			logger.Infof("  ⚠ 撤销旧版订单失败：%v", err)
+		}
+		if err := t.client.NewCancelAllAlgoOpenOrdersService().Symbol(request.Instrument.Symbol).Do(ctx); err != nil {
+			if !contains(err.Error(), "no algo") && !contains(err.Error(), "No algo") {
+				logger.Infof("  ⚠ 撤销 Algo 订单失败：%v", err)
+			}
+		}
+		return nil
+	default:
+		return fmt.Errorf("invalid cancel scope %q", request.Scope)
+	}
+}
+
+// OrderBook 获取指定交易对象的订单簿。
+func (t *FuturesTrader) OrderBook(ctx context.Context, instrument tradingdomain.InstrumentID, depth int) (tradingdomain.OrderBook, error) {
+	if depth <= 0 {
+		depth = 20
+	}
+	book, err := t.client.NewDepthService().Symbol(instrument.Symbol).Limit(depth).Do(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("invalid order ID: %s", orderID)
+		return tradingdomain.OrderBook{}, fmt.Errorf("failed to get order book: %w", err)
 	}
-
-	order, err := t.client.NewGetOrderService().
-		Symbol(symbol).
-		OrderID(orderIDInt).
-		Do(context.Background())
-	if err != nil {
-		return nil, fmt.Errorf("failed to get order status: %w", err)
+	convert := func(levels []futures.Bid) ([]tradingdomain.PriceLevel, error) {
+		result := make([]tradingdomain.PriceLevel, 0, len(levels))
+		for _, level := range levels {
+			priceRaw, err := binanceDecimal(level.Price)
+			if err != nil {
+				return nil, err
+			}
+			qtyRaw, err := binanceDecimal(level.Quantity)
+			if err != nil {
+				return nil, err
+			}
+			price, err := tradingdomain.NewPrice(priceRaw)
+			if err != nil {
+				return nil, err
+			}
+			quantity, err := tradingdomain.NewQuantity(qtyRaw)
+			if err != nil {
+				return nil, err
+			}
+			result = append(result, tradingdomain.PriceLevel{Price: price, Quantity: quantity})
+		}
+		return result, nil
 	}
-
-	// 解析执行价格
-	avgPrice, _ := strconv.ParseFloat(order.AvgPrice, 64)
-	executedQty, _ := strconv.ParseFloat(order.ExecutedQuantity, 64)
-
-	result := map[string]any{
-		"orderId":     order.OrderID,
-		"symbol":      order.Symbol,
-		"status":      string(order.Status),
-		"avgPrice":    avgPrice,
-		"executedQty": executedQty,
-		"side":        string(order.Side),
-		"type":        string(order.Type),
-		"time":        order.Time,
-		"updateTime":  order.UpdateTime,
+	result := tradingdomain.OrderBook{Instrument: instrument}
+	if result.Bids, err = convert(book.Bids); err != nil {
+		return result, err
 	}
-
-	// Binance 期货手续费需通过 GetUserTrades 获取，此处暂不查询
-	// 之后可通过 WebSocket 或单独查询获取
-	result["commission"] = 0.0
-
+	if result.Asks, err = convert(book.Asks); err != nil {
+		return result, err
+	}
 	return result, nil
 }

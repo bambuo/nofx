@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	tradingdomain "nofx/domain/trading"
 	"nofx/hook"
 	"nofx/logger"
 	"strings"
@@ -48,12 +49,12 @@ type FuturesTrader struct {
 	client *futures.Client
 
 	// 余额缓存
-	cachedBalance     map[string]any
+	cachedBalance     *tradingdomain.AccountSnapshot
 	balanceCacheTime  time.Time
 	balanceCacheMutex sync.RWMutex
 
 	// 仓位缓存
-	cachedPositions     []map[string]any
+	cachedPositions     []tradingdomain.PositionSnapshot
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 

@@ -34,7 +34,7 @@ func TestBinanceConnection(t *testing.T) {
 	skipIfNoLiveTest(t)
 	trader := createBinanceTestTrader(t)
 
-	balance, err := trader.GetBalance()
+	balance, err := trader.AccountSnapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Failed to get balance: %v", err)
 	}
@@ -46,18 +46,18 @@ func TestBinanceGetPositions(t *testing.T) {
 	skipIfNoLiveTest(t)
 	trader := createBinanceTestTrader(t)
 
-	positions, err := trader.GetPositions()
+	positions, err := trader.Positions(context.Background())
 	if err != nil {
 		t.Fatalf("Failed to get positions: %v", err)
 	}
 
 	t.Logf("📊 找到 %d 个非零数量仓位：", len(positions))
 	for i, pos := range positions {
-		symbol := pos["symbol"].(string)
-		side := pos["side"].(string)
-		posAmt := pos["positionAmt"].(float64)
-		entryPrice := pos["entryPrice"].(float64)
-		unrealizedPnl := pos["unRealizedProfit"].(float64)
+		symbol := pos.Instrument.Symbol
+		side := pos.Side.String()
+		posAmt := pos.Quantity.Decimal().InexactFloat64()
+		entryPrice := pos.EntryPrice.Decimal().InexactFloat64()
+		unrealizedPnl := pos.UnrealizedPnL.InexactFloat64()
 
 		t.Logf("  [%d] %s %s：qty=%.6f entry=%.4f pnl=%.4f",
 			i+1, symbol, side, posAmt, entryPrice, unrealizedPnl)
@@ -272,13 +272,13 @@ func TestBinanceFullSyncSimulation(t *testing.T) {
 	}
 
 	// 方法 2：仓位
-	positions, err := trader.GetPositions()
+	positions, err := trader.Positions(context.Background())
 	if err != nil {
 		t.Logf("  ⚠️ GetPositions 失败：%v", err)
 	} else {
 		var posSymbols []string
 		for _, pos := range positions {
-			if symbol, ok := pos["symbol"].(string); ok && symbol != "" {
+			if symbol := pos.Instrument.Symbol; symbol != "" {
 				posSymbols = append(posSymbols, symbol)
 				symbolMap[symbol] = true
 			}

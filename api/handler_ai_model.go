@@ -224,15 +224,21 @@ func (s *Server) handleUpdateModelConfigs(c *gin.Context) {
 // handleGetSupportedModels 获取系统支持的 AI 模型列表
 func (s *Server) handleGetSupportedModels(c *gin.Context) {
 	// 返回带默认版本的受支持 AI 模型静态列表
-	supportedModels := []map[string]any{
-		{"id": "deepseek", "name": "DeepSeek", "provider": "deepseek", "defaultModel": "deepseek-chat"},
-		{"id": "qwen", "name": "Qwen", "provider": "qwen", "defaultModel": "qwen3-max"},
-		{"id": "openai", "name": "OpenAI", "provider": "openai", "defaultModel": "gpt-5.1"},
-		{"id": "claude", "name": "Claude", "provider": "claude", "defaultModel": "claude-opus-4-6"},
-		{"id": "gemini", "name": "Google Gemini", "provider": "gemini", "defaultModel": "gemini-3-pro-preview"},
-		{"id": "grok", "name": "Grok (xAI)", "provider": "grok", "defaultModel": "grok-3-latest"},
-		{"id": "kimi", "name": "Kimi (Moonshot)", "provider": "kimi", "defaultModel": "moonshot-v1-auto"},
-		{"id": "minimax", "name": "MiniMax", "provider": "minimax", "defaultModel": "MiniMax-M2.7"},
+	type supportedModel struct {
+		ID           string `json:"id"`
+		Name         string `json:"name"`
+		Provider     string `json:"provider"`
+		DefaultModel string `json:"defaultModel"`
+	}
+	supportedModels := []supportedModel{
+		{ID: "deepseek", Name: "DeepSeek", Provider: "deepseek", DefaultModel: "deepseek-chat"},
+		{ID: "qwen", Name: "Qwen", Provider: "qwen", DefaultModel: "qwen3-max"},
+		{ID: "openai", Name: "OpenAI", Provider: "openai", DefaultModel: "gpt-5.1"},
+		{ID: "claude", Name: "Claude", Provider: "claude", DefaultModel: "claude-opus-4-6"},
+		{ID: "gemini", Name: "Google Gemini", Provider: "gemini", DefaultModel: "gemini-3-pro-preview"},
+		{ID: "grok", Name: "Grok (xAI)", Provider: "grok", DefaultModel: "grok-3-latest"},
+		{ID: "kimi", Name: "Kimi (Moonshot)", Provider: "kimi", DefaultModel: "moonshot-v1-auto"},
+		{ID: "minimax", Name: "MiniMax", Provider: "minimax", DefaultModel: "MiniMax-M2.7"},
 	}
 
 	c.JSON(http.StatusOK, supportedModels)

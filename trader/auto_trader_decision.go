@@ -59,8 +59,8 @@ func (at *AutoTrader) saveDecision(record *store.DecisionRecord) error {
 	return nil
 }
 
-// GetStatus 获取系统状态（供 API）
-func (at *AutoTrader) GetStatus() map[string]any {
+// GetStatus 获取系统状态（供 API）。
+func (at *AutoTrader) GetStatus() TraderStatus {
 	aiProvider := "DeepSeek"
 	if at.config.UseQwen {
 		aiProvider = "Qwen"
@@ -70,27 +70,27 @@ func (at *AutoTrader) GetStatus() map[string]any {
 	isRunning := at.isRunning
 	at.isRunningMutex.RUnlock()
 
-	result := map[string]any{
-		"trader_id":       at.id,
-		"trader_name":     at.name,
-		"ai_model":        at.aiModel,
-		"exchange":        at.exchange,
-		"is_running":      isRunning,
-		"start_time":      at.startTime.Format(time.RFC3339),
-		"runtime_minutes": int(time.Since(at.startTime).Minutes()),
-		"call_count":      at.callCount,
-		"initial_balance": at.initialBalance,
-		"scan_interval":   at.config.ScanInterval.String(),
-		"stop_until":      at.stopUntil.Format(time.RFC3339),
-		"last_reset_time": at.lastResetTime.Format(time.RFC3339),
-		"ai_provider":     aiProvider,
+	result := TraderStatus{
+		TraderID:       at.id,
+		TraderName:     at.name,
+		AIModel:        at.aiModel,
+		Exchange:       at.exchange,
+		IsRunning:      isRunning,
+		StartTime:      at.startTime.Format(time.RFC3339),
+		RuntimeMinutes: int(time.Since(at.startTime).Minutes()),
+		CallCount:      at.callCount,
+		InitialBalance: at.initialBalance,
+		ScanInterval:   at.config.ScanInterval.String(),
+		StopUntil:      at.stopUntil.Format(time.RFC3339),
+		LastResetTime:  at.lastResetTime.Format(time.RFC3339),
+		AIProvider:     aiProvider,
 	}
 
 	// 添加策略信息
 	if at.config.StrategyConfig != nil {
-		result["strategy_type"] = at.config.StrategyConfig.StrategyType
+		result.StrategyType = at.config.StrategyConfig.StrategyType
 		if at.config.StrategyConfig.GridConfig != nil {
-			result["grid_symbol"] = at.config.StrategyConfig.GridConfig.Symbol
+			result.GridSymbol = at.config.StrategyConfig.GridConfig.Symbol
 		}
 	}
 
@@ -98,18 +98,18 @@ func (at *AutoTrader) GetStatus() map[string]any {
 }
 
 // GetAccountInfo 获取账户信息（供 API）
-func (at *AutoTrader) GetAccountInfo() (map[string]any, error) {
+func (at *AutoTrader) GetAccountInfo() (AccountInfo, error) {
 	return at.GetAccountInfoContext(context.Background())
 }
 
-func (at *AutoTrader) GetAccountInfoContext(ctx context.Context) (map[string]any, error) {
+func (at *AutoTrader) GetAccountInfoContext(ctx context.Context) (AccountInfo, error) {
 	account, err := at.executionVenue().AccountSnapshot(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get balance: %w", err)
+		return AccountInfo{}, fmt.Errorf("failed to get balance: %w", err)
 	}
 	positions, err := at.executionVenue().Positions(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get positions: %w", err)
+		return AccountInfo{}, fmt.Errorf("failed to get positions: %w", err)
 	}
 	totalEquity := account.TotalEquity.InexactFloat64()
 	totalWalletBalance := account.WalletBalance.InexactFloat64()
@@ -146,26 +146,26 @@ func (at *AutoTrader) GetAccountInfoContext(ctx context.Context) (map[string]any
 	if totalEquity > 0 {
 		marginUsedPct = (totalMarginUsed / totalEquity) * 100
 	}
-	return map[string]any{
-		"total_equity": totalEquity, "wallet_balance": totalWalletBalance,
-		"unrealized_profit": totalUnrealizedProfit, "available_balance": availableBalance,
-		"total_pnl": totalPnL, "total_pnl_pct": totalPnLPct, "initial_balance": at.initialBalance,
-		"daily_pnl": at.dailyPnL, "position_count": len(positions),
-		"margin_used": totalMarginUsed, "margin_used_pct": marginUsedPct,
+	return AccountInfo{
+		TotalEquity: totalEquity, WalletBalance: totalWalletBalance,
+		UnrealizedProfit: totalUnrealizedProfit, AvailableBalance: availableBalance,
+		TotalPnL: totalPnL, TotalPnLPct: totalPnLPct, InitialBalance: at.initialBalance,
+		DailyPnL: at.dailyPnL, PositionCount: len(positions),
+		MarginUsed: totalMarginUsed, MarginUsedPct: marginUsedPct,
 	}, nil
 }
 
-// GetPositions 获取仓位列表（供 API）
-func (at *AutoTrader) GetPositions() ([]map[string]any, error) {
+// GetPositions 获取仓位列表（供 API）。
+func (at *AutoTrader) GetPositions() ([]PositionInfo, error) {
 	return at.GetPositionsContext(context.Background())
 }
 
-func (at *AutoTrader) GetPositionsContext(ctx context.Context) ([]map[string]any, error) {
+func (at *AutoTrader) GetPositionsContext(ctx context.Context) ([]PositionInfo, error) {
 	positions, err := at.executionVenue().Positions(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
-	result := make([]map[string]any, 0, len(positions))
+	result := make([]PositionInfo, 0, len(positions))
 	for _, pos := range positions {
 		quantity := pos.Quantity.Decimal().InexactFloat64()
 		markPrice := pos.MarkPrice.Decimal().InexactFloat64()
@@ -178,12 +178,12 @@ func (at *AutoTrader) GetPositionsContext(ctx context.Context) ([]map[string]any
 			marginUsed = (quantity * markPrice) / float64(leverage)
 		}
 		unrealizedPnl := pos.UnrealizedPnL.Amount().InexactFloat64()
-		result = append(result, map[string]any{
-			"symbol": pos.Instrument.Symbol, "side": pos.Side.String(),
-			"entry_price": pos.EntryPrice.Decimal().InexactFloat64(), "mark_price": markPrice,
-			"quantity": quantity, "leverage": leverage, "unrealized_pnl": unrealizedPnl,
-			"unrealized_pnl_pct": calculatePnLPercentage(unrealizedPnl, marginUsed),
-			"liquidation_price":  pos.LiquidationPrice.Decimal().InexactFloat64(), "margin_used": marginUsed,
+		result = append(result, PositionInfo{
+			Symbol: pos.Instrument.Symbol, Side: pos.Side.String(),
+			EntryPrice: pos.EntryPrice.Decimal().InexactFloat64(), MarkPrice: markPrice,
+			Quantity: quantity, Leverage: leverage, UnrealizedPnL: unrealizedPnl,
+			UnrealizedPnLPct: calculatePnLPercentage(unrealizedPnl, marginUsed),
+			LiquidationPrice: pos.LiquidationPrice.Decimal().InexactFloat64(), MarginUsed: marginUsed,
 		})
 	}
 	return result, nil

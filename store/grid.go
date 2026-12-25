@@ -492,11 +492,32 @@ func (s *GridStore) LoadGridRegimeHistory(instanceID string, limit int) ([]GridR
 
 // ==================== 统计操作 ====================
 
-// GetGridInstanceStatistics 返回实例的统计数据
-func (s *GridStore) GetGridInstanceStatistics(instanceID string) (map[string]any, error) {
+// GridInstanceStatistics 是网格实例统计。
+type GridInstanceStatistics struct {
+	InstanceID        string           `json:"instance_id"`
+	State             string           `json:"state"`
+	StartedAt         time.Time        `json:"started_at"`
+	StoppedAt         *time.Time       `json:"stopped_at"`
+	TotalProfit       float64          `json:"total_profit"`
+	TotalFees         float64          `json:"total_fees"`
+	TotalTrades       int              `json:"total_trades"`
+	WinningTrades     int              `json:"winning_trades"`
+	WinRate           float64          `json:"win_rate"`
+	MaxDrawdown       float64          `json:"max_drawdown"`
+	CurrentDrawdown   float64          `json:"current_drawdown"`
+	PeakEquity        float64          `json:"peak_equity"`
+	ActiveLevelCount  int              `json:"active_level_count"`
+	CurrentRegime     string           `json:"current_regime"`
+	RegimeScore       int              `json:"regime_score"`
+	EventCounts       map[string]int64 `json:"event_counts"`
+	LatestRegimeScore int              `json:"latest_regime_score"`
+}
+
+// GetGridInstanceStatistics 返回实例的统计数据。
+func (s *GridStore) GetGridInstanceStatistics(instanceID string) (GridInstanceStatistics, error) {
 	var instance GridInstanceModel
 	if err := s.db.Where("id = ?", instanceID).First(&instance).Error; err != nil {
-		return nil, err
+		return GridInstanceStatistics{}, err
 	}
 
 	// 按类型统计事件
@@ -526,29 +547,31 @@ func (s *GridStore) GetGridInstanceStatistics(instanceID string) (map[string]any
 		winRate = float64(instance.WinningTrades) / float64(instance.TotalTrades) * 100
 	}
 
-	return map[string]any{
-		"instance_id":         instance.ID,
-		"state":               instance.State,
-		"started_at":          instance.StartedAt,
-		"stopped_at":          instance.StoppedAt,
-		"total_profit":        instance.TotalProfit,
-		"total_fees":          instance.TotalFees,
-		"total_trades":        instance.TotalTrades,
-		"winning_trades":      instance.WinningTrades,
-		"win_rate":            winRate,
-		"max_drawdown":        instance.MaxDrawdown,
-		"current_drawdown":    instance.CurrentDrawdown,
-		"peak_equity":         instance.PeakEquity,
-		"active_level_count":  instance.ActiveLevelCount,
-		"current_regime":      instance.CurrentRegime,
-		"regime_score":        instance.RegimeScore,
-		"event_counts":        eventCountMap,
-		"latest_regime_score": latestRegime.Score,
+	return GridInstanceStatistics{
+		InstanceID: instance.ID, State: instance.State, StartedAt: instance.StartedAt, StoppedAt: instance.StoppedAt,
+		TotalProfit: instance.TotalProfit, TotalFees: instance.TotalFees, TotalTrades: instance.TotalTrades,
+		WinningTrades: instance.WinningTrades, WinRate: winRate, MaxDrawdown: instance.MaxDrawdown,
+		CurrentDrawdown: instance.CurrentDrawdown, PeakEquity: instance.PeakEquity,
+		ActiveLevelCount: instance.ActiveLevelCount, CurrentRegime: instance.CurrentRegime,
+		RegimeScore: instance.RegimeScore, EventCounts: eventCountMap, LatestRegimeScore: latestRegime.Score,
 	}, nil
 }
 
-// GetGridPerformanceMetrics 返回指定时间段的表现指标
-func (s *GridStore) GetGridPerformanceMetrics(instanceID string, from, to time.Time) (map[string]any, error) {
+// GridPerformanceMetrics 是指定时间段的表现指标。
+type GridPerformanceMetrics struct {
+	PeriodStart   time.Time `json:"period_start"`
+	PeriodEnd     time.Time `json:"period_end"`
+	TotalFills    int64     `json:"total_fills"`
+	BuyFills      int64     `json:"buy_fills"`
+	SellFills     int64     `json:"sell_fills"`
+	TotalPnL      float64   `json:"total_pnl"`
+	TotalFees     float64   `json:"total_fees"`
+	NetPnL        float64   `json:"net_pnl"`
+	RegimeChanges int64     `json:"regime_changes"`
+}
+
+// GetGridPerformanceMetrics 返回指定时间段的表现指标。
+func (s *GridStore) GetGridPerformanceMetrics(instanceID string, from, to time.Time) (GridPerformanceMetrics, error) {
 	// 统计时间段内的交易数
 	var tradeCounts struct {
 		TotalFills int64
@@ -580,15 +603,10 @@ func (s *GridStore) GetGridPerformanceMetrics(instanceID string, from, to time.T
 			instanceID, from, to).
 		Count(&regimeChanges)
 
-	return map[string]any{
-		"period_start":   from,
-		"period_end":     to,
-		"total_fills":    tradeCounts.TotalFills,
-		"buy_fills":      tradeCounts.BuyFills,
-		"sell_fills":     tradeCounts.SellFills,
-		"total_pnl":      pnlSum.TotalPnL,
-		"total_fees":     pnlSum.TotalFee,
-		"net_pnl":        pnlSum.TotalPnL - pnlSum.TotalFee,
-		"regime_changes": regimeChanges,
+	return GridPerformanceMetrics{
+		PeriodStart: from, PeriodEnd: to, TotalFills: tradeCounts.TotalFills,
+		BuyFills: tradeCounts.BuyFills, SellFills: tradeCounts.SellFills,
+		TotalPnL: pnlSum.TotalPnL, TotalFees: pnlSum.TotalFee,
+		NetPnL: pnlSum.TotalPnL - pnlSum.TotalFee, RegimeChanges: regimeChanges,
 	}, nil
 }

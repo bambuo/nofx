@@ -2,12 +2,16 @@ package trading
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/shopspring/decimal"
 )
+
+// ErrProtectionUnsupported 标记交易所不支持交易所侧保护性条件单。
+var ErrProtectionUnsupported = errors.New("exchange does not support protective orders")
 
 // MarginMode 是保证金模式，替代跨层传递的 bool 开关。
 type MarginMode string

@@ -1,20 +1,22 @@
 package trader
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"github.com/stretchr/testify/require"
+	"sync/atomic"
+	"testing"
+
 	griddomain "nofx/domain/grid"
 	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 	"nofx/store"
-	"sync/atomic"
-	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 type safetyStub struct {
 	*executionStub
-	positions                    []map[string]any
 	queryErr, cancelErr, exitErr error
 	flatAfterClose               bool
 	shorts                       []float64
@@ -22,7 +24,7 @@ type safetyStub struct {
 	ready, release               chan struct{}
 }
 
-func (s *safetyStub) GetPositions() ([]map[string]any, error) {
+func (s *safetyStub) Positions(context.Context) ([]tradingdomain.PositionSnapshot, error) {
 	if s.ready != nil {
 		s.ready <- struct{}{}
 		<-s.release
@@ -30,26 +32,64 @@ func (s *safetyStub) GetPositions() ([]map[string]any, error) {
 	if s.flatAfterClose && len(s.shorts) > 0 {
 		return nil, nil
 	}
-	return s.positions, s.queryErr
+	return s.executionStub.positions, s.queryErr
 }
-func (s *safetyStub) CancelAllOrders(string) error { return s.cancelErr }
-func (s *safetyStub) CloseShort(_ string, q float64) (map[string]any, error) {
-	s.shorts = append(s.shorts, q)
-	return nil, s.exitErr
+
+func (s *safetyStub) CancelOrders(ctx context.Context, request tradingdomain.CancelOrderRequest) error {
+	if s.cancelErr != nil {
+		return s.cancelErr
+	}
+	return s.executionStub.CancelOrders(ctx, request)
 }
-func (s *safetyStub) PlaceLimitOrder(r *LimitOrderRequest) (*LimitOrderResult, error) {
-	return &LimitOrderResult{OrderID: fmt.Sprint(s.calls.Add(1)), Quantity: r.Quantity, Status: "NEW"}, nil
+
+func (s *safetyStub) SubmitOrder(ctx context.Context, intent tradingdomain.OrderIntent) (tradingdomain.OrderReport, error) {
+	if intent.Effect == tradingdomain.EffectClose {
+		if intent.PositionSide == tradingdomain.PositionShort {
+			s.shorts = append(s.shorts, intent.Quantity.Decimal().InexactFloat64())
+			return tradingdomain.OrderReport{}, s.exitErr
+		}
+		return s.executionStub.SubmitOrder(ctx, intent)
+	}
+	if intent.Type == tradingdomain.OrderTypeLimit {
+		s.request = intent
+		count := s.calls.Add(1)
+		report := s.placed
+		if report.VenueOrderID == "" {
+			report.VenueOrderID = fmt.Sprint(count)
+		}
+		if report.State == "" {
+			report.State = tradingdomain.OrderOpen
+		}
+		if report.Instrument.Venue == "" {
+			report.Instrument = intent.Instrument
+		}
+		if report.RequestedQuantity.IsZero() {
+			report.RequestedQuantity = intent.Quantity
+		}
+		if report.LimitPrice.Decimal().IsZero() {
+			report.LimitPrice = intent.Price
+		}
+		return report, nil
+	}
+	if intent.Effect == tradingdomain.EffectOpen && intent.Type == tradingdomain.OrderTypeMarket {
+		s.calls.Add(1)
+		report := tradingdomain.OrderReport{
+			Instrument: intent.Instrument, Effect: intent.Effect, PositionSide: intent.PositionSide, Side: intent.Side,
+			State: tradingdomain.OrderPendingConfirmation, ClientOrderIndex: 33, RequestedQuantity: intent.Quantity,
+		}
+		if intent.PositionSide == tradingdomain.PositionShort {
+			return report, errors.New("lost acknowledgement")
+		}
+		return report, errors.New("lookup timeout")
+	}
+	return s.executionStub.SubmitOrder(ctx, intent)
 }
-func (s *safetyStub) OpenLong(string, float64, int) (map[string]any, error) {
-	s.calls.Add(1)
-	return map[string]any{"client_order_index": int64(33), "status": "submitted", "quantity": 1.0}, errors.New("lookup timeout")
-}
-func (s *safetyStub) OpenShort(string, float64, int) (map[string]any, error) {
-	s.calls.Add(1)
-	return map[string]any{"client_order_index": int64(33), "status": "pending_confirmation", "quantity": 1.0}, errors.New("lost acknowledgement")
-}
-func safetyTrader() (*AutoTrader, *safetyStub) {
-	s := &safetyStub{executionStub: &executionStub{}, positions: []map[string]any{{"symbol": "BTC", "side": "short", "positionAmt": 0.6, "markPrice": 100.0}}}
+
+func safetyTrader(t *testing.T) (*AutoTrader, *safetyStub) {
+	t.Helper()
+	s := &safetyStub{executionStub: &executionStub{
+		positions: []tradingdomain.PositionSnapshot{testPosition(t, "BTC", tradingdomain.PositionShort, "0.6", "100")},
+	}}
 	at := executionTrader(s)
 	at.config.StrategyConfig.GridConfig.Symbol = "BTCUSDT"
 	return at, s
@@ -58,37 +98,43 @@ func safetyTrader() (*AutoTrader, *safetyStub) {
 func TestSafetyGridExposure(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		setup func(*safetyStub)
+		setup func(*testing.T, *safetyStub)
 	}{
-		{"bare ticker", func(*safetyStub) {}},
-		{"query failure", func(s *safetyStub) { s.queryErr = errors.New("timeout") }},
-		{"invalid price", func(s *safetyStub) { s.positions[0]["markPrice"] = 0.0 }},
-		{"hedged legs", func(s *safetyStub) {
-			s.positions[0]["positionAmt"] = 0.3
-			s.positions = append(s.positions, map[string]any{"symbol": "BTC-USDT-SWAP", "positionAmt": -0.3, "entryPrice": "100"})
+		{"bare ticker", func(*testing.T, *safetyStub) {}},
+		{"query failure", func(_ *testing.T, s *safetyStub) { s.queryErr = errors.New("timeout") }},
+		{"invalid price", func(t *testing.T, s *safetyStub) {
+			s.positions[0] = testPosition(t, "BTC", tradingdomain.PositionShort, "0.6", "0")
+		}},
+		{"hedged legs", func(t *testing.T, s *safetyStub) {
+			instrument, _ := tradingdomain.NewInstrumentID("unknown", "BTC-USDT-SWAP")
+			s.positions = []tradingdomain.PositionSnapshot{
+				testPosition(t, "BTC", tradingdomain.PositionShort, "0.3", "100"),
+				{Instrument: instrument, Side: tradingdomain.PositionShort, Quantity: testQuantity(t, "0.3"), EntryPrice: testPrice(t, "100")},
+			}
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			at, s := safetyTrader()
-			tc.setup(s)
+			at, s := safetyTrader(t)
+			tc.setup(t, s)
 			d := &kernel.Decision{Symbol: "BTCUSDT", Price: 100, Quantity: 0.5}
 			require.Error(t, at.placeGridLimitOrder(d, "BUY"))
 			require.Zero(t, s.calls.Load())
 			require.False(t, at.gridState.Levels[0].HasWorkingEntry())
 			s.queryErr = nil
-			s.positions = []map[string]any{{"symbol": "BTCUSDC", "positionAmt": 1.0, "markPrice": 100.0}}
+			s.positions = []tradingdomain.PositionSnapshot{testPosition(t, "BTCUSDC", tradingdomain.PositionLong, "1", "100")}
 			require.NoError(t, at.placeGridLimitOrder(d, "BUY"))
 		})
 	}
 }
+
 func TestSafetyConcurrentGridBudget(t *testing.T) {
-	at, s := safetyTrader()
+	at, s := safetyTrader(t)
 	at.config.StrategyConfig.GridConfig.GridCount = 2
 	at.gridState.Levels = append(at.gridState.Levels, kernel.GridLevelInfo{Price: 100})
 	s.ready = make(chan struct{}, 2)
 	s.release = make(chan struct{})
 	results := make(chan error, 2)
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		go func(level int) {
 			results <- at.placeGridLimitOrder(&kernel.Decision{LevelIndex: level, Symbol: "BTCUSDT", Price: 100, Quantity: 0.3}, "BUY")
 		}(i)
@@ -101,18 +147,19 @@ func TestSafetyConcurrentGridBudget(t *testing.T) {
 	require.Equal(t, int32(1), s.calls.Load())
 	require.Equal(t, 30.0, at.gridState.pendingValueLocked())
 }
+
 func TestSafetyEmergencyExit(t *testing.T) {
 	t.Run("short with positive amount", func(t *testing.T) {
-		at, s := safetyTrader()
+		at, s := safetyTrader(t)
 		s.flatAfterClose = true
-		s.positions = append(s.positions, map[string]any{"symbol": "ETH", "positionAmt": 2.0})
+		s.positions = append(s.positions, testPosition(t, "ETH", tradingdomain.PositionLong, "2", "100"))
 		require.NoError(t, at.emergencyExit("drawdown"))
 		require.Equal(t, []float64{0.6}, s.shorts)
 		require.Empty(t, s.closes)
 		require.True(t, at.gridState.IsPaused)
 	})
 	t.Run("failures and remaining exposure", func(t *testing.T) {
-		at, s := safetyTrader()
+		at, s := safetyTrader(t)
 		s.cancelErr = errors.New("cancel timeout")
 		s.exitErr = errors.New("close rejected")
 		err := at.emergencyExit("drawdown")
@@ -122,26 +169,29 @@ func TestSafetyEmergencyExit(t *testing.T) {
 		require.True(t, at.gridState.IsPaused)
 	})
 	t.Run("unconfirmed flat", func(t *testing.T) {
-		at, _ := safetyTrader()
+		at, _ := safetyTrader(t)
 		require.ErrorContains(t, at.emergencyExit("drawdown"), "still has")
 	})
 	t.Run("position query failed", func(t *testing.T) {
-		at, s := safetyTrader()
+		at, s := safetyTrader(t)
 		s.queryErr = errors.New("account timeout")
 		require.ErrorIs(t, at.emergencyExit("drawdown"), s.queryErr)
 	})
 }
 
 func TestSafetyStopBeforeModelFailure(t *testing.T) {
-	at, s := safetyTrader()
+	at, s := safetyTrader(t)
 	at.isRunning = true
 	at.gridState.IsInitialized = true
 	at.config.StrategyConfig.GridConfig.StopLossPct = 5
 	at.gridState.Levels[0] = kernel.GridLevelInfo{State: "pending_confirmation", ClientOrderIndex: 44, OrderQuantity: 1, Price: 100, Side: "buy"}
-	s.lookup = &LimitOrderResult{OrderID: "12", ClientOrderIndex: 44, Status: "FILLED", ExecutedQty: 1, AvgPrice: 100}
-	s.closeResult = map[string]any{"status": "FILLED", "executedQty": 1.0}
+	s.lookup = &tradingdomain.OrderReport{
+		VenueOrderID: "12", ClientOrderIndex: 44, State: tradingdomain.OrderFilled,
+		FilledQuantity: testQuantity(t, "1"), AverageFillPrice: testPrice(t, "100"),
+	}
+	s.closeReport = tradingdomain.OrderReport{State: tradingdomain.OrderFilled, FilledQuantity: testQuantity(t, "1")}
 	offline := errors.New("model offline")
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		require.ErrorIs(t, at.runGridCycle(func() error {
 			require.Equal(t, griddomain.LevelStopped, at.gridState.Levels[0].State)
 			return offline
@@ -153,7 +203,7 @@ func TestSafetyStopBeforeModelFailure(t *testing.T) {
 func TestSafetyPendingOpen(t *testing.T) {
 	for _, side := range []string{"long", "short"} {
 		t.Run(side, func(t *testing.T) {
-			at, s := safetyTrader()
+			at, s := safetyTrader(t)
 			d := &kernel.Decision{Symbol: "BTCUSDT", StopLoss: 80, TakeProfit: 120}
 			action := &store.DecisionAction{Quantity: 1}
 			require.Error(t, at.submitOpen(d, action, side))
@@ -161,11 +211,11 @@ func TestSafetyPendingOpen(t *testing.T) {
 			d.Symbol = "BTC-PERP"
 			require.ErrorContains(t, at.submitOpen(d, action, side), "awaiting confirmation")
 			require.Equal(t, int32(1), s.calls.Load())
-			s.lookup = &LimitOrderResult{OrderID: "55", ClientOrderIndex: 33, Status: "NEW"}
+			s.lookup = &tradingdomain.OrderReport{VenueOrderID: "55", ClientOrderIndex: 33, State: tradingdomain.OrderOpen}
 			at.reconcilePendingOpens()
 			require.Empty(t, s.protections)
-			s.lookup.Status = "CANCELED"
-			s.lookup.ExecutedQty = 0.4
+			s.lookup.State = tradingdomain.OrderCanceled
+			s.lookup.FilledQuantity = testQuantity(t, "0.4")
 			at.reconcilePendingOpens()
 			at.reconcilePendingOpens()
 			require.Empty(t, at.pendingOpens)
@@ -174,9 +224,9 @@ func TestSafetyPendingOpen(t *testing.T) {
 		})
 	}
 	t.Run("zero fill releases reservation", func(t *testing.T) {
-		at, s := safetyTrader()
+		at, s := safetyTrader(t)
 		require.Error(t, at.submitOpen(&kernel.Decision{Symbol: "BTC"}, &store.DecisionAction{Quantity: 1}, "long"))
-		s.lookup = &LimitOrderResult{OrderID: "55", ClientOrderIndex: 33, Status: "CANCELED"}
+		s.lookup = &tradingdomain.OrderReport{VenueOrderID: "55", ClientOrderIndex: 33, State: tradingdomain.OrderCanceled}
 		at.reconcilePendingOpens()
 		require.Empty(t, at.pendingOpens)
 		require.Empty(t, s.protections)
@@ -184,7 +234,7 @@ func TestSafetyPendingOpen(t *testing.T) {
 }
 
 func TestSafetyFillDuringExposureQuery(t *testing.T) {
-	at, s := safetyTrader()
+	at, s := safetyTrader(t)
 	at.config.StrategyConfig.GridConfig.GridCount = 2
 	g := at.gridState
 	g.Levels = append(g.Levels, kernel.GridLevelInfo{State: "pending", OrderID: "other", OrderQuantity: 0.3, OrderPrice: 100})

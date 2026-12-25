@@ -93,7 +93,7 @@ func (t *BybitTrader) getTradesViaHTTPContext(ctx context.Context, startTime tim
 		RetCode int    `json:"retCode"`
 		RetMsg  string `json:"retMsg"`
 		Result  struct {
-			List []map[string]any `json:"list"`
+			List []bybitExecutionRow `json:"list"`
 		} `json:"result"`
 	}
 
@@ -109,23 +109,37 @@ func (t *BybitTrader) getTradesViaHTTPContext(ctx context.Context, startTime tim
 }
 
 // parseTradesResult 解析 Bybit API 的执行列表结果
-func (t *BybitTrader) parseTradesResult(list []map[string]any) ([]BybitTrade, error) {
+type bybitExecutionRow struct {
+	Symbol     string `json:"symbol"`
+	OrderID    string `json:"orderId"`
+	ExecID     string `json:"execId"`
+	Side       string `json:"side"`
+	OrderType  string `json:"orderType"`
+	IsMaker    bool   `json:"isMaker"`
+	ExecPrice  string `json:"execPrice"`
+	ExecQty    string `json:"execQty"`
+	ExecFee    string `json:"execFee"`
+	ClosedSize string `json:"closedSize"`
+	ClosedPnL  string `json:"closedPnl"`
+	ExecTime   string `json:"execTime"`
+}
+
+func (t *BybitTrader) parseTradesResult(list []bybitExecutionRow) ([]BybitTrade, error) {
 	var trades []BybitTrade
 
 	for _, item := range list {
-		symbol, _ := item["symbol"].(string)
-		orderID, _ := item["orderId"].(string)
-		execID, _ := item["execId"].(string)
-		side, _ := item["side"].(string)
-		orderType, _ := item["orderType"].(string)
-		isMaker, _ := item["isMaker"].(bool)
-
-		execPriceStr, _ := item["execPrice"].(string)
-		execQtyStr, _ := item["execQty"].(string)
-		execFeeStr, _ := item["execFee"].(string)
-		closedSizeStr, _ := item["closedSize"].(string)
-		closedPnlStr, _ := item["closedPnl"].(string)
-		execTimeStr, _ := item["execTime"].(string)
+		symbol := item.Symbol
+		orderID := item.OrderID
+		execID := item.ExecID
+		side := item.Side
+		orderType := item.OrderType
+		isMaker := item.IsMaker
+		execPriceStr := item.ExecPrice
+		execQtyStr := item.ExecQty
+		execFeeStr := item.ExecFee
+		closedSizeStr := item.ClosedSize
+		closedPnlStr := item.ClosedPnL
+		execTimeStr := item.ExecTime
 
 		execPrice, _ := strconv.ParseFloat(execPriceStr, 64)
 		execQty, _ := strconv.ParseFloat(execQtyStr, 64)

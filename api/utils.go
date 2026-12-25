@@ -18,17 +18,37 @@ func MaskSensitiveString(s string) string {
 // SanitizeModelConfigForLog 为日志输出脱敏模型配置。
 // 使用与请求处理器相同的 ModelConfigUpdate 类型，使两者
 // 永远不会失去同步。
-func SanitizeModelConfigForLog(models map[string]ModelConfigUpdate) map[string]any {
-	safe := make(map[string]any)
+type SanitizedModelConfig struct {
+	Enabled         bool   `json:"enabled"`
+	APIKey          string `json:"api_key"`
+	CustomAPIURL    string `json:"custom_api_url"`
+	CustomModelName string `json:"custom_model_name"`
+}
+
+func SanitizeModelConfigForLog(models map[string]ModelConfigUpdate) map[string]SanitizedModelConfig {
+	safe := make(map[string]SanitizedModelConfig, len(models))
 	for modelID, cfg := range models {
-		safe[modelID] = map[string]any{
-			"enabled":           cfg.Enabled,
-			"api_key":           MaskSensitiveString(cfg.APIKey),
-			"custom_api_url":    cfg.CustomAPIURL,
-			"custom_model_name": cfg.CustomModelName,
+		safe[modelID] = SanitizedModelConfig{
+			Enabled: cfg.Enabled, APIKey: MaskSensitiveString(cfg.APIKey),
+			CustomAPIURL: cfg.CustomAPIURL, CustomModelName: cfg.CustomModelName,
 		}
 	}
 	return safe
+}
+
+type SanitizedExchangeConfig struct {
+	Enabled              bool   `json:"enabled"`
+	Testnet              bool   `json:"testnet"`
+	APIKey               string `json:"api_key,omitempty"`
+	SecretKey            string `json:"secret_key,omitempty"`
+	Passphrase           string `json:"passphrase,omitempty"`
+	AsterPrivateKey      string `json:"aster_private_key,omitempty"`
+	LighterPrivateKey    string `json:"lighter_private_key,omitempty"`
+	LighterAPIKeyPrivate string `json:"lighter_api_key_private_key,omitempty"`
+	HyperliquidWallet    string `json:"hyperliquid_wallet_addr,omitempty"`
+	AsterUser            string `json:"aster_user,omitempty"`
+	AsterSigner          string `json:"aster_signer,omitempty"`
+	LighterWallet        string `json:"lighter_wallet_addr,omitempty"`
 }
 
 // SanitizeExchangeConfigForLog 为日志输出脱敏交易所配置。
@@ -36,46 +56,43 @@ func SanitizeModelConfigForLog(models map[string]ModelConfigUpdate) map[string]a
 // 敏感字段都会脱敏 —— 在请求类型中添加字段却不在此处脱敏，
 // 虽然不会让此辅助函数编译失败，但更重要的是
 // 保持脱敏覆盖完整。
-func SanitizeExchangeConfigForLog(exchanges map[string]ExchangeConfigUpdate) map[string]any {
-	safe := make(map[string]any)
+func SanitizeExchangeConfigForLog(exchanges map[string]ExchangeConfigUpdate) map[string]SanitizedExchangeConfig {
+	safe := make(map[string]SanitizedExchangeConfig, len(exchanges))
 	for exchangeID, cfg := range exchanges {
-		safeExchange := map[string]any{
-			"enabled": cfg.Enabled,
-			"testnet": cfg.Testnet,
-		}
+		safeExchange := SanitizedExchangeConfig{Enabled: cfg.Enabled, Testnet: cfg.Testnet}
 
 		// 仅在敏感字段有值时添加其脱敏值
 		if cfg.APIKey != "" {
-			safeExchange["api_key"] = MaskSensitiveString(cfg.APIKey)
+			safeExchange.APIKey = MaskSensitiveString(cfg.APIKey)
 		}
 		if cfg.SecretKey != "" {
-			safeExchange["secret_key"] = MaskSensitiveString(cfg.SecretKey)
+			safeExchange.SecretKey = MaskSensitiveString(cfg.SecretKey)
 		}
 		if cfg.Passphrase != "" {
-			safeExchange["passphrase"] = MaskSensitiveString(cfg.Passphrase)
+			safeExchange.Passphrase = MaskSensitiveString(cfg.Passphrase)
 		}
 		if cfg.AsterPrivateKey != "" {
-			safeExchange["aster_private_key"] = MaskSensitiveString(cfg.AsterPrivateKey)
+			safeExchange.AsterPrivateKey = MaskSensitiveString(cfg.AsterPrivateKey)
 		}
 		if cfg.LighterPrivateKey != "" {
-			safeExchange["lighter_private_key"] = MaskSensitiveString(cfg.LighterPrivateKey)
+			safeExchange.LighterPrivateKey = MaskSensitiveString(cfg.LighterPrivateKey)
 		}
 		if cfg.LighterAPIKeyPrivateKey != "" {
-			safeExchange["lighter_api_key_private_key"] = MaskSensitiveString(cfg.LighterAPIKeyPrivateKey)
+			safeExchange.LighterAPIKeyPrivate = MaskSensitiveString(cfg.LighterAPIKeyPrivateKey)
 		}
 
 		// 直接添加非敏感字段
 		if cfg.HyperliquidWalletAddr != "" {
-			safeExchange["hyperliquid_wallet_addr"] = cfg.HyperliquidWalletAddr
+			safeExchange.HyperliquidWallet = cfg.HyperliquidWalletAddr
 		}
 		if cfg.AsterUser != "" {
-			safeExchange["aster_user"] = cfg.AsterUser
+			safeExchange.AsterUser = cfg.AsterUser
 		}
 		if cfg.AsterSigner != "" {
-			safeExchange["aster_signer"] = cfg.AsterSigner
+			safeExchange.AsterSigner = cfg.AsterSigner
 		}
 		if cfg.LighterWalletAddr != "" {
-			safeExchange["lighter_wallet_addr"] = cfg.LighterWalletAddr
+			safeExchange.LighterWallet = cfg.LighterWalletAddr
 		}
 
 		safe[exchangeID] = safeExchange

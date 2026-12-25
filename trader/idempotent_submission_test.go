@@ -13,39 +13,46 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type countingMapVenue struct {
-	*venueMapStub
+type countingVenue struct {
+	*executionStub
 	opens  int
-	lookup *LimitOrderResult
+	lookup *tradingdomain.OrderReport
 }
 
-func (s *countingMapVenue) OpenLong(symbol string, qty float64, leverage int) (map[string]any, error) {
-	s.opens++
-	return s.venueMapStub.OpenLong(symbol, qty, leverage)
+func (s *countingVenue) SubmitOrder(ctx context.Context, intent tradingdomain.OrderIntent) (tradingdomain.OrderReport, error) {
+	if intent.Effect == tradingdomain.EffectOpen {
+		s.opens++
+	}
+	return s.executionStub.SubmitOrder(ctx, intent)
 }
 
-func (s *countingMapVenue) OrderByClientIndex(_ string, index int64) (*LimitOrderResult, error) {
+func (s *countingVenue) OrderByClientIndex(_ context.Context, instrument tradingdomain.InstrumentID, index int64) (tradingdomain.OrderReport, error) {
 	if s.lookup == nil || s.lookup.ClientOrderIndex != index {
-		return nil, errors.New("order not visible")
+		return tradingdomain.OrderReport{}, errors.New("order not visible")
 	}
 	result := *s.lookup
-	return &result, nil
+	if result.Instrument.Venue == "" {
+		result.Instrument = instrument
+	}
+	return result, nil
 }
 
-func newIdempotentTestTrader(t *testing.T, stub *countingMapVenue) *AutoTrader {
+func newIdempotentTestTrader(t *testing.T, stub *countingVenue) *AutoTrader {
 	t.Helper()
 	st, err := store.New(filepath.Join(t.TempDir(), "orders.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = st.Close() })
 	return &AutoTrader{
 		id: "trader-1", exchange: "binance", exchangeID: "exchange-account-1", store: st,
-		execution: newLegacyVenue(stub, "binance"),
+		execution: stub,
 	}
 }
 
 func TestSubmitOrderPersistsAndReplaysTerminalReceipt(t *testing.T) {
-	stub := &countingMapVenue{venueMapStub: &venueMapStub{submitResult: map[string]any{
-		"orderId": "101", "status": "FILLED", "executedQty": "1", "avgPrice": "100",
+	one := testQuantity(t, "1")
+	stub := &countingVenue{executionStub: &executionStub{placed: tradingdomain.OrderReport{
+		VenueOrderID: "101", State: tradingdomain.OrderFilled, RequestedQuantity: one,
+		FilledQuantity: one, AverageFillPrice: testPrice(t, "100"),
 	}}}
 	at := newIdempotentTestTrader(t, stub)
 	quantity, _ := tradingdomain.NewQuantity(decimal.RequireFromString("1"))
@@ -71,9 +78,12 @@ func TestSubmitOrderPersistsAndReplaysTerminalReceipt(t *testing.T) {
 }
 
 func TestSubmitOrderBlocksDuplicateWhileAcknowledgementUnknown(t *testing.T) {
-	stub := &countingMapVenue{venueMapStub: &venueMapStub{
-		submitResult: map[string]any{"client_order_index": int64(9), "status": "submitted", "quantity": 1.0},
-		submitErr:    errors.New("ack timeout"),
+	stub := &countingVenue{executionStub: &executionStub{
+		placed: tradingdomain.OrderReport{
+			State: tradingdomain.OrderPendingConfirmation, ClientOrderIndex: 9,
+			RequestedQuantity: testQuantity(t, "1"),
+		},
+		placedErr: errors.New("ack timeout"),
 	}}
 	at := newIdempotentTestTrader(t, stub)
 	quantity, _ := tradingdomain.NewQuantity(decimal.RequireFromString("1"))
@@ -89,8 +99,10 @@ func TestSubmitOrderBlocksDuplicateWhileAcknowledgementUnknown(t *testing.T) {
 	require.ErrorIs(t, err, ErrIdempotentOrderPending)
 	require.Equal(t, 1, stub.opens, "unknown acknowledgement must never trigger an automatic resubmission")
 
-	// 结果未知期间通过持久化的客户端索引恢复终态回执，无需重新下单。
-	stub.lookup = &LimitOrderResult{ClientOrderIndex: 9, OrderID: "55", Status: "FILLED", ExecutedQty: 1, AvgPrice: 100}
+	stub.lookup = &tradingdomain.OrderReport{
+		ClientOrderIndex: 9, VenueOrderID: "55", State: tradingdomain.OrderFilled,
+		FilledQuantity: testQuantity(t, "1"), AverageFillPrice: testPrice(t, "100"),
+	}
 	recovered, err := at.submitOrder(context.Background(), intent)
 	require.NoError(t, err)
 	require.Equal(t, "55", recovered.VenueOrderID)

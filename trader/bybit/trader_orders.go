@@ -6,736 +6,654 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"nofx/logger"
-	"nofx/trader/types"
-	"strconv"
 	"strings"
+	"time"
+
+	tradingdomain "nofx/domain/trading"
+	"nofx/logger"
+
+	bybit "github.com/bybit-exchange/bybit.go.api"
 )
 
-// OpenLong 开多仓
-func (t *BybitTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	logger.Infof("[Bybit] ===== 调用 OpenLong：symbol=%s，qty=%.6f，leverage=%d =====", symbol, quantity, leverage)
-
-	// 先撤销此 symbol 的所有挂单（清理旧订单）
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("⚠️ [Bybit] 撤销旧挂单失败：%v", err)
+func bybitOrderSide(value string) tradingdomain.OrderSide {
+	if strings.EqualFold(strings.TrimSpace(value), "sell") {
+		return tradingdomain.OrderSell
 	}
-	// 同时撤销条件单（止损/止盈）—— Bybit 单独维护它们
-	if err := t.CancelStopOrders(symbol); err != nil {
-		logger.Infof("⚠️ [Bybit] 撤销旧条件单失败：%v", err)
-	}
-
-	// 先设置杠杆
-	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("⚠️ [Bybit] 设置杠杆失败：%v", err)
-	}
-
-	// 使用 FormatQuantity 格式化数量
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
-
-	params := map[string]any{
-		"category":    "linear",
-		"symbol":      symbol,
-		"side":        "Buy",
-		"orderType":   "Market",
-		"qty":         qtyStr,
-		"positionIdx": 0, // 单向持仓模式
-	}
-
-	logger.Infof("[Bybit] OpenLong 正在下单：%+v", params)
-
-	result, err := t.client.NewUtaBybitServiceWithParams(params).PlaceOrder(context.Background())
-	if err != nil {
-		return nil, fmt.Errorf("Bybit open long failed: %w", err)
-	}
-
-	// 清除缓存
-	t.clearCache()
-
-	return t.parseOpenOrderResult(result, qtyStr)
+	return tradingdomain.OrderBuy
 }
 
-// OpenShort 开空仓
-func (t *BybitTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	logger.Infof("[Bybit] ===== 调用 OpenShort：symbol=%s，qty=%.6f，leverage=%d =====", symbol, quantity, leverage)
-
-	// 先撤销此 symbol 的所有挂单（清理旧订单）
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("⚠️ [Bybit] 撤销旧挂单失败：%v", err)
+func bybitPositionSideFromOrderSide(side tradingdomain.OrderSide) tradingdomain.PositionSide {
+	if side == tradingdomain.OrderSell {
+		return tradingdomain.PositionShort
 	}
-	// 同时撤销条件单（止损/止盈）—— Bybit 单独维护它们
-	if err := t.CancelStopOrders(symbol); err != nil {
-		logger.Infof("⚠️ [Bybit] 撤销旧条件单失败：%v", err)
-	}
-
-	// 先设置杠杆
-	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("⚠️ [Bybit] 设置杠杆失败：%v", err)
-	}
-
-	// 使用 FormatQuantity 格式化数量
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
-
-	params := map[string]any{
-		"category":    "linear",
-		"symbol":      symbol,
-		"side":        "Sell",
-		"orderType":   "Market",
-		"qty":         qtyStr,
-		"positionIdx": 0, // 单向持仓模式
-	}
-
-	logger.Infof("[Bybit] OpenShort 正在下单：%+v", params)
-
-	result, err := t.client.NewUtaBybitServiceWithParams(params).PlaceOrder(context.Background())
-	if err != nil {
-		return nil, fmt.Errorf("Bybit open short failed: %w", err)
-	}
-
-	// 清除缓存
-	t.clearCache()
-
-	return t.parseOpenOrderResult(result, qtyStr)
+	return tradingdomain.PositionLong
 }
 
-// CloseLong 平多仓
-func (t *BybitTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
-	// 如果 quantity = 0，获取当前仓位数量
-	if quantity == 0 {
-		positions, err := t.GetPositions()
-		if err != nil {
-			return nil, err
+func bybitOrderState(value string) tradingdomain.OrderState {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "filled":
+		return tradingdomain.OrderFilled
+	case "new", "created", "untriggered", "active":
+		return tradingdomain.OrderOpen
+	case "cancelled", "canceled", "rejected", "deactivated":
+		return tradingdomain.OrderCanceled
+	case "partiallyfilled", "partially_filled":
+		return tradingdomain.OrderPartiallyFilled
+	default:
+		return tradingdomain.ParseOrderState(value)
+	}
+}
+
+func bybitOrderType(value string) tradingdomain.OrderType {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "market":
+		return tradingdomain.OrderTypeMarket
+	case "limit":
+		return tradingdomain.OrderTypeLimit
+	case "stoploss", "stop", "partialstoploss":
+		return tradingdomain.OrderTypeStopMarket
+	case "takeprofit", "partialtakeprofit":
+		return tradingdomain.OrderTypeTakeProfitMarket
+	default:
+		return tradingdomain.OrderType(strings.ToUpper(strings.TrimSpace(value)))
+	}
+}
+
+func decodeBybitOrderID(result *bybit.ServerResponse) (string, error) {
+	if result == nil {
+		return "", fmt.Errorf("Bybit returned empty order response")
+	}
+	if result.RetCode != 0 {
+		return "", fmt.Errorf("Bybit order failed: %s", result.RetMsg)
+	}
+	var data struct {
+		OrderID string `json:"orderId"`
+	}
+	if err := decodeBybitResult(result.Result, &data); err != nil {
+		return "", fmt.Errorf("Bybit order return format error: %w", err)
+	}
+	if strings.TrimSpace(data.OrderID) == "" {
+		return "", fmt.Errorf("Bybit order response missing orderId")
+	}
+	return strings.TrimSpace(data.OrderID), nil
+}
+
+func bybitAcceptedReport(base tradingdomain.OrderReport, orderID string, submitted tradingdomain.Quantity) (tradingdomain.OrderReport, error) {
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return base, fmt.Errorf("missing Bybit order ID")
+	}
+	if !submitted.Decimal().IsPositive() {
+		return base, fmt.Errorf("invalid submitted quantity %s", submitted)
+	}
+	report := base
+	report.VenueOrderID = orderID
+	report.RequestedQuantity = submitted
+	report.State = tradingdomain.OrderOpen
+	report.ObservedAt = time.Now().UTC()
+	return report, nil
+}
+
+// SubmitOrder 提交市价或限价订单。
+func (t *BybitTrader) SubmitOrder(ctx context.Context, intent tradingdomain.OrderIntent) (tradingdomain.OrderReport, error) {
+	base := tradingdomain.OrderReport{
+		ClientOrderID:     intent.ClientOrderID,
+		Instrument:        intent.Instrument,
+		Effect:            intent.Effect,
+		PositionSide:      intent.PositionSide,
+		Side:              intent.Side,
+		State:             tradingdomain.OrderUnknown,
+		RequestedQuantity: intent.Quantity,
+		LimitPrice:        intent.Price,
+		Commission:        tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:        time.Now().UTC(),
+	}
+	if intent.Type != tradingdomain.OrderTypeMarket && intent.Type != tradingdomain.OrderTypeLimit {
+		return base, fmt.Errorf("Bybit typed venue supports market and limit orders only, got %s", intent.Type)
+	}
+	if !intent.Side.Valid() {
+		return base, fmt.Errorf("invalid order side %q", intent.Side)
+	}
+	if intent.Effect == tradingdomain.EffectProtect {
+		return base, fmt.Errorf("protective orders must use SubmitProtection")
+	}
+	symbol := intent.Instrument.Symbol
+	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectOpen {
+		if err := t.CancelOrders(ctx, tradingdomain.CancelOrderRequest{
+			Scope: tradingdomain.CancelAll, Instrument: intent.Instrument,
+		}); err != nil {
+			logger.Infof("⚠️ [Bybit] 撤销旧挂单失败：%v", err)
 		}
+	}
+	if intent.Leverage > 0 {
+		if err := t.SetLeverage(ctx, intent.Instrument, intent.Leverage); err != nil {
+			logger.Infof("⚠️ [Bybit] 设置杠杆失败：%v", err)
+		}
+	}
+	quantity := intent.Quantity
+	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectClose && (intent.CloseAll || quantity.IsZero()) {
+		positions, err := t.Positions(ctx)
+		if err != nil {
+			return base, err
+		}
+		found := false
 		for _, pos := range positions {
-			side, _ := pos["side"].(string)
-			if pos["symbol"] == symbol && strings.ToLower(side) == "long" {
-				quantity = pos["positionAmt"].(float64)
+			if strings.EqualFold(pos.Instrument.Symbol, symbol) && pos.Side == intent.PositionSide {
+				quantity = pos.Quantity
+				found = true
 				break
 			}
 		}
-	}
-
-	if quantity <= 0 {
-		return nil, fmt.Errorf("no long position to close")
-	}
-
-	// 使用 FormatQuantity 格式化数量
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
-
-	params := map[string]any{
-		"category":    "linear",
-		"symbol":      symbol,
-		"side":        "Sell", // 用 Sell 平多
-		"orderType":   "Market",
-		"qty":         qtyStr,
-		"positionIdx": 0,
-		"reduceOnly":  true,
-	}
-
-	result, err := t.client.NewUtaBybitServiceWithParams(params).PlaceOrder(context.Background())
-	if err != nil {
-		return nil, fmt.Errorf("Bybit close long failed: %w", err)
-	}
-
-	// 清除缓存
-	t.clearCache()
-
-	return t.parseOrderResult(result)
-}
-
-// CloseShort 平空仓
-func (t *BybitTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
-	// 如果 quantity = 0，获取当前仓位数量
-	if quantity == 0 {
-		positions, err := t.GetPositions()
-		if err != nil {
-			return nil, err
-		}
-		for _, pos := range positions {
-			side, _ := pos["side"].(string)
-			if pos["symbol"] == symbol && strings.ToLower(side) == "short" {
-				quantity = -pos["positionAmt"].(float64) // 空头仓位为负数
-				break
-			}
+		if !found || quantity.IsZero() {
+			return base, fmt.Errorf("no %s position to close for %s", intent.PositionSide, symbol)
 		}
 	}
-
-	if quantity <= 0 {
-		return nil, fmt.Errorf("no short position to close")
+	if quantity.IsZero() {
+		return base, fmt.Errorf("order quantity must be greater than zero")
 	}
-
-	// 使用 FormatQuantity 格式化数量
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
-
-	params := map[string]any{
-		"category":    "linear",
-		"symbol":      symbol,
-		"side":        "Buy", // 用 Buy 平空
-		"orderType":   "Market",
-		"qty":         qtyStr,
-		"positionIdx": 0,
-		"reduceOnly":  true,
+	if intent.Type == tradingdomain.OrderTypeLimit && !intent.Price.IsPositive() {
+		return base, fmt.Errorf("limit order requires positive price")
 	}
-
-	result, err := t.client.NewUtaBybitServiceWithParams(params).PlaceOrder(context.Background())
+	formatted, err := t.FormatQuantity(ctx, intent.Instrument, quantity)
 	if err != nil {
-		return nil, fmt.Errorf("Bybit close short failed: %w", err)
+		return base, err
 	}
-
-	// 清除缓存
+	if !formatted.Value.IsPositive() {
+		return base, fmt.Errorf("formatted quantity %q is not positive", formatted.Text)
+	}
+	orderType := "Market"
+	side := "Buy"
+	if intent.Side == tradingdomain.OrderSell {
+		side = "Sell"
+	}
+	request := bybitOrderParams{
+		Category: "linear", Symbol: symbol, Side: side, OrderType: orderType,
+		Qty: formatted.Text, PositionIdx: 0,
+	}
+	if intent.ClientOrderID != "" {
+		request.OrderLinkID = intent.ClientOrderID.String()
+	}
+	if intent.Type == tradingdomain.OrderTypeLimit {
+		orderType = "Limit"
+		request.OrderType = orderType
+		request.Price = intent.Price.Decimal().StringFixed(8)
+		timeInForce := "GTC"
+		if intent.PostOnly {
+			timeInForce = "PostOnly"
+		} else if intent.TimeInForce == tradingdomain.TimeInForceIOC {
+			timeInForce = "IOC"
+		} else if intent.TimeInForce == tradingdomain.TimeInForceFOK {
+			timeInForce = "FOK"
+		}
+		request.TimeInForce = timeInForce
+	}
+	if intent.ReduceOnly {
+		request.ReduceOnly = true
+	}
+	result, err := t.client.NewUtaBybitServiceWithParams(bybitParams(request)).PlaceOrder(ctx)
+	if err != nil {
+		return base, fmt.Errorf("Bybit %s order failed: %w", orderType, err)
+	}
+	orderID, err := decodeBybitOrderID(result)
+	if err != nil {
+		return base, err
+	}
 	t.clearCache()
-
-	return t.parseOrderResult(result)
+	submitted, err := tradingdomain.NewQuantity(formatted.Value)
+	if err != nil {
+		return base, err
+	}
+	report, err := bybitAcceptedReport(base, orderID, submitted)
+	if err != nil {
+		return base, err
+	}
+	if intent.Type == tradingdomain.OrderTypeLimit {
+		report.LimitPrice = intent.Price
+	}
+	return report, nil
 }
 
-// SetLeverage 设置杠杆
-func (t *BybitTrader) SetLeverage(symbol string, leverage int) error {
-	params := map[string]any{
-		"category":     "linear",
-		"symbol":       symbol,
-		"buyLeverage":  fmt.Sprintf("%d", leverage),
-		"sellLeverage": fmt.Sprintf("%d", leverage),
-	}
-
-	result, err := t.client.NewUtaBybitServiceWithParams(params).SetPositionLeverage(context.Background())
+// Order 查询订单状态。
+func (t *BybitTrader) Order(ctx context.Context, instrument tradingdomain.InstrumentID, orderID string) (tradingdomain.OrderReport, error) {
+	params := bybitParams(bybitOrderQueryParams{Category: "linear", Symbol: instrument.Symbol, OrderID: orderID})
+	result, err := t.client.NewUtaBybitServiceWithParams(params).GetOrderHistory(ctx)
 	if err != nil {
-		// 如果杠杆已是目标值，Bybit 会返回错误，忽略这种情况
+		return tradingdomain.OrderReport{}, fmt.Errorf("failed to get order status: %w", err)
+	}
+	if result.RetCode != 0 {
+		return tradingdomain.OrderReport{}, fmt.Errorf("Bybit API error: %s", result.RetMsg)
+	}
+	var data struct {
+		List []struct {
+			OrderID     string `json:"orderId"`
+			OrderLinkID string `json:"orderLinkId"`
+			OrderStatus string `json:"orderStatus"`
+			AvgPrice    string `json:"avgPrice"`
+			CumExecQty  string `json:"cumExecQty"`
+			CumExecFee  string `json:"cumExecFee"`
+			Price       string `json:"price"`
+			Qty         string `json:"qty"`
+			Side        string `json:"side"`
+		} `json:"list"`
+	}
+	if err := decodeBybitResult(result.Result, &data); err != nil {
+		return tradingdomain.OrderReport{}, err
+	}
+	if len(data.List) == 0 {
+		return tradingdomain.OrderReport{}, fmt.Errorf("order %s not found", orderID)
+	}
+	order := data.List[0]
+	report := tradingdomain.OrderReport{
+		VenueOrderID: orderID,
+		Instrument:   instrument,
+		Side:         bybitOrderSide(order.Side),
+		State:        bybitOrderState(order.OrderStatus),
+		Commission:   tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:   time.Now().UTC(),
+	}
+	if order.OrderID != "" {
+		report.VenueOrderID = order.OrderID
+	}
+	if key, err := tradingdomain.NewIdempotencyKey(order.OrderLinkID); err == nil {
+		report.ClientOrderID = key
+	}
+	if order.OrderStatus != "" && report.State == tradingdomain.OrderUnknown {
+		report.Reason = order.OrderStatus
+	}
+	if avgRaw, err := bybitDecimal(order.AvgPrice); err != nil {
+		return report, err
+	} else if avgRaw.IsPositive() {
+		report.AverageFillPrice, _ = tradingdomain.NewPrice(avgRaw)
+	}
+	if qtyRaw, err := bybitDecimal(order.Qty); err != nil {
+		return report, err
+	} else if qtyRaw.IsPositive() {
+		report.RequestedQuantity, _ = tradingdomain.NewQuantity(qtyRaw)
+	}
+	if priceRaw, err := bybitDecimal(order.Price); err != nil {
+		return report, err
+	} else if priceRaw.IsPositive() {
+		report.LimitPrice, _ = tradingdomain.NewPrice(priceRaw)
+	}
+	if filledRaw, err := bybitDecimal(order.CumExecQty); err != nil {
+		return report, err
+	} else if filledRaw.IsPositive() {
+		report.FilledQuantity, _ = tradingdomain.NewQuantity(filledRaw)
+	}
+	if feeRaw, err := bybitDecimal(order.CumExecFee); err != nil {
+		return report, err
+	} else if !feeRaw.IsZero() {
+		report.Commission = tradingdomain.NewMoney(feeRaw, "USDT")
+	}
+	return report, nil
+}
+
+// OrderByClientIndex 在 Bybit 上不支持按客户端序号查询。
+func (t *BybitTrader) OrderByClientIndex(context.Context, tradingdomain.InstrumentID, int64) (tradingdomain.OrderReport, error) {
+	return tradingdomain.OrderReport{}, fmt.Errorf("client order index lookup is not supported by Bybit")
+}
+
+// MarketPrice 获取市场价格。
+func (t *BybitTrader) MarketPrice(ctx context.Context, instrument tradingdomain.InstrumentID) (tradingdomain.Price, error) {
+	params := bybitParams(bybitTickerParams{Category: "linear", Symbol: instrument.Symbol})
+	result, err := t.client.NewUtaBybitServiceWithParams(params).GetMarketTickers(ctx)
+	if err != nil {
+		return tradingdomain.Price{}, fmt.Errorf("failed to get market price: %w", err)
+	}
+	if result.RetCode != 0 {
+		return tradingdomain.Price{}, fmt.Errorf("Bybit API error: %s", result.RetMsg)
+	}
+	var data struct {
+		List []struct {
+			LastPrice string `json:"lastPrice"`
+		} `json:"list"`
+	}
+	if err := decodeBybitResult(result.Result, &data); err != nil {
+		return tradingdomain.Price{}, err
+	}
+	if len(data.List) == 0 {
+		return tradingdomain.Price{}, fmt.Errorf("price data not found for %s", instrument.Symbol)
+	}
+	price, err := bybitDecimal(data.List[0].LastPrice)
+	if err != nil {
+		return tradingdomain.Price{}, err
+	}
+	return tradingdomain.NewPrice(price)
+}
+
+// SetLeverage 设置杠杆。
+func (t *BybitTrader) SetLeverage(ctx context.Context, instrument tradingdomain.InstrumentID, leverage int) error {
+	if leverage <= 0 {
+		return fmt.Errorf("leverage must be greater than zero")
+	}
+	params := bybitParams(bybitLeverageParams{
+		Category: "linear", Symbol: instrument.Symbol,
+		BuyLeverage: fmt.Sprintf("%d", leverage), SellLeverage: fmt.Sprintf("%d", leverage),
+	})
+	result, err := t.client.NewUtaBybitServiceWithParams(params).SetPositionLeverage(ctx)
+	if err != nil {
 		if strings.Contains(err.Error(), "leverage not modified") {
 			return nil
 		}
 		return fmt.Errorf("failed to set leverage: %w", err)
 	}
-
-	if result.RetCode != 0 && result.RetCode != 110043 { // 110043 = 杠杆未修改
+	if result.RetCode != 0 && result.RetCode != 110043 {
 		return fmt.Errorf("failed to set leverage: %s", result.RetMsg)
 	}
-
 	return nil
 }
 
-// SetMarginMode 设置仓位保证金模式
-func (t *BybitTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
-	tradeMode := 1 // 逐仓保证金
-	if isCrossMargin {
-		tradeMode = 0 // 全仓保证金
+// SetMarginMode 设置仓位保证金模式。
+func (t *BybitTrader) SetMarginMode(ctx context.Context, instrument tradingdomain.InstrumentID, mode tradingdomain.MarginMode) error {
+	tradeMode := 1
+	switch mode {
+	case tradingdomain.MarginCross:
+		tradeMode = 0
+	case tradingdomain.MarginIsolated:
+	default:
+		return fmt.Errorf("invalid Bybit margin mode %q", mode)
 	}
-
-	params := map[string]any{
-		"category":  "linear",
-		"symbol":    symbol,
-		"tradeMode": tradeMode,
-	}
-
-	result, err := t.client.NewUtaBybitServiceWithParams(params).SwitchPositionMargin(context.Background())
+	params := bybitParams(bybitMarginParams{Category: "linear", Symbol: instrument.Symbol, TradeMode: tradeMode})
+	result, err := t.client.NewUtaBybitServiceWithParams(params).SwitchPositionMargin(ctx)
 	if err != nil {
 		if strings.Contains(err.Error(), "Cross/isolated margin mode is not modified") {
 			return nil
 		}
 		return fmt.Errorf("failed to set margin mode: %w", err)
 	}
-
-	if result.RetCode != 0 && result.RetCode != 110026 { // 已处于目标模式
+	if result.RetCode != 0 && result.RetCode != 110026 {
 		return fmt.Errorf("failed to set margin mode: %s", result.RetMsg)
 	}
-
 	return nil
 }
 
-// GetMarketPrice 获取市场价格
-func (t *BybitTrader) GetMarketPrice(symbol string) (float64, error) {
-	params := map[string]any{
-		"category": "linear",
-		"symbol":   symbol,
+// SubmitProtection 提交止损或止盈条件单。
+func (t *BybitTrader) SubmitProtection(ctx context.Context, intent tradingdomain.ProtectionIntent) (tradingdomain.OrderReport, error) {
+	base := tradingdomain.OrderReport{
+		ClientOrderID:     intent.ClientOrderID,
+		Instrument:        intent.Instrument,
+		Effect:            tradingdomain.EffectProtect,
+		PositionSide:      intent.PositionSide,
+		State:             tradingdomain.OrderUnknown,
+		RequestedQuantity: intent.Quantity,
+		Commission:        tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:        time.Now().UTC(),
 	}
-
-	result, err := t.client.NewUtaBybitServiceWithParams(params).GetMarketTickers(context.Background())
+	if intent.PositionSide != tradingdomain.PositionLong && intent.PositionSide != tradingdomain.PositionShort {
+		return base, fmt.Errorf("invalid protection position side %q", intent.PositionSide)
+	}
+	if intent.Kind != tradingdomain.ProtectionStopLoss && intent.Kind != tradingdomain.ProtectionTakeProfit {
+		return base, fmt.Errorf("invalid protection kind %q", intent.Kind)
+	}
+	currentPrice, err := t.MarketPrice(ctx, intent.Instrument)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get market price: %w", err)
+		return base, err
 	}
-
-	if result.RetCode != 0 {
-		return 0, fmt.Errorf("API error: %s", result.RetMsg)
+	side := tradingdomain.OrderSell
+	if intent.PositionSide == tradingdomain.PositionShort {
+		side = tradingdomain.OrderBuy
 	}
-
-	resultData, ok := result.Result.(map[string]any)
-	if !ok {
-		return 0, fmt.Errorf("return format error")
-	}
-
-	list, _ := resultData["list"].([]any)
-
-	if len(list) == 0 {
-		return 0, fmt.Errorf("price data not found for %s", symbol)
-	}
-
-	ticker, _ := list[0].(map[string]any)
-	lastPriceStr, _ := ticker["lastPrice"].(string)
-	lastPrice, err := strconv.ParseFloat(lastPriceStr, 64)
-	if err != nil {
-		return 0, fmt.Errorf("failed to parse price: %w", err)
-	}
-
-	return lastPrice, nil
-}
-
-// SetStopLoss 设置止损单
-func (t *BybitTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
-	side := "Sell" // LONG 止损使用 Sell
-	if positionSide == "SHORT" {
-		side = "Buy" // SHORT 止损使用 Buy
-	}
-
-	// 获取当前价格以确定 triggerDirection
-	currentPrice, err := t.GetMarketPrice(symbol)
-	if err != nil {
-		return err
-	}
-
-	triggerDirection := 2 // 价格下跌触发（默认多头止损）
-	if stopPrice > currentPrice {
-		triggerDirection = 1 // 价格上涨触发（空头止损）
-	}
-
-	// 使用 FormatQuantity 格式化数量
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
-
-	params := map[string]any{
-		"category":         "linear",
-		"symbol":           symbol,
-		"side":             side,
-		"orderType":        "Market",
-		"qty":              qtyStr,
-		"triggerPrice":     fmt.Sprintf("%v", stopPrice),
-		"triggerDirection": triggerDirection,
-		"triggerBy":        "LastPrice",
-		"reduceOnly":       true,
-	}
-
-	result, err := t.client.NewUtaBybitServiceWithParams(params).PlaceOrder(context.Background())
-	if err != nil {
-		return fmt.Errorf("failed to set stop loss: %w", err)
-	}
-
-	if result.RetCode != 0 {
-		return fmt.Errorf("failed to set stop loss: %s", result.RetMsg)
-	}
-
-	logger.Infof("  ✓ [Bybit] 止损单已设置：%s @ %.2f", symbol, stopPrice)
-	return nil
-}
-
-// SetTakeProfit 设置止盈单
-func (t *BybitTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
-	side := "Sell" // LONG 止盈使用 Sell
-	if positionSide == "SHORT" {
-		side = "Buy" // SHORT 止盈使用 Buy
-	}
-
-	// 获取当前价格以确定 triggerDirection
-	currentPrice, err := t.GetMarketPrice(symbol)
-	if err != nil {
-		return err
-	}
-
-	triggerDirection := 1 // 价格上涨触发（默认多头止盈）
-	if takeProfitPrice < currentPrice {
-		triggerDirection = 2 // 价格下跌触发（空头止盈）
-	}
-
-	// 使用 FormatQuantity 格式化数量
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
-
-	params := map[string]any{
-		"category":         "linear",
-		"symbol":           symbol,
-		"side":             side,
-		"orderType":        "Market",
-		"qty":              qtyStr,
-		"triggerPrice":     fmt.Sprintf("%v", takeProfitPrice),
-		"triggerDirection": triggerDirection,
-		"triggerBy":        "LastPrice",
-		"reduceOnly":       true,
-	}
-
-	result, err := t.client.NewUtaBybitServiceWithParams(params).PlaceOrder(context.Background())
-	if err != nil {
-		return fmt.Errorf("failed to set take profit: %w", err)
-	}
-
-	if result.RetCode != 0 {
-		return fmt.Errorf("failed to set take profit: %s", result.RetMsg)
-	}
-
-	logger.Infof("  ✓ [Bybit] 止盈单已设置：%s @ %.2f", symbol, takeProfitPrice)
-	return nil
-}
-
-// CancelStopLossOrders 撤销止损单
-func (t *BybitTrader) CancelStopLossOrders(symbol string) error {
-	return t.cancelConditionalOrders(symbol, "StopLoss")
-}
-
-// CancelTakeProfitOrders 撤销止盈单
-func (t *BybitTrader) CancelTakeProfitOrders(symbol string) error {
-	return t.cancelConditionalOrders(symbol, "TakeProfit")
-}
-
-// CancelAllOrders 撤销全部挂单
-func (t *BybitTrader) CancelAllOrders(symbol string) error {
-	params := map[string]any{
-		"category": "linear",
-		"symbol":   symbol,
-	}
-
-	_, err := t.client.NewUtaBybitServiceWithParams(params).CancelAllOrders(context.Background())
-	if err != nil {
-		return fmt.Errorf("failed to cancel all orders: %w", err)
-	}
-
-	return nil
-}
-
-// CancelStopOrders 撤销所有止损和止盈订单
-func (t *BybitTrader) CancelStopOrders(symbol string) error {
-	if err := t.CancelStopLossOrders(symbol); err != nil {
-		logger.Infof("⚠️ [Bybit] 撤销止损单失败：%v", err)
-	}
-	if err := t.CancelTakeProfitOrders(symbol); err != nil {
-		logger.Infof("⚠️ [Bybit] 撤销止盈单失败：%v", err)
-	}
-	return nil
-}
-
-func (t *BybitTrader) cancelConditionalOrders(symbol string, orderType string) error {
-	// 先获取所有条件单
-	params := map[string]any{
-		"category":    "linear",
-		"symbol":      symbol,
-		"orderFilter": "StopOrder", // 条件单
-	}
-
-	result, err := t.client.NewUtaBybitServiceWithParams(params).GetOpenOrders(context.Background())
-	if err != nil {
-		return fmt.Errorf("failed to get conditional orders: %w", err)
-	}
-
-	if result.RetCode != 0 {
-		return nil // 无订单
-	}
-
-	resultData, ok := result.Result.(map[string]any)
-	if !ok {
-		return nil
-	}
-
-	list, _ := resultData["list"].([]any)
-
-	// 撤销匹配的订单
-	for _, item := range list {
-		order, ok := item.(map[string]any)
-		if !ok {
-			continue
+	triggerDirection := 2
+	if intent.Kind == tradingdomain.ProtectionStopLoss {
+		if intent.TriggerPrice.Decimal().GreaterThan(currentPrice.Decimal()) {
+			triggerDirection = 1
 		}
-
-		orderId, _ := order["orderId"].(string)
-		stopOrderType, _ := order["stopOrderType"].(string)
-
-		// 按类型筛选
-		shouldCancel := false
-		if orderType == "StopLoss" && (stopOrderType == "StopLoss" || stopOrderType == "Stop") {
-			shouldCancel = true
-		}
-		if orderType == "TakeProfit" && (stopOrderType == "TakeProfit" || stopOrderType == "PartialTakeProfit") {
-			shouldCancel = true
-		}
-
-		if shouldCancel && orderId != "" {
-			cancelParams := map[string]any{
-				"category": "linear",
-				"symbol":   symbol,
-				"orderId":  orderId,
-			}
-			t.client.NewUtaBybitServiceWithParams(cancelParams).CancelOrder(context.Background())
+	} else {
+		triggerDirection = 1
+		if intent.TriggerPrice.Decimal().LessThan(currentPrice.Decimal()) {
+			triggerDirection = 2
 		}
 	}
-
-	return nil
+	formatted, err := t.FormatQuantity(ctx, intent.Instrument, intent.Quantity)
+	if err != nil {
+		return base, err
+	}
+	if !formatted.Value.IsPositive() {
+		return base, fmt.Errorf("protection quantity %s is not positive", intent.Quantity)
+	}
+	request := bybitOrderParams{
+		Category: "linear", Symbol: intent.Instrument.Symbol,
+		Side:      map[tradingdomain.OrderSide]string{tradingdomain.OrderBuy: "Buy", tradingdomain.OrderSell: "Sell"}[side],
+		OrderType: "Market", Qty: formatted.Text, TriggerPrice: intent.TriggerPrice.Decimal().String(),
+		TriggerDirection: triggerDirection, TriggerBy: "LastPrice", ReduceOnly: true,
+	}
+	if intent.ClientOrderID != "" {
+		request.OrderLinkID = intent.ClientOrderID.String()
+	}
+	result, err := t.client.NewUtaBybitServiceWithParams(bybitParams(request)).PlaceOrder(ctx)
+	if err != nil {
+		return base, fmt.Errorf("failed to submit Bybit protection: %w", err)
+	}
+	orderID, err := decodeBybitOrderID(result)
+	if err != nil {
+		return base, err
+	}
+	base.Side = side
+	base.VenueOrderID = orderID
+	base.RequestedQuantity, _ = tradingdomain.NewQuantity(formatted.Value)
+	base.State = tradingdomain.OrderOpen
+	base.ObservedAt = time.Now().UTC()
+	return base, nil
 }
 
-// GetOrderStatus 获取订单状态
-func (t *BybitTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
-	params := map[string]any{
-		"category": "linear",
-		"symbol":   symbol,
-		"orderId":  orderID,
-	}
+type bybitOrderRow struct {
+	OrderID       string `json:"orderId"`
+	OrderLinkID   string `json:"orderLinkId"`
+	Symbol        string `json:"symbol"`
+	Side          string `json:"side"`
+	OrderType     string `json:"orderType"`
+	StopOrderType string `json:"stopOrderType"`
+	Price         string `json:"price"`
+	Qty           string `json:"qty"`
+	TriggerPrice  string `json:"triggerPrice"`
+	OrderStatus   string `json:"orderStatus"`
+}
 
-	result, err := t.client.NewUtaBybitServiceWithParams(params).GetOrderHistory(context.Background())
+func (t *BybitTrader) fetchOpenOrderRows(ctx context.Context, instrument tradingdomain.InstrumentID, orderFilter string) ([]bybitOrderRow, error) {
+	request := bybitOpenOrderParams{Category: "linear", Symbol: instrument.Symbol}
+	if orderFilter != "" {
+		request.OrderFilter = orderFilter
+	}
+	result, err := t.client.NewUtaBybitServiceWithParams(bybitParams(request)).GetOpenOrders(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get order status: %w", err)
+		return nil, err
 	}
-
 	if result.RetCode != 0 {
-		return nil, fmt.Errorf("API error: %s", result.RetMsg)
+		return nil, nil
 	}
-
-	resultData, ok := result.Result.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("return format error")
+	var data struct {
+		List []bybitOrderRow `json:"list"`
 	}
-
-	list, _ := resultData["list"].([]any)
-	if len(list) == 0 {
-		return nil, fmt.Errorf("order %s not found", orderID)
+	if err := decodeBybitResult(result.Result, &data); err != nil {
+		return nil, err
 	}
-
-	order, _ := list[0].(map[string]any)
-
-	// 解析订单数据
-	status, _ := order["orderStatus"].(string)
-	avgPriceStr, _ := order["avgPrice"].(string)
-	cumExecQtyStr, _ := order["cumExecQty"].(string)
-	cumExecFeeStr, _ := order["cumExecFee"].(string)
-
-	avgPrice, _ := strconv.ParseFloat(avgPriceStr, 64)
-	executedQty, _ := strconv.ParseFloat(cumExecQtyStr, 64)
-	commission, _ := strconv.ParseFloat(cumExecFeeStr, 64)
-
-	// 将状态转换为统一格式
-	unifiedStatus := status
-	switch status {
-	case "Filled":
-		unifiedStatus = "FILLED"
-	case "New", "Created":
-		unifiedStatus = "NEW"
-	case "Cancelled", "Rejected":
-		unifiedStatus = "CANCELED"
-	case "PartiallyFilled":
-		unifiedStatus = "PARTIALLY_FILLED"
-	}
-
-	return map[string]any{
-		"orderId":     orderID,
-		"status":      unifiedStatus,
-		"avgPrice":    avgPrice,
-		"executedQty": executedQty,
-		"commission":  commission,
-	}, nil
+	return data.List, nil
 }
 
-// GetOpenOrders 获取指定交易对象的全部挂单
-func (t *BybitTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
-	var result []types.OpenOrder
-
-	// 获取条件单（止损、止盈）
-	params := map[string]any{
-		"category":    "linear",
-		"symbol":      symbol,
-		"orderFilter": "StopOrder",
-	}
-
-	resp, err := t.client.NewUtaBybitServiceWithParams(params).GetOpenOrders(context.Background())
+// OpenOrders 获取现货永续的普通挂单和条件单。
+func (t *BybitTrader) OpenOrders(ctx context.Context, instrument tradingdomain.InstrumentID) ([]tradingdomain.RestingOrder, error) {
+	regular, err := t.fetchOpenOrderRows(ctx, instrument, "Order")
 	if err != nil {
-		return nil, fmt.Errorf("failed to get open orders: %w", err)
+		return nil, fmt.Errorf("failed to get Bybit open orders: %w", err)
 	}
-
-	if resp.RetCode == 0 {
-		resultData, ok := resp.Result.(map[string]any)
-		if ok {
-			list, _ := resultData["list"].([]any)
-			for _, item := range list {
-				order, ok := item.(map[string]any)
-				if !ok {
-					continue
-				}
-
-				orderId, _ := order["orderId"].(string)
-				sym, _ := order["symbol"].(string)
-				side, _ := order["side"].(string)
-				orderType, _ := order["orderType"].(string)
-				stopOrderType, _ := order["stopOrderType"].(string)
-				triggerPrice, _ := order["triggerPrice"].(string)
-				qty, _ := order["qty"].(string)
-
-				price, _ := strconv.ParseFloat(triggerPrice, 64)
-				quantity, _ := strconv.ParseFloat(qty, 64)
-
-				// 根据 stopOrderType 确定类型
-				displayType := orderType
-				if stopOrderType != "" {
-					displayType = stopOrderType
-				}
-
-				result = append(result, types.OpenOrder{
-					OrderID:      orderId,
-					Symbol:       sym,
-					Side:         side,
-					PositionSide: "", // Bybit UTA 不使用 positionSide
-					Type:         displayType,
-					Price:        0,
-					StopPrice:    price,
-					Quantity:     quantity,
-					Status:       "NEW",
-				})
-			}
+	stops, err := t.fetchOpenOrderRows(ctx, instrument, "StopOrder")
+	if err != nil {
+		return nil, fmt.Errorf("failed to get Bybit conditional orders: %w", err)
+	}
+	rows := append(regular, stops...)
+	result := make([]tradingdomain.RestingOrder, 0, len(rows))
+	for _, row := range rows {
+		priceRaw, err := bybitDecimal(row.Price)
+		if err != nil {
+			return nil, err
 		}
+		triggerRaw, err := bybitDecimal(row.TriggerPrice)
+		if err != nil {
+			return nil, err
+		}
+		quantityRaw, err := bybitDecimal(row.Qty)
+		if err != nil {
+			return nil, err
+		}
+		price, _ := tradingdomain.NewPrice(priceRaw)
+		trigger, _ := tradingdomain.NewPrice(triggerRaw)
+		quantity, _ := tradingdomain.NewQuantity(quantityRaw.Abs())
+		side := bybitOrderSide(row.Side)
+		state := bybitOrderState(row.OrderStatus)
+		if state == tradingdomain.OrderUnknown {
+			state = tradingdomain.OrderOpen
+		}
+		resting := tradingdomain.RestingOrder{
+			OrderID:      row.OrderID,
+			Instrument:   instrument,
+			Side:         side,
+			PositionSide: bybitPositionSideFromOrderSide(side),
+			Type:         bybitOrderType(row.OrderType),
+			Price:        price,
+			TriggerPrice: trigger,
+			Quantity:     quantity,
+			State:        state,
+		}
+		if row.StopOrderType != "" {
+			resting.Type = bybitOrderType(row.StopOrderType)
+		}
+		if key, err := tradingdomain.NewIdempotencyKey(row.OrderLinkID); err == nil {
+			resting.ClientOrderID = key
+		}
+		result = append(result, resting)
 	}
-
 	return result, nil
 }
 
-// PlaceLimitOrder 为网格交易提交限价单
-// 实现 GridTrader 接口
-func (t *BybitTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitOrderResult, error) {
-	// 格式化数量
-	qtyStr, err := t.FormatQuantity(req.Symbol, req.Quantity)
+func (t *BybitTrader) cancelConditionalOrders(ctx context.Context, instrument tradingdomain.InstrumentID, kind tradingdomain.ProtectionKind) error {
+	rows, err := t.fetchOpenOrderRows(ctx, instrument, "StopOrder")
 	if err != nil {
-		return nil, fmt.Errorf("failed to format quantity: %w", err)
+		return fmt.Errorf("failed to get conditional orders: %w", err)
 	}
-
-	// 格式化价格
-	priceStr := fmt.Sprintf("%.8f", req.Price)
-
-	// 如果指定了杠杆则进行设置
-	if req.Leverage > 0 {
-		if err := t.SetLeverage(req.Symbol, req.Leverage); err != nil {
-			logger.Warnf("[Bybit] 设置杠杆失败：%v", err)
+	for _, row := range rows {
+		stopType := strings.ToLower(row.StopOrderType)
+		isStopLoss := stopType == "stoploss" || stopType == "stop" || stopType == "partialstoploss"
+		isTakeProfit := stopType == "takeprofit" || stopType == "partialtakeprofit"
+		if kind == tradingdomain.ProtectionStopLoss && !isStopLoss {
+			continue
+		}
+		if kind == tradingdomain.ProtectionTakeProfit && !isTakeProfit {
+			continue
+		}
+		if row.OrderID == "" {
+			continue
+		}
+		cancelParams := bybitParams(bybitCancelOrderParams{Category: "linear", Symbol: instrument.Symbol, OrderID: row.OrderID})
+		if result, err := t.client.NewUtaBybitServiceWithParams(cancelParams).CancelOrder(ctx); err != nil {
+			logger.Infof("⚠️ [Bybit] 撤销条件单 %s 失败：%v", row.OrderID, err)
+		} else if result != nil && result.RetCode != 0 {
+			logger.Infof("⚠️ [Bybit] 撤销条件单 %s 失败：%s", row.OrderID, result.RetMsg)
 		}
 	}
-
-	// 判断方向
-	side := "Buy"
-	if req.Side == "SELL" {
-		side = "Sell"
-	}
-
-	params := map[string]any{
-		"category":    "linear",
-		"symbol":      req.Symbol,
-		"side":        side,
-		"orderType":   "Limit",
-		"qty":         qtyStr,
-		"price":       priceStr,
-		"timeInForce": "GTC", // 撤销前有效（Good Till Cancel）
-		"positionIdx": 0,     // 单向持仓模式
-	}
-
-	// 如果指定了只减仓则添加对应标记
-	if req.ReduceOnly {
-		params["reduceOnly"] = true
-	}
-
-	logger.Infof("[Bybit] 下限价单：%s %s @ %s，数量=%s", req.Symbol, side, priceStr, qtyStr)
-
-	result, err := t.client.NewUtaBybitServiceWithParams(params).PlaceOrder(context.Background())
-	if err != nil {
-		return nil, fmt.Errorf("failed to place limit order: %w", err)
-	}
-
-	// 解析结果
-	orderID := ""
-	if result.RetCode == 0 {
-		if resultData, ok := result.Result.(map[string]any); ok {
-			if id, ok := resultData["orderId"].(string); ok {
-				orderID = id
-			}
-		}
-	} else {
-		return nil, fmt.Errorf("Bybit order failed: %s", result.RetMsg)
-	}
-
-	logger.Infof("✓ [Bybit] 限价单已提交：%s %s @ %s，qty=%s，orderID=%s",
-		req.Symbol, side, priceStr, qtyStr, orderID)
-
-	return &types.LimitOrderResult{
-		OrderID:      orderID,
-		ClientID:     req.ClientID,
-		Symbol:       req.Symbol,
-		Side:         req.Side,
-		PositionSide: req.PositionSide,
-		Price:        req.Price,
-		Quantity:     req.Quantity,
-		Status:       "NEW",
-	}, nil
-}
-
-// CancelOrder 按订单 ID 撤销指定订单
-// 实现 GridTrader 接口
-func (t *BybitTrader) CancelOrder(symbol, orderID string) error {
-	params := map[string]any{
-		"category": "linear",
-		"symbol":   symbol,
-		"orderId":  orderID,
-	}
-
-	result, err := t.client.NewUtaBybitServiceWithParams(params).CancelOrder(context.Background())
-	if err != nil {
-		return fmt.Errorf("failed to cancel order: %w", err)
-	}
-
-	if result.RetCode != 0 {
-		return fmt.Errorf("Bybit cancel order failed: %s", result.RetMsg)
-	}
-
-	logger.Infof("✓ [Bybit] 订单已撤销：%s %s", symbol, orderID)
 	return nil
 }
 
-// GetOrderBook 获取指定交易对象的订单簿
-// 实现 GridTrader 接口
-func (t *BybitTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]float64, err error) {
+// CancelOrders 按作用域撤销订单。
+func (t *BybitTrader) CancelOrders(ctx context.Context, request tradingdomain.CancelOrderRequest) error {
+	switch request.Scope {
+	case tradingdomain.CancelSingle:
+		if strings.TrimSpace(request.OrderID) == "" {
+			return fmt.Errorf("single order cancellation requires an order ID")
+		}
+		params := bybitParams(bybitCancelOrderParams{Category: "linear", Symbol: request.Instrument.Symbol, OrderID: request.OrderID})
+		result, err := t.client.NewUtaBybitServiceWithParams(params).CancelOrder(ctx)
+		if err != nil {
+			return fmt.Errorf("failed to cancel Bybit order: %w", err)
+		}
+		if result.RetCode != 0 {
+			return fmt.Errorf("Bybit cancel order failed: %s", result.RetMsg)
+		}
+		return nil
+	case tradingdomain.CancelStopLoss:
+		return t.cancelConditionalOrders(ctx, request.Instrument, tradingdomain.ProtectionStopLoss)
+	case tradingdomain.CancelTakeProfit:
+		return t.cancelConditionalOrders(ctx, request.Instrument, tradingdomain.ProtectionTakeProfit)
+	case tradingdomain.CancelAllProtection:
+		return t.cancelConditionalOrders(ctx, request.Instrument, "")
+	case tradingdomain.CancelAll:
+		params := bybitParams(bybitCancelOrderParams{Category: "linear", Symbol: request.Instrument.Symbol})
+		if _, err := t.client.NewUtaBybitServiceWithParams(params).CancelAllOrders(ctx); err != nil {
+			return fmt.Errorf("failed to cancel all Bybit orders: %w", err)
+		}
+		return t.cancelConditionalOrders(ctx, request.Instrument, "")
+	default:
+		return fmt.Errorf("invalid cancel scope %q", request.Scope)
+	}
+}
+
+// OrderBook 获取指定交易对象的订单簿。
+func (t *BybitTrader) OrderBook(ctx context.Context, instrument tradingdomain.InstrumentID, depth int) (tradingdomain.OrderBook, error) {
 	if depth <= 0 {
 		depth = 25
 	}
-
-	// 由于 SDK 不暴露 GetOrderbook，直接使用 HTTP 请求
-	url := fmt.Sprintf("https://api.bybit.com/v5/market/orderbook?category=linear&symbol=%s&limit=%d", symbol, depth)
-	resp, err := http.Get(url)
+	url := fmt.Sprintf("https://api.bybit.com/v5/market/orderbook?category=linear&symbol=%s&limit=%d", instrument.Symbol, depth)
+	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to get order book: %w", err)
+		return tradingdomain.OrderBook{}, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return tradingdomain.OrderBook{}, fmt.Errorf("failed to get order book: %w", err)
 	}
 	defer resp.Body.Close()
-
-	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		return nil, nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return tradingdomain.OrderBook{}, err
 	}
-
+	if resp.StatusCode != http.StatusOK {
+		return tradingdomain.OrderBook{}, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
+	}
 	var result struct {
 		RetCode int    `json:"retCode"`
 		RetMsg  string `json:"retMsg"`
 		Result  struct {
-			S string     `json:"s"` // symbol
-			B [][]string `json:"b"` // 买盘：[[price, size], ...]
-			A [][]string `json:"a"` // 卖盘：[[price, size], ...]
+			B [][]string `json:"b"`
+			A [][]string `json:"a"`
 		} `json:"result"`
 	}
-
 	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, nil, fmt.Errorf("failed to parse order book: %w", err)
+		return tradingdomain.OrderBook{}, fmt.Errorf("failed to parse order book: %w", err)
 	}
-
 	if result.RetCode != 0 {
-		return nil, nil, fmt.Errorf("Bybit get orderbook failed: %s", result.RetMsg)
+		return tradingdomain.OrderBook{}, fmt.Errorf("Bybit get orderbook failed: %s", result.RetMsg)
 	}
-
-	// 解析买盘
-	for _, b := range result.Result.B {
-		if len(b) >= 2 {
-			price, _ := strconv.ParseFloat(b[0], 64)
-			qty, _ := strconv.ParseFloat(b[1], 64)
-			bids = append(bids, []float64{price, qty})
+	convert := func(rows [][]string) ([]tradingdomain.PriceLevel, error) {
+		levels := make([]tradingdomain.PriceLevel, 0, len(rows))
+		for _, row := range rows {
+			if len(row) < 2 {
+				continue
+			}
+			priceRaw, err := bybitDecimal(row[0])
+			if err != nil {
+				return nil, err
+			}
+			quantityRaw, err := bybitDecimal(row[1])
+			if err != nil {
+				return nil, err
+			}
+			price, err := tradingdomain.NewPrice(priceRaw)
+			if err != nil {
+				return nil, err
+			}
+			quantity, err := tradingdomain.NewQuantity(quantityRaw)
+			if err != nil {
+				return nil, err
+			}
+			levels = append(levels, tradingdomain.PriceLevel{Price: price, Quantity: quantity})
 		}
+		return levels, nil
 	}
-
-	// 解析卖盘
-	for _, a := range result.Result.A {
-		if len(a) >= 2 {
-			price, _ := strconv.ParseFloat(a[0], 64)
-			qty, _ := strconv.ParseFloat(a[1], 64)
-			asks = append(asks, []float64{price, qty})
-		}
+	book := tradingdomain.OrderBook{Instrument: instrument}
+	if book.Bids, err = convert(result.Result.B); err != nil {
+		return book, err
 	}
-
-	return bids, asks, nil
+	if book.Asks, err = convert(result.Result.A); err != nil {
+		return book, err
+	}
+	return book, nil
 }

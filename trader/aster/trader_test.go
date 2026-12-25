@@ -5,329 +5,212 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 
+	tradingdomain "nofx/domain/trading"
+
 	"github.com/ethereum/go-ethereum/crypto"
-	"github.com/stretchr/testify/assert"
-	"nofx/trader/testutil"
-	"nofx/trader/types"
+	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
 )
 
-// ============================================================
-// 1. AsterTraderTestSuite —— 继承基础测试套件
-// ============================================================
+type asterTestTransport func(*http.Request) (*http.Response, error)
 
-// AsterTraderTestSuite Aster 交易员测试套件
-// 继承 TraderTestSuite，并添加 Aster 专用 mock 逻辑
-type AsterTraderTestSuite struct {
-	*testutil.TraderTestSuite // 嵌入基础测试套件
-	mockServer                *httptest.Server
-	deletes                   *atomic.Int32
+func (f asterTestTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	return f(request)
 }
 
-// NewAsterTraderTestSuite 创建 Aster 测试套件
-func NewAsterTraderTestSuite(t *testing.T) *AsterTraderTestSuite {
-	deletes := &atomic.Int32{}
-	// 创建模拟 HTTP 服务器
-	mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == "DELETE" {
+func asterJSONResponse(value any) *http.Response {
+	payload, _ := json.Marshal(value)
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     make(http.Header),
+		Body:       io.NopCloser(strings.NewReader(string(payload))),
+	}
+}
+
+func newTypedAsterTestTrader(t *testing.T, deletes *atomic.Int32) *AsterTrader {
+	t.Helper()
+	transport := asterTestTransport(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodDelete && deletes != nil {
 			deletes.Add(1)
 		}
-		// 根据 URL 路径返回不同模拟响应
-		path := r.URL.Path
-
-		var respBody any
-
-		switch {
-		// 模拟 GetBalance - /fapi/v3/balance（返回数组）
-		case path == "/fapi/v3/balance":
-			respBody = []map[string]any{
-				{
-					"asset":              "USDT",
-					"walletBalance":      "10000.00",
-					"unrealizedProfit":   "100.50",
-					"marginBalance":      "10100.50",
-					"maintMargin":        "200.00",
-					"initialMargin":      "2000.00",
-					"maxWithdrawAmount":  "8000.00",
-					"crossWalletBalance": "10000.00",
-					"crossUnPnl":         "100.50",
-					"availableBalance":   "8000.00",
-				},
-			}
-
-		// 模拟 GetPositions - /fapi/v3/positionRisk
-		case path == "/fapi/v3/positionRisk":
-			respBody = []map[string]any{
-				{
-					"symbol":           "BTCUSDT",
-					"positionAmt":      "0.5",
-					"entryPrice":       "50000.00",
-					"markPrice":        "50500.00",
-					"unRealizedProfit": "250.00",
-					"liquidationPrice": "45000.00",
-					"leverage":         "10",
-					"positionSide":     "LONG",
-				},
-			}
-
-		// 模拟 GetMarketPrice - /fapi/v3/ticker/price（返回单个对象）
-		case path == "/fapi/v3/ticker/price":
-			// 从查询参数获取 symbol
-			symbol := r.URL.Query().Get("symbol")
-			if symbol == "" {
-				symbol = "BTCUSDT"
-			}
-			// 根据 symbol 返回不同价格
+		var response any
+		switch r.URL.Path {
+		case "/fapi/v3/balance":
+			response = []map[string]any{{
+				"asset": "USDT", "availableBalance": "8000.00", "crossUnPnl": "100.50",
+				"crossWalletBalance": "10000.00",
+			}}
+		case "/fapi/v3/positionRisk":
+			response = []map[string]any{{
+				"symbol": "BTCUSDT", "positionAmt": "0.5", "entryPrice": "50000.00",
+				"markPrice": "50500.00", "unRealizedProfit": "250.00",
+				"liquidationPrice": "45000.00", "leverage": "10", "positionSide": "LONG",
+			}}
+		case "/fapi/v3/ticker/price":
 			price := "50000.00"
-			if symbol == "ETHUSDT" {
+			if r.URL.Query().Get("symbol") == "ETHUSDT" {
 				price = "3000.00"
-			} else if symbol == "INVALIDUSDT" {
-				// 返回错误响应
-				w.WriteHeader(http.StatusBadRequest)
-				json.NewEncoder(w).Encode(map[string]any{
-					"code": -1121,
-					"msg":  "Invalid symbol",
-				})
-				return
 			}
-			respBody = map[string]any{
-				"symbol": symbol,
-				"price":  price,
-			}
-
-		// 模拟 ExchangeInfo - /fapi/v3/exchangeInfo
-		case path == "/fapi/v3/exchangeInfo":
-			respBody = map[string]any{
-				"symbols": []map[string]any{
-					{
-						"symbol":             "BTCUSDT",
-						"pricePrecision":     1,
-						"quantityPrecision":  3,
-						"baseAssetPrecision": 8,
-						"quotePrecision":     8,
-						"filters": []map[string]any{
-							{
-								"filterType": "PRICE_FILTER",
-								"tickSize":   "0.1",
-							},
-							{
-								"filterType": "LOT_SIZE",
-								"stepSize":   "0.001",
-							},
-						},
-					},
-					{
-						"symbol":             "ETHUSDT",
-						"pricePrecision":     2,
-						"quantityPrecision":  3,
-						"baseAssetPrecision": 8,
-						"quotePrecision":     8,
-						"filters": []map[string]any{
-							{
-								"filterType": "PRICE_FILTER",
-								"tickSize":   "0.01",
-							},
-							{
-								"filterType": "LOT_SIZE",
-								"stepSize":   "0.001",
-							},
-						},
-					},
+			response = map[string]any{"symbol": r.URL.Query().Get("symbol"), "price": price}
+		case "/fapi/v3/exchangeInfo":
+			response = map[string]any{"symbols": []map[string]any{{
+				"symbol": "BTCUSDT", "pricePrecision": 1, "quantityPrecision": 3,
+				"filters": []map[string]any{
+					{"filterType": "PRICE_FILTER", "tickSize": "0.1"},
+					{"filterType": "LOT_SIZE", "stepSize": "0.001"},
 				},
+			}}}
+		case "/fapi/v3/depth":
+			response = map[string]any{
+				"bids": [][]string{{"50000", "1.5"}, {"49999", "2.0"}},
+				"asks": [][]string{{"50001", "1.0"}},
 			}
-
-		// 模拟 CreateOrder - /fapi/v1/order 和 /fapi/v3/order
-		case (path == "/fapi/v1/order" || path == "/fapi/v3/order") && r.Method == "POST":
-			// 从请求解析参数以确定 symbol
-			bodyBytes, _ := io.ReadAll(r.Body)
-			values, _ := url.ParseQuery(string(bodyBytes))
-			orderParams := make(map[string]any, len(values))
-			for key, entries := range values {
-				if len(entries) > 0 {
-					orderParams[key] = entries[0]
+		case "/fapi/v3/leverage":
+			response = map[string]any{"leverage": 10, "symbol": "BTCUSDT"}
+		case "/fapi/v3/marginType":
+			response = map[string]any{"code": 200, "msg": "success"}
+		case "/fapi/v3/order":
+			if r.Method == http.MethodPost {
+				body, _ := io.ReadAll(r.Body)
+				values, _ := url.ParseQuery(string(body))
+				quantity := values.Get("quantity")
+				if quantity == "" {
+					quantity = "0.01"
 				}
+				price := values.Get("price")
+				if price == "" {
+					price = "50000"
+				}
+				response = map[string]any{
+					"orderId": 123456, "symbol": "BTCUSDT", "status": "FILLED",
+					"side": values.Get("side"), "type": values.Get("type"),
+					"origQty": quantity, "executedQty": quantity, "avgPrice": price,
+				}
+			} else {
+				response = map[string]any{"orderId": 123456, "status": "NEW"}
 			}
-
-			symbol := "BTCUSDT"
-			if s, ok := orderParams["symbol"].(string); ok {
-				symbol = s
-			}
-
-			respBody = map[string]any{
-				"orderId":     123456,
-				"symbol":      symbol,
-				"status":      "FILLED",
-				"side":        orderParams["side"],
-				"type":        orderParams["type"],
-				"origQty":     orderParams["quantity"],
-				"executedQty": orderParams["quantity"],
-				"avgPrice":    orderParams["price"],
-			}
-
-		// 模拟 CancelOrder - /fapi/v1/order（DELETE）
-		case path == "/fapi/v1/order" && r.Method == "DELETE":
-			respBody = map[string]any{
-				"orderId": 123456,
-				"symbol":  "BTCUSDT",
-				"status":  "CANCELED",
-			}
-
-		// 模拟 ListOpenOrders - /fapi/v1/openOrders 和 /fapi/v3/openOrders
-		case path == "/fapi/v1/openOrders" || path == "/fapi/v3/openOrders":
-			respBody = []map[string]any{}
-
-		// 模拟 SetLeverage - /fapi/v1/leverage
-		case path == "/fapi/v1/leverage":
-			respBody = map[string]any{
-				"leverage": 10,
-				"symbol":   "BTCUSDT",
-			}
-
-		// 模拟 SetMarginMode - /fapi/v1/marginType
-		case path == "/fapi/v1/marginType":
-			respBody = map[string]any{
-				"code": 200,
-				"msg":  "success",
-			}
-
-		// 默认返回空响应
 		default:
-			respBody = map[string]any{}
+			response = map[string]any{}
 		}
-
-		// 序列化响应
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(respBody)
-	}))
-
-	// 生成供测试使用的私钥
-	privateKey, _ := crypto.GenerateKey()
-
-	// 使用模拟服务器 URL 创建 mock 交易员
-	traderInstance := &AsterTrader{
+		return asterJSONResponse(response), nil
+	})
+	privateKey, err := crypto.GenerateKey()
+	require.NoError(t, err)
+	trader := &AsterTrader{
 		ctx:             context.Background(),
 		user:            "0x1234567890123456789012345678901234567890",
 		signer:          "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
 		privateKey:      privateKey,
-		client:          mockServer.Client(),
-		baseURL:         mockServer.URL, // 使用模拟服务器的 URL
+		client:          &http.Client{Transport: transport},
+		baseURL:         "http://aster.test",
 		symbolPrecision: make(map[string]SymbolPrecision),
 	}
-
-	// 创建基础测试套件
-	baseSuite := testutil.NewTraderTestSuite(t, traderInstance)
-
-	return &AsterTraderTestSuite{
-		TraderTestSuite: baseSuite,
-		mockServer:      mockServer,
-		deletes:         deletes,
-	}
+	return trader
 }
 
-// Cleanup 清理资源
-func (s *AsterTraderTestSuite) Cleanup() {
-	if s.mockServer != nil {
-		s.mockServer.Close()
-	}
-	s.TraderTestSuite.Cleanup()
-}
-
-// ============================================================
-// 2. 使用 AsterTraderTestSuite 运行通用测试
-// ============================================================
-
-// TestAsterTrader_InterfaceCompliance 测试接口合规性
 func TestAsterTrader_InterfaceCompliance(t *testing.T) {
-	var _ types.LegacyTrader = (*AsterTrader)(nil)
+	var _ tradingdomain.ExecutionVenue = (*AsterTrader)(nil)
 }
 
-// TestAsterTrader_CommonInterface 使用测试套件运行所有通用接口测试
-func TestAsterTrader_CommonInterface(t *testing.T) {
-	// 创建测试套件
-	suite := NewAsterTraderTestSuite(t)
-	defer suite.Cleanup()
+func TestAsterTypedVenueContract(t *testing.T) {
+	trader := newTypedAsterTestTrader(t, nil)
+	ctx := context.Background()
+	instrument, err := tradingdomain.NewInstrumentID("aster", "BTCUSDT")
+	require.NoError(t, err)
 
-	// 运行所有通用接口测试
-	suite.RunAllTests()
+	account, err := trader.AccountSnapshot(ctx)
+	require.NoError(t, err)
+	require.Equal(t, "10525", account.TotalEquity.Amount().String())
+	require.Equal(t, "10275", account.WalletBalance.Amount().String())
+	require.Equal(t, "8000", account.AvailableBalance.Amount().String())
+	require.Equal(t, "250", account.UnrealizedPnL.Amount().String())
+	require.Equal(t, "2525", account.MarginUsed.Amount().String())
+
+	positions, err := trader.Positions(ctx)
+	require.NoError(t, err)
+	require.Len(t, positions, 1)
+	require.Equal(t, tradingdomain.PositionLong, positions[0].Side)
+	require.Equal(t, "0.5", positions[0].Quantity.String())
+
+	price, err := trader.MarketPrice(ctx, instrument)
+	require.NoError(t, err)
+	require.Equal(t, "50000", price.String())
+	require.NoError(t, trader.SetLeverage(ctx, instrument, 10))
+	require.NoError(t, trader.SetMarginMode(ctx, instrument, tradingdomain.MarginIsolated))
+
+	qty, err := tradingdomain.NewQuantity(decimal.RequireFromString("0.12345"))
+	require.NoError(t, err)
+	formatted, err := trader.FormatQuantity(ctx, instrument, qty)
+	require.NoError(t, err)
+	require.Equal(t, "0.123", formatted.Text)
+	require.Equal(t, "0.123", formatted.Value.String())
+
+	book, err := trader.OrderBook(ctx, instrument, 5)
+	require.NoError(t, err)
+	require.Len(t, book.Bids, 2)
+	require.Len(t, book.Asks, 1)
+	require.Equal(t, "50000", book.Bids[0].Price.String())
+	require.Equal(t, "1.5", book.Bids[0].Quantity.String())
 }
 
-// ============================================================
-// 3. Aster 专用单元测试
-// ============================================================
+func TestAsterCloseDoesNotCancelProtectionAfterFill(t *testing.T) {
+	var deletes atomic.Int32
+	trader := newTypedAsterTestTrader(t, &deletes)
+	quantity, err := tradingdomain.NewQuantity(decimal.RequireFromString("0.01"))
+	require.NoError(t, err)
+	intent, err := tradingdomain.NewMarketCloseIntent("aster", "BTCUSDT", "close-1", tradingdomain.PositionLong, quantity)
+	require.NoError(t, err)
+	result, err := trader.SubmitOrder(context.Background(), intent)
+	require.NoError(t, err)
+	require.Equal(t, tradingdomain.OrderFilled, result.State)
+	require.Equal(t, "0.01", result.FilledQuantity.String())
+	require.Equal(t, "123456", result.VenueOrderID)
+	require.Equal(t, int32(0), deletes.Load())
+}
 
-// TestNewAsterTrader 测试创建 Aster 交易员
 func TestNewAsterTrader(t *testing.T) {
 	tests := []struct {
 		name          string
-		user          string
-		signer        string
 		privateKeyHex string
 		wantError     bool
 		errorContains string
 	}{
 		{
 			name:          "successful creation",
-			user:          "0x1234567890123456789012345678901234567890",
-			signer:        "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
 			privateKeyHex: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-			wantError:     false,
 		},
 		{
 			name:          "invalid private key format",
-			user:          "0x1234567890123456789012345678901234567890",
-			signer:        "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
 			privateKeyHex: "invalid_key",
 			wantError:     true,
 			errorContains: "failed to parse private key",
 		},
 		{
 			name:          "private key with 0x prefix",
-			user:          "0x1234567890123456789012345678901234567890",
-			signer:        "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
 			privateKeyHex: "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-			wantError:     false,
 		},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			at, err := NewAsterTrader(tt.user, tt.signer, tt.privateKeyHex)
-
+			trader, err := NewAsterTrader(
+				"0x1234567890123456789012345678901234567890",
+				"0xabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+				tt.privateKeyHex,
+			)
 			if tt.wantError {
-				assert.Error(t, err)
-				if tt.errorContains != "" {
-					assert.Contains(t, err.Error(), tt.errorContains)
-				}
-				assert.Nil(t, at)
-			} else {
-				assert.NoError(t, err)
-				assert.NotNil(t, at)
-				if at != nil {
-					assert.Equal(t, tt.user, at.user)
-					assert.Equal(t, tt.signer, at.signer)
-					assert.NotNil(t, at.privateKey)
-				}
+				require.Error(t, err)
+				require.True(t, strings.Contains(err.Error(), tt.errorContains))
+				require.Nil(t, trader)
+				return
 			}
+			require.NoError(t, err)
+			require.NotNil(t, trader)
+			require.NotNil(t, trader.privateKey)
 		})
-	}
-}
-
-func TestAsterCloseDoesNotCancelProtectionAfterFill(t *testing.T) {
-	suite := NewAsterTraderTestSuite(t)
-	defer suite.Cleanup()
-	suite.deletes.Store(0)
-	result, err := suite.Trader.CloseLong("BTCUSDT", 0.01)
-	if err != nil {
-		t.Fatalf("CloseLong failed: %v", err)
-	}
-	if result["status"] != "FILLED" {
-		t.Fatalf("unexpected close status: %#v", result["status"])
-	}
-	if got := suite.deletes.Load(); got != 0 {
-		t.Fatalf("close canceled %d other orders; remaining protection must stay live", got)
 	}
 }

@@ -1,8 +1,8 @@
 package lighter
 
 import (
+	"context"
 	"fmt"
-	"math"
 	"math/rand/v2"
 	"net/url"
 	"strconv"
@@ -10,8 +10,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	tradingdomain "nofx/domain/trading"
+
 	"github.com/elliottech/lighter-go/types/txtypes"
-	"nofx/trader/types"
+	"github.com/shopspring/decimal"
 )
 
 // 跨进程使用随机起始偏移，并为所有市场使用单一序列。
@@ -22,13 +24,22 @@ func nextClientOrderIndex() int64 {
 }
 
 // accountOrders 包含非活跃订单，包括首次读取前已成交的限价单。
-func (t *LighterTraderV2) awaitOrder(market uint16, clientID int64, terminal bool) (OrderResponse, error) {
+func (t *LighterTraderV2) awaitOrder(ctx context.Context, market uint16, clientID int64, terminal bool) (OrderResponse, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	params := url.Values{"client_order_indexes": {strconv.FormatInt(clientID, 10)}}
 	for attempt := range 5 {
 		if attempt > 0 {
-			time.Sleep(time.Duration(attempt) * 150 * time.Millisecond)
+			timer := time.NewTimer(time.Duration(attempt) * 150 * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return OrderResponse{}, ctx.Err()
+			case <-timer.C:
+			}
 		}
-		orders, err := t.queryOrders("accountOrders", params)
+		orders, err := t.queryOrdersContext(ctx, "accountOrders", params)
 		if err != nil {
 			return OrderResponse{}, err
 		}
@@ -60,66 +71,75 @@ func (t *LighterTraderV2) awaitOrder(market uint16, clientID int64, terminal boo
 	return OrderResponse{}, fmt.Errorf("order not confirmed")
 }
 
-// 在成交和账户空仓都确认前，保持只减仓保护单有效。
-func (t *LighterTraderV2) closePosition(symbol string, quantity float64, side string) (map[string]any, error) {
+// closePositionIntent 在成交和账户空仓都确认前，保持已观察到的只减仓保护单有效。
+func (t *LighterTraderV2) closePositionIntent(ctx context.Context, intent tradingdomain.OrderIntent, base tradingdomain.OrderReport) (tradingdomain.OrderReport, error) {
 	if t.txClient == nil {
-		return nil, fmt.Errorf("TxClient not initialized")
+		return base, fmt.Errorf("TxClient not initialized")
 	}
-	before, err := t.GetPosition(symbol)
+	symbol := intent.Instrument.Symbol
+	before, err := t.getPositionContext(ctx, symbol)
 	if err != nil {
-		return nil, err
+		return base, err
 	}
 	if before == nil {
-		return map[string]any{"symbol": symbol, "status": "NO_POSITION"}, nil
+		return base, fmt.Errorf("no %s position found for %s", intent.PositionSide, symbol)
 	}
+	side := intent.PositionSide.String()
 	if before.Side != side {
-		return nil, fmt.Errorf("%s position is %s, cannot close %s", symbol, before.Side, side)
+		return base, fmt.Errorf("%s position is %s, cannot close %s", symbol, before.Side, side)
 	}
-	if quantity < 0 || math.IsNaN(quantity) || math.IsInf(quantity, 0) {
-		return nil, fmt.Errorf("invalid close quantity")
+	quantity := intent.Quantity.Decimal()
+	if quantity.IsNegative() {
+		return base, fmt.Errorf("invalid close quantity")
 	}
-	if quantity == 0 || quantity > before.Size {
-		quantity = before.Size
+	beforeSize := decimal.NewFromFloat(before.Size)
+	if quantity.IsZero() || quantity.GreaterThan(beforeSize) {
+		quantity = beforeSize
 	}
-	isAsk := side == "long"
-	// 并发策略可能在平仓期间添加新保护单。只
-	// 清理提交前已观察到且之后仍活跃的订单。
-	// 快照失败不得阻止只减仓退出。
+	fullClose := quantity.Equal(beforeSize)
 	var snapshot []OrderResponse
 	var snapshotErr error
-	if quantity == before.Size {
+	if fullClose {
 		snapshot, snapshotErr = t.GetActiveOrders(symbol)
 	}
-	result, err := t.CreateOrder(symbol, isAsk, quantity, 0, "market", true)
+	closeIntent := intent
+	closeIntent.Quantity, err = tradingdomain.NewQuantity(quantity)
 	if err != nil {
-		return result, fmt.Errorf("close %s: %w", side, err)
+		return base, err
 	}
-	result["symbol"] = symbol
-	after, err := t.GetPosition(symbol)
+	closeIntent.CloseAll = false
+	closeIntent.ReduceOnly = true
+	base.RequestedQuantity = closeIntent.Quantity
+	report, err := t.createOrderIntent(ctx, closeIntent, base)
 	if err != nil {
-		return result, fmt.Errorf("close order %v status %v, verify remaining position before retry: %w", result["orderId"], result["status"], err)
+		return report, fmt.Errorf("close %s: %w", side, err)
+	}
+	after, err := t.getPositionContext(ctx, symbol)
+	if err != nil {
+		return report, fmt.Errorf("close order %s status %s, verify remaining position before retry: %w", report.VenueOrderID, report.State, err)
 	}
 	if after != nil {
-		result["remainingQty"] = after.Size
-	} else {
-		result["remainingQty"] = float64(0)
-	}
-	if result["status"] != "FILLED" {
-		return result, fmt.Errorf("close order %v %v, remaining quantity %v", result["orderId"], result["status"], result["remainingQty"])
-	}
-	if after != nil {
-		if after.Side != side || quantity == before.Size || after.Size >= before.Size {
-			return result, fmt.Errorf("close order %v filled but position is %s %v; reconcile before retrying", result["orderId"], after.Side, after.Size)
+		if report.State != tradingdomain.OrderFilled {
+			return report, fmt.Errorf("close order %s %s, remaining quantity %s", report.VenueOrderID, report.State, decimal.NewFromFloat(after.Size))
 		}
-		return result, nil
+		if after.Side != side || fullClose || after.Size >= before.Size {
+			return report, fmt.Errorf("close order %s filled but position is %s %v; reconcile before retrying", report.VenueOrderID, after.Side, after.Size)
+		}
+		return report, nil
 	}
-	if quantity != before.Size {
-		return result, fmt.Errorf("position unexpectedly flat after partial close; verify protective orders")
+	if report.State != tradingdomain.OrderFilled {
+		return report, fmt.Errorf("close order %s %s, remaining quantity 0", report.VenueOrderID, report.State)
+	}
+	if !fullClose {
+		return report, fmt.Errorf("position unexpectedly flat after partial close; verify protective orders")
 	}
 	if snapshotErr != nil {
-		return result, fmt.Errorf("position closed, protective order snapshot unavailable: %w", snapshotErr)
+		return report, fmt.Errorf("position closed, protective order snapshot unavailable: %w", snapshotErr)
 	}
-	protected := func(o OrderResponse) bool { return o.ReduceOnly && o.IsAsk == isAsk && protectiveType(o.Type) != "" }
+	isAsk := side == "long"
+	protected := func(o OrderResponse) bool {
+		return o.ReduceOnly && o.IsAsk == isAsk && protectiveType(o.Type) != ""
+	}
 	previous := make(map[int64]bool)
 	for _, o := range snapshot {
 		if protected(o) {
@@ -127,44 +147,29 @@ func (t *LighterTraderV2) closePosition(symbol string, quantity float64, side st
 		}
 	}
 	if len(previous) == 0 {
-		return result, nil
+		return report, nil
 	}
-	if err := t.cancelMatching(symbol, func(o OrderResponse) bool {
+	if err := t.cancelMatchingContext(ctx, symbol, func(o OrderResponse) bool {
 		return previous[o.OrderIndex] && protected(o)
 	}); err != nil {
-		return result, fmt.Errorf("position closed, only protective order cleanup failed: %w", err)
+		return report, fmt.Errorf("position closed, only protective order cleanup failed: %w", err)
 	}
-	return result, nil
+	return report, nil
 }
 
 // OrderByClientIndex 即使在网格订单离开活跃订单簿后仍能解析该订单。
-func (t *LighterTraderV2) OrderByClientIndex(symbol string, index int64) (*types.LimitOrderResult, error) {
-	market, err := t.getMarketInfo(symbol)
+func (t *LighterTraderV2) OrderByClientIndex(ctx context.Context, instrument tradingdomain.InstrumentID, index int64) (tradingdomain.OrderReport, error) {
+	market, err := t.getMarketInfo(instrument.Symbol)
 	if err != nil {
-		return nil, err
+		return tradingdomain.OrderReport{}, err
 	}
-	order, err := t.awaitOrder(market.MarketID, index, false)
+	order, err := t.awaitOrder(ctx, market.MarketID, index, false)
 	if err != nil {
-		return nil, err
+		return tradingdomain.OrderReport{}, err
 	}
-	return order.fillDetails()
-}
-
-func (o OrderResponse) fillDetails() (*types.LimitOrderResult, error) {
-	fill := &types.LimitOrderResult{OrderID: strconv.FormatInt(o.OrderIndex, 10), ClientOrderIndex: o.ClientOrderIndex, Status: o.Status}
-	if o.FilledBaseAmount == "" && o.Status != "FILLED" && o.Status != "PARTIALLY_FILLED" {
-		return fill, nil
+	base := tradingdomain.OrderReport{
+		Instrument: instrument, ClientOrderIndex: index, State: tradingdomain.OrderUnknown,
+		Commission: tradingdomain.ZeroMoney("USDC"), ObservedAt: time.Now().UTC(),
 	}
-	base, err := strconv.ParseFloat(o.FilledBaseAmount, 64)
-	if err != nil || base < 0 || math.IsNaN(base) || math.IsInf(base, 0) || (base == 0 && o.Status == "FILLED") {
-		return nil, fmt.Errorf("invalid fill quantity %q", o.FilledBaseAmount)
-	}
-	fill.ExecutedQty = base
-	if base > 0 {
-		quote, err := strconv.ParseFloat(o.FilledQuoteAmount, 64)
-		if err == nil && quote > 0 && !math.IsInf(quote/base, 0) {
-			fill.AvgPrice = quote / base
-		}
-	}
-	return fill, nil
+	return lighterOrderResponseReport(order, base)
 }

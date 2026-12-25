@@ -1,121 +1,141 @@
 package aster
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"nofx/logger"
+	"net/url"
 	"strconv"
 	"strings"
+	"time"
+
+	tradingdomain "nofx/domain/trading"
+	"nofx/logger"
+
+	"github.com/shopspring/decimal"
 )
 
-// GetPositions 获取仓位信息
-func (t *AsterTrader) GetPositions() ([]map[string]any, error) {
-	params := make(map[string]any)
-	body, err := t.request("GET", "/fapi/v3/positionRisk", params)
+// Positions 获取仓位信息。
+func (t *AsterTrader) Positions(ctx context.Context) ([]tradingdomain.PositionSnapshot, error) {
+	body, err := t.requestContext(ctx, "GET", "/fapi/v3/positionRisk", nil)
 	if err != nil {
 		return nil, err
 	}
-
-	var positions []map[string]any
+	var positions []struct {
+		Symbol           string `json:"symbol"`
+		PositionAmt      string `json:"positionAmt"`
+		EntryPrice       string `json:"entryPrice"`
+		MarkPrice        string `json:"markPrice"`
+		UnRealizedProfit string `json:"unRealizedProfit"`
+		Leverage         string `json:"leverage"`
+		LiquidationPrice string `json:"liquidationPrice"`
+	}
 	if err := json.Unmarshal(body, &positions); err != nil {
 		return nil, err
 	}
-
-	result := []map[string]any{}
+	result := make([]tradingdomain.PositionSnapshot, 0, len(positions))
+	observedAt := time.Now().UTC()
 	for _, pos := range positions {
-		posAmtStr, ok := pos["positionAmt"].(string)
-		if !ok {
+		amountRaw, err := asterDecimal(pos.PositionAmt)
+		if err != nil {
+			return nil, err
+		}
+		if amountRaw.IsZero() {
 			continue
 		}
-
-		posAmt, _ := strconv.ParseFloat(posAmtStr, 64)
-		if posAmt == 0 {
-			continue // 跳过空仓位
+		entryRaw, err := asterDecimal(pos.EntryPrice)
+		if err != nil {
+			return nil, err
 		}
-
-		entryPrice, _ := strconv.ParseFloat(pos["entryPrice"].(string), 64)
-		markPrice, _ := strconv.ParseFloat(pos["markPrice"].(string), 64)
-		unRealizedProfit, _ := strconv.ParseFloat(pos["unRealizedProfit"].(string), 64)
-		leverageVal, _ := strconv.ParseFloat(pos["leverage"].(string), 64)
-		liquidationPrice, _ := strconv.ParseFloat(pos["liquidationPrice"].(string), 64)
-
-		// 确定方向（与 Binance 一致）
-		side := "long"
-		if posAmt < 0 {
-			side = "short"
-			posAmt = -posAmt
+		markRaw, err := asterDecimal(pos.MarkPrice)
+		if err != nil {
+			return nil, err
 		}
-
-		// 返回与 Binance 相同的字段名
-		result = append(result, map[string]any{
-			"symbol":           pos["symbol"],
-			"side":             side,
-			"positionAmt":      posAmt,
-			"entryPrice":       entryPrice,
-			"markPrice":        markPrice,
-			"unRealizedProfit": unRealizedProfit,
-			"leverage":         leverageVal,
-			"liquidationPrice": liquidationPrice,
+		pnlRaw, err := asterDecimal(pos.UnRealizedProfit)
+		if err != nil {
+			return nil, err
+		}
+		leverageRaw, err := asterDecimal(pos.Leverage)
+		if err != nil {
+			return nil, err
+		}
+		liqRaw, err := asterDecimal(pos.LiquidationPrice)
+		if err != nil {
+			return nil, err
+		}
+		instrument, err := tradingdomain.NewInstrumentID("aster", pos.Symbol)
+		if err != nil {
+			return nil, err
+		}
+		side := tradingdomain.PositionLong
+		if amountRaw.IsNegative() {
+			side = tradingdomain.PositionShort
+		}
+		quantity, err := tradingdomain.NewQuantity(amountRaw.Abs())
+		if err != nil {
+			return nil, err
+		}
+		entry, _ := tradingdomain.NewPrice(entryRaw)
+		mark, _ := tradingdomain.NewPrice(markRaw)
+		liq, _ := tradingdomain.NewPrice(liqRaw)
+		leverage := int(leverageRaw.IntPart())
+		margin := decimal.Zero
+		if markRaw.IsPositive() && leverage > 0 {
+			margin = amountRaw.Abs().Mul(markRaw).Div(decimal.NewFromInt(int64(leverage)))
+		}
+		result = append(result, tradingdomain.PositionSnapshot{
+			Instrument:       instrument,
+			Side:             side,
+			Quantity:         quantity,
+			EntryPrice:       entry,
+			MarkPrice:        mark,
+			Leverage:         leverage,
+			UnrealizedPnL:    tradingdomain.NewMoney(pnlRaw, "USDT"),
+			LiquidationPrice: liq,
+			MarginUsed:       tradingdomain.NewMoney(margin, "USDT"),
+			ObservedAt:       observedAt,
 		})
 	}
-
 	return result, nil
 }
 
-// SetMarginMode 设置保证金模式
-func (t *AsterTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
-	// Aster 支持保证金模式设置
-	// API 格式类似 Binance：CROSSED（全仓）/ ISOLATED（逐仓）
+// SetMarginMode 设置保证金模式。
+func (t *AsterTrader) SetMarginMode(ctx context.Context, instrument tradingdomain.InstrumentID, mode tradingdomain.MarginMode) error {
 	marginType := "CROSSED"
-	if !isCrossMargin {
+	if mode == tradingdomain.MarginIsolated {
 		marginType = "ISOLATED"
+	} else if mode != tradingdomain.MarginCross {
+		return fmt.Errorf("invalid Aster margin mode %q", mode)
 	}
-
-	params := map[string]any{
-		"symbol":     symbol,
-		"marginType": marginType,
-	}
-
-	// 使用 request 方法调用 API
-	_, err := t.request("POST", "/fapi/v3/marginType", params)
+	params := url.Values{"symbol": {instrument.Symbol}, "marginType": {marginType}}
+	_, err := t.requestContext(ctx, "POST", "/fapi/v3/marginType", params)
 	if err != nil {
-		// 如果错误表示无需更改则忽略
 		if strings.Contains(err.Error(), "No need to change") ||
 			strings.Contains(err.Error(), "Margin type cannot be changed") {
-			logger.Infof("  ✓ %s 的保证金模式已是 %s，或因现有仓位而无法更改", symbol, marginType)
+			logger.Infof("  ✓ %s 的保证金模式已是 %s，或因现有仓位而无法更改", instrument.Symbol, marginType)
 			return nil
 		}
-		// 检测多资产模式（错误码 -4168）
 		if strings.Contains(err.Error(), "Multi-Assets mode") ||
 			strings.Contains(err.Error(), "-4168") ||
 			strings.Contains(err.Error(), "4168") {
-			logger.Infof("  ⚠️ %s 检测到多资产模式，强制使用全仓保证金模式", symbol)
-			logger.Infof("  💡 提示：如需使用逐仓保证金模式，请在交易所禁用多资产模式")
+			logger.Infof("  ⚠️ %s 检测到多资产模式，强制使用全仓保证金模式", instrument.Symbol)
 			return nil
 		}
-		// 检测统一账户 API
 		if strings.Contains(err.Error(), "unified") ||
 			strings.Contains(err.Error(), "portfolio") ||
 			strings.Contains(err.Error(), "Portfolio") {
-			logger.Infof("  ❌ %s 检测到统一账户 API，无法进行期货交易", symbol)
 			return fmt.Errorf("please use 'Spot & Futures Trading' API permission, not 'Unified Account API'")
 		}
 		logger.Infof("  ⚠️ 设置保证金模式失败：%v", err)
-		// 不返回错误，让交易继续
 		return nil
 	}
-
-	logger.Infof("  ✓ %s 的保证金模式已设置为 %s", symbol, marginType)
+	logger.Infof("  ✓ %s 的保证金模式已设置为 %s", instrument.Symbol, marginType)
 	return nil
 }
 
-// SetLeverage 设置杠杆倍数
-func (t *AsterTrader) SetLeverage(symbol string, leverage int) error {
-	params := map[string]any{
-		"symbol":   symbol,
-		"leverage": leverage,
-	}
-
-	_, err := t.request("POST", "/fapi/v3/leverage", params)
+// SetLeverage 设置杠杆倍数。
+func (t *AsterTrader) SetLeverage(ctx context.Context, instrument tradingdomain.InstrumentID, leverage int) error {
+	params := url.Values{"symbol": {instrument.Symbol}, "leverage": {strconv.Itoa(leverage)}}
+	_, err := t.requestContext(ctx, "POST", "/fapi/v3/leverage", params)
 	return err
 }

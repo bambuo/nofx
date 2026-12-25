@@ -3,120 +3,144 @@ package binance
 import (
 	"context"
 	"fmt"
+	"strings"
+	"time"
+
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"nofx/trader/types"
-	"strconv"
-	"time"
+
+	"github.com/shopspring/decimal"
 )
 
-// GetBalance 获取账户余额（带缓存）
-func (t *FuturesTrader) GetBalance() (map[string]any, error) {
-	// 先检查缓存是否有效
+func binanceDecimal(value string) (decimal.Decimal, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return decimal.Zero, nil
+	}
+	parsed, err := decimal.NewFromString(value)
+	if err != nil {
+		return decimal.Zero, fmt.Errorf("invalid decimal %q: %w", value, err)
+	}
+	return parsed, nil
+}
+
+// AccountSnapshot 获取账户余额快照。
+func (t *FuturesTrader) AccountSnapshot(ctx context.Context) (tradingdomain.AccountSnapshot, error) {
 	t.balanceCacheMutex.RLock()
 	if t.cachedBalance != nil && time.Since(t.balanceCacheTime) < t.cacheDuration {
-		cacheAge := time.Since(t.balanceCacheTime)
+		cached := *t.cachedBalance
 		t.balanceCacheMutex.RUnlock()
-		logger.Infof("✓ 使用缓存的账户余额（缓存时间：%.1f 秒前）", cacheAge.Seconds())
-		return t.cachedBalance, nil
+		return cached, nil
 	}
 	t.balanceCacheMutex.RUnlock()
 
-	// 缓存已过期或不存在时调用 API
-	logger.Infof("🔄 缓存已过期，正在调用 Binance API 获取账户余额...")
-	account, err := t.client.NewGetAccountService().Do(context.Background())
+	account, err := t.client.NewGetAccountService().Do(ctx)
 	if err != nil {
 		logger.Infof("❌ Binance API 调用失败：%v", err)
-		return nil, fmt.Errorf("failed to get account info: %w", err)
+		return tradingdomain.AccountSnapshot{}, fmt.Errorf("failed to get account info: %w", err)
 	}
-
-	result := make(map[string]any)
-	for field, value := range map[string]string{
-		"totalWalletBalance":    account.TotalWalletBalance,
-		"availableBalance":      account.AvailableBalance,
-		"totalUnrealizedProfit": account.TotalUnrealizedProfit,
-	} {
-		parsed, parseErr := types.ParseFloatField(field, value)
-		if parseErr != nil {
-			return nil, parseErr
-		}
-		result[field] = parsed
+	wallet, err := binanceDecimal(account.TotalWalletBalance)
+	if err != nil {
+		return tradingdomain.AccountSnapshot{}, err
 	}
-
+	available, err := binanceDecimal(account.AvailableBalance)
+	if err != nil {
+		return tradingdomain.AccountSnapshot{}, err
+	}
+	unrealized, err := binanceDecimal(account.TotalUnrealizedProfit)
+	if err != nil {
+		return tradingdomain.AccountSnapshot{}, err
+	}
+	equity, err := binanceDecimal(account.TotalMarginBalance)
+	if err != nil {
+		return tradingdomain.AccountSnapshot{}, err
+	}
+	if !equity.IsPositive() {
+		equity = wallet.Add(unrealized)
+	}
+	marginUsed, err := binanceDecimal(account.TotalInitialMargin)
+	if err != nil {
+		return tradingdomain.AccountSnapshot{}, err
+	}
+	snapshot := tradingdomain.AccountSnapshot{
+		Currency:         "USDT",
+		TotalEquity:      tradingdomain.NewMoney(equity, "USDT"),
+		WalletBalance:    tradingdomain.NewMoney(wallet, "USDT"),
+		AvailableBalance: tradingdomain.NewMoney(available, "USDT"),
+		UnrealizedPnL:    tradingdomain.NewMoney(unrealized, "USDT"),
+		MarginUsed:       tradingdomain.NewMoney(marginUsed, "USDT"),
+		ObservedAt:       time.Now().UTC(),
+	}
 	logger.Infof("✓ Binance API 返回：总余额=%s，可用=%s，未实现 PnL=%s",
-		account.TotalWalletBalance,
-		account.AvailableBalance,
-		account.TotalUnrealizedProfit)
-
-	// 更新缓存
+		account.TotalWalletBalance, account.AvailableBalance, account.TotalUnrealizedProfit)
 	t.balanceCacheMutex.Lock()
-	t.cachedBalance = result
+	t.cachedBalance = &snapshot
 	t.balanceCacheTime = time.Now()
 	t.balanceCacheMutex.Unlock()
-
-	return result, nil
+	return snapshot, nil
 }
 
-// GetClosedPnL 从 Binance Futures 获取近期平仓成交
-// 注意：Binance 没有仓位历史 API，只有成交历史。
-// 返回逐笔平仓成交（realizedPnl != 0），用于实时检测仓位关闭。
-// 不适合历史仓位重建 —— 仅用于匹配近期平仓。
-func (t *FuturesTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.ClosedPnLRecord, error) {
-	trades, err := t.GetTrades(startTime, limit)
+// ClosedPnL 从 Binance 成交历史推导近期平仓记录。
+func (t *FuturesTrader) ClosedPnL(ctx context.Context, query tradingdomain.ClosedPnLQuery) ([]tradingdomain.ClosedPnL, error) {
+	trades, err := t.GetTradesContext(ctx, query.Since, query.Limit)
 	if err != nil {
 		return nil, err
 	}
-
-	// 仅筛选平仓成交（realizedPnl != 0）并转换为 ClosedPnLRecord
-	var records []types.ClosedPnLRecord
+	records := make([]tradingdomain.ClosedPnL, 0)
 	for _, trade := range trades {
 		if trade.RealizedPnL == 0 {
-			continue // 跳过开仓成交
+			continue
 		}
-
-		// 根据成交确定方向
-		side := "long"
-		if trade.PositionSide == "SHORT" || trade.PositionSide == "short" {
-			side = "short"
-		} else if trade.PositionSide == "BOTH" || trade.PositionSide == "" {
-			// 单向模式：卖出平多，买入平空
-			if trade.Side == "SELL" || trade.Side == "Sell" {
-				side = "long"
+		instrument, err := tradingdomain.NewInstrumentID("binance", trade.Symbol)
+		if err != nil {
+			return nil, err
+		}
+		side := tradingdomain.PositionLong
+		if strings.EqualFold(trade.PositionSide, "SHORT") {
+			side = tradingdomain.PositionShort
+		} else if trade.PositionSide == "" || strings.EqualFold(trade.PositionSide, "BOTH") {
+			if strings.EqualFold(trade.Side, "SELL") {
+				side = tradingdomain.PositionLong
 			} else {
-				side = "short"
+				side = tradingdomain.PositionShort
 			}
 		}
-
-		// 根据 PnL 计算入场价（对本笔成交在数学上精确）
-		var entryPrice float64
+		exitRaw := decimal.NewFromFloat(trade.Price)
+		pnlRaw := decimal.NewFromFloat(trade.RealizedPnL)
+		entryRaw := exitRaw
 		if trade.Quantity > 0 {
-			if side == "long" {
-				entryPrice = trade.Price - trade.RealizedPnL/trade.Quantity
+			adjustment := pnlRaw.Div(decimal.NewFromFloat(trade.Quantity))
+			if side == tradingdomain.PositionLong {
+				entryRaw = exitRaw.Sub(adjustment)
 			} else {
-				entryPrice = trade.Price + trade.RealizedPnL/trade.Quantity
+				entryRaw = exitRaw.Add(adjustment)
 			}
 		}
-
-		records = append(records, types.ClosedPnLRecord{
-			Symbol:      trade.Symbol,
-			Side:        side,
-			EntryPrice:  entryPrice,
-			ExitPrice:   trade.Price,
-			Quantity:    trade.Quantity,
-			RealizedPnL: trade.RealizedPnL,
-			Fee:         trade.Fee,
-			ExitTime:    trade.Time,
-			EntryTime:   trade.Time, // Approximate
-			OrderID:     trade.TradeID,
-			ExchangeID:  trade.TradeID,
-			CloseType:   "unknown",
+		if entryRaw.IsNegative() {
+			entryRaw = decimal.Zero
+		}
+		entry, _ := tradingdomain.NewPrice(entryRaw)
+		exitPrice, _ := tradingdomain.NewPrice(exitRaw)
+		quantity, _ := tradingdomain.NewQuantity(decimal.NewFromFloat(trade.Quantity).Abs())
+		records = append(records, tradingdomain.ClosedPnL{
+			Instrument:   instrument,
+			PositionSide: side,
+			EntryPrice:   entry,
+			ExitPrice:    exitPrice,
+			Quantity:     quantity,
+			RealizedPnL:  tradingdomain.NewMoney(pnlRaw, "USDT"),
+			Commission:   tradingdomain.NewMoney(decimal.NewFromFloat(trade.Fee), "USDT"),
+			OpenedAt:     trade.Time,
+			ClosedAt:     trade.Time,
+			OrderID:      trade.TradeID,
+			CloseType:    "unknown",
 		})
 	}
-
 	return records, nil
 }
 
-// GetTrades 使用 Income API 从 Binance Futures 获取成交历史
-// 注意：Income API 有延迟（约数分钟），实时场景请改用 GetTradesForSymbol
+// GetTrades 使用 Income API 从 Binance Futures 获取成交历史。
 func (t *FuturesTrader) GetTrades(startTime time.Time, limit int) ([]types.TradeRecord, error) {
 	return t.GetTradesContext(context.Background(), startTime, limit)
 }
@@ -128,8 +152,6 @@ func (t *FuturesTrader) GetTradesContext(ctx context.Context, startTime time.Tim
 	if limit > 1000 {
 		limit = 1000
 	}
-
-	// 使用 Income API 获取 REALIZED_PNL 记录（所有 symbol）
 	incomes, err := t.client.NewGetIncomeHistoryService().
 		IncomeType("REALIZED_PNL").
 		StartTime(startTime.UnixMilli()).
@@ -138,32 +160,23 @@ func (t *FuturesTrader) GetTradesContext(ctx context.Context, startTime time.Tim
 	if err != nil {
 		return nil, fmt.Errorf("failed to get income history: %w", err)
 	}
-
-	var trades []types.TradeRecord
+	trades := make([]types.TradeRecord, 0, len(incomes))
 	for _, income := range incomes {
-		pnl, _ := strconv.ParseFloat(income.Income, 64)
-		if pnl == 0 {
-			continue // 跳过零 PnL 记录
+		pnl, _ := binanceDecimal(income.Income)
+		if pnl.IsZero() {
+			continue
 		}
-
-		// Income API 不提供完整成交详情，创建最小记录
-		// 主要用于检测近期平仓，不用于历史重建
-		trade := types.TradeRecord{
-			TradeID:     strconv.FormatInt(income.TranID, 10),
+		trades = append(trades, types.TradeRecord{
+			TradeID:     fmt.Sprintf("%d", income.TranID),
 			Symbol:      income.Symbol,
-			RealizedPnL: pnl,
+			RealizedPnL: pnl.InexactFloat64(),
 			Time:        time.UnixMilli(income.Time).UTC(),
-			// 注意：Income API 不提供价格、数量、方向和手续费
-			// 如需准确数据，使用 GetTradesForSymbol 并指定 symbol
-		}
-		trades = append(trades, trade)
+		})
 	}
-
 	return trades, nil
 }
 
-// GetTradesForSymbol 获取指定 symbol 的成交历史
-// 这比可能延迟的 Income API 更可靠
+// GetTradesForSymbol 获取指定 symbol 的成交历史。
 func (t *FuturesTrader) GetTradesForSymbol(symbol string, startTime time.Time, limit int) ([]types.TradeRecord, error) {
 	return t.GetTradesForSymbolContext(context.Background(), symbol, startTime, limit)
 }
@@ -175,7 +188,6 @@ func (t *FuturesTrader) GetTradesForSymbolContext(ctx context.Context, symbol st
 	if limit > 1000 {
 		limit = 1000
 	}
-
 	accountTrades, err := t.client.NewListAccountTradeService().
 		Symbol(symbol).
 		StartTime(startTime.UnixMilli()).
@@ -184,33 +196,29 @@ func (t *FuturesTrader) GetTradesForSymbolContext(ctx context.Context, symbol st
 	if err != nil {
 		return nil, fmt.Errorf("failed to get trade history for %s: %w", symbol, err)
 	}
-
-	var trades []types.TradeRecord
+	trades := make([]types.TradeRecord, 0, len(accountTrades))
 	for _, at := range accountTrades {
-		price, _ := strconv.ParseFloat(at.Price, 64)
-		qty, _ := strconv.ParseFloat(at.Quantity, 64)
-		fee, _ := strconv.ParseFloat(at.Commission, 64)
-		pnl, _ := strconv.ParseFloat(at.RealizedPnl, 64)
-
-		trade := types.TradeRecord{
-			TradeID:      strconv.FormatInt(at.ID, 10),
+		trades = append(trades, types.TradeRecord{
+			TradeID:      fmt.Sprintf("%d", at.ID),
 			Symbol:       at.Symbol,
 			Side:         string(at.Side),
 			PositionSide: string(at.PositionSide),
-			Price:        price,
-			Quantity:     qty,
-			RealizedPnL:  pnl,
-			Fee:          fee,
+			Price:        parseBinanceFloat(at.Price),
+			Quantity:     parseBinanceFloat(at.Quantity),
+			RealizedPnL:  parseBinanceFloat(at.RealizedPnl),
+			Fee:          parseBinanceFloat(at.Commission),
 			Time:         time.UnixMilli(at.Time).UTC(),
-		}
-		trades = append(trades, trade)
+		})
 	}
-
 	return trades, nil
 }
 
-// GetTradesForSymbolFromID 从给定成交 ID 开始获取指定 symbol 的成交历史
-// 用于增量同步 —— 仅获取上次同步以来的新成交
+func parseBinanceFloat(value string) float64 {
+	parsed, _ := binanceDecimal(value)
+	return parsed.InexactFloat64()
+}
+
+// GetTradesForSymbolFromID 从给定成交 ID 开始增量获取指定 symbol 的成交。
 func (t *FuturesTrader) GetTradesForSymbolFromID(symbol string, fromID int64, limit int) ([]types.TradeRecord, error) {
 	return t.GetTradesForSymbolFromIDContext(context.Background(), symbol, fromID, limit)
 }
@@ -222,7 +230,6 @@ func (t *FuturesTrader) GetTradesForSymbolFromIDContext(ctx context.Context, sym
 	if limit > 1000 {
 		limit = 1000
 	}
-
 	accountTrades, err := t.client.NewListAccountTradeService().
 		Symbol(symbol).
 		FromID(fromID).
@@ -231,33 +238,24 @@ func (t *FuturesTrader) GetTradesForSymbolFromIDContext(ctx context.Context, sym
 	if err != nil {
 		return nil, fmt.Errorf("failed to get trade history for %s from ID %d: %w", symbol, fromID, err)
 	}
-
-	var trades []types.TradeRecord
+	trades := make([]types.TradeRecord, 0, len(accountTrades))
 	for _, at := range accountTrades {
-		price, _ := strconv.ParseFloat(at.Price, 64)
-		qty, _ := strconv.ParseFloat(at.Quantity, 64)
-		fee, _ := strconv.ParseFloat(at.Commission, 64)
-		pnl, _ := strconv.ParseFloat(at.RealizedPnl, 64)
-
-		trade := types.TradeRecord{
-			TradeID:      strconv.FormatInt(at.ID, 10),
+		trades = append(trades, types.TradeRecord{
+			TradeID:      fmt.Sprintf("%d", at.ID),
 			Symbol:       at.Symbol,
 			Side:         string(at.Side),
 			PositionSide: string(at.PositionSide),
-			Price:        price,
-			Quantity:     qty,
-			RealizedPnL:  pnl,
-			Fee:          fee,
+			Price:        parseBinanceFloat(at.Price),
+			Quantity:     parseBinanceFloat(at.Quantity),
+			RealizedPnL:  parseBinanceFloat(at.RealizedPnl),
+			Fee:          parseBinanceFloat(at.Commission),
 			Time:         time.UnixMilli(at.Time).UTC(),
-		}
-		trades = append(trades, trade)
+		})
 	}
-
 	return trades, nil
 }
 
-// GetCommissionSymbols 返回自 lastSyncTime 以来有新佣金记录的 symbol
-// 每笔成交都会生成 COMMISSION 收入，因此比 REALIZED_PNL 更可靠
+// GetCommissionSymbols 返回自 lastSyncTime 以来有新佣金记录的 symbol。
 func (t *FuturesTrader) GetCommissionSymbols(lastSyncTime time.Time) ([]string, error) {
 	return t.GetCommissionSymbolsContext(context.Background(), lastSyncTime)
 }
@@ -271,24 +269,20 @@ func (t *FuturesTrader) GetCommissionSymbolsContext(ctx context.Context, lastSyn
 	if err != nil {
 		return nil, fmt.Errorf("failed to get commission history: %w", err)
 	}
-
 	symbolMap := make(map[string]bool)
 	for _, income := range incomes {
 		if income.Symbol != "" {
 			symbolMap[income.Symbol] = true
 		}
 	}
-
-	var symbols []string
+	symbols := make([]string, 0, len(symbolMap))
 	for symbol := range symbolMap {
 		symbols = append(symbols, symbol)
 	}
-
 	return symbols, nil
 }
 
-// GetPnLSymbols 返回自 lastSyncTime 以来有 REALIZED_PNL 记录的 symbol
-// 在 COMMISSION 检测失败时作为回退（VIP 用户、BNB 手续费折扣）
+// GetPnLSymbols 返回自 lastSyncTime 以来有 REALIZED_PNL 记录的 symbol。
 func (t *FuturesTrader) GetPnLSymbols(lastSyncTime time.Time) ([]string, error) {
 	return t.GetPnLSymbolsContext(context.Background(), lastSyncTime)
 }
@@ -302,18 +296,15 @@ func (t *FuturesTrader) GetPnLSymbolsContext(ctx context.Context, lastSyncTime t
 	if err != nil {
 		return nil, fmt.Errorf("failed to get PnL history: %w", err)
 	}
-
 	symbolMap := make(map[string]bool)
 	for _, income := range incomes {
 		if income.Symbol != "" {
 			symbolMap[income.Symbol] = true
 		}
 	}
-
-	var symbols []string
+	symbols := make([]string, 0, len(symbolMap))
 	for symbol := range symbolMap {
 		symbols = append(symbols, symbol)
 	}
-
 	return symbols, nil
 }

@@ -60,26 +60,14 @@ func TestSanitizeModelConfigForLog(t *testing.T) {
 	}
 
 	result := SanitizeModelConfigForLog(models)
-
-	deepseekConfig, ok := result["deepseek"].(map[string]any)
-	if !ok {
-		t.Fatal("deepseek config not found or wrong type")
+	deepseekConfig := result["deepseek"]
+	if !deepseekConfig.Enabled {
+		t.Errorf("expected enabled=true, got %v", deepseekConfig.Enabled)
 	}
-
-	if deepseekConfig["enabled"] != true {
-		t.Errorf("expected enabled=true, got %v", deepseekConfig["enabled"])
+	if deepseekConfig.APIKey != "sk-1****wxyz" {
+		t.Errorf("expected masked api_key='sk-1****wxyz', got %q", deepseekConfig.APIKey)
 	}
-
-	maskedKey, ok := deepseekConfig["api_key"].(string)
-	if !ok {
-		t.Fatal("api_key not found or wrong type")
-	}
-
-	if maskedKey != "sk-1****wxyz" {
-		t.Errorf("expected masked api_key='sk-1****wxyz', got %q", maskedKey)
-	}
-
-	if deepseekConfig["custom_api_url"] != "https://api.deepseek.com" {
+	if deepseekConfig.CustomAPIURL != "https://api.deepseek.com" {
 		t.Errorf("custom_api_url should not be masked")
 	}
 }
@@ -113,70 +101,27 @@ func TestSanitizeExchangeConfigForLog(t *testing.T) {
 
 	result := SanitizeExchangeConfigForLog(exchanges)
 
-	// 检查 Binance 配置
-	binanceConfig, ok := result["binance"].(map[string]any)
-	if !ok {
-		t.Fatal("binance config not found or wrong type")
+	binanceConfig := result["binance"]
+	if binanceConfig.APIKey != "bina****cdef" {
+		t.Errorf("expected masked api_key='bina****cdef', got %q", binanceConfig.APIKey)
+	}
+	if binanceConfig.SecretKey != "bina****cdef" {
+		t.Errorf("expected masked secret_key='bina****cdef', got %q", binanceConfig.SecretKey)
 	}
 
-	maskedAPIKey, ok := binanceConfig["api_key"].(string)
-	if !ok {
-		t.Fatal("binance api_key not found or wrong type")
+	okxConfig := result["okx"]
+	if okxConfig.Passphrase != "okx_****alue" {
+		t.Errorf("expected masked passphrase='okx_****alue', got %q", okxConfig.Passphrase)
 	}
 
-	if maskedAPIKey != "bina****cdef" {
-		t.Errorf("expected masked api_key='bina****cdef', got %q", maskedAPIKey)
+	lighterConfig := result["lighter"]
+	if lighterConfig.LighterAPIKeyPrivate != "ligh****cdef" {
+		t.Errorf("expected masked lighter_api_key_private_key='ligh****cdef', got %q", lighterConfig.LighterAPIKeyPrivate)
 	}
 
-	maskedSecretKey, ok := binanceConfig["secret_key"].(string)
-	if !ok {
-		t.Fatal("binance secret_key not found or wrong type")
-	}
-
-	if maskedSecretKey != "bina****cdef" {
-		t.Errorf("expected masked secret_key='bina****cdef', got %q", maskedSecretKey)
-	}
-
-	// 检查 OKX passphrase 已脱敏（回归：此前未覆盖）
-	okxConfig, ok := result["okx"].(map[string]any)
-	if !ok {
-		t.Fatal("okx config not found or wrong type")
-	}
-	maskedPassphrase, ok := okxConfig["passphrase"].(string)
-	if !ok {
-		t.Fatal("okx passphrase not found or wrong type")
-	}
-	if maskedPassphrase != "okx_****alue" {
-		t.Errorf("expected masked passphrase='okx_****alue', got %q", maskedPassphrase)
-	}
-
-	// 检查 Lighter API key 私钥已脱敏（回归：此前未覆盖）
-	lighterConfig, ok := result["lighter"].(map[string]any)
-	if !ok {
-		t.Fatal("lighter config not found or wrong type")
-	}
-	maskedLighterAPIKey, ok := lighterConfig["lighter_api_key_private_key"].(string)
-	if !ok {
-		t.Fatal("lighter_api_key_private_key not found or wrong type")
-	}
-	if maskedLighterAPIKey != "ligh****cdef" {
-		t.Errorf("expected masked lighter_api_key_private_key='ligh****cdef', got %q", maskedLighterAPIKey)
-	}
-
-	// 检查 Hyperliquid 配置
-	hlConfig, ok := result["hyperliquid"].(map[string]any)
-	if !ok {
-		t.Fatal("hyperliquid config not found or wrong type")
-	}
-
-	walletAddr, ok := hlConfig["hyperliquid_wallet_addr"].(string)
-	if !ok {
-		t.Fatal("hyperliquid_wallet_addr not found or wrong type")
-	}
-
-	// 钱包地址不应脱敏
-	if walletAddr != "0x1234567890abcdef1234567890abcdef12345678" {
-		t.Errorf("wallet address should not be masked, got %q", walletAddr)
+	hlConfig := result["hyperliquid"]
+	if hlConfig.HyperliquidWallet != "0x1234567890abcdef1234567890abcdef12345678" {
+		t.Errorf("wallet address should not be masked, got %q", hlConfig.HyperliquidWallet)
 	}
 }
 

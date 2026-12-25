@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
@@ -13,7 +12,6 @@ import (
 	"time"
 
 	bybit "github.com/bybit-exchange/bybit.go.api"
-	"github.com/shopspring/decimal"
 )
 
 // BybitTrader Bybit USDT 永续合约交易员
@@ -23,12 +21,12 @@ type BybitTrader struct {
 	secretKey string
 
 	// 余额缓存
-	cachedBalance     map[string]any
+	cachedBalance     *tradingdomain.AccountSnapshot
 	balanceCacheTime  time.Time
 	balanceCacheMutex sync.RWMutex
 
 	// 仓位缓存
-	cachedPositions     []map[string]any
+	cachedPositions     []tradingdomain.PositionSnapshot
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 
@@ -147,17 +145,6 @@ func (t *BybitTrader) getQtyStep(symbol string) float64 {
 	return qtyStep
 }
 
-// FormatQuantity 格式化数量
-func (t *BybitTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
-	qtyStep := t.getQtyStep(symbol)
-	precision, err := tradingdomain.NewPrecisionFromStep(decimal.NewFromFloat(qtyStep))
-	if err != nil {
-		return "", err
-	}
-	value := decimal.NewFromFloat(quantity)
-	return precision.Format(precision.Align(value, tradingdomain.RoundDown)), nil
-}
-
 // 辅助方法
 
 func (t *BybitTrader) clearCache() {
@@ -168,36 +155,4 @@ func (t *BybitTrader) clearCache() {
 	t.positionsCacheMutex.Lock()
 	t.cachedPositions = nil
 	t.positionsCacheMutex.Unlock()
-}
-
-func (t *BybitTrader) parseOrderResult(result *bybit.ServerResponse) (map[string]any, error) {
-	if result.RetCode != 0 {
-		return nil, fmt.Errorf("order placement failed: %s", result.RetMsg)
-	}
-
-	resultData, ok := result.Result.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("return format error")
-	}
-
-	orderId, _ := resultData["orderId"].(string)
-
-	return map[string]any{
-		"orderId": orderId,
-		"status":  "NEW",
-	}, nil
-}
-
-// 保留按交易所规则舍入后的提交数量，供后续成交对账。
-func (t *BybitTrader) parseOpenOrderResult(result *bybit.ServerResponse, rawQuantity string) (map[string]any, error) {
-	mapped, err := t.parseOrderResult(result)
-	if err != nil {
-		return nil, err
-	}
-	quantity, err := strconv.ParseFloat(rawQuantity, 64)
-	if err != nil || !(quantity > 0) || math.IsNaN(quantity) || math.IsInf(quantity, 0) {
-		return nil, fmt.Errorf("invalid submitted quantity %q", rawQuantity)
-	}
-	mapped["quantity"] = quantity
-	return mapped, nil
 }

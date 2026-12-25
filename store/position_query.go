@@ -21,9 +21,17 @@ type TraderStats struct {
 	MaxDrawdownPct float64 `json:"max_drawdown_pct"`
 }
 
-// GetPositionStats 获取仓位统计
-func (s *PositionStore) GetPositionStats(traderID string) (map[string]any, error) {
-	stats := make(map[string]any)
+// PositionStatsSummary 是仓位统计摘要。
+type PositionStatsSummary struct {
+	TotalTrades int     `json:"total_trades"`
+	WinTrades   int     `json:"win_trades"`
+	TotalPnL    float64 `json:"total_pnl"`
+	TotalFee    float64 `json:"total_fee"`
+	WinRate     float64 `json:"win_rate"`
+}
+
+// GetPositionStats 获取仓位统计。
+func (s *PositionStore) GetPositionStats(traderID string) (PositionStatsSummary, error) {
 
 	type result struct {
 		Total    int
@@ -38,17 +46,14 @@ func (s *PositionStore) GetPositionStats(traderID string) (map[string]any, error
 		Where("trader_id = ? AND status = ?", traderID, "CLOSED").
 		Scan(&r).Error
 	if err != nil {
-		return nil, err
+		return PositionStatsSummary{}, err
 	}
 
-	stats["total_trades"] = r.Total
-	stats["win_trades"] = r.Wins
-	stats["total_pnl"] = r.TotalPnL
-	stats["total_fee"] = r.TotalFee
+	stats := PositionStatsSummary{
+		TotalTrades: r.Total, WinTrades: r.Wins, TotalPnL: r.TotalPnL, TotalFee: r.TotalFee,
+	}
 	if r.Total > 0 {
-		stats["win_rate"] = float64(r.Wins) / float64(r.Total) * 100
-	} else {
-		stats["win_rate"] = 0.0
+		stats.WinRate = float64(r.Wins) / float64(r.Total) * 100
 	}
 
 	return stats, nil

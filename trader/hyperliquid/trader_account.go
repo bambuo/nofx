@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"nofx/trader/types"
 	"strconv"
@@ -14,127 +15,75 @@ import (
 	"time"
 
 	"github.com/shopspring/decimal"
-	"github.com/sonirico/go-hyperliquid"
 )
 
-// GetBalance 获取账户余额
-func (t *HyperliquidTrader) GetBalance() (map[string]any, error) {
+// AccountSnapshot 获取账户余额快照。
+func (t *HyperliquidTrader) AccountSnapshot(ctx context.Context) (tradingdomain.AccountSnapshot, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	logger.Infof("🔄 正在调用 Hyperliquid API 获取账户余额...")
 
-	// 步骤 1：查询现货账户余额
-	spotState, err := t.exchange.Info().SpotUserState(t.ctx, t.walletAddr)
-	var spotUSDCBalance float64 = 0.0
+	spotState, err := t.exchange.Info().SpotUserState(ctx, t.walletAddr)
+	spotUSDCBalance := 0.0
 	if err != nil {
 		logger.Infof("⚠️ 查询现货余额失败（可能没有现货资产）：%v", err)
-	} else if spotState != nil && len(spotState.Balances) > 0 {
+	} else if spotState != nil {
 		for _, balance := range spotState.Balances {
 			if balance.Coin == "USDC" {
 				spotUSDCBalance, _ = strconv.ParseFloat(balance.Total, 64)
-				logger.Infof("✓ 找到现货余额：%.2f USDC", spotUSDCBalance)
 				break
 			}
 		}
 	}
 
-	// 步骤 2：查询永续合约账户状态
-	accountState, err := t.exchange.Info().UserState(t.ctx, t.walletAddr)
+	accountState, err := t.exchange.Info().UserState(ctx, t.walletAddr)
 	if err != nil {
-		logger.Infof("❌ Hyperliquid 永续合约 API 调用失败：%v", err)
-		return nil, fmt.Errorf("failed to get account information: %w", err)
+		return tradingdomain.AccountSnapshot{}, fmt.Errorf("failed to get account information: %w", err)
 	}
-
-	// 解析余额信息（MarginSummary 字段均为字符串）
-	result := make(map[string]any)
-
-	// 步骤 3：根据保证金模式动态选择正确摘要（CrossMarginSummary 或 MarginSummary）
 	var accountValue, totalMarginUsed float64
-	var summaryType string
-	var summary any
-
-	var parseErr error
 	if t.isCrossMargin {
-		// 全仓模式：使用 CrossMarginSummary
-		if accountValue, parseErr = types.ParseFloatField("accountValue", accountState.CrossMarginSummary.AccountValue); parseErr != nil {
-			return nil, parseErr
+		accountValue, err = strconv.ParseFloat(accountState.CrossMarginSummary.AccountValue, 64)
+		if err != nil {
+			return tradingdomain.AccountSnapshot{}, fmt.Errorf("invalid accountValue: %w", err)
 		}
-		if totalMarginUsed, parseErr = types.ParseFloatField("totalMarginUsed", accountState.CrossMarginSummary.TotalMarginUsed); parseErr != nil {
-			return nil, parseErr
+		totalMarginUsed, err = strconv.ParseFloat(accountState.CrossMarginSummary.TotalMarginUsed, 64)
+		if err != nil {
+			return tradingdomain.AccountSnapshot{}, fmt.Errorf("invalid totalMarginUsed: %w", err)
 		}
-		summaryType = "CrossMarginSummary (cross margin)"
-		summary = accountState.CrossMarginSummary
 	} else {
-		// 逐仓模式：使用 MarginSummary
-		if accountValue, parseErr = types.ParseFloatField("accountValue", accountState.MarginSummary.AccountValue); parseErr != nil {
-			return nil, parseErr
+		accountValue, err = strconv.ParseFloat(accountState.MarginSummary.AccountValue, 64)
+		if err != nil {
+			return tradingdomain.AccountSnapshot{}, fmt.Errorf("invalid accountValue: %w", err)
 		}
-		if totalMarginUsed, parseErr = types.ParseFloatField("totalMarginUsed", accountState.MarginSummary.TotalMarginUsed); parseErr != nil {
-			return nil, parseErr
+		totalMarginUsed, err = strconv.ParseFloat(accountState.MarginSummary.TotalMarginUsed, 64)
+		if err != nil {
+			return tradingdomain.AccountSnapshot{}, fmt.Errorf("invalid totalMarginUsed: %w", err)
 		}
-		summaryType = "MarginSummary (isolated margin)"
-		summary = accountState.MarginSummary
 	}
-
-	// 调试：打印 API 返回的完整摘要结构
-	summaryJSON, _ := json.MarshalIndent(summary, "  ", "  ")
-	logger.Infof("🔍 [调试] Hyperliquid API %s 完整数据：", summaryType)
-	logger.Infof("%s", string(summaryJSON))
-
-	// 关键修复：汇总所有仓位的实际未实现 PnL
 	totalUnrealizedPnl := 0.0
 	for _, assetPos := range accountState.AssetPositions {
-		unrealizedPnl, _ := strconv.ParseFloat(assetPos.Position.UnrealizedPnl, 64)
-		totalUnrealizedPnl += unrealizedPnl
+		pnl, _ := strconv.ParseFloat(assetPos.Position.UnrealizedPnl, 64)
+		totalUnrealizedPnl += pnl
 	}
-
-	// 正确理解 Hyperliquid 字段：
-	// AccountValue = 账户总净值（包含闲置资金 + 仓位价值 + 未实现 PnL）
-	// TotalMarginUsed = 仓位占用保证金（已包含在 AccountValue 中，仅用于展示）
-	//
-	// 为兼容 auto_types.go 的计算逻辑（totalEquity = totalWalletBalance + totalUnrealizedProfit）
-	// 需要返回“不含未实现 PnL 的钱包余额”
-	walletBalanceWithoutUnrealized := accountValue - totalUnrealizedPnl
-
-	// 步骤 4：使用 Withdrawable 字段（PR #443）
-	// Withdrawable 是官方实际可提取余额，比简单计算更可靠
 	availableBalance := 0.0
 	if accountState.Withdrawable != "" {
-		withdrawable, err := strconv.ParseFloat(accountState.Withdrawable, 64)
-		if err == nil && withdrawable > 0 {
+		if withdrawable, parseErr := strconv.ParseFloat(accountState.Withdrawable, 64); parseErr == nil && withdrawable > 0 {
 			availableBalance = withdrawable
-			logger.Infof("✓ 使用 Withdrawable 作为可用余额：%.2f", availableBalance)
 		}
 	}
-
-	// 回退：如果没有 Withdrawable，使用简单计算
 	if availableBalance == 0 && accountState.Withdrawable == "" {
 		availableBalance = accountValue - totalMarginUsed
 		if availableBalance < 0 {
-			logger.Infof("⚠️ 计算出的可用余额为负数（%.2f），已重置为 0", availableBalance)
 			availableBalance = 0
 		}
 	}
-
-	// 步骤 5：查询 xyz dex 余额（股票永续合约、外汇、商品）
-	var xyzAccountValue, xyzUnrealizedPnl float64
-	var xyzPositions []xyzAssetPosition
-	xyzAccountValue, xyzUnrealizedPnl, xyzPositions, err = t.getXYZDexBalance()
-	if err != nil {
-		// xyz dex 查询失败 —— 记录警告但不使整个余额查询失败
-		logger.Infof("⚠️ 查询 xyz dex 余额失败：%v", err)
-	}
-	// 始终记录 xyz dex 状态以供调试
-	logger.Infof("🔍 xyz dex 状态：accountValue=%.4f，unrealizedPnl=%.4f，positions=%d",
-		xyzAccountValue, xyzUnrealizedPnl, len(xyzPositions))
-	for _, pos := range xyzPositions {
-		entryPx := "nil"
-		if pos.Position.EntryPx != nil {
-			entryPx = *pos.Position.EntryPx
-		}
-		logger.Infof("   └─ %s：仓位数量=%s，入场价=%s，仓位价值=%s，盈亏=%s",
-			pos.Position.Coin, pos.Position.Szi, entryPx, pos.Position.PositionValue, pos.Position.UnrealizedPnl)
+	xyzAccountValue, xyzUnrealizedPnl, xyzPositions, xyzErr := t.getXYZDexBalance(ctx)
+	if xyzErr != nil {
+		logger.Infof("⚠️ 查询 xyz dex 余额失败：%v", xyzErr)
 	}
 	xyzMarginUsed := calculateXYZMarginUsed(xyzPositions)
-	balanceBreakdown := calculateHyperliquidBalanceBreakdown(
+	breakdown := calculateHyperliquidBalanceBreakdown(
 		t.isUnifiedAccount,
 		spotUSDCBalance,
 		accountValue,
@@ -145,50 +94,18 @@ func (t *HyperliquidTrader) GetBalance() (map[string]any, error) {
 		xyzUnrealizedPnl,
 		xyzMarginUsed,
 	)
-	totalWalletBalance := balanceBreakdown.TotalWalletBalance
-	totalUnrealizedPnlAll := balanceBreakdown.TotalUnrealizedProfit
-	totalEquityCalculated := balanceBreakdown.TotalEquity
-	availableBalance = balanceBreakdown.AvailableBalance
-
-	// 步骤 7：统一账户模式 —— 现货 USDC 用作永续合约保证金
-	// 在此模式下，xyz/core 账户价值是由同一笔现货 USDC 支撑的
-	// 保证金视图。绝不能将其叠加到现货之上，否则开仓后
-	// 仪表盘会重复计算净值。
-	if t.isUnifiedAccount && spotUSDCBalance > 0 {
-		logger.Infof("✓ 统一账户：现货 %.2f USDC 用作共享保证金（可用：%.2f）",
-			spotUSDCBalance, availableBalance)
+	toMoney := func(value float64) tradingdomain.Money {
+		return tradingdomain.NewMoney(decimal.NewFromFloat(value), "USDC")
 	}
-
-	// 抑制未使用变量警告
-	_ = totalUnrealizedPnlAll
-
-	result["totalWalletBalance"] = totalWalletBalance       // 总资产（Perp + Spot + xyz）减去未实现盈亏
-	result["totalEquity"] = totalEquityCalculated           // 总净值 = Perp AV + Spot + xyz AV
-	result["availableBalance"] = availableBalance           // 可用余额（统一账户为 Perp + Spot）
-	result["totalUnrealizedProfit"] = totalUnrealizedPnlAll // 未实现 PnL（永续合约 + xyz）
-	result["spotBalance"] = spotUSDCBalance                 // 现货余额
-	result["xyzDexBalance"] = xyzAccountValue               // xyz dex 净值（股票永续合约、外汇、商品）
-	result["xyzDexUnrealizedPnl"] = xyzUnrealizedPnl        // xyz dex 未实现 PnL
-	result["perpAccountValue"] = accountValue               // 用于调试的永续合约账户价值
-	result["totalMarginUsed"] = balanceBreakdown.TotalMarginUsed
-
-	logger.Infof("✓ Hyperliquid 完整账户：")
-	logger.Infof("  • 现货余额：%.2f USDC", spotUSDCBalance)
-	logger.Infof("  • 永续合约净值：%.2f USDC（钱包 %.2f + 未实现 %.2f）",
-		accountValue,
-		walletBalanceWithoutUnrealized,
-		totalUnrealizedPnl)
-	logger.Infof("  • 永续合约可用余额：%.2f USDC", availableBalance)
-	logger.Infof("  • 已用保证金：%.2f USDC", totalMarginUsed)
-	logger.Infof("  • xyz dex 净值：%.2f USDC（钱包 %.2f + 未实现 %.2f）",
-		xyzAccountValue,
-		balanceBreakdown.XYZWalletBalance,
-		xyzUnrealizedPnl)
-	logger.Infof("  • 钱包总余额：%.2f USDC", totalWalletBalance)
-	logger.Infof("  ⭐ 总净值：%.2f USDC | 可用：%.2f | 现货：%.2f | xyz 视图：%.2f",
-		totalEquityCalculated, availableBalance, spotUSDCBalance, xyzAccountValue)
-
-	return result, nil
+	return tradingdomain.AccountSnapshot{
+		Currency:         "USDC",
+		TotalEquity:      toMoney(breakdown.TotalEquity),
+		WalletBalance:    toMoney(breakdown.TotalWalletBalance),
+		AvailableBalance: toMoney(breakdown.AvailableBalance),
+		UnrealizedPnL:    toMoney(breakdown.TotalUnrealizedProfit),
+		MarginUsed:       toMoney(breakdown.TotalMarginUsed),
+		ObservedAt:       time.Now().UTC(),
+	}, nil
 }
 
 type hyperliquidBalanceBreakdown struct {
@@ -298,13 +215,9 @@ type xyzAssetPosition struct {
 }
 
 // getXYZDexBalance 查询 xyz dex 余额（股票永续合约、外汇、商品）
-func (t *HyperliquidTrader) getXYZDexBalance() (accountValue float64, unrealizedPnl float64, positions []xyzAssetPosition, err error) {
+func (t *HyperliquidTrader) getXYZDexBalance(ctx context.Context) (accountValue float64, unrealizedPnl float64, positions []xyzAssetPosition, err error) {
 	// 构建 xyz dex 清算所状态请求
-	reqBody := map[string]any{
-		"type": "clearinghouseState",
-		"user": t.walletAddr,
-		"dex":  "xyz",
-	}
+	reqBody := hyperliquidInfoRequest{Type: "clearinghouseState", User: t.walletAddr, Dex: "xyz"}
 
 	jsonBody, err := json.Marshal(reqBody)
 	if err != nil {
@@ -315,7 +228,7 @@ func (t *HyperliquidTrader) getXYZDexBalance() (accountValue float64, unrealized
 	apiURL := "https://api.hyperliquid.xyz/info"
 	// 注意：测试网上可能没有 xyz dex
 
-	req, err := http.NewRequestWithContext(t.ctx, "POST", apiURL, bytes.NewBuffer(jsonBody))
+	req, err := http.NewRequestWithContext(ctx, "POST", apiURL, bytes.NewBuffer(jsonBody))
 	if err != nil {
 		return 0, 0, nil, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -364,189 +277,126 @@ func (t *HyperliquidTrader) getXYZDexBalance() (accountValue float64, unrealized
 	return accountValue, unrealizedPnl, state.AssetPositions, nil
 }
 
-// GetMarketPrice 获取市场价格（同时支持加密货币和 xyz dex 资产）
-func (t *HyperliquidTrader) GetMarketPrice(symbol string) (float64, error) {
-	coin := convertSymbolToHyperliquid(symbol)
-
-	// 检查是否为 xyz DEX 资产
+// MarketPrice 获取市场价格（同时支持加密货币和 xyz dex 资产）。
+func (t *HyperliquidTrader) MarketPrice(ctx context.Context, instrument tradingdomain.InstrumentID) (tradingdomain.Price, error) {
+	coin := convertSymbolToHyperliquid(instrument.Symbol)
 	if strings.HasPrefix(coin, "xyz:") {
-		return t.getXyzMarketPrice(coin)
-	}
-
-	// 获取所有加密货币市场价格
-	allMids, err := t.exchange.Info().AllMids(t.ctx)
-	if err != nil {
-		return 0, fmt.Errorf("failed to get price: %w", err)
-	}
-
-	// 查找对应币种的价格（allMids 为 map[string]string）
-	if priceStr, ok := allMids[coin]; ok {
-		priceFloat, err := strconv.ParseFloat(priceStr, 64)
-		if err == nil {
-			return priceFloat, nil
+		price, err := t.getXyzMarketPrice(ctx, coin)
+		if err != nil {
+			return tradingdomain.Price{}, err
 		}
-		return 0, fmt.Errorf("price format error: %v", err)
+		return tradingdomain.NewPrice(decimal.NewFromFloat(price))
 	}
-
-	return 0, fmt.Errorf("price not found for %s", symbol)
+	allMids, err := t.exchange.Info().AllMids(ctx)
+	if err != nil {
+		return tradingdomain.Price{}, fmt.Errorf("failed to get price: %w", err)
+	}
+	priceStr, ok := allMids[coin]
+	if !ok {
+		return tradingdomain.Price{}, fmt.Errorf("price not found for %s", instrument.Symbol)
+	}
+	price, err := decimal.NewFromString(priceStr)
+	if err != nil {
+		return tradingdomain.Price{}, fmt.Errorf("price format error: %w", err)
+	}
+	return tradingdomain.NewPrice(price)
 }
 
-// getXyzMarketPrice 获取 xyz dex 资产的市场价格
-func (t *HyperliquidTrader) getXyzMarketPrice(coin string) (float64, error) {
-	// 构建 xyz dex allMids 请求
-	reqBody := map[string]string{
-		"type": "allMids",
-		"dex":  "xyz",
+func (t *HyperliquidTrader) getXyzMarketPrice(ctx context.Context, coin string) (float64, error) {
+	if ctx == nil {
+		ctx = context.Background()
 	}
-
+	reqBody := map[string]string{"type": "allMids", "dex": "xyz"}
 	jsonBody, err := json.Marshal(reqBody)
 	if err != nil {
 		return 0, fmt.Errorf("failed to marshal request: %w", err)
 	}
-
-	apiURL := "https://api.hyperliquid.xyz/info"
-
-	req, err := http.NewRequestWithContext(t.ctx, "POST", apiURL, bytes.NewBuffer(jsonBody))
+	req, err := http.NewRequestWithContext(ctx, "POST", "https://api.hyperliquid.xyz/info", bytes.NewBuffer(jsonBody))
 	if err != nil {
 		return 0, fmt.Errorf("failed to create request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
 	if err != nil {
 		return 0, fmt.Errorf("failed to execute request: %w", err)
 	}
 	defer resp.Body.Close()
-
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return 0, fmt.Errorf("failed to read response: %w", err)
 	}
-
 	if resp.StatusCode != http.StatusOK {
 		return 0, fmt.Errorf("xyz dex allMids API error (status %d): %s", resp.StatusCode, string(body))
 	}
-
 	var mids map[string]string
 	if err := json.Unmarshal(body, &mids); err != nil {
 		return 0, fmt.Errorf("failed to parse response: %w", err)
 	}
-
-	// API 返回带 xyz: 前缀的键，因此确保 coin 也有该前缀
 	lookupKey := coin
 	if !strings.HasPrefix(lookupKey, "xyz:") {
 		lookupKey = "xyz:" + lookupKey
 	}
-
-	if priceStr, ok := mids[lookupKey]; ok {
-		priceFloat, err := strconv.ParseFloat(priceStr, 64)
-		if err == nil {
-			return priceFloat, nil
-		}
-		return 0, fmt.Errorf("price format error: %v", err)
+	priceStr, ok := mids[lookupKey]
+	if !ok {
+		return 0, fmt.Errorf("xyz dex price not found for %s (lookup key: %s)", coin, lookupKey)
 	}
-
-	return 0, fmt.Errorf("xyz dex price not found for %s (lookup key: %s)", coin, lookupKey)
-}
-
-// GetOrderStatus 获取订单状态
-func (t *HyperliquidTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
-	oid, err := strconv.ParseInt(orderID, 10, 64)
-	if err != nil || oid <= 0 {
-		return nil, fmt.Errorf("invalid order ID %q", orderID)
-	}
-	response, err := t.exchange.Info().QueryOrderByOid(t.ctx, t.walletAddr, oid)
+	price, err := strconv.ParseFloat(priceStr, 64)
 	if err != nil {
-		return nil, fmt.Errorf("query order %d: %w", oid, err)
+		return 0, fmt.Errorf("price format error: %w", err)
 	}
-	return gridOrderStatus(convertSymbolToHyperliquid(symbol), oid, response)
+	return price, nil
 }
 
-func gridOrderStatus(coin string, oid int64, response *hyperliquid.OrderQueryResult) (map[string]any, error) {
-	if response == nil || response.Status != hyperliquid.OrderQueryStatusSuccess || response.Order.Order.Oid != oid || response.Order.Order.Coin != coin {
-		return nil, fmt.Errorf("order %d not confirmed for %s", oid, coin)
-	}
-	order := response.Order.Order
-	original, err := decimal.NewFromString(order.OrigSz)
-	if err != nil || !original.IsPositive() {
-		return nil, fmt.Errorf("invalid original size for order %d", oid)
-	}
-	remaining, err := decimal.NewFromString(order.Sz)
-	if err != nil || remaining.IsNegative() || remaining.GreaterThan(original) {
-		return nil, fmt.Errorf("invalid remaining size for order %d", oid)
-	}
-	qty := original.Sub(remaining)
-	status := strings.ToUpper(string(response.Order.Status))
-	switch {
-	case status == "FILLED":
-		qty = original
-	case status == "OPEN":
-		status = "NEW"
-		if qty.IsPositive() {
-			status = "PARTIALLY_FILLED"
-		}
-	case strings.HasSuffix(status, "CANCELED") || status == "SCHEDULEDCANCEL":
-		status = "CANCELED"
-	case strings.HasSuffix(status, "REJECTED"):
-		status = "REJECTED"
-		qty = decimal.Zero
-	default:
-		return nil, fmt.Errorf("unconfirmed status %q for order %d", status, oid)
-	}
-	return map[string]any{"orderId": strconv.FormatInt(oid, 10), "status": status, "executedQty": qty.InexactFloat64()}, nil
-}
-
-// GetClosedPnL 从 Hyperliquid 获取近期平仓成交
-// 注意：Hyperliquid 没有仓位历史 API，只有成交历史。
-// 返回逐笔平仓成交，用于实时检测仓位关闭。
-func (t *HyperliquidTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.ClosedPnLRecord, error) {
-	trades, err := t.GetTrades(startTime, limit)
+// ClosedPnL 从 Hyperliquid 获取近期平仓成交。
+func (t *HyperliquidTrader) ClosedPnL(ctx context.Context, query tradingdomain.ClosedPnLQuery) ([]tradingdomain.ClosedPnL, error) {
+	trades, err := t.GetTradesContext(ctx, query.Since, query.Limit)
 	if err != nil {
 		return nil, err
 	}
-
-	// 仅筛选平仓成交（realizedPnl 不为 0）
-	var records []types.ClosedPnLRecord
+	records := make([]tradingdomain.ClosedPnL, 0)
 	for _, trade := range trades {
 		if trade.RealizedPnL == 0 {
 			continue
 		}
-
-		// 判断方向（Hyperliquid 使用单向模式）
-		side := "long"
-		if trade.Side == "SELL" || trade.Side == "Sell" {
-			side = "long" // 卖出平多
-		} else {
-			side = "short" // 买入平空
+		instrument, err := tradingdomain.NewInstrumentID("hyperliquid", trade.Symbol)
+		if err != nil {
+			return nil, err
 		}
-
-		// 根据 PnL 计算入场价
-		var entryPrice float64
+		side := tradingdomain.PositionShort
+		if strings.EqualFold(trade.Side, "SELL") {
+			side = tradingdomain.PositionLong
+		}
+		exitRaw := decimal.NewFromFloat(trade.Price)
+		pnlRaw := decimal.NewFromFloat(trade.RealizedPnL)
+		entryRaw := exitRaw
 		if trade.Quantity > 0 {
-			if side == "long" {
-				entryPrice = trade.Price - trade.RealizedPnL/trade.Quantity
+			adjustment := pnlRaw.Div(decimal.NewFromFloat(trade.Quantity))
+			if side == tradingdomain.PositionLong {
+				entryRaw = exitRaw.Sub(adjustment)
 			} else {
-				entryPrice = trade.Price + trade.RealizedPnL/trade.Quantity
+				entryRaw = exitRaw.Add(adjustment)
 			}
 		}
-
-		records = append(records, types.ClosedPnLRecord{
-			Symbol:      trade.Symbol,
-			Side:        side,
-			EntryPrice:  entryPrice,
-			ExitPrice:   trade.Price,
-			Quantity:    trade.Quantity,
-			RealizedPnL: trade.RealizedPnL,
-			Fee:         trade.Fee,
-			ExitTime:    trade.Time,
-			EntryTime:   trade.Time,
-			OrderID:     trade.TradeID,
-			ExchangeID:  trade.TradeID,
-			CloseType:   "unknown",
+		if entryRaw.IsNegative() {
+			entryRaw = decimal.Zero
+		}
+		entry, _ := tradingdomain.NewPrice(entryRaw)
+		exitPrice, _ := tradingdomain.NewPrice(exitRaw)
+		quantity, _ := tradingdomain.NewQuantity(decimal.NewFromFloat(trade.Quantity).Abs())
+		records = append(records, tradingdomain.ClosedPnL{
+			Instrument:   instrument,
+			PositionSide: side,
+			EntryPrice:   entry,
+			ExitPrice:    exitPrice,
+			Quantity:     quantity,
+			RealizedPnL:  tradingdomain.NewMoney(pnlRaw, "USDC"),
+			Commission:   tradingdomain.NewMoney(decimal.NewFromFloat(trade.Fee), "USDC"),
+			OpenedAt:     trade.Time,
+			ClosedAt:     trade.Time,
+			OrderID:      trade.TradeID,
+			CloseType:    "unknown",
 		})
 	}
-
 	return records, nil
 }
 
@@ -627,71 +477,4 @@ func (t *HyperliquidTrader) GetTradesContext(ctx context.Context, startTime time
 	}
 
 	return trades, nil
-}
-
-// GetOpenOrders 获取指定交易对象的全部挂单
-func (t *HyperliquidTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
-	openOrders, err := t.exchange.Info().OpenOrders(t.ctx, t.walletAddr)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get open orders: %w", err)
-	}
-
-	var result []types.OpenOrder
-	for _, order := range openOrders {
-		if order.Coin != symbol {
-			continue
-		}
-
-		side := "BUY"
-		if order.Side == "A" {
-			side = "SELL"
-		}
-
-		result = append(result, types.OpenOrder{
-			OrderID:      fmt.Sprintf("%d", order.Oid),
-			Symbol:       order.Coin,
-			Side:         side,
-			PositionSide: "",
-			Type:         "LIMIT",
-			Price:        order.LimitPx,
-			StopPrice:    0,
-			Quantity:     order.Size,
-			Status:       "NEW",
-		})
-	}
-
-	return result, nil
-}
-
-// GetOrderBook 获取指定交易对象的订单簿
-// 实现 GridTrader 接口
-func (t *HyperliquidTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]float64, err error) {
-	coin := convertSymbolToHyperliquid(symbol)
-
-	l2Book, err := t.exchange.Info().L2Snapshot(t.ctx, coin)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to get order book: %w", err)
-	}
-
-	if l2Book == nil || len(l2Book.Levels) < 2 {
-		return nil, nil, fmt.Errorf("invalid order book data")
-	}
-
-	// 解析买盘（第一个档位数组）
-	for i, level := range l2Book.Levels[0] {
-		if i >= depth {
-			break
-		}
-		bids = append(bids, []float64{level.Px, level.Sz})
-	}
-
-	// 解析卖盘（第二个档位数组）
-	for i, level := range l2Book.Levels[1] {
-		if i >= depth {
-			break
-		}
-		asks = append(asks, []float64{level.Px, level.Sz})
-	}
-
-	return bids, asks, nil
 }

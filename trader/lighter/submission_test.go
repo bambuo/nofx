@@ -1,6 +1,7 @@
 package lighter
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -8,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"nofx/trader/types"
+	tradingdomain "nofx/domain/trading"
 
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 )
 
@@ -66,39 +68,58 @@ func TestSendTxReconciliation(t *testing.T) {
 			})}
 			var saved int64
 			if tc.limit {
-				result, err := tr.PlaceLimitOrder(&types.LimitOrderRequest{Symbol: "BTC", Side: "BUY", Quantity: 1.0009, Price: 99})
+				quantity, _ := tradingdomain.NewQuantity(decimal.RequireFromString("1.0009"))
+				price, _ := tradingdomain.NewPrice(decimal.NewFromInt(99))
+				key, _ := tradingdomain.NewIdempotencyKey("limit-1")
+				instrument, _ := tradingdomain.NewInstrumentID("lighter", "BTC")
+				intent := tradingdomain.OrderIntent{
+					ClientOrderID: key, Instrument: instrument, Effect: tradingdomain.EffectOpen,
+					PositionSide: tradingdomain.PositionLong, Side: tradingdomain.OrderBuy,
+					Type: tradingdomain.OrderTypeLimit, TimeInForce: tradingdomain.TimeInForceGTC,
+					Quantity: quantity, Price: price,
+				}
+				report, err := tr.SubmitOrder(context.Background(), intent)
 				require.Error(t, err)
 				if tc.rejected {
-					require.Nil(t, result)
 					require.ErrorContains(t, err, "rejected")
+					require.NotEqual(t, tradingdomain.OrderPendingConfirmation, report.State)
 					return
 				}
-				require.NotNil(t, result)
-				require.Equal(t, "PENDING_CONFIRMATION", result.Status)
-				require.Empty(t, result.OrderID)
-				require.Equal(t, 1.0, result.Quantity)
-				saved = result.ClientOrderIndex
+				require.Equal(t, tradingdomain.OrderPendingConfirmation, report.State)
+				require.Empty(t, report.VenueOrderID)
+				require.Equal(t, "1", report.RequestedQuantity.String())
+				require.Positive(t, report.ClientOrderIndex)
+				saved = report.ClientOrderIndex
 			} else {
-				result, err := tr.CloseLong("BTC", 1)
+				quantity, _ := tradingdomain.NewQuantity(decimal.RequireFromString("1"))
+				intent, _ := tradingdomain.NewMarketCloseIntent("lighter", "BTC", "close-1", tradingdomain.PositionLong, quantity)
+				report, err := tr.SubmitOrder(context.Background(), intent)
 				require.Error(t, err)
 				if tc.rejected {
-					require.Nil(t, result)
 					require.ErrorContains(t, err, "rejected")
 					return
 				}
 				require.ErrorIs(t, err, errSubmissionUnknown)
-				require.Equal(t, "pending_confirmation", result["status"])
-				saved = result["client_order_index"].(int64)
+				require.Equal(t, tradingdomain.OrderPendingConfirmation, report.State)
+				saved = report.ClientOrderIndex
 			}
 			require.Positive(t, saved)
 			require.Equal(t, clientID, saved)
 			resolve = true
-			order, err := tr.OrderByClientIndex("BTC", saved)
+			order, err := tr.OrderByClientIndex(context.Background(), mustLighterInstrument(t, "BTC"), saved)
 			require.NoError(t, err)
-			require.Equal(t, "701", order.OrderID)
-			require.Equal(t, "FILLED", order.Status)
-			require.Equal(t, 1.0, order.ExecutedQty)
+			require.Equal(t, "701", order.VenueOrderID)
+			require.Equal(t, tradingdomain.OrderFilled, order.State)
+			require.Equal(t, "1", order.FilledQuantity.String())
+			require.Equal(t, "98", order.AverageFillPrice.String())
 			require.Equal(t, 1, submissions)
 		})
 	}
+}
+
+func mustLighterInstrument(t *testing.T, symbol string) tradingdomain.InstrumentID {
+	t.Helper()
+	instrument, err := tradingdomain.NewInstrumentID("lighter", symbol)
+	require.NoError(t, err)
+	return instrument
 }

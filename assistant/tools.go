@@ -1,7 +1,6 @@
 package assistant
 
 import (
-	"fmt"
 	"math"
 	"strings"
 
@@ -193,18 +192,18 @@ func (s *Service) toolInspectTrader(ctx agent.Context, args InspectTraderArgs) (
 	}
 	if s.traderManager != nil {
 		if live, err := s.traderManager.GetTrader(full.Trader.ID); err == nil {
-			result.Running = live.GetStatus()["is_running"] == true
+			result.Running = live.GetStatus().IsRunning
 			if result.Running {
 				if account, err := live.GetAccountInfo(); err != nil {
 					result.AccountError = "live account data is temporarily unavailable"
 				} else {
 					result.Account = AccountSummary{
-						TotalEquity:      number(account["total_equity"]),
-						AvailableBalance: number(account["available_balance"]),
-						UnrealizedPnL:    number(account["unrealized_profit"]),
-						TotalPnL:         number(account["total_pnl"]),
-						MarginUsedPct:    number(account["margin_used_pct"]),
-						PositionCount:    int(number(account["position_count"])),
+						TotalEquity:      account.TotalEquity,
+						AvailableBalance: account.AvailableBalance,
+						UnrealizedPnL:    account.UnrealizedProfit,
+						TotalPnL:         account.TotalPnL,
+						MarginUsedPct:    account.MarginUsedPct,
+						PositionCount:    account.PositionCount,
 					}
 				}
 				if livePositions, err := live.GetPositions(); err != nil {
@@ -212,11 +211,11 @@ func (s *Service) toolInspectTrader(ctx agent.Context, args InspectTraderArgs) (
 				} else {
 					for _, p := range livePositions {
 						result.Positions = append(result.Positions, PositionSummary{
-							Symbol: stringValue(p["symbol"]), Side: stringValue(p["side"]),
-							Quantity: number(p["quantity"]), EntryPrice: number(p["entry_price"]),
-							MarkPrice: number(p["mark_price"]), Leverage: int(number(p["leverage"])),
-							UnrealizedPnL: number(p["unrealized_pnl"]), UnrealizedPnLPct: number(p["unrealized_pnl_pct"]),
-							LiquidationPrice: number(p["liquidation_price"]), MarginUsed: number(p["margin_used"]),
+							Symbol: p.Symbol, Side: p.Side,
+							Quantity: p.Quantity, EntryPrice: p.EntryPrice,
+							MarkPrice: p.MarkPrice, Leverage: p.Leverage,
+							UnrealizedPnL: p.UnrealizedPnL, UnrealizedPnLPct: p.UnrealizedPnLPct,
+							LiquidationPrice: p.LiquidationPrice, MarginUsed: p.MarginUsed,
 						})
 					}
 				}
@@ -241,26 +240,4 @@ func (s *Service) toolInspectTrader(ctx agent.Context, args InspectTraderArgs) (
 
 func (s *Service) toolProposeStopTrader(ctx agent.Context, args ProposeStopTraderArgs) (PendingActionView, error) {
 	return s.CreateStopProposal(ctx, ctx.UserID(), ctx.SessionID(), args.TraderID)
-}
-
-func number(v any) float64 {
-	switch n := v.(type) {
-	case float64:
-		return n
-	case float32:
-		return float64(n)
-	case int:
-		return float64(n)
-	case int64:
-		return float64(n)
-	default:
-		return 0
-	}
-}
-
-func stringValue(v any) string {
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return fmt.Sprint(v)
 }

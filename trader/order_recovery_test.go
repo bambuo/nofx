@@ -1,69 +1,104 @@
 package trader
 
 import (
+	"context"
 	"errors"
-	tradertypes "nofx/trader/types"
+	"fmt"
 	"testing"
 
-	"github.com/stretchr/testify/require"
+	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 	"nofx/store"
+
+	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
 )
 
 type recoveryStub struct {
 	*safetyStub
-	stopCalls, profitCalls, priceCalls, freshCalls int
-	stopErr, profitErr, priceErr                   error
-	fresh                                          []map[string]any
-	stopQtys, profitQtys                           []float64
-	accepted                                       map[string]any
-	openErr                                        error
+	priceCalls, freshCalls int
+	fresh                  []tradingdomain.PositionSnapshot
+	accepted               *tradingdomain.OrderReport
+	openErr                error
 }
 
-func (s *recoveryStub) OpenLong(symbol string, qty float64, leverage int) (map[string]any, error) {
-	if s.accepted != nil {
-		s.calls.Add(1)
-		return s.accepted, s.openErr
+func (s *recoveryStub) SubmitOrder(ctx context.Context, intent tradingdomain.OrderIntent) (tradingdomain.OrderReport, error) {
+	if intent.Effect == tradingdomain.EffectOpen && intent.Type == tradingdomain.OrderTypeLimit {
+		s.request = intent
+		count := s.calls.Add(1)
+		report := s.placed
+		if report.VenueOrderID == "" {
+			report.VenueOrderID = fmt.Sprint(count)
+		}
+		report.Instrument = intent.Instrument
+		report.Effect = intent.Effect
+		report.PositionSide = intent.PositionSide
+		report.Side = intent.Side
+		report.State = tradingdomain.OrderFilled
+		report.FilledQuantity = intent.Quantity
+		report.RequestedQuantity = intent.Quantity
+		report.AverageFillPrice = intent.Price
+		report.LimitPrice = intent.Price
+		return report, nil
 	}
-	return s.safetyStub.OpenLong(symbol, qty, leverage)
+	if intent.Effect == tradingdomain.EffectOpen && intent.Type == tradingdomain.OrderTypeMarket {
+		if s.accepted != nil {
+			s.calls.Add(1)
+			report := *s.accepted
+			if report.Instrument.Venue == "" {
+				report.Instrument = intent.Instrument
+			}
+			if report.Effect == "" {
+				report.Effect = intent.Effect
+			}
+			if report.PositionSide == "" {
+				report.PositionSide = intent.PositionSide
+			}
+			if report.Side == "" {
+				report.Side = intent.Side
+			}
+			if report.RequestedQuantity.IsZero() {
+				report.RequestedQuantity = intent.Quantity
+			}
+			return report, s.openErr
+		}
+		return s.safetyStub.SubmitOrder(ctx, intent)
+	}
+	return s.safetyStub.SubmitOrder(ctx, intent)
 }
 
-func (s *recoveryStub) SetStopLoss(_ string, _ string, qty, _ float64) error {
-	s.stopCalls++
-	s.stopQtys = append(s.stopQtys, qty)
-	return s.stopErr
+func (s *recoveryStub) MarketPrice(_ context.Context, _ tradingdomain.InstrumentID) (tradingdomain.Price, error) {
+	s.priceCalls++
+	if s.priceErr != nil {
+		return tradingdomain.Price{}, s.priceErr
+	}
+	return tradingdomain.NewPrice(decimalFromInt(90))
 }
-func (s *recoveryStub) SetTakeProfit(_ string, _ string, qty, _ float64) error {
-	s.profitCalls++
-	s.profitQtys = append(s.profitQtys, qty)
-	return s.profitErr
-}
-func (s *recoveryStub) GetMarketPrice(string) (float64, error) { s.priceCalls++; return 90, s.priceErr }
-func (s *recoveryStub) GetFreshPositions() ([]map[string]any, error) {
+
+func (s *recoveryStub) Positions(context.Context) ([]tradingdomain.PositionSnapshot, error) {
 	s.freshCalls++
 	return s.fresh, s.queryErr
 }
-func (s *recoveryStub) PlaceLimitOrder(r *LimitOrderRequest) (*LimitOrderResult, error) {
-	result, err := s.safetyStub.PlaceLimitOrder(r)
-	result.Status = "FILLED"
-	result.ExecutedQty = r.Quantity
-	result.AvgPrice = r.Price
-	return result, err
-}
-func recoveryTrader() (*AutoTrader, *recoveryStub) {
-	at, base := safetyTrader()
-	s := &recoveryStub{safetyStub: base, fresh: base.positions}
-	at.execution = newLegacyVenue(s, "unknown")
+
+func recoveryTrader(t *testing.T) (*AutoTrader, *recoveryStub) {
+	t.Helper()
+	at, base := safetyTrader(t)
+	s := &recoveryStub{safetyStub: base, fresh: append([]tradingdomain.PositionSnapshot(nil), base.positions...)}
+	at.execution = s
 	return at, s
+}
+
+func decimalFromInt(value int64) decimal.Decimal {
+	return decimal.NewFromInt(value)
 }
 
 func TestRecoveryProtectionRetry(t *testing.T) {
 	for _, failed := range []string{"stop", "profit"} {
 		t.Run(failed, func(t *testing.T) {
-			at, s := recoveryTrader()
+			at, s := recoveryTrader(t)
 			d := &kernel.Decision{Symbol: "BTCUSDT", StopLoss: 110, TakeProfit: 80}
 			require.Error(t, at.submitOpen(d, &store.DecisionAction{Quantity: 1}, "short"))
-			s.lookup = &LimitOrderResult{ClientOrderIndex: 33, OrderID: "42", Status: "FILLED", ExecutedQty: 0.6}
+			s.lookup = &tradingdomain.OrderReport{ClientOrderIndex: 33, VenueOrderID: "42", State: tradingdomain.OrderFilled, FilledQuantity: testQuantity(t, "0.6"), RequestedQuantity: testQuantity(t, "1")}
 			if failed == "stop" {
 				s.stopErr = errors.New("rejected")
 			} else {
@@ -88,10 +123,11 @@ func TestRecoveryProtectionRetry(t *testing.T) {
 		})
 	}
 }
+
 func TestRecoverySerialGridExposure(t *testing.T) {
 	for _, mode := range []string{"stale", "caught up", "refresh failure"} {
 		t.Run(mode, func(t *testing.T) {
-			at, s := recoveryTrader()
+			at, s := recoveryTrader(t)
 			at.config.StrategyConfig.GridConfig.GridCount = 2
 			at.gridState.Levels = append(at.gridState.Levels, kernel.GridLevelInfo{Price: 100})
 			place := func(i int, qty float64) error {
@@ -99,7 +135,7 @@ func TestRecoverySerialGridExposure(t *testing.T) {
 			}
 			require.NoError(t, place(0, 0.3))
 			if mode == "caught up" {
-				s.fresh = []map[string]any{{"symbol": "BTC", "side": "short", "positionAmt": 0.9, "markPrice": 100.0}}
+				s.fresh = []tradingdomain.PositionSnapshot{testPosition(t, "BTC", tradingdomain.PositionShort, "0.9", "100")}
 			}
 			if mode == "refresh failure" {
 				s.queryErr = errors.New("timeout")
@@ -113,17 +149,18 @@ func TestRecoverySerialGridExposure(t *testing.T) {
 		})
 	}
 }
+
 func TestRecoveryUnconfirmedClose(t *testing.T) {
 	for _, mode := range []string{"offline", "disabled", "missing quantity"} {
 		t.Run(mode, func(t *testing.T) {
-			at, s := recoveryTrader()
+			at, s := recoveryTrader(t)
 			cfg := at.config.StrategyConfig.GridConfig
 			cfg.StopLossPct = 5
 			l := &at.gridState.Levels[0]
 			*l = kernel.GridLevelInfo{State: "filled", Side: "buy", PositionSize: 1, PositionEntry: 100}
-			s.closeResult = map[string]any{"orderId": "42", "status": "NEW"}
+			s.closeReport = tradingdomain.OrderReport{VenueOrderID: "42", State: tradingdomain.OrderOpen}
 			if mode == "missing quantity" {
-				s.closeResult["status"] = "FILLED"
+				s.closeReport.State = tradingdomain.OrderFilled
 			}
 			at.checkAndExecuteStopLoss()
 			require.Equal(t, "42", l.CloseOrderID)
@@ -134,11 +171,16 @@ func TestRecoveryUnconfirmedClose(t *testing.T) {
 			if mode == "disabled" {
 				cfg.StopLossPct = 0
 			}
-			s.statuses = map[string]map[string]any{"42": {"status": "FILLED"}}
+			s.statuses = map[string]tradingdomain.OrderReport{
+				"42": {VenueOrderID: "42", State: tradingdomain.OrderFilled},
+			}
 			at.checkAndExecuteStopLoss()
 			require.Equal(t, 1.0, l.PositionSize)
 			require.Equal(t, "42", l.CloseOrderID)
-			s.statuses["42"] = map[string]any{"status": "CANCELED", "executedQty": 0.4, "avgPrice": 95.0}
+			s.statuses["42"] = tradingdomain.OrderReport{
+				VenueOrderID: "42", State: tradingdomain.OrderCanceled,
+				FilledQuantity: testQuantity(t, "0.4"), AverageFillPrice: testPrice(t, "95"),
+			}
 			at.checkAndExecuteStopLoss()
 			require.Equal(t, 0.6, l.PositionSize)
 			require.Empty(t, l.CloseOrderID)
@@ -151,15 +193,21 @@ func TestRecoveryUnconfirmedClose(t *testing.T) {
 type ambiguousProtection struct{ error }
 
 func (ambiguousProtection) PendingClientIndex() int64 { return 98 }
+
 func TestRecoveryUnknownProtection(t *testing.T) {
-	at, s := recoveryTrader()
+	at, s := recoveryTrader(t)
 	s.stopErr = ambiguousProtection{errors.New("missing response")}
-	err := at.finishOpen(map[string]any{"orderId": "13", "executedQty": 0.6}, &kernel.Decision{Symbol: "BTCUSDT", StopLoss: 110, TakeProfit: 80}, &store.DecisionAction{}, "short")
+	instrument, _ := tradingdomain.NewInstrumentID("unknown", "BTCUSDT")
+	report := tradingdomain.OrderReport{
+		VenueOrderID: "13", Instrument: instrument, State: tradingdomain.OrderFilled,
+		FilledQuantity: testQuantity(t, "0.6"), AverageFillPrice: testPrice(t, "100"), RequestedQuantity: testQuantity(t, "1"),
+	}
+	err := at.finishOpen(report, &kernel.Decision{Symbol: "BTCUSDT", StopLoss: 110, TakeProfit: 80}, &store.DecisionAction{}, "short")
 	require.Error(t, err)
 	s.stopErr = nil
 	at.reconcilePendingOpens()
 	require.NotEmpty(t, at.pendingOpens)
-	s.lookup = &LimitOrderResult{ClientOrderIndex: 98, OrderID: "14", Status: "NEW"}
+	s.lookup = &tradingdomain.OrderReport{ClientOrderIndex: 98, VenueOrderID: "14", State: tradingdomain.OrderOpen}
 	at.reconcilePendingOpens()
 	require.Empty(t, at.pendingOpens)
 	require.Equal(t, 1, s.stopCalls)
@@ -167,10 +215,15 @@ func TestRecoveryUnknownProtection(t *testing.T) {
 }
 
 func TestRecoveryUnsupportedProtection(t *testing.T) {
-	at, s := recoveryTrader()
-	s.stopErr = errors.Join(errors.New("spot exchange"), tradertypes.ErrProtectionUnsupported)
-	s.profitErr = errors.Join(errors.New("spot exchange"), tradertypes.ErrProtectionUnsupported)
-	err := at.finishOpen(map[string]any{"orderId": "13", "executedQty": 0.6}, &kernel.Decision{Symbol: "BTCUSDT", StopLoss: 110, TakeProfit: 80}, &store.DecisionAction{}, "short")
+	at, s := recoveryTrader(t)
+	s.stopErr = errors.Join(errors.New("spot exchange"), tradingdomain.ErrProtectionUnsupported)
+	s.profitErr = errors.Join(errors.New("spot exchange"), tradingdomain.ErrProtectionUnsupported)
+	instrument, _ := tradingdomain.NewInstrumentID("unknown", "BTCUSDT")
+	report := tradingdomain.OrderReport{
+		VenueOrderID: "13", Instrument: instrument, State: tradingdomain.OrderFilled,
+		FilledQuantity: testQuantity(t, "0.6"), AverageFillPrice: testPrice(t, "100"), RequestedQuantity: testQuantity(t, "1"),
+	}
+	err := at.finishOpen(report, &kernel.Decision{Symbol: "BTCUSDT", StopLoss: 110, TakeProfit: 80}, &store.DecisionAction{}, "short")
 	require.NoError(t, err)
 	require.Empty(t, at.pendingOpens)
 	at.reconcilePendingOpens()
@@ -179,21 +232,21 @@ func TestRecoveryUnsupportedProtection(t *testing.T) {
 }
 
 func TestRecoveryOpenByOrderID(t *testing.T) {
-	at, s := recoveryTrader()
-	s.accepted = map[string]any{"orderId": "88", "status": "NEW", "quantity": 0.4}
+	at, s := recoveryTrader(t)
+	s.accepted = &tradingdomain.OrderReport{VenueOrderID: "88", State: tradingdomain.OrderOpen, RequestedQuantity: testQuantity(t, "0.4")}
 	require.ErrorContains(t, at.submitOpen(&kernel.Decision{Symbol: "BTCUSDT"}, &store.DecisionAction{Quantity: 0.39}, "long"), "awaiting confirmation")
 	require.Len(t, at.pendingOpens, 1)
 	s.accepted = nil
-	s.statuses = map[string]map[string]any{
-		"88": {"orderId": "99", "status": "FILLED", "executedQty": 0.4, "avgPrice": 100.0},
+	s.statuses = map[string]tradingdomain.OrderReport{
+		"88": {VenueOrderID: "99", State: tradingdomain.OrderFilled, FilledQuantity: testQuantity(t, "0.4"), AverageFillPrice: testPrice(t, "100")},
 	}
 	at.reconcilePendingOpens()
 	require.NotEmpty(t, at.pendingOpens)
-	s.statuses["88"] = map[string]any{"orderId": "88", "status": "PARTIALLY_FILLED", "executedQty": 0.2, "avgPrice": 100.0}
+	s.statuses["88"] = tradingdomain.OrderReport{VenueOrderID: "88", State: tradingdomain.OrderPartiallyFilled, FilledQuantity: testQuantity(t, "0.2"), AverageFillPrice: testPrice(t, "100")}
 	at.reconcilePendingOpens()
 	require.NotEmpty(t, at.pendingOpens)
 	require.Empty(t, s.protections)
-	s.statuses["88"] = map[string]any{"orderId": "88", "status": "FILLED", "executedQty": 0.4, "avgPrice": 100.0}
+	s.statuses["88"] = tradingdomain.OrderReport{VenueOrderID: "88", State: tradingdomain.OrderFilled, FilledQuantity: testQuantity(t, "0.4"), AverageFillPrice: testPrice(t, "100")}
 	at.reconcilePendingOpens()
 	at.reconcilePendingOpens()
 	require.Empty(t, at.pendingOpens)
@@ -203,8 +256,8 @@ func TestRecoveryOpenByOrderID(t *testing.T) {
 }
 
 func TestRecoveryTerminalFillWithExchangeError(t *testing.T) {
-	at, s := recoveryTrader()
-	s.accepted = map[string]any{"orderId": "88", "status": "FILLED", "executedQty": 0.4, "avgPrice": 100.0}
+	at, s := recoveryTrader(t)
+	s.accepted = &tradingdomain.OrderReport{VenueOrderID: "88", State: tradingdomain.OrderFilled, FilledQuantity: testQuantity(t, "0.4"), AverageFillPrice: testPrice(t, "100")}
 	s.openErr = errors.New("cleanup warning")
 	require.ErrorContains(t, at.submitOpen(&kernel.Decision{Symbol: "BTCUSDT"}, &store.DecisionAction{Quantity: 0.5}, "long"), "cleanup warning")
 	require.Empty(t, at.pendingOpens)
@@ -213,8 +266,8 @@ func TestRecoveryTerminalFillWithExchangeError(t *testing.T) {
 }
 
 func TestRecoveryPartialMarketFillProtectsImmediately(t *testing.T) {
-	at, s := recoveryTrader()
-	s.accepted = map[string]any{"orderId": "88", "status": "PARTIALLY_FILLED", "executedQty": 0.4, "avgPrice": 100.0}
+	at, s := recoveryTrader(t)
+	s.accepted = &tradingdomain.OrderReport{VenueOrderID: "88", State: tradingdomain.OrderPartiallyFilled, FilledQuantity: testQuantity(t, "0.4"), AverageFillPrice: testPrice(t, "100")}
 	require.NoError(t, at.submitOpen(&kernel.Decision{Symbol: "BTCUSDT"}, &store.DecisionAction{Quantity: 0.5}, "long"))
 	require.Empty(t, at.pendingOpens)
 	require.Equal(t, []float64{0.4}, s.stopQtys)
@@ -222,15 +275,20 @@ func TestRecoveryPartialMarketFillProtectsImmediately(t *testing.T) {
 }
 
 func TestRecoveryProtectionKeepsPendingDuringPositionDelay(t *testing.T) {
-	at, s := recoveryTrader()
+	at, s := recoveryTrader(t)
 	s.stopErr = errors.New("temporary rejection")
-	require.Error(t, at.finishOpen(map[string]any{"orderId": "13", "executedQty": 0.6, "avgPrice": 100.0}, &kernel.Decision{Symbol: "BTCUSDT", StopLoss: 110, TakeProfit: 80}, &store.DecisionAction{}, "short"))
+	instrument, _ := tradingdomain.NewInstrumentID("unknown", "BTCUSDT")
+	report := tradingdomain.OrderReport{
+		VenueOrderID: "13", Instrument: instrument, State: tradingdomain.OrderFilled,
+		FilledQuantity: testQuantity(t, "0.6"), AverageFillPrice: testPrice(t, "100"), RequestedQuantity: testQuantity(t, "1"),
+	}
+	require.Error(t, at.finishOpen(report, &kernel.Decision{Symbol: "BTCUSDT", StopLoss: 110, TakeProfit: 80}, &store.DecisionAction{}, "short"))
 	require.Len(t, at.pendingOpens, 1)
 	s.fresh = nil
 	at.reconcilePendingOpens()
 	require.Len(t, at.pendingOpens, 1, "one empty snapshot must not discard protection")
 	s.stopErr = nil
-	s.fresh = []map[string]any{{"symbol": "BTC", "side": "short", "positionAmt": 0.6}}
+	s.fresh = []tradingdomain.PositionSnapshot{testPosition(t, "BTC", tradingdomain.PositionShort, "0.6", "100")}
 	at.reconcilePendingOpens()
 	require.Empty(t, at.pendingOpens)
 	require.Equal(t, []float64{0.6, 0.6}, s.stopQtys)
@@ -238,9 +296,14 @@ func TestRecoveryProtectionKeepsPendingDuringPositionDelay(t *testing.T) {
 }
 
 func TestRecoveryProtectionClearsAfterConfirmedAbsence(t *testing.T) {
-	at, s := recoveryTrader()
+	at, s := recoveryTrader(t)
 	s.stopErr = errors.New("temporary rejection")
-	require.Error(t, at.finishOpen(map[string]any{"orderId": "13", "executedQty": 0.6, "avgPrice": 100.0}, &kernel.Decision{Symbol: "BTCUSDT", StopLoss: 110, TakeProfit: 80}, &store.DecisionAction{}, "short"))
+	instrument, _ := tradingdomain.NewInstrumentID("unknown", "BTCUSDT")
+	report := tradingdomain.OrderReport{
+		VenueOrderID: "13", Instrument: instrument, State: tradingdomain.OrderFilled,
+		FilledQuantity: testQuantity(t, "0.6"), AverageFillPrice: testPrice(t, "100"), RequestedQuantity: testQuantity(t, "1"),
+	}
+	require.Error(t, at.finishOpen(report, &kernel.Decision{Symbol: "BTCUSDT", StopLoss: 110, TakeProfit: 80}, &store.DecisionAction{}, "short"))
 	s.fresh = nil
 	for i := 0; i < protectionAbsentChecks; i++ {
 		at.reconcilePendingOpens()
@@ -262,12 +325,12 @@ func TestGridExposureLeaseExpiresAfterRepeatedFreshSnapshots(t *testing.T) {
 }
 
 func TestRecoveryFilledOpenWithoutReportedQuantityUsesSubmitted(t *testing.T) {
-	at, s := recoveryTrader()
-	s.accepted = map[string]any{"orderId": "88", "status": "NEW", "quantity": 0.5}
+	at, s := recoveryTrader(t)
+	s.accepted = &tradingdomain.OrderReport{VenueOrderID: "88", State: tradingdomain.OrderOpen, RequestedQuantity: testQuantity(t, "0.5")}
 	require.ErrorContains(t, at.submitOpen(&kernel.Decision{Symbol: "BTCUSDT"}, &store.DecisionAction{Quantity: 0.5}, "long"), "awaiting confirmation")
 	s.accepted = nil
-	s.statuses = map[string]map[string]any{
-		"88": {"orderId": "88", "status": "FILLED", "executedQty": 0.0, "avgPrice": 100.0},
+	s.statuses = map[string]tradingdomain.OrderReport{
+		"88": {VenueOrderID: "88", State: tradingdomain.OrderFilled, FilledQuantity: testQuantity(t, "0"), AverageFillPrice: testPrice(t, "100")},
 	}
 	at.reconcilePendingOpens()
 	require.Empty(t, at.pendingOpens)
@@ -276,8 +339,8 @@ func TestRecoveryFilledOpenWithoutReportedQuantityUsesSubmitted(t *testing.T) {
 }
 
 func TestRecoveryRejectedOpenWithoutFillIsNotTreatedAsOpened(t *testing.T) {
-	at, s := recoveryTrader()
-	s.accepted = map[string]any{"orderId": "88", "status": "CANCELED", "executedQty": 0.0, "quantity": 0.5}
+	at, s := recoveryTrader(t)
+	s.accepted = &tradingdomain.OrderReport{VenueOrderID: "88", State: tradingdomain.OrderCanceled, RequestedQuantity: testQuantity(t, "0.5")}
 	require.ErrorContains(t, at.submitOpen(&kernel.Decision{Symbol: "BTCUSDT"}, &store.DecisionAction{Quantity: 0.5}, "long"), "unconfirmed status")
 	require.Empty(t, at.pendingOpens)
 	require.Zero(t, s.stopCalls+s.profitCalls)

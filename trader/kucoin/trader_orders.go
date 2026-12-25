@@ -1,620 +1,657 @@
 package kucoin
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
-	"nofx/logger"
-	"nofx/trader/types"
 	"strconv"
 	"strings"
 	"time"
+
+	tradingdomain "nofx/domain/trading"
+	"nofx/logger"
+
+	"github.com/shopspring/decimal"
 )
 
-// OpenLong 开多仓
-func (t *KuCoinTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	// 撤销旧订单
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
+func timeNowUnixNano() int64 { return time.Now().UnixNano() }
+
+func kucoinOrderSide(value string) tradingdomain.OrderSide {
+	if strings.EqualFold(strings.TrimSpace(value), "sell") {
+		return tradingdomain.OrderSell
 	}
-
-	// 设置杠杆
-	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("⚠️ 设置杠杆失败：%v", err)
-	}
-
-	kcSymbol := t.convertSymbol(symbol)
-
-	// 将数量转换为合约张数
-	lots, err := t.quantityToLots(symbol, quantity)
-	if err != nil {
-		return nil, fmt.Errorf("failed to calculate lots: %w", err)
-	}
-	contract, err := t.getContract(symbol)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get contract: %w", err)
-	}
-
-	body := map[string]any{
-		"clientOid":  fmt.Sprintf("nfx%d", time.Now().UnixNano()),
-		"symbol":     kcSymbol,
-		"side":       "buy",
-		"type":       "market",
-		"size":       lots,
-		"leverage":   fmt.Sprintf("%d", leverage),
-		"reduceOnly": false,
-		"marginMode": "CROSS", // 使用全仓保证金模式
-	}
-
-	data, err := t.doRequest("POST", kucoinOrderPath, body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open long position: %w", err)
-	}
-
-	var result struct {
-		OrderId string `json:"orderId"`
-	}
-
-	if err := json.Unmarshal(data, &result); err != nil {
-		return nil, fmt.Errorf("failed to parse order response: %w", err)
-	}
-
-	logger.Infof("✓ KuCoin 已开多：%s，lots=%d，orderId=%s", symbol, lots, result.OrderId)
-
-	return t.openOrderResult(symbol, result.OrderId, lots, contract.Multiplier)
+	return tradingdomain.OrderBuy
 }
 
-// OpenShort 开空仓
-func (t *KuCoinTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	// 撤销旧订单
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
+func kucoinOrderType(value string) tradingdomain.OrderType {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "market":
+		return tradingdomain.OrderTypeMarket
+	case "limit":
+		return tradingdomain.OrderTypeLimit
+	case "stop_market":
+		return tradingdomain.OrderTypeStopMarket
+	case "take_profit_market":
+		return tradingdomain.OrderTypeTakeProfitMarket
+	default:
+		return tradingdomain.OrderType(strings.ToUpper(strings.TrimSpace(value)))
 	}
-
-	// 设置杠杆
-	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("⚠️ 设置杠杆失败：%v", err)
-	}
-
-	kcSymbol := t.convertSymbol(symbol)
-
-	// 将数量转换为合约张数
-	lots, err := t.quantityToLots(symbol, quantity)
-	if err != nil {
-		return nil, fmt.Errorf("failed to calculate lots: %w", err)
-	}
-	contract, err := t.getContract(symbol)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get contract: %w", err)
-	}
-
-	body := map[string]any{
-		"clientOid":  fmt.Sprintf("nfx%d", time.Now().UnixNano()),
-		"symbol":     kcSymbol,
-		"side":       "sell",
-		"type":       "market",
-		"size":       lots,
-		"leverage":   fmt.Sprintf("%d", leverage),
-		"reduceOnly": false,
-		"marginMode": "CROSS", // 使用全仓保证金模式
-	}
-
-	data, err := t.doRequest("POST", kucoinOrderPath, body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open short position: %w", err)
-	}
-
-	var result struct {
-		OrderId string `json:"orderId"`
-	}
-
-	if err := json.Unmarshal(data, &result); err != nil {
-		return nil, fmt.Errorf("failed to parse order response: %w", err)
-	}
-
-	logger.Infof("✓ KuCoin 已开空：%s，lots=%d，orderId=%s", symbol, lots, result.OrderId)
-
-	return t.openOrderResult(symbol, result.OrderId, lots, contract.Multiplier)
 }
 
-// queryOrderFillPrice 查询订单状态并返回成交价
-
-// CloseLong 平多仓
-func (t *KuCoinTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
-	// 使仓位缓存失效并获取最新仓位
-	t.InvalidatePositionCache()
-	positions, err := t.GetPositions()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get positions: %w", err)
+func kucoinOrderState(value string) tradingdomain.OrderState {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "done":
+		return tradingdomain.OrderFilled
+	case "cancelled", "canceled":
+		return tradingdomain.OrderCanceled
+	case "open", "active", "new":
+		return tradingdomain.OrderOpen
+	case "partially_filled", "partial":
+		return tradingdomain.OrderPartiallyFilled
+	default:
+		return tradingdomain.ParseOrderState(value)
 	}
+}
 
-	// 查找实际仓位并获取保证金模式
-	var actualQty float64
-	var posFound bool
-	var marginMode string = "CROSS" // 默认使用 CROSS
-	for _, pos := range positions {
-		if pos["symbol"] == symbol && pos["side"] == "long" {
-			actualQty = pos["positionAmt"].(float64)
-			posFound = true
-			// 从仓位获取保证金模式
-			if mgnMode, ok := pos["mgnMode"].(string); ok {
-				marginMode = strings.ToUpper(mgnMode)
+type kucoinOrderRequest struct {
+	ClientOID  string `json:"clientOid"`
+	Symbol     string `json:"symbol"`
+	Side       string `json:"side"`
+	Type       string `json:"type"`
+	Size       int64  `json:"size"`
+	Leverage   string `json:"leverage,omitempty"`
+	ReduceOnly bool   `json:"reduceOnly"`
+	MarginMode string `json:"marginMode"`
+	CloseOrder bool   `json:"closeOrder,omitempty"`
+}
+
+type kucoinProtectionRequest struct {
+	ClientOID     string `json:"clientOid"`
+	Symbol        string `json:"symbol"`
+	Side          string `json:"side"`
+	Type          string `json:"type"`
+	Size          int64  `json:"size"`
+	Stop          string `json:"stop"`
+	StopPriceType string `json:"stopPriceType"`
+	StopPrice     string `json:"stopPrice"`
+	ReduceOnly    bool   `json:"reduceOnly"`
+	CloseOrder    bool   `json:"closeOrder"`
+}
+
+// SubmitOrder 提交 KuCoin 市价订单。
+func (t *KuCoinTrader) SubmitOrder(ctx context.Context, intent tradingdomain.OrderIntent) (tradingdomain.OrderReport, error) {
+	base := tradingdomain.OrderReport{
+		ClientOrderID:     intent.ClientOrderID,
+		Instrument:        intent.Instrument,
+		Effect:            intent.Effect,
+		PositionSide:      intent.PositionSide,
+		Side:              intent.Side,
+		State:             tradingdomain.OrderUnknown,
+		RequestedQuantity: intent.Quantity,
+		LimitPrice:        intent.Price,
+		Commission:        tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:        time.Now().UTC(),
+	}
+	if intent.Type != tradingdomain.OrderTypeMarket {
+		return base, fmt.Errorf("KuCoin typed venue supports market orders only, got %s", intent.Type)
+	}
+	if !intent.Side.Valid() {
+		return base, fmt.Errorf("invalid order side %q", intent.Side)
+	}
+	if intent.Effect == tradingdomain.EffectProtect {
+		return base, fmt.Errorf("protective orders must use SubmitProtection")
+	}
+	symbol := intent.Instrument.Symbol
+	if intent.Effect == tradingdomain.EffectOpen {
+		if err := t.CancelOrders(ctx, tradingdomain.CancelOrderRequest{
+			Scope: tradingdomain.CancelAll, Instrument: intent.Instrument,
+		}); err != nil {
+			logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
+		}
+		if intent.Leverage > 0 {
+			if err := t.SetLeverage(ctx, intent.Instrument, intent.Leverage); err != nil {
+				logger.Infof("⚠️ 设置杠杆失败：%v", err)
 			}
-			break
 		}
 	}
-
-	if !posFound || actualQty == 0 {
-		return map[string]any{
-			"status":  "NO_POSITION",
-			"message": fmt.Sprintf("No long position found for %s on KuCoin", symbol),
-		}, nil
-	}
-
-	// 使用交易所返回的实际数量
-	if quantity == 0 || quantity > actualQty {
-		quantity = actualQty
-	}
-
-	kcSymbol := t.convertSymbol(symbol)
-
-	// 将数量转换为合约张数
-	lots, err := t.quantityToLots(symbol, quantity)
+	contract, err := t.getContractContext(ctx, symbol)
 	if err != nil {
-		return nil, fmt.Errorf("failed to calculate lots: %w", err)
+		return base, fmt.Errorf("failed to get contract: %w", err)
 	}
-	contract, err := t.getContract(symbol)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get contract: %w", err)
-	}
-
-	body := map[string]any{
-		"clientOid":  fmt.Sprintf("nfx%d", time.Now().UnixNano()),
-		"symbol":     kcSymbol,
-		"side":       "sell",
-		"type":       "market",
-		"size":       lots,
-		"reduceOnly": true,
-		"closeOrder": true,
-		"marginMode": marginMode, // 使用仓位的保证金模式
-	}
-
-	data, err := t.doRequest("POST", kucoinOrderPath, body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to close long position: %w", err)
-	}
-
-	var result struct {
-		OrderId string `json:"orderId"`
-	}
-
-	if err := json.Unmarshal(data, &result); err != nil {
-		return nil, fmt.Errorf("failed to parse order response: %w", err)
-	}
-
-	logger.Infof("✓ KuCoin 平多订单已提交：%s", symbol)
-	return t.openOrderResult(symbol, result.OrderId, lots, contract.Multiplier)
-}
-
-// CloseShort 平空仓
-func (t *KuCoinTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
-	// 使仓位缓存失效并获取最新仓位
-	t.InvalidatePositionCache()
-	positions, err := t.GetPositions()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get positions: %w", err)
-	}
-
-	// 查找实际仓位并获取保证金模式
-	var actualQty float64
-	var posFound bool
-	var marginMode string = "CROSS" // 默认使用 CROSS
-	for _, pos := range positions {
-		if pos["symbol"] == symbol && pos["side"] == "short" {
-			actualQty = pos["positionAmt"].(float64)
-			posFound = true
-			// 从仓位获取保证金模式
-			if mgnMode, ok := pos["mgnMode"].(string); ok {
-				marginMode = strings.ToUpper(mgnMode)
+	quantity := intent.Quantity
+	marginMode := "CROSS"
+	if intent.Effect == tradingdomain.EffectClose {
+		t.InvalidatePositionCache()
+		positions, err := t.Positions(ctx)
+		if err != nil {
+			return base, fmt.Errorf("failed to get positions: %w", err)
+		}
+		found := false
+		for _, pos := range positions {
+			if t.convertSymbol(pos.Instrument.Symbol) != t.convertSymbol(symbol) || pos.Side != intent.PositionSide {
+				continue
 			}
+			actual := pos.Quantity
+			if quantity.IsZero() || quantity.Decimal().GreaterThan(actual.Decimal()) {
+				quantity = actual
+			}
+			if t.positionMarginMode(pos.Instrument, pos.Side) == tradingdomain.MarginIsolated {
+				marginMode = "ISOLATED"
+			}
+			found = true
 			break
 		}
+		if !found || quantity.IsZero() {
+			return base, fmt.Errorf("no %s position found for %s on KuCoin", intent.PositionSide, symbol)
+		}
 	}
-
-	if !posFound || actualQty == 0 {
-		return map[string]any{
-			"status":  "NO_POSITION",
-			"message": fmt.Sprintf("No short position found for %s on KuCoin", symbol),
-		}, nil
+	if quantity.IsZero() {
+		return base, fmt.Errorf("order quantity must be greater than zero")
 	}
-
-	// 使用交易所返回的实际数量
-	if quantity == 0 || quantity > actualQty {
-		quantity = actualQty
+	lots, err := kucoinLotsForContract(quantity.Decimal(), contract)
+	if err != nil {
+		return base, fmt.Errorf("failed to calculate lots: %w", err)
 	}
+	multiplier, err := kucoinDecimal(strconv.FormatFloat(contract.Multiplier, 'f', -1, 64))
+	if err != nil {
+		return base, err
+	}
+	submittedDecimal := decimal.NewFromInt(lots).Mul(multiplier)
+	submitted, err := tradingdomain.NewQuantity(submittedDecimal)
+	if err != nil {
+		return base, err
+	}
+	base.RequestedQuantity = submitted
 
 	kcSymbol := t.convertSymbol(symbol)
-
-	// 将数量转换为合约张数
-	lots, err := t.quantityToLots(symbol, quantity)
+	body := kucoinOrderRequest{
+		ClientOID: kucoinClientOID(intent.ClientOrderID, "nfx"),
+		Symbol:    kcSymbol, Side: strings.ToLower(intent.Side.String()), Type: "market", Size: lots,
+		ReduceOnly: intent.Effect == tradingdomain.EffectClose, MarginMode: marginMode,
+	}
+	if intent.Effect == tradingdomain.EffectOpen {
+		leverage := intent.Leverage
+		if leverage <= 0 {
+			leverage = 1
+		}
+		body.Leverage = strconv.Itoa(leverage)
+	} else {
+		body.CloseOrder = true
+	}
+	data, err := t.doRequestContext(ctx, "POST", kucoinOrderPath, body)
 	if err != nil {
-		return nil, fmt.Errorf("failed to calculate lots: %w", err)
+		return base, fmt.Errorf("failed to submit KuCoin order: %w", err)
 	}
-	contract, err := t.getContract(symbol)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get contract: %w", err)
+	var response struct {
+		OrderID string `json:"orderId"`
 	}
-
-	body := map[string]any{
-		"clientOid":  fmt.Sprintf("nfx%d", time.Now().UnixNano()),
-		"symbol":     kcSymbol,
-		"side":       "buy",
-		"type":       "market",
-		"size":       lots,
-		"reduceOnly": true,
-		"closeOrder": true,
-		"marginMode": marginMode, // 使用仓位的保证金模式
+	if err := json.Unmarshal(data, &response); err != nil {
+		return base, fmt.Errorf("failed to parse order response: %w", err)
 	}
-
-	data, err := t.doRequest("POST", kucoinOrderPath, body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to close short position: %w", err)
+	if strings.TrimSpace(response.OrderID) == "" {
+		return base, fmt.Errorf("missing order ID for %s", symbol)
 	}
-
-	var result struct {
-		OrderId string `json:"orderId"`
-	}
-
-	if err := json.Unmarshal(data, &result); err != nil {
-		return nil, fmt.Errorf("failed to parse order response: %w", err)
-	}
-
-	logger.Infof("✓ KuCoin 平空订单已提交：%s", symbol)
-	return t.openOrderResult(symbol, result.OrderId, lots, contract.Multiplier)
+	report := base
+	report.VenueOrderID = strings.TrimSpace(response.OrderID)
+	logger.Infof("✓ KuCoin 已提交订单：%s lots=%d orderId=%s", symbol, lots, report.VenueOrderID)
+	return t.openOrderAcknowledgement(ctx, report, submitted)
 }
 
-// GetMarketPrice 获取市场价格
-func (t *KuCoinTrader) GetMarketPrice(symbol string) (float64, error) {
-	kcSymbol := t.convertSymbol(symbol)
-	path := fmt.Sprintf("%s?symbol=%s", kucoinTickerPath, kcSymbol)
-
-	data, err := t.doRequest("GET", path, nil)
+// openOrderAcknowledgement 表示订单已受理。探测一次订单状态，
+// 仅在终态且成交量不超过受理数量时提升为终态回执。
+func (t *KuCoinTrader) openOrderAcknowledgement(ctx context.Context, base tradingdomain.OrderReport, submitted tradingdomain.Quantity) (tradingdomain.OrderReport, error) {
+	base.State = tradingdomain.OrderOpen
+	base.RequestedQuantity = submitted
+	status, err := t.Order(ctx, base.Instrument, base.VenueOrderID)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get price: %w", err)
+		return base, nil
 	}
-
-	var ticker struct {
-		Price string `json:"price"`
+	limit := submitted.Decimal().Mul(decimal.RequireFromString("1.000000001"))
+	if (status.State == tradingdomain.OrderFilled || status.State == tradingdomain.OrderCanceled) &&
+		status.HasFill() && status.FilledQuantity.Decimal().LessThanOrEqual(limit) {
+		base.State = status.State
+		base.FilledQuantity = status.FilledQuantity
+		if status.AverageFillPrice.IsPositive() {
+			base.AverageFillPrice = status.AverageFillPrice
+		}
 	}
-
-	if err := json.Unmarshal(data, &ticker); err != nil {
-		return 0, err
-	}
-
-	price, _ := strconv.ParseFloat(ticker.Price, 64)
-	return price, nil
+	base.ObservedAt = time.Now().UTC()
+	return base, nil
 }
 
-// SetStopLoss 设置止损单
-func (t *KuCoinTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
-	kcSymbol := t.convertSymbol(symbol)
-
-	// 将数量转换为合约张数
-	lots, err := t.quantityToLots(symbol, quantity)
+// Order 查询订单状态。
+func (t *KuCoinTrader) Order(ctx context.Context, instrument tradingdomain.InstrumentID, orderID string) (tradingdomain.OrderReport, error) {
+	path := fmt.Sprintf("%s/%s", kucoinOrderPath, orderID)
+	data, err := t.doRequestContext(ctx, "GET", path, nil)
 	if err != nil {
-		return fmt.Errorf("failed to calculate lots: %w", err)
+		return tradingdomain.OrderReport{}, fmt.Errorf("failed to get order status: %w", err)
 	}
-
-	// 确定方向：平多 = 卖出，平空 = 买入
-	side := "sell"
-	stop := "down" // 多头仓位：价格下跌时触发止损
-	if strings.ToUpper(positionSide) == "SHORT" {
-		side = "buy"
-		stop = "up" // 空头仓位：价格上涨时触发止损
+	var order struct {
+		ID           string      `json:"id"`
+		Symbol       string      `json:"symbol"`
+		Status       string      `json:"status"`
+		DealAvgPrice json.Number `json:"dealAvgPrice"`
+		Price        string      `json:"price"`
+		DealSize     int64       `json:"dealSize"`
+		Size         int64       `json:"size"`
+		Fee          json.Number `json:"fee"`
+		Side         string      `json:"side"`
 	}
-
-	body := map[string]any{
-		"clientOid":     fmt.Sprintf("nfxsl%d", time.Now().UnixNano()),
-		"symbol":        kcSymbol,
-		"side":          side,
-		"type":          "market",
-		"size":          lots,
-		"stop":          stop,
-		"stopPriceType": "MP", // 标记价格
-		"stopPrice":     fmt.Sprintf("%.8f", stopPrice),
-		"reduceOnly":    true,
-		"closeOrder":    true,
+	if err := json.Unmarshal(data, &order); err != nil {
+		return tradingdomain.OrderReport{}, err
 	}
-
-	_, err = t.doRequest("POST", kucoinStopOrderPath, body)
+	contract, err := t.getContractContext(ctx, instrument.Symbol)
 	if err != nil {
-		return fmt.Errorf("failed to set stop loss: %w", err)
+		return tradingdomain.OrderReport{}, fmt.Errorf("failed to get contract for order fill: %w", err)
 	}
-
-	logger.Infof("✓ 止损已设置：%.4f", stopPrice)
-	return nil
+	multiplier, err := kucoinDecimal(strconv.FormatFloat(contract.Multiplier, 'f', -1, 64))
+	if err != nil {
+		return tradingdomain.OrderReport{}, err
+	}
+	currency := tradingdomain.ParseCurrency(contract.QuoteCurrency)
+	if currency == tradingdomain.CurrencyUnknown {
+		currency = "USDT"
+	}
+	report := tradingdomain.OrderReport{
+		VenueOrderID: orderID,
+		Instrument:   instrument,
+		Side:         kucoinOrderSide(order.Side),
+		State:        kucoinOrderState(order.Status),
+		Commission:   tradingdomain.ZeroMoney(currency),
+		ObservedAt:   time.Now().UTC(),
+	}
+	if order.ID != "" {
+		report.VenueOrderID = order.ID
+	}
+	if order.Status != "" && report.State == tradingdomain.OrderUnknown {
+		report.Reason = order.Status
+	}
+	avgRaw, err := kucoinNumber(order.DealAvgPrice)
+	if err != nil {
+		return report, err
+	}
+	if avgRaw.IsPositive() {
+		report.AverageFillPrice, _ = tradingdomain.NewPrice(avgRaw)
+	}
+	if order.Price != "" {
+		priceRaw, err := kucoinDecimal(order.Price)
+		if err != nil {
+			return report, err
+		}
+		if priceRaw.IsPositive() {
+			report.LimitPrice, _ = tradingdomain.NewPrice(priceRaw)
+		}
+	}
+	if order.Size > 0 {
+		report.RequestedQuantity, _ = tradingdomain.NewQuantity(decimal.NewFromInt(order.Size).Mul(multiplier))
+	}
+	if order.DealSize < 0 {
+		return report, fmt.Errorf("invalid negative deal size %d", order.DealSize)
+	}
+	if order.DealSize > 0 {
+		report.FilledQuantity, _ = tradingdomain.NewQuantity(decimal.NewFromInt(order.DealSize).Mul(multiplier))
+	}
+	feeRaw, err := kucoinNumber(order.Fee)
+	if err != nil {
+		return report, err
+	}
+	if !feeRaw.IsZero() {
+		report.Commission = tradingdomain.NewMoney(feeRaw, currency)
+	}
+	return report, nil
 }
 
-// SetTakeProfit 设置止盈单
-func (t *KuCoinTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
-	kcSymbol := t.convertSymbol(symbol)
-
-	// 将数量转换为合约张数
-	lots, err := t.quantityToLots(symbol, quantity)
+// SubmitProtection 提交止损或止盈条件单。
+func (t *KuCoinTrader) SubmitProtection(ctx context.Context, intent tradingdomain.ProtectionIntent) (tradingdomain.OrderReport, error) {
+	base := tradingdomain.OrderReport{
+		ClientOrderID:     intent.ClientOrderID,
+		Instrument:        intent.Instrument,
+		Effect:            tradingdomain.EffectProtect,
+		PositionSide:      intent.PositionSide,
+		State:             tradingdomain.OrderUnknown,
+		RequestedQuantity: intent.Quantity,
+		Commission:        tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:        time.Now().UTC(),
+	}
+	if intent.Kind != tradingdomain.ProtectionStopLoss && intent.Kind != tradingdomain.ProtectionTakeProfit {
+		return base, fmt.Errorf("invalid protection kind %q", intent.Kind)
+	}
+	if intent.PositionSide != tradingdomain.PositionLong && intent.PositionSide != tradingdomain.PositionShort {
+		return base, fmt.Errorf("invalid protection position side %q", intent.PositionSide)
+	}
+	contract, err := t.getContractContext(ctx, intent.Instrument.Symbol)
 	if err != nil {
-		return fmt.Errorf("failed to calculate lots: %w", err)
+		return base, fmt.Errorf("failed to get contract: %w", err)
 	}
-
-	// 确定方向：平多 = 卖出，平空 = 买入
-	side := "sell"
-	stop := "up" // 多头仓位：价格上涨时触发止盈
-	if strings.ToUpper(positionSide) == "SHORT" {
-		side = "buy"
-		stop = "down" // 空头仓位：价格下跌时触发止盈
-	}
-
-	body := map[string]any{
-		"clientOid":     fmt.Sprintf("nfxtp%d", time.Now().UnixNano()),
-		"symbol":        kcSymbol,
-		"side":          side,
-		"type":          "market",
-		"size":          lots,
-		"stop":          stop,
-		"stopPriceType": "MP", // 标记价格
-		"stopPrice":     fmt.Sprintf("%.8f", takeProfitPrice),
-		"reduceOnly":    true,
-		"closeOrder":    true,
-	}
-
-	_, err = t.doRequest("POST", kucoinStopOrderPath, body)
+	lots, err := kucoinLotsForContract(intent.Quantity.Decimal(), contract)
 	if err != nil {
-		return fmt.Errorf("failed to set take profit: %w", err)
+		return base, fmt.Errorf("failed to calculate lots: %w", err)
 	}
-
-	logger.Infof("✓ 止盈已设置：%.4f", takeProfitPrice)
-	return nil
+	multiplier, err := kucoinDecimal(strconv.FormatFloat(contract.Multiplier, 'f', -1, 64))
+	if err != nil {
+		return base, err
+	}
+	base.RequestedQuantity, _ = tradingdomain.NewQuantity(decimal.NewFromInt(lots).Mul(multiplier))
+	side := tradingdomain.OrderSell
+	stop := "down"
+	if intent.PositionSide == tradingdomain.PositionShort {
+		side = tradingdomain.OrderBuy
+		stop = "up"
+	}
+	if intent.Kind == tradingdomain.ProtectionTakeProfit {
+		if stop == "down" {
+			stop = "up"
+		} else {
+			stop = "down"
+		}
+	}
+	prefix := "nfxsl"
+	if intent.Kind == tradingdomain.ProtectionTakeProfit {
+		prefix = "nfxtp"
+	}
+	body := kucoinProtectionRequest{
+		ClientOID: kucoinClientOID(intent.ClientOrderID, prefix), Symbol: t.convertSymbol(intent.Instrument.Symbol),
+		Side: strings.ToLower(side.String()), Type: "market", Size: lots, Stop: stop,
+		StopPriceType: "MP", StopPrice: intent.TriggerPrice.Decimal().StringFixed(8), ReduceOnly: true, CloseOrder: true,
+	}
+	data, err := t.doRequestContext(ctx, "POST", kucoinStopOrderPath, body)
+	if err != nil {
+		return base, fmt.Errorf("failed to submit KuCoin protection: %w", err)
+	}
+	if len(strings.TrimSpace(string(data))) > 0 && string(data) != "null" {
+		var response struct {
+			OrderID string `json:"orderId"`
+			ID      string `json:"id"`
+		}
+		if err := json.Unmarshal(data, &response); err != nil {
+			return base, fmt.Errorf("failed to parse protection response: %w", err)
+		}
+		base.VenueOrderID = response.OrderID
+		if base.VenueOrderID == "" {
+			base.VenueOrderID = response.ID
+		}
+	}
+	base.Side = side
+	base.State = tradingdomain.OrderSubmitted
+	base.ObservedAt = time.Now().UTC()
+	logger.Infof("✓ KuCoin %s 已设置：%s", intent.Kind, intent.Instrument.Symbol)
+	return base, nil
 }
 
-// CancelStopLossOrders 撤销止损单
-func (t *KuCoinTrader) CancelStopLossOrders(symbol string) error {
-	return t.cancelStopOrdersByType(symbol, "sl")
+type kucoinStopOrder struct {
+	ID        string `json:"id"`
+	ClientOID string `json:"clientOid"`
+	Stop      string `json:"stop"`
+	Side      string `json:"side"`
 }
 
-// CancelTakeProfitOrders 撤销止盈单
-func (t *KuCoinTrader) CancelTakeProfitOrders(symbol string) error {
-	return t.cancelStopOrdersByType(symbol, "tp")
+func decodeKuCoinStopOrders(data []byte) ([]kucoinStopOrder, error) {
+	var response struct {
+		Items []kucoinStopOrder `json:"items"`
+	}
+	if err := json.Unmarshal(data, &response); err == nil && len(response.Items) > 0 {
+		return response.Items, nil
+	}
+	var items []kucoinStopOrder
+	if err := json.Unmarshal(data, &items); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-// cancelStopOrdersByType 按类型撤销条件单
-func (t *KuCoinTrader) cancelStopOrdersByType(symbol string, orderType string) error {
-	kcSymbol := t.convertSymbol(symbol)
-
-	// 获取待处理条件单
+func (t *KuCoinTrader) cancelStopOrdersByType(ctx context.Context, instrument tradingdomain.InstrumentID, kind tradingdomain.ProtectionKind) error {
+	kcSymbol := t.convertSymbol(instrument.Symbol)
 	path := fmt.Sprintf("%s?symbol=%s", kucoinStopOrderPath, kcSymbol)
-	data, err := t.doRequest("GET", path, nil)
+	data, err := t.doRequestContext(ctx, "GET", path, nil)
 	if err != nil {
 		return err
 	}
-
-	var response struct {
-		Items []struct {
-			Id        string `json:"id"`
-			ClientOid string `json:"clientOid"`
-			Stop      string `json:"stop"`
-		} `json:"items"`
+	orders, err := decodeKuCoinStopOrders(data)
+	if err != nil {
+		return err
 	}
-
-	if err := json.Unmarshal(data, &response); err != nil {
-		// 尝试备用格式（直接数组）
-		var items []struct {
-			Id        string `json:"id"`
-			ClientOid string `json:"clientOid"`
-			Stop      string `json:"stop"`
+	for _, order := range orders {
+		side := strings.ToLower(order.Side)
+		stop := strings.ToLower(order.Stop)
+		isStopLoss := (side == "sell" && stop == "down") || (side == "buy" && stop == "up")
+		isTakeProfit := (side == "sell" && stop == "up") || (side == "buy" && stop == "down")
+		if !isStopLoss && !isTakeProfit {
+			clientOID := strings.ToLower(order.ClientOID)
+			isStopLoss = strings.Contains(clientOID, "sl")
+			isTakeProfit = strings.Contains(clientOID, "tp")
 		}
-		if err := json.Unmarshal(data, &items); err != nil {
+		if kind == tradingdomain.ProtectionStopLoss && !isStopLoss {
+			continue
+		}
+		if kind == tradingdomain.ProtectionTakeProfit && !isTakeProfit {
+			continue
+		}
+		cancelPath := fmt.Sprintf("%s/%s", kucoinCancelStopPath, order.ID)
+		if _, err := t.doRequestContext(ctx, "DELETE", cancelPath, nil); err != nil {
+			logger.Warnf("撤销条件单 %s 失败：%v", order.ID, err)
+		}
+	}
+	return nil
+}
+
+// CancelOrders 按作用域撤销订单。
+func (t *KuCoinTrader) CancelOrders(ctx context.Context, request tradingdomain.CancelOrderRequest) error {
+	kcSymbol := t.convertSymbol(request.Instrument.Symbol)
+	switch request.Scope {
+	case tradingdomain.CancelSingle:
+		if strings.TrimSpace(request.OrderID) == "" {
+			return fmt.Errorf("single order cancellation requires an order ID")
+		}
+		path := fmt.Sprintf("%s/%s", kucoinCancelOrderPath, request.OrderID)
+		if _, err := t.doRequestContext(ctx, "DELETE", path, nil); err != nil {
+			return fmt.Errorf("failed to cancel KuCoin order %s: %w", request.OrderID, err)
+		}
+		return nil
+	case tradingdomain.CancelStopLoss:
+		return t.cancelStopOrdersByType(ctx, request.Instrument, tradingdomain.ProtectionStopLoss)
+	case tradingdomain.CancelTakeProfit:
+		return t.cancelStopOrdersByType(ctx, request.Instrument, tradingdomain.ProtectionTakeProfit)
+	case tradingdomain.CancelAllProtection:
+		path := fmt.Sprintf("%s?symbol=%s", kucoinCancelStopPath, kcSymbol)
+		if _, err := t.doRequestContext(ctx, "DELETE", path, nil); err != nil {
+			if containsAny(err.Error(), "not found", "400100") {
+				return nil
+			}
 			return err
 		}
-		response.Items = items
+		return nil
+	case tradingdomain.CancelAll:
+		path := fmt.Sprintf("%s?symbol=%s", kucoinCancelOrderPath, kcSymbol)
+		if _, err := t.doRequestContext(ctx, "DELETE", path, nil); err != nil && !strings.Contains(err.Error(), "not found") {
+			logger.Warnf("撤销普通订单失败：%v", err)
+		}
+		stopPath := fmt.Sprintf("%s?symbol=%s", kucoinCancelStopPath, kcSymbol)
+		if _, err := t.doRequestContext(ctx, "DELETE", stopPath, nil); err != nil {
+			if !containsAny(err.Error(), "not found", "400100") {
+				logger.Warnf("撤销条件单失败：%v", err)
+			}
+		}
+		return nil
+	default:
+		return fmt.Errorf("invalid cancel scope %q", request.Scope)
 	}
+}
 
-	// 撤销匹配的订单
-	for _, order := range response.Items {
-		// 根据 clientOid 前缀检查订单是否匹配类型
-		if orderType == "sl" && !strings.Contains(order.ClientOid, "sl") {
-			continue
+// OpenOrders 获取指定交易对象的未成交挂单和条件单。
+func (t *KuCoinTrader) OpenOrders(ctx context.Context, instrument tradingdomain.InstrumentID) ([]tradingdomain.RestingOrder, error) {
+	kcSymbol := t.convertSymbol(instrument.Symbol)
+	contract, err := t.getContractContext(ctx, instrument.Symbol)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get contract: %w", err)
+	}
+	multiplier, err := kucoinDecimal(strconv.FormatFloat(contract.Multiplier, 'f', -1, 64))
+	if err != nil {
+		return nil, err
+	}
+	price := fmt.Sprintf("%s?symbol=%s&status=active", kucoinOrderPath, kcSymbol)
+	data, err := t.doRequestContext(ctx, "GET", price, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get open orders: %w", err)
+	}
+	type rawOrder struct {
+		ID     string `json:"id"`
+		Symbol string `json:"symbol"`
+		Side   string `json:"side"`
+		Type   string `json:"type"`
+		Price  string `json:"price"`
+		Size   int64  `json:"size"`
+	}
+	var response struct {
+		Items []rawOrder `json:"items"`
+	}
+	if err := json.Unmarshal(data, &response); err != nil || len(response.Items) == 0 {
+		var items []rawOrder
+		if altErr := json.Unmarshal(data, &items); altErr == nil {
+			response.Items = items
+		} else if err != nil {
+			return nil, err
 		}
-		if orderType == "tp" && !strings.Contains(order.ClientOid, "tp") {
-			continue
+	}
+	result := make([]tradingdomain.RestingOrder, 0, len(response.Items))
+	for _, item := range response.Items {
+		positionSide := tradingdomain.PositionLong
+		if strings.EqualFold(item.Side, "sell") {
+			positionSide = tradingdomain.PositionShort
 		}
-
-		cancelPath := fmt.Sprintf("%s/%s", kucoinCancelStopPath, order.Id)
-		_, err := t.doRequest("DELETE", cancelPath, nil)
+		priceRaw, err := kucoinDecimal(item.Price)
 		if err != nil {
-			logger.Warnf("撤销条件单 %s 失败：%v", order.Id, err)
+			return nil, err
+		}
+		priceValue, _ := tradingdomain.NewPrice(priceRaw)
+		quantity, _ := tradingdomain.NewQuantity(decimal.NewFromInt(item.Size).Mul(multiplier))
+		result = append(result, tradingdomain.RestingOrder{
+			OrderID:      item.ID,
+			Instrument:   instrument,
+			Side:         kucoinOrderSide(item.Side),
+			PositionSide: positionSide,
+			Type:         kucoinOrderType(item.Type),
+			Price:        priceValue,
+			Quantity:     quantity,
+			State:        tradingdomain.OrderOpen,
+		})
+	}
+	stopPath := fmt.Sprintf("%s?symbol=%s", kucoinStopOrderPath, kcSymbol)
+	stopData, err := t.doRequestContext(ctx, "GET", stopPath, nil)
+	if err == nil {
+		type rawStopOrder struct {
+			ID        string `json:"id"`
+			Symbol    string `json:"symbol"`
+			Side      string `json:"side"`
+			StopPrice string `json:"stopPrice"`
+			Size      int64  `json:"size"`
+		}
+		var stopResponse struct {
+			Items []rawStopOrder `json:"items"`
+		}
+		if json.Unmarshal(stopData, &stopResponse) == nil || len(stopResponse.Items) == 0 {
+			var items []rawStopOrder
+			if json.Unmarshal(stopData, &items) == nil && len(items) > 0 {
+				stopResponse.Items = items
+			}
+		}
+		for _, item := range stopResponse.Items {
+			positionSide := tradingdomain.PositionLong
+			if strings.EqualFold(item.Side, "sell") {
+				positionSide = tradingdomain.PositionShort
+			}
+			stopRaw, err := kucoinDecimal(item.StopPrice)
+			if err != nil {
+				return nil, err
+			}
+			stopValue, _ := tradingdomain.NewPrice(stopRaw)
+			quantity, _ := tradingdomain.NewQuantity(decimal.NewFromInt(item.Size).Mul(multiplier))
+			result = append(result, tradingdomain.RestingOrder{
+				OrderID:      item.ID,
+				Instrument:   instrument,
+				Side:         kucoinOrderSide(item.Side),
+				PositionSide: positionSide,
+				Type:         tradingdomain.OrderTypeStopMarket,
+				TriggerPrice: stopValue,
+				Quantity:     quantity,
+				State:        tradingdomain.OrderOpen,
+			})
 		}
 	}
-
-	return nil
+	return result, nil
 }
 
-// CancelStopOrders 撤销 symbol 的所有条件单
-func (t *KuCoinTrader) CancelStopOrders(symbol string) error {
-	kcSymbol := t.convertSymbol(symbol)
-
-	path := fmt.Sprintf("%s?symbol=%s", kucoinCancelStopPath, kcSymbol)
-	_, err := t.doRequest("DELETE", path, nil)
-	if err != nil {
-		// 如果没有可撤销订单则忽略
-		if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "400100") {
-			return nil
-		}
-		return err
-	}
-
-	logger.Infof("✓ 已撤销 %s 的条件单", symbol)
-	return nil
-}
-
-// CancelAllOrders 撤销 symbol 的所有挂单
-func (t *KuCoinTrader) CancelAllOrders(symbol string) error {
-	kcSymbol := t.convertSymbol(symbol)
-
-	// 撤销普通订单
-	path := fmt.Sprintf("%s?symbol=%s", kucoinCancelOrderPath, kcSymbol)
-	_, err := t.doRequest("DELETE", path, nil)
-	if err != nil && !strings.Contains(err.Error(), "not found") {
-		logger.Warnf("撤销普通订单失败：%v", err)
-	}
-
-	// 撤销条件单
-	t.CancelStopOrders(symbol)
-
-	return nil
-}
-
-// SetMarginMode 设置保证金模式
-func (t *KuCoinTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
-	// KuCoin 按仓位设置保证金模式，自动处理
-	logger.Infof("✓ KuCoin 保证金模式：%v（按仓位处理）", isCrossMargin)
-	return nil
-}
-
-// SetLeverage 设置 symbol 杠杆
-func (t *KuCoinTrader) SetLeverage(symbol string, leverage int) error {
-	kcSymbol := t.convertSymbol(symbol)
-
-	body := map[string]any{
-		"symbol":   kcSymbol,
-		"leverage": fmt.Sprintf("%d", leverage),
-	}
-
-	_, err := t.doRequest("POST", kucoinLeveragePath, body)
-	if err != nil {
-		// 如果已是目标杠杆则忽略
-		if strings.Contains(err.Error(), "same") || strings.Contains(err.Error(), "already") {
-			logger.Infof("✓ %s 的杠杆已是 %dx", symbol, leverage)
-			return nil
-		}
-		return fmt.Errorf("failed to set leverage: %w", err)
-	}
-
-	logger.Infof("✓ %s 的杠杆已设为 %dx", symbol, leverage)
-	return nil
-}
-
-// FormatQuantity 按正确精度格式化数量
-func (t *KuCoinTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
-	contract, err := t.getContract(symbol)
-	if err != nil {
-		return "", err
-	}
-
-	lotsInt, err := floorLots(quantity, contract.Multiplier)
-	if err != nil {
-		return "", err
-	}
-	return strconv.FormatInt(lotsInt, 10), nil
-}
-
-// GetOrderStatus 获取订单状态
-func (t *KuCoinTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
-	path := fmt.Sprintf("%s/%s", kucoinOrderPath, orderID)
-	data, err := t.doRequest("GET", path, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get order status: %w", err)
-	}
-
-	var order struct {
-		Id           string  `json:"id"`
-		Symbol       string  `json:"symbol"`
-		Status       string  `json:"status"`
-		DealAvgPrice float64 `json:"dealAvgPrice"`
-		DealSize     int64   `json:"dealSize"`
-		Fee          float64 `json:"fee"`
-		Side         string  `json:"side"`
-	}
-
-	if err := json.Unmarshal(data, &order); err != nil {
-		return nil, err
-	}
-
-	// 转换状态
-	status := "NEW"
-	if order.Status == "done" {
-		status = "FILLED"
-	} else if order.Status == "cancelled" || order.Status == "canceled" {
-		status = "CANCELED"
-	}
-
-	contract, err := t.getContract(symbol)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get contract for order fill: %w", err)
-	}
-	executedQty, err := baseDealQuantity(order.DealSize, contract.Multiplier)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{
-		"orderId":     order.Id,
-		"symbol":      t.convertSymbolBack(order.Symbol),
-		"status":      status,
-		"avgPrice":    order.DealAvgPrice,
-		"executedQty": executedQty,
-		"commission":  order.Fee,
-	}, nil
-}
-
-// GetClosedPnL 获取已平仓仓位的 PnL 记录
-func (t *KuCoinTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.ClosedPnLRecord, error) {
+// ClosedPnL 获取已平仓仓位的 PnL 记录。
+func (t *KuCoinTrader) ClosedPnL(ctx context.Context, query tradingdomain.ClosedPnLQuery) ([]tradingdomain.ClosedPnL, error) {
+	limit := query.Limit
 	if limit <= 0 {
 		limit = 100
 	}
 	if limit > 100 {
 		limit = 100
 	}
-
-	// KuCoin 已平仓仓位 API
 	path := fmt.Sprintf("/api/v1/history-positions?status=CLOSE&limit=%d", limit)
-	if !startTime.IsZero() {
-		path += fmt.Sprintf("&from=%d", startTime.UnixMilli())
+	if !query.Since.IsZero() {
+		path += fmt.Sprintf("&from=%d", query.Since.UnixMilli())
 	}
-
-	data, err := t.doRequest("GET", path, nil)
+	data, err := t.doRequestContext(ctx, "GET", path, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get closed PnL: %w", err)
 	}
-
 	var response struct {
-		HasMore  bool `json:"hasMore"`
 		DataList []struct {
-			Symbol         string  `json:"symbol"`
-			OpenPrice      float64 `json:"avgEntryPrice"`
-			ClosePrice     float64 `json:"avgClosePrice"`
-			Qty            int64   `json:"qty"`
-			RealisedPnl    float64 `json:"realisedGrossCost"`
-			CloseTime      int64   `json:"closeTime"`
-			OpenTime       int64   `json:"openTime"`
-			PositionId     string  `json:"id"`
-			CloseType      string  `json:"type"`
-			Leverage       int     `json:"leverage"`
-			SettleCurrency string  `json:"settleCurrency"`
+			Symbol         string      `json:"symbol"`
+			OpenPrice      json.Number `json:"avgEntryPrice"`
+			ClosePrice     json.Number `json:"avgClosePrice"`
+			Qty            int64       `json:"qty"`
+			RealisedPnl    json.Number `json:"realisedGrossCost"`
+			CloseTime      int64       `json:"closeTime"`
+			OpenTime       int64       `json:"openTime"`
+			PositionID     string      `json:"id"`
+			CloseType      string      `json:"type"`
+			Leverage       int         `json:"leverage"`
+			SettleCurrency string      `json:"settleCurrency"`
 		} `json:"dataList"`
 	}
-
 	if err := json.Unmarshal(data, &response); err != nil {
 		return nil, fmt.Errorf("failed to parse closed PnL: %w", err)
 	}
-
-	var records []types.ClosedPnLRecord
+	records := make([]tradingdomain.ClosedPnL, 0, len(response.DataList))
 	for _, item := range response.DataList {
-		side := "long"
+		symbol := t.convertSymbolBack(item.Symbol)
+		instrument, err := tradingdomain.NewInstrumentID("kucoin", symbol)
+		if err != nil {
+			return nil, err
+		}
+		side := tradingdomain.PositionLong
 		qty := item.Qty
 		if qty < 0 {
-			side = "short"
+			side = tradingdomain.PositionShort
 			qty = -qty
 		}
-
-		// 映射平仓类型
+		multiplier := decimal.NewFromInt(1)
+		if contract, contractErr := t.getContractContext(ctx, symbol); contractErr == nil && contract.Multiplier > 0 {
+			multiplier = decimal.NewFromFloat(contract.Multiplier)
+		}
+		quantity, _ := tradingdomain.NewQuantity(decimal.NewFromInt(qty).Mul(multiplier))
+		entryRaw, err := kucoinNumber(item.OpenPrice)
+		if err != nil {
+			return nil, err
+		}
+		exitRaw, err := kucoinNumber(item.ClosePrice)
+		if err != nil {
+			return nil, err
+		}
+		realizedRaw, err := kucoinNumber(item.RealisedPnl)
+		if err != nil {
+			return nil, err
+		}
+		entry, _ := tradingdomain.NewPrice(entryRaw)
+		exitPrice, _ := tradingdomain.NewPrice(exitRaw)
+		currency := tradingdomain.ParseCurrency(item.SettleCurrency)
+		if currency == tradingdomain.CurrencyUnknown {
+			currency = "USDT"
+		}
 		closeType := "unknown"
 		switch strings.ToUpper(item.CloseType) {
 		case "CLOSE", "MANUAL":
@@ -626,154 +663,21 @@ func (t *KuCoinTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.Clo
 		case "LIQUIDATION", "LIQ", "ADL":
 			closeType = "liquidation"
 		}
-
-		records = append(records, types.ClosedPnLRecord{
-			Symbol:      t.convertSymbolBack(item.Symbol),
-			Side:        side,
-			EntryPrice:  item.OpenPrice,
-			ExitPrice:   item.ClosePrice,
-			Quantity:    float64(qty),
-			RealizedPnL: item.RealisedPnl,
-			Leverage:    item.Leverage,
-			EntryTime:   time.UnixMilli(item.OpenTime),
-			ExitTime:    time.UnixMilli(item.CloseTime),
-			ExchangeID:  item.PositionId,
-			CloseType:   closeType,
+		records = append(records, tradingdomain.ClosedPnL{
+			Instrument:   instrument,
+			PositionSide: side,
+			EntryPrice:   entry,
+			ExitPrice:    exitPrice,
+			Quantity:     quantity,
+			RealizedPnL:  tradingdomain.NewMoney(realizedRaw, currency),
+			Commission:   tradingdomain.ZeroMoney(currency),
+			Leverage:     item.Leverage,
+			OpenedAt:     time.UnixMilli(item.OpenTime).UTC(),
+			ClosedAt:     time.UnixMilli(item.CloseTime).UTC(),
+			CloseType:    closeType,
 		})
 	}
-
 	return records, nil
-}
-
-// GetOpenOrders 获取未成交挂单
-func (t *KuCoinTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
-	kcSymbol := t.convertSymbol(symbol)
-
-	// 获取普通订单
-	path := fmt.Sprintf("%s?symbol=%s&status=active", kucoinOrderPath, kcSymbol)
-	data, err := t.doRequest("GET", path, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get open orders: %w", err)
-	}
-
-	var response struct {
-		Items []struct {
-			Id       string `json:"id"`
-			Symbol   string `json:"symbol"`
-			Side     string `json:"side"`
-			Type     string `json:"type"`
-			Price    string `json:"price"`
-			Size     int64  `json:"size"`
-			StopType string `json:"stopType"`
-		} `json:"items"`
-	}
-
-	if err := json.Unmarshal(data, &response); err != nil {
-		// 尝试备用格式
-		var items []struct {
-			Id       string `json:"id"`
-			Symbol   string `json:"symbol"`
-			Side     string `json:"side"`
-			Type     string `json:"type"`
-			Price    string `json:"price"`
-			Size     int64  `json:"size"`
-			StopType string `json:"stopType"`
-		}
-		if err := json.Unmarshal(data, &items); err != nil {
-			return nil, err
-		}
-		response.Items = items
-	}
-
-	var orders []types.OpenOrder
-	for _, item := range response.Items {
-		// 根据订单方向确定仓位方向
-		positionSide := "LONG"
-		if item.Side == "sell" {
-			positionSide = "SHORT"
-		}
-
-		price, _ := strconv.ParseFloat(item.Price, 64)
-
-		orders = append(orders, types.OpenOrder{
-			OrderID:      item.Id,
-			Symbol:       t.convertSymbolBack(item.Symbol),
-			Side:         strings.ToUpper(item.Side),
-			PositionSide: positionSide,
-			Type:         strings.ToUpper(item.Type),
-			Price:        price,
-			Quantity:     float64(item.Size),
-			Status:       "NEW",
-		})
-	}
-
-	// 获取条件单
-	stopPath := fmt.Sprintf("%s?symbol=%s", kucoinStopOrderPath, kcSymbol)
-	stopData, err := t.doRequest("GET", stopPath, nil)
-	if err == nil {
-		var stopResponse struct {
-			Items []struct {
-				Id        string `json:"id"`
-				Symbol    string `json:"symbol"`
-				Side      string `json:"side"`
-				StopPrice string `json:"stopPrice"`
-				Size      int64  `json:"size"`
-			} `json:"items"`
-		}
-
-		if json.Unmarshal(stopData, &stopResponse) == nil {
-			for _, item := range stopResponse.Items {
-				positionSide := "LONG"
-				if item.Side == "sell" {
-					positionSide = "SHORT"
-				}
-
-				stopPrice, _ := strconv.ParseFloat(item.StopPrice, 64)
-
-				orders = append(orders, types.OpenOrder{
-					OrderID:      item.Id,
-					Symbol:       t.convertSymbolBack(item.Symbol),
-					Side:         strings.ToUpper(item.Side),
-					PositionSide: positionSide,
-					Type:         "STOP_MARKET",
-					StopPrice:    stopPrice,
-					Quantity:     float64(item.Size),
-					Status:       "NEW",
-				})
-			}
-		}
-	}
-
-	return orders, nil
-}
-
-// 受理后探测一次。非终态订单保持待处理，并在附加任何保护单前
-// 按订单 ID 对账。
-func (t *KuCoinTrader) openOrderResult(symbol, orderID string, lots int64, multiplier float64) (map[string]any, error) {
-	if orderID == "" || lots <= 0 || !(multiplier > 0) {
-		return nil, fmt.Errorf("invalid KuCoin order acknowledgement")
-	}
-	submitted := float64(lots) * multiplier
-	result := map[string]any{
-		"orderId":  orderID,
-		"symbol":   symbol,
-		"status":   "NEW",
-		"quantity": submitted,
-	}
-	status, err := t.GetOrderStatus(symbol, orderID)
-	if err != nil {
-		return result, nil
-	}
-	qty, _ := status["executedQty"].(float64)
-	state, _ := status["status"].(string)
-	if (state == "FILLED" || state == "CANCELED") && qty > 0 && qty <= submitted*1.000000001 {
-		result["status"] = state
-		result["executedQty"] = qty
-		if avg, ok := status["avgPrice"].(float64); ok && avg > 0 {
-			result["avgPrice"] = avg
-		}
-	}
-	return result, nil
 }
 
 func baseDealQuantity(lots int64, multiplier float64) (float64, error) {

@@ -2,6 +2,7 @@ package okx
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -9,7 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"nofx/trader/types"
+	tradingdomain "nofx/domain/trading"
+
+	"github.com/shopspring/decimal"
 )
 
 type capturedRequest struct {
@@ -82,7 +85,7 @@ func TestOKXSetLeverageUsesConfiguredMarginMode(t *testing.T) {
 	rt := &recordingTransport{}
 	trader := newTestOKXTrader(rt, false)
 
-	if err := trader.SetLeverage("BTCUSDT", 5); err != nil {
+	if err := trader.SetLeverage(context.Background(), testOKXInstrument(), 5); err != nil {
 		t.Fatalf("SetLeverage failed: %v", err)
 	}
 
@@ -102,7 +105,7 @@ func TestOKXSetMarginModeUpdatesFutureRequestsWithoutAPIError(t *testing.T) {
 	rt := &recordingTransport{}
 	trader := newTestOKXTrader(rt, true)
 
-	if err := trader.SetMarginMode("BTCUSDT", false); err != nil {
+	if err := trader.SetMarginMode(context.Background(), testOKXInstrument(), tradingdomain.MarginIsolated); err != nil {
 		t.Fatalf("SetMarginMode failed: %v", err)
 	}
 
@@ -110,7 +113,7 @@ func TestOKXSetMarginModeUpdatesFutureRequestsWithoutAPIError(t *testing.T) {
 		t.Fatal("expected SetMarginMode not to call legacy isolated-mode endpoint")
 	}
 
-	if err := trader.SetLeverage("BTCUSDT", 5); err != nil {
+	if err := trader.SetLeverage(context.Background(), testOKXInstrument(), 5); err != nil {
 		t.Fatalf("SetLeverage failed: %v", err)
 	}
 
@@ -130,7 +133,9 @@ func TestOKXOpenLongUsesConfiguredMarginMode(t *testing.T) {
 	rt := &recordingTransport{}
 	trader := newTestOKXTrader(rt, false)
 
-	if _, err := trader.OpenLong("BTCUSDT", 0.1, 5); err != nil {
+	quantity, _ := tradingdomain.NewQuantity(decimal.RequireFromString("0.1"))
+	intent, _ := tradingdomain.NewMarketOpenIntent("okx", "BTCUSDT", "open-long", tradingdomain.PositionLong, quantity, 5)
+	if _, err := trader.SubmitOrder(context.Background(), intent); err != nil {
 		t.Fatalf("OpenLong failed: %v", err)
 	}
 
@@ -154,7 +159,10 @@ func TestOKXSetStopLossUsesConfiguredMarginMode(t *testing.T) {
 	rt := &recordingTransport{}
 	trader := newTestOKXTrader(rt, false)
 
-	if err := trader.SetStopLoss("BTCUSDT", "LONG", 0.1, 90000); err != nil {
+	quantity, _ := tradingdomain.NewQuantity(decimal.RequireFromString("0.1"))
+	trigger, _ := tradingdomain.NewPrice(decimal.NewFromInt(90000))
+	intent, _ := tradingdomain.NewProtectionIntent("okx", "BTCUSDT", "sl-1", tradingdomain.PositionLong, tradingdomain.ProtectionStopLoss, quantity, trigger)
+	if _, err := trader.SubmitProtection(context.Background(), intent); err != nil {
 		t.Fatalf("SetStopLoss failed: %v", err)
 	}
 
@@ -172,13 +180,14 @@ func TestOKXPlaceLimitOrderUsesConfiguredMarginMode(t *testing.T) {
 	rt := &recordingTransport{}
 	trader := newTestOKXTrader(rt, false)
 
-	_, err := trader.PlaceLimitOrder(&types.LimitOrderRequest{
-		Symbol:       "BTCUSDT",
-		Side:         "BUY",
-		PositionSide: "LONG",
-		Price:        95000,
-		Quantity:     0.1,
-		Leverage:     3,
+	quantity, _ := tradingdomain.NewQuantity(decimal.RequireFromString("0.1"))
+	price, _ := tradingdomain.NewPrice(decimal.NewFromInt(95000))
+	key, _ := tradingdomain.NewIdempotencyKey("limit-order")
+	_, err := trader.SubmitOrder(context.Background(), tradingdomain.OrderIntent{
+		ClientOrderID: key, Instrument: testOKXInstrument(), Effect: tradingdomain.EffectOpen,
+		PositionSide: tradingdomain.PositionLong, Side: tradingdomain.OrderBuy,
+		Type: tradingdomain.OrderTypeLimit, TimeInForce: tradingdomain.TimeInForceGTC,
+		Price: price, Quantity: quantity, Leverage: 3,
 	})
 	if err != nil {
 		t.Fatalf("PlaceLimitOrder failed: %v", err)
@@ -198,7 +207,7 @@ func TestOKXCrossMarginModeUsedInLeverage(t *testing.T) {
 	rt := &recordingTransport{}
 	trader := newTestOKXTrader(rt, true) // 全仓保证金
 
-	if err := trader.SetLeverage("BTCUSDT", 10); err != nil {
+	if err := trader.SetLeverage(context.Background(), testOKXInstrument(), 10); err != nil {
 		t.Fatalf("SetLeverage failed: %v", err)
 	}
 
@@ -218,7 +227,9 @@ func TestOKXOpenShortUsesConfiguredMarginMode(t *testing.T) {
 	rt := &recordingTransport{}
 	trader := newTestOKXTrader(rt, false) // isolated
 
-	if _, err := trader.OpenShort("BTCUSDT", 0.1, 5); err != nil {
+	quantity, _ := tradingdomain.NewQuantity(decimal.RequireFromString("0.1"))
+	intent, _ := tradingdomain.NewMarketOpenIntent("okx", "BTCUSDT", "open-short", tradingdomain.PositionShort, quantity, 5)
+	if _, err := trader.SubmitOrder(context.Background(), intent); err != nil {
 		t.Fatalf("OpenShort failed: %v", err)
 	}
 
@@ -242,7 +253,10 @@ func TestOKXSetTakeProfitUsesConfiguredMarginMode(t *testing.T) {
 	rt := &recordingTransport{}
 	trader := newTestOKXTrader(rt, false) // isolated
 
-	if err := trader.SetTakeProfit("BTCUSDT", "LONG", 0.1, 100000); err != nil {
+	quantity, _ := tradingdomain.NewQuantity(decimal.RequireFromString("0.1"))
+	trigger, _ := tradingdomain.NewPrice(decimal.NewFromInt(100000))
+	intent, _ := tradingdomain.NewProtectionIntent("okx", "BTCUSDT", "tp-1", tradingdomain.PositionLong, tradingdomain.ProtectionTakeProfit, quantity, trigger)
+	if _, err := trader.SubmitProtection(context.Background(), intent); err != nil {
 		t.Fatalf("SetTakeProfit failed: %v", err)
 	}
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"nofx/logger"
 	"nofx/market"
 	"nofx/store"
@@ -43,10 +44,10 @@ func (t *BitgetTrader) GetTradesContext(ctx context.Context, startTime time.Time
 		limit = 100 // Bitget 最大上限为 100
 	}
 
-	params := map[string]any{
-		"productType": "USDT-FUTURES",
-		"startTime":   fmt.Sprintf("%d", startTime.UnixMilli()),
-		"limit":       fmt.Sprintf("%d", limit),
+	params := url.Values{
+		"productType": {"USDT-FUTURES"},
+		"startTime":   {fmt.Sprintf("%d", startTime.UnixMilli())},
+		"limit":       {fmt.Sprintf("%d", limit)},
 	}
 
 	data, err := t.doRequestContext(ctx, "GET", "/api/v2/mix/order/fill-history", params)

@@ -313,15 +313,16 @@ func TestBinanceSyncVerification(t *testing.T) {
 	t.Logf("数据库中的已平仓仓位：%d", len(dbPositions))
 
 	// 从交易所获取当前仓位
-	exchangePositions, err := trader.GetPositions()
+	exchangePositions, err := trader.Positions(context.Background())
 	if err != nil {
 		t.Logf("⚠️ 获取交易所仓位失败：%v", err)
 	} else {
 		t.Logf("交易所活跃仓位数：%d", len(exchangePositions))
 		for _, pos := range exchangePositions {
 			t.Logf("   - %s %s qty=%.6f entry=%.4f pnl=%.4f",
-				pos["symbol"], pos["side"],
-				pos["positionAmt"], pos["entryPrice"], pos["unRealizedProfit"])
+				pos.Instrument.Symbol, pos.Side,
+				pos.Quantity.Decimal().InexactFloat64(), pos.EntryPrice.Decimal().InexactFloat64(),
+				pos.UnrealizedPnL.InexactFloat64())
 		}
 	}
 

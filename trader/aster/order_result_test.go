@@ -3,30 +3,41 @@ package aster
 import (
 	"testing"
 
+	tradingdomain "nofx/domain/trading"
+
 	"github.com/stretchr/testify/require"
 )
 
 func TestIOCExecutionResultUsesActualFill(t *testing.T) {
-	result, err := executionResult(map[string]any{"orderId": float64(7), "status": "EXPIRED", "executedQty": "0.4", "origQty": "1.0", "avgPrice": "99.5"})
+	instrument, err := tradingdomain.NewInstrumentID("aster", "BTCUSDT")
 	require.NoError(t, err)
-	require.Equal(t, "FILLED", result["status"])
-	require.Equal(t, 0.4, result["executedQty"])
-	require.Equal(t, 1.0, result["quantity"])
-	require.Equal(t, 99.5, result["avgPrice"])
-	pending, err := executionResult(map[string]any{"orderId": 8, "status": "NEW", "executedQty": "0", "origQty": "0.5"})
+	base := tradingdomain.OrderReport{Instrument: instrument, State: tradingdomain.OrderUnknown}
+	result, err := executionResult(base, asterOrderResponse{
+		OrderID: "7", Status: "EXPIRED", ExecutedQty: "0.4", OrigQty: "1.0", AvgPrice: "99.5",
+	})
 	require.NoError(t, err)
-	require.Equal(t, "NEW", pending["status"])
-	require.Equal(t, 0.5, pending["quantity"])
-	_, err = executionResult(map[string]any{"orderId": 9, "status": "EXPIRED", "executedQty": "0"})
+	require.Equal(t, tradingdomain.OrderFilled, result.State)
+	require.Equal(t, "0.4", result.FilledQuantity.String())
+	require.Equal(t, "1", result.RequestedQuantity.String())
+	require.Equal(t, "99.5", result.AverageFillPrice.String())
+	require.Equal(t, "7", result.VenueOrderID)
+
+	pending, err := executionResult(base, asterOrderResponse{OrderID: "8", Status: "NEW", ExecutedQty: "0", OrigQty: "0.5"})
+	require.NoError(t, err)
+	require.Equal(t, tradingdomain.OrderOpen, pending.State)
+	require.Equal(t, "0.5", pending.RequestedQuantity.String())
+	require.False(t, pending.HasFill())
+
+	_, err = executionResult(base, asterOrderResponse{OrderID: "9", Status: "EXPIRED", ExecutedQty: "0"})
 	require.Error(t, err)
 }
 
 func TestProtectiveOrdersAreReduceOnly(t *testing.T) {
 	for _, orderType := range []string{"STOP_MARKET", "TAKE_PROFIT_MARKET"} {
 		params := protectiveOrderParams("BTCUSDT", orderType, "SELL", "49000", "0.5")
-		require.Equal(t, "true", params["reduceOnly"])
-		require.Equal(t, "BOTH", params["positionSide"])
-		require.Equal(t, "GTC", params["timeInForce"])
-		require.Equal(t, orderType, params["type"])
+		require.Equal(t, "true", params.Get("reduceOnly"))
+		require.Equal(t, "BOTH", params.Get("positionSide"))
+		require.Equal(t, "GTC", params.Get("timeInForce"))
+		require.Equal(t, orderType, params.Get("type"))
 	}
 }

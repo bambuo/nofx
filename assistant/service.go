@@ -349,7 +349,7 @@ func (s *Service) executeStopTrader(ctx context.Context, userID, traderID string
 		}
 		return ErrTraderAlreadyStopped
 	}
-	if running := trader.GetStatus()["is_running"]; running != true {
+	if !trader.GetStatus().IsRunning {
 		return s.store.Trader().UpdateStatus(userID, traderID, false)
 	}
 	trader.Stop()
@@ -363,9 +363,7 @@ func (s *Service) executeStopTrader(ctx context.Context, userID, traderID string
 func (s *Service) isTraderRunning(userID, traderID string) bool {
 	if s.traderManager != nil {
 		if trader, err := s.traderManager.GetTrader(traderID); err == nil {
-			if running, ok := trader.GetStatus()["is_running"].(bool); ok {
-				return running
-			}
+			return trader.GetStatus().IsRunning
 		}
 	}
 	full, err := s.store.Trader().GetFullConfig(userID, traderID)

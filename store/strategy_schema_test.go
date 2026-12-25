@@ -101,19 +101,18 @@ func TestStrategyConfigCompileRejectsInvalidExecutableConfig(t *testing.T) {
 
 func TestStrategyConfigNormalizeProductSchemaForLLMLabels(t *testing.T) {
 	cfg := GetDefaultStrategyConfig("zh")
-	patch := map[string]any{
+	var patch map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(`{
 		"strategy_type": "AI strategy",
-		"ai_config": map[string]any{
-			"coin_source": map[string]any{
-				"source_type": "Hyper Rank",
-			},
-			"indicators": map[string]any{
-				"klines": map[string]any{
-					"primary_timeframe":   "1 minute",
-					"selected_timeframes": []any{`["1m"`, `"5m"`, `"15m"]`},
-				},
-			},
-		},
+		"ai_config": {
+			"coin_source": {"source_type": "Hyper Rank"},
+			"indicators": {"klines": {
+				"primary_timeframe": "1 minute",
+				"selected_timeframes": ["[\"1m\"", "\"5m\"", "\"15m\"]"]
+			}}
+		}
+	}`), &patch); err != nil {
+		t.Fatalf("parse strategy patch: %v", err)
 	}
 
 	merged, err := MergeStrategyConfig(cfg, patch)

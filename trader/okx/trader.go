@@ -56,12 +56,13 @@ type OKXTrader struct {
 	httpClient *http.Client
 
 	// 余额缓存
-	cachedBalance     map[string]any
+	cachedBalance     *tradingdomain.AccountSnapshot
 	balanceCacheTime  time.Time
 	balanceCacheMutex sync.RWMutex
 
 	// 仓位缓存
-	cachedPositions     []map[string]any
+	cachedPositions     []tradingdomain.PositionSnapshot
+	positionMarginModes map[string]tradingdomain.MarginMode
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 
@@ -284,18 +285,6 @@ func (t *OKXTrader) convertSymbolBack(instId string) string {
 		return parts[0] + parts[1]
 	}
 	return instId
-}
-
-// FormatQuantity 格式化数量（将基础资产数量转换为合约张数）
-func (t *OKXTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
-	inst, err := t.getInstrument(symbol)
-	if err != nil {
-		return fmt.Sprintf("%.3f", quantity), nil
-	}
-
-	// OKX 使用合约张数：数量（基础资产）/ ctVal（每张合约对应资产量）
-	sz := quantity / inst.CtVal
-	return t.formatSize(sz, inst), nil
 }
 
 // formatSize 将合约张数向下舍入到交易所的最小交易单位。向上舍入会

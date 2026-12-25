@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	lighterClient "github.com/elliottech/lighter-go/client"
 	lighterHTTP "github.com/elliottech/lighter-go/client/http"
 	"github.com/ethereum/go-ethereum/common/hexutil"
+	"github.com/shopspring/decimal"
 	tradertypes "nofx/trader/types"
 )
 
@@ -397,53 +399,49 @@ func (t *LighterTraderV2) Cleanup() error {
 	return nil
 }
 
-// GetClosedPnL 从交易所获取已平仓仓位的 PnL 记录
-// LIGHTER 没有直接的已平仓 PnL API，返回空切片
-func (t *LighterTraderV2) GetClosedPnL(startTime time.Time, limit int) ([]tradertypes.ClosedPnLRecord, error) {
-	trades, err := t.GetTrades(startTime, limit)
+// ClosedPnL 从成交历史推导近期平仓记录。
+func (t *LighterTraderV2) ClosedPnL(ctx context.Context, query tradingdomain.ClosedPnLQuery) ([]tradingdomain.ClosedPnL, error) {
+	trades, err := t.GetTradesContext(ctx, query.Since, query.Limit)
 	if err != nil {
 		return nil, err
 	}
-
-	// 仅筛选平仓成交（realizedPnl 不为 0）
-	var records []tradertypes.ClosedPnLRecord
+	records := make([]tradingdomain.ClosedPnL, 0)
 	for _, trade := range trades {
 		if trade.RealizedPnL == 0 {
 			continue
 		}
-
-		side := "long"
-		if trade.Side == "SELL" || trade.Side == "Sell" {
-			side = "long"
-		} else {
-			side = "short"
+		instrument, err := tradingdomain.NewInstrumentID("lighter", trade.Symbol)
+		if err != nil {
+			return nil, err
 		}
-
-		var entryPrice float64
+		side := tradingdomain.PositionShort
+		if strings.EqualFold(trade.Side, "SELL") {
+			side = tradingdomain.PositionLong
+		}
+		exitRaw := decimal.NewFromFloat(trade.Price)
+		pnlRaw := decimal.NewFromFloat(trade.RealizedPnL)
+		entryRaw := exitRaw
 		if trade.Quantity > 0 {
-			if side == "long" {
-				entryPrice = trade.Price - trade.RealizedPnL/trade.Quantity
+			adjustment := pnlRaw.Div(decimal.NewFromFloat(trade.Quantity))
+			if side == tradingdomain.PositionLong {
+				entryRaw = exitRaw.Sub(adjustment)
 			} else {
-				entryPrice = trade.Price + trade.RealizedPnL/trade.Quantity
+				entryRaw = exitRaw.Add(adjustment)
 			}
 		}
-
-		records = append(records, tradertypes.ClosedPnLRecord{
-			Symbol:      trade.Symbol,
-			Side:        side,
-			EntryPrice:  entryPrice,
-			ExitPrice:   trade.Price,
-			Quantity:    trade.Quantity,
-			RealizedPnL: trade.RealizedPnL,
-			Fee:         trade.Fee,
-			ExitTime:    trade.Time,
-			EntryTime:   trade.Time,
-			OrderID:     trade.TradeID,
-			ExchangeID:  trade.TradeID,
-			CloseType:   "unknown",
+		if entryRaw.IsNegative() {
+			entryRaw = decimal.Zero
+		}
+		entry, _ := tradingdomain.NewPrice(entryRaw)
+		exitPrice, _ := tradingdomain.NewPrice(exitRaw)
+		quantity, _ := tradingdomain.NewQuantity(decimal.NewFromFloat(trade.Quantity).Abs())
+		records = append(records, tradingdomain.ClosedPnL{
+			Instrument: instrument, PositionSide: side, EntryPrice: entry, ExitPrice: exitPrice,
+			Quantity: quantity, RealizedPnL: tradingdomain.NewMoney(pnlRaw, "USDC"),
+			Commission: tradingdomain.NewMoney(decimal.NewFromFloat(trade.Fee), "USDC"),
+			OpenedAt:   trade.Time, ClosedAt: trade.Time, OrderID: trade.TradeID, CloseType: "unknown",
 		})
 	}
-
 	return records, nil
 }
 

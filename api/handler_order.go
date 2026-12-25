@@ -10,6 +10,39 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// TraderListItem 是交易员列表条目。
+type TraderListItem struct {
+	TraderID          string  `json:"trader_id"`
+	TraderName        string  `json:"trader_name"`
+	AIModel           string  `json:"ai_model"`
+	ExchangeID        string  `json:"exchange_id"`
+	IsRunning         bool    `json:"is_running"`
+	ShowInCompetition bool    `json:"show_in_competition"`
+	InitialBalance    float64 `json:"initial_balance"`
+	StrategyID        string  `json:"strategy_id"`
+	StrategyName      string  `json:"strategy_name"`
+}
+
+// TraderConfigDetail 是交易员详细配置响应。
+type TraderConfigDetail struct {
+	TraderID            string  `json:"trader_id"`
+	TraderName          string  `json:"trader_name"`
+	AIModel             string  `json:"ai_model"`
+	ExchangeID          string  `json:"exchange_id"`
+	StrategyID          string  `json:"strategy_id"`
+	InitialBalance      float64 `json:"initial_balance"`
+	ScanIntervalMinutes int     `json:"scan_interval_minutes"`
+	BTCETHLeverage      int     `json:"btc_eth_leverage"`
+	AltcoinLeverage     int     `json:"altcoin_leverage"`
+	TradingSymbols      string  `json:"trading_symbols"`
+	CustomPrompt        string  `json:"custom_prompt"`
+	OverrideBasePrompt  bool    `json:"override_base_prompt"`
+	IsCrossMargin       bool    `json:"is_cross_margin"`
+	UseAI500            bool    `json:"use_ai500"`
+	UseOITop            bool    `json:"use_oit_top"`
+	IsRunning           bool    `json:"is_running"`
+}
+
 // handleTraderList 交易员列表
 func (s *Server) handleTraderList(c *gin.Context) {
 	userID := c.GetString("user_id")
@@ -19,15 +52,12 @@ func (s *Server) handleTraderList(c *gin.Context) {
 		return
 	}
 
-	result := make([]map[string]any, 0, len(traders))
+	result := make([]TraderListItem, 0, len(traders))
 	for _, trader := range traders {
 		// 获取实时运行状态
 		isRunning := trader.IsRunning
 		if at, err := s.traderManager.GetTrader(trader.ID); err == nil {
-			status := at.GetStatus()
-			if running, ok := status["is_running"].(bool); ok {
-				isRunning = running
-			}
+			isRunning = at.GetStatus().IsRunning
 		}
 
 		// 如果设置了 strategy_id 则获取策略名称
@@ -40,16 +70,10 @@ func (s *Server) handleTraderList(c *gin.Context) {
 
 		// 返回完整 AIModelID（例如 "admin_deepseek"），不要截断
 		// 前端需要完整 ID 验证模型存在（与 handleGetTraderConfig 一致）
-		result = append(result, map[string]any{
-			"trader_id":           trader.ID,
-			"trader_name":         trader.Name,
-			"ai_model":            trader.AIModelID, // 使用完整 ID
-			"exchange_id":         trader.ExchangeID,
-			"is_running":          isRunning,
-			"show_in_competition": trader.ShowInCompetition,
-			"initial_balance":     trader.InitialBalance,
-			"strategy_id":         trader.StrategyID,
-			"strategy_name":       strategyName,
+		result = append(result, TraderListItem{
+			TraderID: trader.ID, TraderName: trader.Name, AIModel: trader.AIModelID, ExchangeID: trader.ExchangeID,
+			IsRunning: isRunning, ShowInCompetition: trader.ShowInCompetition, InitialBalance: trader.InitialBalance,
+			StrategyID: trader.StrategyID, StrategyName: strategyName,
 		})
 	}
 
@@ -76,32 +100,20 @@ func (s *Server) handleGetTraderConfig(c *gin.Context) {
 	// 获取实时运行状态
 	isRunning := traderConfig.IsRunning
 	if at, err := s.traderManager.GetTrader(traderID); err == nil {
-		status := at.GetStatus()
-		if running, ok := status["is_running"].(bool); ok {
-			isRunning = running
-		}
+		isRunning = at.GetStatus().IsRunning
 	}
 
 	// 原样返回完整模型 ID，与前端模型列表一致
 	aiModelID := traderConfig.AIModelID
 
-	result := map[string]any{
-		"trader_id":             traderConfig.ID,
-		"trader_name":           traderConfig.Name,
-		"ai_model":              aiModelID,
-		"exchange_id":           traderConfig.ExchangeID,
-		"strategy_id":           traderConfig.StrategyID,
-		"initial_balance":       traderConfig.InitialBalance,
-		"scan_interval_minutes": traderConfig.ScanIntervalMinutes,
-		"btc_eth_leverage":      traderConfig.BTCETHLeverage,
-		"altcoin_leverage":      traderConfig.AltcoinLeverage,
-		"trading_symbols":       traderConfig.TradingSymbols,
-		"custom_prompt":         traderConfig.CustomPrompt,
-		"override_base_prompt":  traderConfig.OverrideBasePrompt,
-		"is_cross_margin":       traderConfig.IsCrossMargin,
-		"use_ai500":             traderConfig.UseAI500,
-		"use_oi_top":            traderConfig.UseOITop,
-		"is_running":            isRunning,
+	result := TraderConfigDetail{
+		TraderID: traderConfig.ID, TraderName: traderConfig.Name, AIModel: aiModelID,
+		ExchangeID: traderConfig.ExchangeID, StrategyID: traderConfig.StrategyID,
+		InitialBalance: traderConfig.InitialBalance, ScanIntervalMinutes: traderConfig.ScanIntervalMinutes,
+		BTCETHLeverage: traderConfig.BTCETHLeverage, AltcoinLeverage: traderConfig.AltcoinLeverage,
+		TradingSymbols: traderConfig.TradingSymbols, CustomPrompt: traderConfig.CustomPrompt,
+		OverrideBasePrompt: traderConfig.OverrideBasePrompt, IsCrossMargin: traderConfig.IsCrossMargin,
+		UseAI500: traderConfig.UseAI500, UseOITop: traderConfig.UseOITop, IsRunning: isRunning,
 	}
 
 	c.JSON(http.StatusOK, result)
@@ -148,10 +160,10 @@ func (s *Server) handleAccount(c *gin.Context) {
 
 	logger.Infof("✓ 返回账户信息 [%s]：equity=%.2f，available=%.2f，pnl=%.2f（%.2f%%）",
 		trader.GetName(),
-		account["total_equity"],
-		account["available_balance"],
-		account["total_pnl"],
-		account["total_pnl_pct"])
+		account.TotalEquity,
+		account.AvailableBalance,
+		account.TotalPnL,
+		account.TotalPnLPct)
 	c.JSON(http.StatusOK, account)
 }
 

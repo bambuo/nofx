@@ -49,8 +49,8 @@ func TestNewTraderManager(t *testing.T) {
 	if tm.competitionCache == nil {
 		t.Fatal("competitionCache should be initialized, got nil")
 	}
-	if tm.competitionCache.data == nil {
-		t.Error("competitionCache.data should be initialized, got nil")
+	if len(tm.competitionCache.data.Traders) != 0 {
+		t.Error("competitionCache.data should start empty")
 	}
 	if !tm.competitionCache.timestamp.IsZero() {
 		t.Errorf("competitionCache.timestamp should be zero, got %v", tm.competitionCache.timestamp)
@@ -350,11 +350,11 @@ func TestGetCompetitionDataEmptyAndCache(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetCompetitionData unexpected error: %v", err)
 	}
-	if got := first["count"]; got != 0 {
-		t.Errorf("count = %v, want 0", got)
+	if first.Count != 0 {
+		t.Errorf("count = %d, want 0", first.Count)
 	}
-	if got := first["total_count"]; got != 0 {
-		t.Errorf("total_count = %v, want 0", got)
+	if first.TotalCount != 0 {
+		t.Errorf("total_count = %d, want 0", first.TotalCount)
 	}
 
 	tm.competitionCache.mu.RLock()
@@ -369,8 +369,8 @@ func TestGetCompetitionDataEmptyAndCache(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetCompetitionData (cached) unexpected error: %v", err)
 	}
-	if got := second["count"]; got != 0 {
-		t.Errorf("cached count = %v, want 0", got)
+	if second.Count != 0 {
+		t.Errorf("cached count = %d, want 0", second.Count)
 	}
 
 	tm.competitionCache.mu.RLock()
@@ -388,15 +388,11 @@ func TestGetTopTradersDataEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetTopTradersData unexpected error: %v", err)
 	}
-	if got := result["count"]; got != 0 {
-		t.Errorf("count = %v, want 0", got)
+	if result.Count != 0 {
+		t.Errorf("count = %d, want 0", result.Count)
 	}
-	traders, ok := result["traders"].([]map[string]any)
-	if !ok {
-		t.Fatalf("traders has type %T, want []map[string]interface{}", result["traders"])
-	}
-	if len(traders) != 0 {
-		t.Errorf("traders length = %d, want 0", len(traders))
+	if len(result.Traders) != 0 {
+		t.Errorf("traders length = %d, want 0", len(result.Traders))
 	}
 }
 
@@ -407,8 +403,8 @@ func TestGetComparisonDataEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetComparisonData unexpected error: %v", err)
 	}
-	if got := result["count"]; got != 0 {
-		t.Errorf("count = %v, want 0", got)
+	if result.Count != 0 {
+		t.Errorf("count = %d, want 0", result.Count)
 	}
 }
 

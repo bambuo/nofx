@@ -312,15 +312,15 @@ func (t *FuturesTrader) getPositionSymbols() []string {
 }
 
 func (t *FuturesTrader) getPositionSymbolsContext(ctx context.Context) []string {
-	positions, err := t.GetPositionsContext(ctx)
+	positions, err := t.Positions(ctx)
 	if err != nil {
 		return nil
 	}
 
 	var symbols []string
 	for _, pos := range positions {
-		if symbol, ok := pos["symbol"].(string); ok && symbol != "" {
-			symbols = append(symbols, symbol)
+		if pos.Instrument.Symbol != "" {
+			symbols = append(symbols, pos.Instrument.Symbol)
 		}
 	}
 	return symbols

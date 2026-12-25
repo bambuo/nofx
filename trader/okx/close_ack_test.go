@@ -1,20 +1,29 @@
 package okx
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/stretchr/testify/require"
 	"io"
 	"net/http"
-	"nofx/trader/types"
 	"strings"
 	"testing"
 	"time"
+
+	tradingdomain "nofx/domain/trading"
+
+	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
 )
 
 type closeTransport func(*http.Request) (*http.Response, error)
 
 func (f closeTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func testOKXInstrument() tradingdomain.InstrumentID {
+	instrument, _ := tradingdomain.NewInstrumentID("okx", "BTCUSDT")
+	return instrument
+}
 
 func TestOKXCloseAcceptanceAndPartialFill(t *testing.T) {
 	for _, side := range []string{"long", "short"} {
@@ -35,19 +44,24 @@ func TestOKXCloseAcceptanceAndPartialFill(t *testing.T) {
 				}
 				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"code":"0","data":[` + data + `]}`)), Header: make(http.Header)}, nil
 			})}
-			closeOrder := client.CloseLong
+			positionSide := tradingdomain.PositionLong
 			if side == "short" {
-				closeOrder = client.CloseShort
+				positionSide = tradingdomain.PositionShort
 			}
-			ack, err := closeOrder("BTCUSDT", 1)
+			quantity, err := tradingdomain.NewQuantity(decimal.NewFromInt(1))
 			require.NoError(t, err)
-			require.Equal(t, "NEW", ack["status"])
+			intent, err := tradingdomain.NewMarketCloseIntent("okx", "BTCUSDT", "close-"+side, positionSide, quantity)
+			require.NoError(t, err)
+			ack, err := client.SubmitOrder(context.Background(), intent)
+			require.NoError(t, err)
+			require.Equal(t, tradingdomain.OrderOpen, ack.State)
+			require.Equal(t, "456", ack.VenueOrderID)
+			require.False(t, ack.HasFill())
 			require.Nil(t, client.cachedPositions)
-			require.NotContains(t, ack, "executedQty")
-			result, err := client.GetOrderStatus("BTCUSDT", ack["orderId"].(string))
+			result, err := client.Order(context.Background(), testOKXInstrument(), ack.VenueOrderID)
 			require.NoError(t, err)
-			require.Equal(t, "CANCELED", result["status"])
-			require.Equal(t, 0.4, result["executedQty"])
+			require.Equal(t, tradingdomain.OrderCanceled, result.State)
+			require.Equal(t, "0.4", result.FilledQuantity.String())
 		})
 	}
 }
@@ -68,15 +82,19 @@ func TestOKXNetModeShortDirection(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"code":"0","data":[` + data + `]}`)), Header: make(http.Header)}, nil
 	})}
-	positions, err := client.GetFreshPositions()
+	positions, err := client.freshPositions(context.Background())
 	require.NoError(t, err)
 	require.Len(t, positions, 1)
-	require.Equal(t, "short", positions[0]["side"])
-	require.InDelta(t, 1.0, positions[0]["positionAmt"], 1e-9)
-	ack, err := client.CloseShort("BTC", 0)
+	require.Equal(t, tradingdomain.PositionShort, positions[0].Side)
+	require.Equal(t, "1", positions[0].Quantity.String())
+	empty, err := tradingdomain.NewQuantity(decimal.Zero)
+	require.NoError(t, err)
+	intent, err := tradingdomain.NewMarketCloseIntent("okx", "BTC", "close-short", tradingdomain.PositionShort, empty)
+	require.NoError(t, err)
+	ack, err := client.SubmitOrder(context.Background(), intent)
 	require.NoError(t, err)
 	require.Equal(t, "buy", submitted["side"])
-	require.Equal(t, "789", ack["orderId"])
+	require.Equal(t, "789", ack.VenueOrderID)
 	require.NotContains(t, submitted, "posSide")
 }
 
@@ -91,15 +109,32 @@ func TestOKXOpenReturnsAcceptedSize(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(response)), Header: make(http.Header)}, nil
 	})}
-	ack, err := client.OpenShort("BTCUSDT", 0.39, 5)
+	quantity, err := tradingdomain.NewQuantity(decimal.RequireFromString("0.39"))
 	require.NoError(t, err)
-	require.Equal(t, "900", ack["orderId"])
-	require.Equal(t, "NEW", ack["status"])
-	require.Equal(t, 0.3, ack["quantity"])
+	intent, err := tradingdomain.NewMarketOpenIntent("okx", "BTCUSDT", "open-1", tradingdomain.PositionShort, quantity, 5)
+	require.NoError(t, err)
+	ack, err := client.SubmitOrder(context.Background(), intent)
+	require.NoError(t, err)
+	require.Equal(t, "900", ack.VenueOrderID)
+	require.Equal(t, tradingdomain.OrderOpen, ack.State)
+	require.Equal(t, "0.3", ack.RequestedQuantity.String())
 	require.Equal(t, "sell", submitted["side"])
 	require.Equal(t, "3", submitted["sz"])
 	require.NotContains(t, submitted, "posSide")
-	_, err = client.PlaceLimitOrder(&types.LimitOrderRequest{Symbol: "BTCUSDT", Side: "BUY", Price: 100, Quantity: 0.29})
+
+	limitQty, err := tradingdomain.NewQuantity(decimal.RequireFromString("0.29"))
+	require.NoError(t, err)
+	limitPrice, err := tradingdomain.NewPrice(decimal.NewFromInt(100))
+	require.NoError(t, err)
+	key, err := tradingdomain.NewIdempotencyKey("limit-1")
+	require.NoError(t, err)
+	limitIntent := tradingdomain.OrderIntent{
+		ClientOrderID: key, Instrument: testOKXInstrument(), Effect: tradingdomain.EffectOpen,
+		PositionSide: tradingdomain.PositionLong, Side: tradingdomain.OrderBuy,
+		Type: tradingdomain.OrderTypeLimit, TimeInForce: tradingdomain.TimeInForceGTC,
+		Quantity: limitQty, Leverage: 5, Price: limitPrice,
+	}
+	_, err = client.SubmitOrder(context.Background(), limitIntent)
 	require.NoError(t, err)
 	require.NotContains(t, submitted, "posSide")
 	require.Equal(t, "2", submitted["sz"])
@@ -117,14 +152,17 @@ func TestOKXOpenAcknowledgementPromotesConfirmedFill(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"code":"0","data":[` + response + "]}")), Header: make(http.Header)}, nil
 	})}
-	ack, err := client.openAcknowledgement("BTCUSDT", "900", 0.3)
+	submitted, err := tradingdomain.NewQuantity(decimal.RequireFromString("0.3"))
 	require.NoError(t, err)
-	require.Equal(t, "FILLED", ack["status"])
-	require.Equal(t, 0.3, ack["executedQty"])
-	require.Equal(t, 100.0, ack["avgPrice"])
+	base := tradingdomain.OrderReport{Instrument: testOKXInstrument(), VenueOrderID: "900", State: tradingdomain.OrderUnknown}
+	ack, err := client.openAcknowledgement(context.Background(), base, submitted)
+	require.NoError(t, err)
+	require.Equal(t, tradingdomain.OrderFilled, ack.State)
+	require.Equal(t, "0.3", ack.FilledQuantity.String())
+	require.Equal(t, "100", ack.AverageFillPrice.String())
 	state = "partially_filled"
-	ack, err = client.openAcknowledgement("BTCUSDT", "900", 0.3)
+	ack, err = client.openAcknowledgement(context.Background(), base, submitted)
 	require.NoError(t, err)
-	require.Equal(t, "NEW", ack["status"])
-	require.NotContains(t, ack, "executedQty")
+	require.Equal(t, tradingdomain.OrderOpen, ack.State)
+	require.False(t, ack.HasFill())
 }

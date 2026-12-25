@@ -7,14 +7,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
 	"math"
 	"math/big"
 	"net/http"
 	"net/url"
 	tradingdomain "nofx/domain/trading"
 	"nofx/hook"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -106,10 +104,14 @@ func (t *AsterTrader) getPrecision(symbol string) (SymbolPrecision, error) {
 	body, _ := io.ReadAll(resp.Body)
 	var info struct {
 		Symbols []struct {
-			Symbol            string           `json:"symbol"`
-			PricePrecision    int              `json:"pricePrecision"`
-			QuantityPrecision int              `json:"quantityPrecision"`
-			Filters           []map[string]any `json:"filters"`
+			Symbol            string `json:"symbol"`
+			PricePrecision    int    `json:"pricePrecision"`
+			QuantityPrecision int    `json:"quantityPrecision"`
+			Filters           []struct {
+				FilterType string `json:"filterType"`
+				TickSize   string `json:"tickSize"`
+				StepSize   string `json:"stepSize"`
+			} `json:"filters"`
 		} `json:"symbols"`
 	}
 
@@ -127,16 +129,11 @@ func (t *AsterTrader) getPrecision(symbol string) (SymbolPrecision, error) {
 
 		// 解析过滤器获取 tickSize 和 stepSize
 		for _, filter := range s.Filters {
-			filterType, _ := filter["filterType"].(string)
-			switch filterType {
+			switch filter.FilterType {
 			case "PRICE_FILTER":
-				if tickSizeStr, ok := filter["tickSize"].(string); ok {
-					prec.TickSize, _ = strconv.ParseFloat(tickSizeStr, 64)
-				}
+				prec.TickSize, _ = strconv.ParseFloat(filter.TickSize, 64)
 			case "LOT_SIZE":
-				if stepSizeStr, ok := filter["stepSize"].(string); ok {
-					prec.StepSize, _ = strconv.ParseFloat(stepSizeStr, 64)
-				}
+				prec.StepSize, _ = strconv.ParseFloat(filter.StepSize, 64)
 			}
 		}
 
@@ -214,76 +211,25 @@ func (t *AsterTrader) formatFloatWithPrecision(value float64, precision int) str
 	return formatted
 }
 
-// normalizeAndStringify 规范化参数并序列化为 JSON 字符串（按键排序）
-func (t *AsterTrader) normalizeAndStringify(params map[string]any) (string, error) {
-	normalized, err := t.normalize(params)
-	if err != nil {
-		return "", err
+// sign 对请求参数签名。所有请求参数在协议层统一表示为 url.Values（字符串值）。
+func (t *AsterTrader) sign(params url.Values, nonce uint64) error {
+	if params == nil {
+		return fmt.Errorf("missing Aster request parameters")
 	}
-	bs, err := json.Marshal(normalized)
-	if err != nil {
-		return "", err
+	params.Set("recvWindow", "50000")
+	params.Set("timestamp", strconv.FormatInt(time.Now().UnixMilli(), 10))
+	normalized := make(map[string]string, len(params))
+	for key, values := range params {
+		if len(values) > 0 {
+			normalized[key] = values[0]
+		}
 	}
-	return string(bs), nil
-}
-
-// normalize 递归规范化参数（按键排序，所有值转为字符串）
-func (t *AsterTrader) normalize(v any) (any, error) {
-	switch val := v.(type) {
-	case map[string]any:
-		keys := make([]string, 0, len(val))
-		for k := range val {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		newMap := make(map[string]any, len(keys))
-		for _, k := range keys {
-			nv, err := t.normalize(val[k])
-			if err != nil {
-				return nil, err
-			}
-			newMap[k] = nv
-		}
-		return newMap, nil
-	case []any:
-		out := make([]any, 0, len(val))
-		for _, it := range val {
-			nv, err := t.normalize(it)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, nv)
-		}
-		return out, nil
-	case string:
-		return val, nil
-	case int:
-		return fmt.Sprintf("%d", val), nil
-	case int64:
-		return fmt.Sprintf("%d", val), nil
-	case float64:
-		return fmt.Sprintf("%v", val), nil
-	case bool:
-		return fmt.Sprintf("%v", val), nil
-	default:
-		// 将其他类型转换为字符串
-		return fmt.Sprintf("%v", val), nil
-	}
-}
-
-// sign 对请求参数签名
-func (t *AsterTrader) sign(params map[string]any, nonce uint64) error {
-	// 添加时间戳和接收窗口
-	params["recvWindow"] = "50000"
-	params["timestamp"] = strconv.FormatInt(time.Now().UnixNano()/int64(time.Millisecond), 10)
-
-	// 将参数规范化为 JSON 字符串
-	jsonStr, err := t.normalizeAndStringify(params)
+	encoded, err := json.Marshal(normalized)
 	if err != nil {
 		return err
 	}
+	jsonStr := string(encoded)
 
-	// ABI 编码：(string, address, address, uint256)
 	addrUser := common.HexToAddress(t.user)
 	addrSigner := common.HexToAddress(t.signer)
 	nonceBig := new(big.Int).SetUint64(nonce)
@@ -291,84 +237,60 @@ func (t *AsterTrader) sign(params map[string]any, nonce uint64) error {
 	tString, _ := abi.NewType("string", "", nil)
 	tAddress, _ := abi.NewType("address", "", nil)
 	tUint256, _ := abi.NewType("uint256", "", nil)
-
-	arguments := abi.Arguments{
-		{Type: tString},
-		{Type: tAddress},
-		{Type: tAddress},
-		{Type: tUint256},
-	}
-
+	arguments := abi.Arguments{{Type: tString}, {Type: tAddress}, {Type: tAddress}, {Type: tUint256}}
 	packed, err := arguments.Pack(jsonStr, addrUser, addrSigner, nonceBig)
 	if err != nil {
 		return fmt.Errorf("ABI encoding failed: %w", err)
 	}
-
-	// Keccak256 哈希
 	hash := crypto.Keccak256(packed)
-
-	// Ethereum 签名消息前缀
 	prefixedMsg := fmt.Sprintf("\x19Ethereum Signed Message:\n%d%s", len(hash), hash)
 	msgHash := crypto.Keccak256Hash([]byte(prefixedMsg))
-
-	// ECDSA 签名
 	sig, err := crypto.Sign(msgHash.Bytes(), t.privateKey)
 	if err != nil {
 		return fmt.Errorf("signature failed: %w", err)
 	}
-
-	// 将 v 从 0/1 转换为 27/28
 	if len(sig) != 65 {
 		return fmt.Errorf("signature length abnormal: %d", len(sig))
 	}
 	sig[64] += 27
 
-	// 添加签名参数
-	params["user"] = t.user
-	params["signer"] = t.signer
-	params["signature"] = "0x" + hex.EncodeToString(sig)
-	params["nonce"] = nonce
-
+	params.Set("user", t.user)
+	params.Set("signer", t.signer)
+	params.Set("signature", "0x"+hex.EncodeToString(sig))
+	params.Set("nonce", strconv.FormatUint(nonce, 10))
 	return nil
 }
 
-// request 发送 HTTP 请求（带重试机制）
-func (t *AsterTrader) request(method, endpoint string, params map[string]any) ([]byte, error) {
+// request 发送带重试机制的 HTTP 请求。
+func (t *AsterTrader) request(method, endpoint string, params url.Values) ([]byte, error) {
 	return t.requestContext(context.Background(), method, endpoint, params)
 }
 
-func (t *AsterTrader) requestContext(ctx context.Context, method, endpoint string, params map[string]any) ([]byte, error) {
+func (t *AsterTrader) requestContext(ctx context.Context, method, endpoint string, params url.Values) ([]byte, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	const maxRetries = 3
 	var lastErr error
-
 	for attempt := 1; attempt <= maxRetries; attempt++ {
-		// 每次重试生成新的 nonce 和签名
 		nonce := t.genNonce()
-		paramsCopy := make(map[string]any)
-		maps.Copy(paramsCopy, params)
-
-		// Sign
+		paramsCopy := make(url.Values, len(params))
+		for key, values := range params {
+			paramsCopy[key] = append([]string(nil), values...)
+		}
 		if err := t.sign(paramsCopy, nonce); err != nil {
 			return nil, err
 		}
-
 		body, err := t.doRequestContext(ctx, method, endpoint, paramsCopy)
 		if err == nil {
 			return body, nil
 		}
-
 		lastErr = err
-
-		// 网络超时或临时错误时重试
 		if strings.Contains(err.Error(), "timeout") ||
 			strings.Contains(err.Error(), "connection reset") ||
 			strings.Contains(err.Error(), "EOF") {
 			if attempt < maxRetries {
-				waitTime := time.Duration(attempt) * time.Second
-				timer := time.NewTimer(waitTime)
+				timer := time.NewTimer(time.Duration(attempt) * time.Second)
 				select {
 				case <-ctx.Done():
 					timer.Stop()
@@ -378,77 +300,61 @@ func (t *AsterTrader) requestContext(ctx context.Context, method, endpoint strin
 				continue
 			}
 		}
-
-		// 不重试其他错误（如 400/401）
 		return nil, err
 	}
-
 	return nil, fmt.Errorf("request failed (retried %d times): %w", maxRetries, lastErr)
 }
 
-// doRequest 执行实际 HTTP 请求
-func (t *AsterTrader) doRequest(method, endpoint string, params map[string]any) ([]byte, error) {
+func (t *AsterTrader) doRequest(method, endpoint string, params url.Values) ([]byte, error) {
 	return t.doRequestContext(context.Background(), method, endpoint, params)
 }
 
-func (t *AsterTrader) doRequestContext(ctx context.Context, method, endpoint string, params map[string]any) ([]byte, error) {
+func (t *AsterTrader) doRequestContext(ctx context.Context, method, endpoint string, params url.Values) ([]byte, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	fullURL := t.baseURL + endpoint
 	method = strings.ToUpper(method)
-
+	values := url.Values{}
+	for key, entries := range params {
+		if len(entries) > 0 {
+			values.Set(key, entries[0])
+		}
+	}
 	switch method {
 	case "POST":
-		// POST 请求：参数位于表单体
-		form := url.Values{}
-		for k, v := range params {
-			form.Set(k, fmt.Sprintf("%v", v))
-		}
-		req, err := http.NewRequestWithContext(ctx, "POST", fullURL, strings.NewReader(form.Encode()))
+		req, err := http.NewRequestWithContext(ctx, "POST", fullURL, strings.NewReader(values.Encode()))
 		if err != nil {
 			return nil, err
 		}
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-
 		resp, err := t.client.Do(req)
 		if err != nil {
 			return nil, err
 		}
 		defer resp.Body.Close()
-
 		body, _ := io.ReadAll(resp.Body)
 		if resp.StatusCode != http.StatusOK {
 			return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
 		}
 		return body, nil
-
 	case "GET", "DELETE":
-		// GET/DELETE 请求：参数位于查询字符串
-		q := url.Values{}
-		for k, v := range params {
-			q.Set(k, fmt.Sprintf("%v", v))
-		}
 		u, _ := url.Parse(fullURL)
-		u.RawQuery = q.Encode()
-
+		u.RawQuery = values.Encode()
 		req, err := http.NewRequestWithContext(ctx, method, u.String(), nil)
 		if err != nil {
 			return nil, err
 		}
-
 		resp, err := t.client.Do(req)
 		if err != nil {
 			return nil, err
 		}
 		defer resp.Body.Close()
-
 		body, _ := io.ReadAll(resp.Body)
 		if resp.StatusCode != http.StatusOK {
 			return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
 		}
 		return body, nil
-
 	default:
 		return nil, fmt.Errorf("unsupported HTTP method: %s", method)
 	}

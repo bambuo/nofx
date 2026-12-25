@@ -350,8 +350,17 @@ func (s *OrderStore) GetOrderFills(traderID string, orderID int64) ([]*TraderFil
 	return fills, nil
 }
 
+// TraderOrderStats 是订单统计摘要。
+type TraderOrderStats struct {
+	TotalOrders     int     `json:"total_orders"`
+	FilledOrders    int     `json:"filled_orders"`
+	CanceledOrders  int     `json:"canceled_orders"`
+	TotalCommission float64 `json:"total_commission"`
+	TotalVolume     float64 `json:"total_volume"`
+}
+
 // GetTraderOrderStats 获取交易员的订单统计
-func (s *OrderStore) GetTraderOrderStats(traderID string) (map[string]any, error) {
+func (s *OrderStore) GetTraderOrderStats(traderID string) (TraderOrderStats, error) {
 	type result struct {
 		TotalOrders     int
 		FilledOrders    int
@@ -370,15 +379,12 @@ func (s *OrderStore) GetTraderOrderStats(traderID string) (map[string]any, error
 		Where("trader_id = ?", traderID).
 		Scan(&r).Error
 	if err != nil {
-		return nil, fmt.Errorf("failed to get order stats: %w", err)
+		return TraderOrderStats{}, fmt.Errorf("failed to get order stats: %w", err)
 	}
 
-	return map[string]any{
-		"total_orders":     r.TotalOrders,
-		"filled_orders":    r.FilledOrders,
-		"canceled_orders":  r.CanceledOrders,
-		"total_commission": r.TotalCommission,
-		"total_volume":     r.TotalVolume,
+	return TraderOrderStats{
+		TotalOrders: r.TotalOrders, FilledOrders: r.FilledOrders, CanceledOrders: r.CanceledOrders,
+		TotalCommission: r.TotalCommission, TotalVolume: r.TotalVolume,
 	}, nil
 }
 

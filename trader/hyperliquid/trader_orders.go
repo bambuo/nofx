@@ -2,426 +2,270 @@ package hyperliquid
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
-	"nofx/trader/types"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/shopspring/decimal"
 	"github.com/sonirico/go-hyperliquid"
 )
 
-// 激进限价模拟市价单：买入略高于、卖出略低于
-// 当前价格，使 IOC 限价单立即成交，同时
-// 将滑点限制在 1%。
+// 激进限价模拟市价单：买入略高于、卖出略低于当前价，同时将滑点限制在 1%。
 const (
 	aggressiveBuyPriceFactor  = 1.01
 	aggressiveSellPriceFactor = 0.99
 )
 
-func (t *HyperliquidTrader) placeOrder(order hyperliquid.CreateOrderRequest) error {
-	ack, err := t.exchange.Order(t.ctx, order, nil)
-	if err != nil {
-		return err
-	}
-	if ack.Error != nil {
-		return fmt.Errorf("order rejected: %s", *ack.Error)
-	}
-	if (ack.Filled != nil && ack.Filled.Oid > 0) || (ack.Resting != nil && ack.Resting.Oid > 0) || ack.Waiting != "" {
-		return nil
-	}
-	return fmt.Errorf("order acknowledgement missing exchange order ID")
+type hyperliquidInfoRequest struct {
+	Type string `json:"type"`
+	User string `json:"user,omitempty"`
+	Dex  string `json:"dex,omitempty"`
 }
 
-// 市价 IOC 订单可能只成交请求数量的一部分。使用实际
-// 成交量，使保护单和记录与交易所实际开出的仓位规模一致。
-func openFillResult(symbol string, ack hyperliquid.OrderStatus) (map[string]any, error) {
+type hyperliquidExchangePayload struct {
+	Action    any                         `json:"action"`
+	Nonce     int64                       `json:"nonce"`
+	Signature hyperliquid.SignatureResult `json:"signature"`
+}
+
+// openFillResult 将开仓回执转换为规范订单回执。市价 IOC 订单可能只成交请求数量的一部分。
+func openFillResult(base tradingdomain.OrderReport, ack hyperliquid.OrderStatus) (tradingdomain.OrderReport, error) {
 	if ack.Error != nil {
-		return nil, fmt.Errorf("open %s rejected: %s", symbol, *ack.Error)
+		return base, fmt.Errorf("open %s rejected: %s", base.Instrument.Symbol, *ack.Error)
 	}
 	if ack.Filled == nil || ack.Filled.Oid <= 0 {
-		return nil, fmt.Errorf("open %s has no confirmed fill", symbol)
+		return base, fmt.Errorf("open %s has no confirmed fill", base.Instrument.Symbol)
 	}
-	qty, err := strconv.ParseFloat(ack.Filled.TotalSz, 64)
-	if err != nil || math.IsNaN(qty) || math.IsInf(qty, 0) || !(qty > 0) {
-		return nil, fmt.Errorf("open %s invalid executed quantity %q", symbol, ack.Filled.TotalSz)
+	qty, err := decimal.NewFromString(strings.TrimSpace(ack.Filled.TotalSz))
+	if err != nil || !qty.IsPositive() {
+		return base, fmt.Errorf("open %s invalid executed quantity %q", base.Instrument.Symbol, ack.Filled.TotalSz)
 	}
-	avg, err := strconv.ParseFloat(ack.Filled.AvgPx, 64)
-	if err != nil || math.IsNaN(avg) || math.IsInf(avg, 0) || avg < 0 {
-		return nil, fmt.Errorf("open %s invalid average price %q", symbol, ack.Filled.AvgPx)
+	avg, err := decimal.NewFromString(strings.TrimSpace(ack.Filled.AvgPx))
+	if err != nil || avg.IsNegative() {
+		return base, fmt.Errorf("open %s invalid average price %q", base.Instrument.Symbol, ack.Filled.AvgPx)
 	}
-	return map[string]any{
-		"orderId":     strconv.Itoa(ack.Filled.Oid),
-		"symbol":      symbol,
-		"status":      "FILLED",
-		"executedQty": qty,
-		"avgPrice":    avg,
-	}, nil
+	report := base
+	report.VenueOrderID = strconv.FormatInt(int64(ack.Filled.Oid), 10)
+	report.State = tradingdomain.OrderFilled
+	report.FilledQuantity, _ = tradingdomain.NewQuantity(qty)
+	if avg.IsPositive() {
+		report.AverageFillPrice, _ = tradingdomain.NewPrice(avg)
+	}
+	report.ObservedAt = time.Now().UTC()
+	return report, nil
 }
 
-// OpenLong 开多头仓位（同时支持加密货币和 xyz dex）
-func (t *HyperliquidTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	// 先撤销该币种的所有挂单
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ 撤销旧挂单失败：%v", err)
+// orderAcknowledgementReport 将普通限价、平仓或保护单回执转换为规范订单回执。
+func orderAcknowledgementReport(base tradingdomain.OrderReport, ack hyperliquid.OrderStatus, submitted tradingdomain.Quantity) (tradingdomain.OrderReport, error) {
+	if ack.Error != nil {
+		return base, fmt.Errorf("order rejected: %s", *ack.Error)
 	}
-
-	// Hyperliquid 符号格式
-	coin := convertSymbolToHyperliquid(symbol)
-
-	// 检查是否为 xyz DEX 资产
-	isXyz := strings.HasPrefix(coin, "xyz:")
-
-	// 下单前设置杠杆。Hyperliquid 也支持为 HIP-3/XYZ 永续合约
-	// 更新杠杆；跳过此步骤会让复用的账户停留在
-	// 之前选择的任意杠杆（例如 20x）。
-	if err := t.SetLeverage(symbol, leverage); err != nil {
-		if !isXyz {
-			return nil, err
+	report := base
+	report.RequestedQuantity = submitted
+	report.ObservedAt = time.Now().UTC()
+	switch {
+	case ack.Resting != nil && ack.Resting.Oid > 0:
+		report.VenueOrderID = strconv.FormatInt(ack.Resting.Oid, 10)
+		report.State = tradingdomain.OrderOpen
+		return report, nil
+	case ack.Filled != nil && ack.Filled.Oid > 0:
+		report.VenueOrderID = strconv.FormatInt(int64(ack.Filled.Oid), 10)
+		qty, err := decimal.NewFromString(strings.TrimSpace(ack.Filled.TotalSz))
+		if err != nil || !qty.IsPositive() || qty.GreaterThan(submitted.Decimal()) {
+			return base, fmt.Errorf("order %s invalid fill size", report.VenueOrderID)
 		}
-		logger.Warnf("  ⚠ 为 xyz dex 资产 %s 设置杠杆失败：%v", coin, err)
-	}
-
-	// 获取当前价格（用于市价单）
-	price, err := t.GetMarketPrice(symbol)
-	if err != nil {
-		return nil, err
-	}
-
-	// 价格需要处理为 5 位有效数字
-	aggressivePrice := t.roundPriceToSigfigs(price * aggressiveBuyPriceFactor)
-	logger.Infof("  💰 价格精度处理：%.8f -> %.8f（5 位有效数字）", price*aggressiveBuyPriceFactor, aggressivePrice)
-
-	// 对 xyz dex 资产做不同处理
-	if isXyz {
-		ack, err := t.placeXyzOrder(coin, true, quantity, aggressivePrice, false)
-		if err != nil {
-			return nil, fmt.Errorf("failed to open long position on xyz dex: %w", err)
+		avg, err := decimal.NewFromString(strings.TrimSpace(ack.Filled.AvgPx))
+		if err != nil || avg.IsNegative() {
+			return base, fmt.Errorf("order %s invalid average price", report.VenueOrderID)
 		}
-		result, err := openFillResult(symbol, ack)
-		if err != nil {
-			return nil, fmt.Errorf("failed to confirm long position: %w", err)
+		report.State = tradingdomain.OrderFilled
+		report.FilledQuantity, _ = tradingdomain.NewQuantity(qty)
+		if avg.IsPositive() {
+			report.AverageFillPrice, _ = tradingdomain.NewPrice(avg)
 		}
-		logger.Infof("✓ 多头仓位开仓成功：%s，quantity=%v", symbol, result["executedQty"])
-		return result, nil
+		return report, nil
+	case ack.Waiting != "":
+		report.State = tradingdomain.OrderPendingConfirmation
+		return report, nil
+	default:
+		return base, fmt.Errorf("order missing exchange order ID; reconcile before retrying")
 	}
-
-	roundedQuantity := t.roundToSzDecimals(coin, quantity)
-	logger.Infof("  📏 数量精度处理：%.8f -> %.8f（szDecimals=%d）", quantity, roundedQuantity, t.getSzDecimals(coin))
-	order := hyperliquid.CreateOrderRequest{
-		Coin:       coin,
-		IsBuy:      true,
-		Size:       roundedQuantity,
-		Price:      aggressivePrice,
-		OrderType:  hyperliquid.OrderType{Limit: &hyperliquid.LimitOrderType{Tif: hyperliquid.TifIoc}},
-		ReduceOnly: false,
-	}
-	ack, err := t.exchange.Order(t.ctx, order, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open long position: %w", err)
-	}
-	result, err := openFillResult(symbol, ack)
-	if err != nil {
-		return nil, fmt.Errorf("failed to confirm long position: %w", err)
-	}
-	logger.Infof("✓ 多头仓位开仓成功：%s，quantity=%v", symbol, result["executedQty"])
-	return result, nil
 }
 
-// OpenShort 开空头仓位（同时支持加密货币和 xyz dex）
-func (t *HyperliquidTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	// 先撤销该币种的所有挂单
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ 撤销旧挂单失败：%v", err)
+// SubmitOrder 提交市价或限价订单。
+func (t *HyperliquidTrader) SubmitOrder(ctx context.Context, intent tradingdomain.OrderIntent) (tradingdomain.OrderReport, error) {
+	base := tradingdomain.OrderReport{
+		ClientOrderID: intent.ClientOrderID, Instrument: intent.Instrument, Effect: intent.Effect,
+		PositionSide: intent.PositionSide, Side: intent.Side, State: tradingdomain.OrderUnknown,
+		RequestedQuantity: intent.Quantity, LimitPrice: intent.Price,
+		Commission: tradingdomain.ZeroMoney("USDC"), ObservedAt: time.Now().UTC(),
 	}
-
-	// Hyperliquid 符号格式
-	coin := convertSymbolToHyperliquid(symbol)
-
-	// 检查是否为 xyz DEX 资产
+	if intent.Type != tradingdomain.OrderTypeMarket && intent.Type != tradingdomain.OrderTypeLimit {
+		return base, fmt.Errorf("Hyperliquid typed venue supports market and limit orders only, got %s", intent.Type)
+	}
+	if !intent.Side.Valid() {
+		return base, fmt.Errorf("invalid order side %q", intent.Side)
+	}
+	if intent.Effect == tradingdomain.EffectProtect {
+		return base, fmt.Errorf("protective orders must use SubmitProtection")
+	}
+	coin := convertSymbolToHyperliquid(intent.Instrument.Symbol)
 	isXyz := strings.HasPrefix(coin, "xyz:")
-
-	// 下单前设置杠杆。Hyperliquid 也支持为 HIP-3/XYZ 永续合约
-	// 更新杠杆；跳过此步骤会让复用的账户停留在
-	// 之前选择的任意杠杆（例如 20x）。
-	if err := t.SetLeverage(symbol, leverage); err != nil {
-		if !isXyz {
-			return nil, err
+	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectOpen {
+		if err := t.CancelOrders(ctx, tradingdomain.CancelOrderRequest{Scope: tradingdomain.CancelAll, Instrument: intent.Instrument}); err != nil {
+			logger.Infof("  ⚠ 撤销旧挂单失败：%v", err)
 		}
-		logger.Warnf("  ⚠ 为 xyz dex 资产 %s 设置杠杆失败：%v", coin, err)
 	}
-
-	// 获取当前价格
-	price, err := t.GetMarketPrice(symbol)
-	if err != nil {
-		return nil, err
+	if intent.Leverage > 0 {
+		if err := t.SetLeverage(ctx, intent.Instrument, intent.Leverage); err != nil {
+			if intent.Type == tradingdomain.OrderTypeMarket && !isXyz {
+				return base, err
+			}
+			logger.Warnf("  ⚠ 为 %s 设置杠杆失败：%v", coin, err)
+		}
 	}
-
-	// 价格需要处理为 5 位有效数字
-	aggressivePrice := t.roundPriceToSigfigs(price * aggressiveSellPriceFactor)
-	logger.Infof("  💰 价格精度处理：%.8f -> %.8f（5 位有效数字）", price*aggressiveSellPriceFactor, aggressivePrice)
-
-	// 对 xyz dex 资产做不同处理
-	if isXyz {
-		ack, err := t.placeXyzOrder(coin, false, quantity, aggressivePrice, false)
+	quantity := intent.Quantity
+	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectClose && (intent.CloseAll || quantity.IsZero()) {
+		positions, err := t.Positions(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("failed to open short position on xyz dex: %w", err)
+			return base, err
 		}
-		result, err := openFillResult(symbol, ack)
-		if err != nil {
-			return nil, fmt.Errorf("failed to confirm short position: %w", err)
-		}
-		logger.Infof("✓ 空头仓位开仓成功：%s，quantity=%v", symbol, result["executedQty"])
-		return result, nil
-	}
-
-	roundedQuantity := t.roundToSzDecimals(coin, quantity)
-	logger.Infof("  📏 数量精度处理：%.8f -> %.8f（szDecimals=%d）", quantity, roundedQuantity, t.getSzDecimals(coin))
-	order := hyperliquid.CreateOrderRequest{
-		Coin:       coin,
-		IsBuy:      false,
-		Size:       roundedQuantity,
-		Price:      aggressivePrice,
-		OrderType:  hyperliquid.OrderType{Limit: &hyperliquid.LimitOrderType{Tif: hyperliquid.TifIoc}},
-		ReduceOnly: false,
-	}
-	ack, err := t.exchange.Order(t.ctx, order, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open short position: %w", err)
-	}
-	result, err := openFillResult(symbol, ack)
-	if err != nil {
-		return nil, fmt.Errorf("failed to confirm short position: %w", err)
-	}
-	logger.Infof("✓ 空头仓位开仓成功：%s，quantity=%v", symbol, result["executedQty"])
-	return result, nil
-}
-
-// CloseLong 平多头仓位（同时支持加密货币和 xyz dex）
-func (t *HyperliquidTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
-	// Hyperliquid 符号格式
-	coin := convertSymbolToHyperliquid(symbol)
-	isXyz := strings.HasPrefix(coin, "xyz:")
-
-	// 如果数量为 0，则获取当前仓位数量
-	if quantity == 0 {
-		positions, err := t.GetPositions()
-		if err != nil {
-			return nil, err
-		}
-
-		// 对于 xyz dex，还检查带 xyz: 前缀的 symbol
-		searchSymbol := symbol
-		if isXyz {
-			searchSymbol = coin // 使用 xyz:SYMBOL 格式进行比较
-		}
-
+		found := false
 		for _, pos := range positions {
-			posSymbol := pos["symbol"].(string)
-			if (posSymbol == symbol || posSymbol == searchSymbol) && pos["side"] == "long" {
-				quantity = pos["positionAmt"].(float64)
+			if convertSymbolToHyperliquid(pos.Instrument.Symbol) == coin && pos.Side == intent.PositionSide {
+				quantity = pos.Quantity
+				found = true
 				break
 			}
 		}
-
-		if quantity == 0 {
-			return nil, fmt.Errorf("no long position found for %s", symbol)
+		if !found || quantity.IsZero() {
+			return base, fmt.Errorf("no %s position found for %s", intent.PositionSide, intent.Instrument.Symbol)
 		}
 	}
-
-	// 获取当前价格
-	price, err := t.GetMarketPrice(symbol)
-	if err != nil {
-		return nil, err
+	if quantity.IsZero() {
+		return base, fmt.Errorf("order quantity must be greater than zero")
 	}
-
-	// 价格需要处理为 5 位有效数字
-	aggressivePrice := t.roundPriceToSigfigs(price * aggressiveSellPriceFactor)
-	logger.Infof("  💰 价格精度处理：%.8f -> %.8f（5 位有效数字）", price*aggressiveSellPriceFactor, aggressivePrice)
-
-	return t.submitClose(symbol, coin, false, quantity, aggressivePrice, isXyz)
-}
-
-// CloseShort 平空头仓位（同时支持加密货币和 xyz dex）
-func (t *HyperliquidTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
-	// Hyperliquid 符号格式
-	coin := convertSymbolToHyperliquid(symbol)
-	isXyz := strings.HasPrefix(coin, "xyz:")
-
-	// 如果数量为 0，则获取当前仓位数量
-	if quantity == 0 {
-		positions, err := t.GetPositions()
+	formatted, err := t.FormatQuantity(ctx, intent.Instrument, quantity)
+	if err != nil {
+		return base, err
+	}
+	if !formatted.Value.IsPositive() {
+		return base, fmt.Errorf("formatted quantity %q is not positive", formatted.Text)
+	}
+	submittedQuantity, err := tradingdomain.NewQuantity(formatted.Value)
+	if err != nil {
+		return base, err
+	}
+	isBuy := intent.Side == tradingdomain.OrderBuy
+	var price float64
+	var orderType hyperliquid.OrderType
+	if intent.Type == tradingdomain.OrderTypeMarket {
+		marketPrice, err := t.MarketPrice(ctx, intent.Instrument)
 		if err != nil {
-			return nil, err
+			return base, err
 		}
-
-		// 对于 xyz dex，还检查带 xyz: 前缀的 symbol
-		searchSymbol := symbol
-		if isXyz {
-			searchSymbol = coin
+		factor := aggressiveBuyPriceFactor
+		if !isBuy {
+			factor = aggressiveSellPriceFactor
 		}
-
-		for _, pos := range positions {
-			posSymbol := pos["symbol"].(string)
-			if (posSymbol == symbol || posSymbol == searchSymbol) && pos["side"] == "short" {
-				quantity = pos["positionAmt"].(float64)
-				break
-			}
-		}
-
-		if quantity == 0 {
-			return nil, fmt.Errorf("no short position found for %s", symbol)
-		}
-	}
-
-	// 获取当前价格
-	price, err := t.GetMarketPrice(symbol)
-	if err != nil {
-		return nil, err
-	}
-
-	// 价格需要处理为 5 位有效数字
-	aggressivePrice := t.roundPriceToSigfigs(price * aggressiveBuyPriceFactor)
-	logger.Infof("  💰 价格精度处理：%.8f -> %.8f（5 位有效数字）", price*aggressiveBuyPriceFactor, aggressivePrice)
-
-	return t.submitClose(symbol, coin, true, quantity, aggressivePrice, isXyz)
-}
-
-// 保留交易所订单 ID 和准确 IOC 成交量，用于网格对账。
-func (t *HyperliquidTrader) submitClose(symbol, coin string, buy bool, quantity, price float64, xyz bool) (map[string]any, error) {
-	var ack hyperliquid.OrderStatus
-	var err error
-	if xyz {
-		ack, err = t.placeXyzOrder(coin, buy, quantity, price, true)
+		price = t.roundPriceToSigfigs(marketPrice.Decimal().InexactFloat64() * factor)
+		orderType = hyperliquid.OrderType{Limit: &hyperliquid.LimitOrderType{Tif: hyperliquid.TifIoc}}
 	} else {
-		quantity = t.roundToSzDecimals(coin, quantity)
-		order := hyperliquid.CreateOrderRequest{Coin: coin, IsBuy: buy, Size: quantity, Price: price, ReduceOnly: true,
-			OrderType: hyperliquid.OrderType{Limit: &hyperliquid.LimitOrderType{Tif: hyperliquid.TifIoc}}}
-		ack, err = t.exchange.Order(t.ctx, order, nil)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("close %s: %w", symbol, err)
-	}
-	result, err := closeResult(symbol, quantity, ack)
-	if err != nil {
-		return nil, err
-	}
-	// 保持现有保护单有效：关闭一个网格价位不得撤销
-	// 保护剩余敞口的订单。下一次开仓会清理旧订单。
-	return result, nil
-}
-
-func closeResult(symbol string, quantity float64, ack hyperliquid.OrderStatus) (map[string]any, error) {
-	fill, err := gridLimitResult(&types.LimitOrderRequest{Symbol: symbol}, 0, quantity, ack)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"orderId": fill.OrderID, "status": fill.Status, "symbol": symbol, "avgPrice": fill.AvgPrice, "executedQty": fill.ExecutedQty}, nil
-}
-
-// CancelStopLossOrders 仅撤销止损单（Hyperliquid 无法区分止损与止盈，因此撤销全部）
-func (t *HyperliquidTrader) CancelStopLossOrders(symbol string) error {
-	// Hyperliquid SDK 的 OpenOrder 结构不暴露 trigger 字段
-	// 无法区分止损单和止盈单，因此撤销该币种的所有挂单
-	logger.Infof("  ⚠️ Hyperliquid 无法区分止损/止盈订单，将撤销所有挂单")
-	return t.CancelStopOrders(symbol)
-}
-
-// CancelTakeProfitOrders 仅撤销止盈单（Hyperliquid 无法区分止损与止盈，因此撤销全部）
-func (t *HyperliquidTrader) CancelTakeProfitOrders(symbol string) error {
-	// Hyperliquid SDK 的 OpenOrder 结构不暴露 trigger 字段
-	// 无法区分止损单和止盈单，因此撤销该币种的所有挂单
-	logger.Infof("  ⚠️ Hyperliquid 无法区分止损/止盈订单，将撤销所有挂单")
-	return t.CancelStopOrders(symbol)
-}
-
-// CancelAllOrders 撤销该币种的所有挂单
-func (t *HyperliquidTrader) CancelAllOrders(symbol string) error {
-	coin := convertSymbolToHyperliquid(symbol)
-
-	// 检查是否为 xyz DEX 资产
-	isXyz := strings.HasPrefix(coin, "xyz:")
-
-	if isXyz {
-		// xyz dex 订单 —— 使用直接 API 调用
-		return t.cancelXyzOrders(coin)
-	}
-
-	// 标准加密资产订单
-	openOrders, err := t.exchange.Info().OpenOrders(t.ctx, t.walletAddr)
-	if err != nil {
-		return fmt.Errorf("failed to get pending orders: %w", err)
-	}
-
-	// 撤销该币种的所有挂单
-	for _, order := range openOrders {
-		if order.Coin == coin {
-			_, err := t.exchange.Cancel(t.ctx, coin, order.Oid)
-			if err != nil {
-				logger.Infof("  ⚠ 撤销订单（oid=%d）失败：%v", order.Oid, err)
-			}
+		if !intent.Price.IsPositive() {
+			return base, fmt.Errorf("limit order requires positive price")
 		}
+		price = t.roundPriceToSigfigs(intent.Price.Decimal().InexactFloat64())
+		tif := hyperliquid.TifGtc
+		switch intent.TimeInForce {
+		case tradingdomain.TimeInForceIOC:
+			tif = hyperliquid.TifIoc
+		}
+		if intent.PostOnly {
+			tif = hyperliquid.TifAlo
+		}
+		orderType = hyperliquid.OrderType{Limit: &hyperliquid.LimitOrderType{Tif: tif}}
 	}
-
-	logger.Infof("  ✓ 已撤销 %s 的所有挂单", symbol)
-	return nil
+	priceValue, err := tradingdomain.NewPrice(decimal.NewFromFloat(price))
+	if err != nil {
+		return base, err
+	}
+	base.LimitPrice = priceValue
+	reduceOnly := intent.ReduceOnly
+	var ack hyperliquid.OrderStatus
+	if isXyz {
+		ack, err = t.placeXyzOrder(ctx, coin, isBuy, formatted.Value.InexactFloat64(), price, reduceOnly)
+	} else {
+		order := hyperliquid.CreateOrderRequest{
+			Coin: coin, IsBuy: isBuy, Size: formatted.Value.InexactFloat64(), Price: price,
+			OrderType: orderType, ReduceOnly: reduceOnly,
+		}
+		ack, err = t.exchange.Order(ctx, order, nil)
+	}
+	if err != nil {
+		return base, fmt.Errorf("failed to submit Hyperliquid order: %w", err)
+	}
+	base.RequestedQuantity = submittedQuantity
+	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectOpen {
+		return openFillResult(base, ack)
+	}
+	return orderAcknowledgementReport(base, ack, submittedQuantity)
 }
 
-// CancelStopOrders 撤销该币种的止盈/止损单（用于调整 TP/SL 位置）
-func (t *HyperliquidTrader) CancelStopOrders(symbol string) error {
-	coin := convertSymbolToHyperliquid(symbol)
-
-	// 检查是否为 xyz DEX 资产
-	isXyz := strings.HasPrefix(coin, "xyz:")
-
-	if isXyz {
-		// xyz dex 订单 —— 使用直接 API 调用
-		return t.cancelXyzOrders(coin)
-	}
-
-	// 获取标准加密资产的所有挂单
-	openOrders, err := t.exchange.Info().OpenOrders(t.ctx, t.walletAddr)
-	if err != nil {
-		return fmt.Errorf("failed to get pending orders: %w", err)
-	}
-
-	// 注意：Hyperliquid SDK 的 OpenOrder 结构不暴露 trigger 字段
-	// 因此临时撤销该币种的所有挂单（包括 TP/SL 单）
-	// 这是安全的，因为设置新 TP/SL 前应清理所有旧订单
-	canceledCount := 0
-	for _, order := range openOrders {
-		if order.Coin == coin {
-			_, err := t.exchange.Cancel(t.ctx, coin, order.Oid)
-			if err != nil {
-				logger.Infof("  ⚠ 撤销订单（oid=%d）失败：%v", order.Oid, err)
+// CancelOrders 按作用域撤销订单。Hyperliquid 无法区分止损与止盈，因此保护单作用域会撤销该币种的全部挂单。
+func (t *HyperliquidTrader) CancelOrders(ctx context.Context, request tradingdomain.CancelOrderRequest) error {
+	coin := convertSymbolToHyperliquid(request.Instrument.Symbol)
+	switch request.Scope {
+	case tradingdomain.CancelSingle:
+		oid, err := strconv.ParseInt(strings.TrimSpace(request.OrderID), 10, 64)
+		if err != nil || oid <= 0 {
+			return fmt.Errorf("invalid order ID: %w", err)
+		}
+		if strings.HasPrefix(coin, "xyz:") {
+			return t.cancelXyzOrder(ctx, oid)
+		}
+		if _, err := t.exchange.Cancel(ctx, coin, oid); err != nil {
+			return fmt.Errorf("failed to cancel order: %w", err)
+		}
+		return nil
+	case tradingdomain.CancelStopLoss, tradingdomain.CancelTakeProfit:
+		logger.Infof("  ⚠️ Hyperliquid 无法区分止损/止盈订单，将撤销所有挂单")
+		fallthrough
+	case tradingdomain.CancelAllProtection, tradingdomain.CancelAll:
+		if strings.HasPrefix(coin, "xyz:") {
+			return t.cancelXyzOrders(ctx, coin)
+		}
+		openOrders, err := t.exchange.Info().OpenOrders(ctx, t.walletAddr)
+		if err != nil {
+			return fmt.Errorf("failed to get pending orders: %w", err)
+		}
+		for _, order := range openOrders {
+			if order.Coin != coin {
 				continue
 			}
-			canceledCount++
+			if _, err := t.exchange.Cancel(ctx, coin, order.Oid); err != nil {
+				logger.Infof("  ⚠ 撤销订单（oid=%d）失败：%v", order.Oid, err)
+			}
 		}
+		return nil
+	default:
+		return fmt.Errorf("invalid cancel scope %q", request.Scope)
 	}
-
-	if canceledCount == 0 {
-		logger.Infof("  ℹ %s 没有需要撤销的挂单", symbol)
-	} else {
-		logger.Infof("  ✓ 已撤销 %d 个 %s 的挂单（包括 TP/SL 订单）", canceledCount, symbol)
-	}
-
-	return nil
 }
 
 // cancelXyzOrders 撤销 xyz dex 资产（股票、外汇、商品）的所有挂单
-func (t *HyperliquidTrader) cancelXyzOrders(coin string) error {
-	// 查询 xyz dex 挂单
-	reqBody := map[string]any{
-		"type": "openOrders",
-		"user": t.walletAddr,
-		"dex":  "xyz",
+func (t *HyperliquidTrader) cancelXyzOrders(ctx context.Context, coin string) error {
+	if ctx == nil {
+		ctx = context.Background()
 	}
+	// 查询 xyz dex 挂单
+	reqBody := hyperliquidInfoRequest{Type: "openOrders", User: t.walletAddr, Dex: "xyz"}
 
 	jsonBody, err := json.Marshal(reqBody)
 	if err != nil {
@@ -430,7 +274,7 @@ func (t *HyperliquidTrader) cancelXyzOrders(coin string) error {
 
 	apiURL := "https://api.hyperliquid.xyz/info"
 
-	req, err := http.NewRequestWithContext(t.ctx, "POST", apiURL, bytes.NewBuffer(jsonBody))
+	req, err := http.NewRequestWithContext(ctx, "POST", apiURL, bytes.NewBuffer(jsonBody))
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
@@ -465,7 +309,7 @@ func (t *HyperliquidTrader) cancelXyzOrders(coin string) error {
 	canceledCount := 0
 	for _, order := range openOrders {
 		if order.Coin == coin {
-			if err := t.cancelXyzOrder(order.Oid); err != nil {
+			if err := t.cancelXyzOrder(ctx, order.Oid); err != nil {
 				logger.Infof("  ⚠ 撤销 xyz dex 订单（oid=%d）失败：%v", order.Oid, err)
 				continue
 			}
@@ -483,18 +327,16 @@ func (t *HyperliquidTrader) cancelXyzOrders(coin string) error {
 }
 
 // cancelXyzOrder 按 oid 撤销单个 xyz dex 订单
-func (t *HyperliquidTrader) cancelXyzOrder(oid int64) error {
+func (t *HyperliquidTrader) cancelXyzOrder(ctx context.Context, oid int64) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	// 获取此订单的资产索引（cancel 操作需要）
 	// 对于撤单，我们使用 oid 构造 cancel action
 
-	action := map[string]any{
-		"type": "cancel",
-		"cancels": []map[string]any{
-			{
-				"a": oid, // xyz dex 按 oid 撤单不需要资产索引
-				"o": oid,
-			},
-		},
+	action := hyperliquid.CancelAction{
+		Type:    "cancel",
+		Cancels: []hyperliquid.CancelOrderWire{{Asset: int(oid), OrderID: oid}},
 	}
 
 	// 对操作签名
@@ -507,11 +349,7 @@ func (t *HyperliquidTrader) cancelXyzOrder(oid int64) error {
 		return fmt.Errorf("failed to sign cancel action: %w", err)
 	}
 
-	payload := map[string]any{
-		"action":    action,
-		"nonce":     nonce,
-		"signature": sig,
-	}
+	payload := hyperliquidExchangePayload{Action: action, Nonce: nonce, Signature: sig}
 
 	apiURL := hyperliquid.MainnetAPIURL
 	if t.isTestnet {
@@ -523,7 +361,7 @@ func (t *HyperliquidTrader) cancelXyzOrder(oid int64) error {
 		return fmt.Errorf("failed to marshal payload: %w", err)
 	}
 
-	req, err := http.NewRequestWithContext(t.ctx, http.MethodPost, apiURL+"/exchange", bytes.NewBuffer(jsonData))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL+"/exchange", bytes.NewBuffer(jsonData))
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
@@ -572,14 +410,17 @@ func floatToWireStr(x float64) string {
 // 注意：xyz dex 订单使用构建者部署的永续合约，需要不同处理
 // xyz dex 资产索引从 10000 开始（10000 + meta_index）
 // 此实现绕过 SDK 的 NameToAsset 查找，直接构造订单
-func (t *HyperliquidTrader) placeXyzOrder(coin string, isBuy bool, size float64, price float64, reduceOnly bool) (hyperliquid.OrderStatus, error) {
+func (t *HyperliquidTrader) placeXyzOrder(ctx context.Context, coin string, isBuy bool, size float64, price float64, reduceOnly bool) (hyperliquid.OrderStatus, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	// 如果未缓存则获取 xyz meta
 	t.xyzMetaMutex.RLock()
 	hasMeta := t.xyzMeta != nil
 	t.xyzMetaMutex.RUnlock()
 
 	if !hasMeta {
-		if err := t.fetchXyzMeta(); err != nil {
+		if err := t.fetchXyzMeta(ctx); err != nil {
 			return hyperliquid.OrderStatus{}, fmt.Errorf("failed to fetch xyz meta: %w", err)
 		}
 	}
@@ -643,11 +484,7 @@ func (t *HyperliquidTrader) placeXyzOrder(coin string, isBuy bool, size float64,
 	}
 
 	// 为 /exchange 端点构造载荷
-	payload := map[string]any{
-		"action":    action,
-		"nonce":     nonce,
-		"signature": sig,
-	}
+	payload := hyperliquidExchangePayload{Action: action, Nonce: nonce, Signature: sig}
 
 	// 确定 API URL
 	apiURL := hyperliquid.MainnetAPIURL
@@ -663,7 +500,7 @@ func (t *HyperliquidTrader) placeXyzOrder(coin string, isBuy bool, size float64,
 
 	logger.Infof("📤 正在向 %s/exchange 发送 xyz dex 订单", apiURL)
 
-	req, err := http.NewRequestWithContext(t.ctx, http.MethodPost, apiURL+"/exchange", bytes.NewBuffer(jsonData))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL+"/exchange", bytes.NewBuffer(jsonData))
 	if err != nil {
 		return hyperliquid.OrderStatus{}, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -702,343 +539,367 @@ func (t *HyperliquidTrader) placeXyzOrder(coin string, isBuy bool, size float64,
 	return ack, nil
 }
 
-// placeXyzTriggerOrder 在 xyz dex 下触发单（止损/止盈）
-// tpsl："sl" 为止损，"tp" 为止盈
-func (t *HyperliquidTrader) placeXyzTriggerOrder(coin string, isBuy bool, size float64, triggerPrice float64, tpsl string) error {
-	// 如果未缓存则获取 xyz meta
+// placeXyzTriggerOrder 在 xyz dex 下提交触发单（止损或止盈），返回交易所订单号。
+func (t *HyperliquidTrader) placeXyzTriggerOrder(ctx context.Context, coin string, isBuy bool, size float64, triggerPrice float64, tpsl string) (string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	t.xyzMetaMutex.RLock()
 	hasMeta := t.xyzMeta != nil
 	t.xyzMetaMutex.RUnlock()
-
 	if !hasMeta {
-		if err := t.fetchXyzMeta(); err != nil {
-			return fmt.Errorf("failed to fetch xyz meta: %w", err)
+		if err := t.fetchXyzMeta(ctx); err != nil {
+			return "", fmt.Errorf("failed to fetch xyz meta: %w", err)
 		}
 	}
-
-	// 从 xyz meta 获取资产索引（返回从 0 开始的索引）
 	metaIndex := t.getXyzAssetIndex(coin)
 	if metaIndex < 0 {
-		return fmt.Errorf("xyz asset %s not found in meta", coin)
+		return "", fmt.Errorf("xyz asset %s not found in meta", coin)
 	}
-
-	// HIP-3 perp dex 资产索引公式：100000 + perp_dex_index * 10000 + index_in_meta
-	// xyz dex 位于 perp_dex_index = 1
 	const xyzPerpDexIndex = 1
 	assetIndex := 100000 + xyzPerpDexIndex*10000 + metaIndex
-
-	// 将数量舍入到正确精度
 	szDecimals := t.getXyzSzDecimals(coin)
 	multiplier := 1.0
 	for range szDecimals {
 		multiplier *= 10.0
 	}
 	roundedSize := float64(int(size*multiplier+0.5)) / multiplier
-
-	// 将价格四舍五入到 5 位有效数字
 	roundedPrice := t.roundPriceToSigfigs(triggerPrice)
-
-	logger.Infof("📝 正在提交 xyz dex %s 订单：%s %s size=%.4f triggerPrice=%.4f assetIndex=%d",
-		tpsl,
-		map[bool]string{true: "BUY", false: "SELL"}[isBuy],
-		coin, roundedSize, roundedPrice, assetIndex)
-
-	// 构造带止损/止盈触发类型的 OrderWire
 	orderWire := hyperliquid.OrderWire{
-		Asset:      assetIndex,
-		IsBuy:      isBuy,
-		LimitPx:    floatToWireStr(roundedPrice),
-		Size:       floatToWireStr(roundedSize),
-		ReduceOnly: true, // TP/SL 订单始终为只减仓
-		OrderType: hyperliquid.OrderWireType{
-			Trigger: &hyperliquid.OrderWireTypeTrigger{
-				TriggerPx: floatToWireStr(roundedPrice),
-				IsMarket:  true,
-				Tpsl:      hyperliquid.Tpsl(tpsl), // "sl" 或 "tp" —— 将字符串转换为 Tpsl 类型
-			},
-		},
+		Asset: assetIndex, IsBuy: isBuy, LimitPx: floatToWireStr(roundedPrice),
+		Size: floatToWireStr(roundedSize), ReduceOnly: true,
+		OrderType: hyperliquid.OrderWireType{Trigger: &hyperliquid.OrderWireTypeTrigger{
+			TriggerPx: floatToWireStr(roundedPrice), IsMarket: true, Tpsl: hyperliquid.Tpsl(tpsl),
+		}},
 	}
-
-	// 创建 OrderAction
-	action := hyperliquid.OrderAction{
-		Type:     "order",
-		Orders:   []hyperliquid.OrderWire{orderWire},
-		Grouping: hyperliquid.NewOrderGroupingNA(),
-	}
-
-	// 对操作签名
+	action := hyperliquid.OrderAction{Type: "order", Orders: []hyperliquid.OrderWire{orderWire}, Grouping: hyperliquid.NewOrderGroupingNA()}
 	nonce := time.Now().UnixMilli()
-	isMainnet := !t.isTestnet
-	vaultAddress := ""
-
-	sig, err := hyperliquid.SignL1Action(t.privateKey, action, vaultAddress, nonce, nil, isMainnet)
+	sig, err := hyperliquid.SignL1Action(t.privateKey, action, "", nonce, nil, !t.isTestnet)
 	if err != nil {
-		return fmt.Errorf("failed to sign xyz dex trigger order: %w", err)
+		return "", fmt.Errorf("failed to sign xyz dex trigger order: %w", err)
 	}
-
-	// 为 /exchange 端点构造载荷
-	payload := map[string]any{
-		"action":    action,
-		"nonce":     nonce,
-		"signature": sig,
-	}
-
-	// 确定 API URL
+	payload := hyperliquidExchangePayload{Action: action, Nonce: nonce, Signature: sig}
 	apiURL := hyperliquid.MainnetAPIURL
 	if t.isTestnet {
 		apiURL = hyperliquid.TestnetAPIURL
 	}
-
-	// POST 到 /exchange
 	jsonData, err := json.Marshal(payload)
 	if err != nil {
-		return fmt.Errorf("failed to marshal payload: %w", err)
+		return "", fmt.Errorf("failed to marshal payload: %w", err)
 	}
-
-	logger.Infof("📤 正在发送 xyz dex %s 订单到 %s/exchange", tpsl, apiURL)
-
-	req, err := http.NewRequestWithContext(t.ctx, http.MethodPost, apiURL+"/exchange", bytes.NewBuffer(jsonData))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL+"/exchange", bytes.NewBuffer(jsonData))
 	if err != nil {
-		return fmt.Errorf("failed to create request: %w", err)
+		return "", fmt.Errorf("failed to create request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Do(req)
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
 	if err != nil {
-		return fmt.Errorf("request failed: %w", err)
+		return "", fmt.Errorf("request failed: %w", err)
 	}
 	defer resp.Body.Close()
-
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return fmt.Errorf("failed to read response body: %w", err)
+		return "", fmt.Errorf("failed to read response body: %w", err)
 	}
-
-	// 解析响应
 	var result struct {
 		Status   string `json:"status"`
 		Response struct {
-			Type string `json:"type"`
 			Data struct {
 				Statuses []struct {
 					Resting *struct {
 						Oid int64 `json:"oid"`
 					} `json:"resting,omitempty"`
+					Filled *struct {
+						Oid int64 `json:"oid"`
+					} `json:"filled,omitempty"`
 					Error *string `json:"error,omitempty"`
 				} `json:"statuses"`
 			} `json:"data"`
 		} `json:"response"`
 	}
-
 	if err := json.Unmarshal(body, &result); err != nil {
-		logger.Infof("⚠️  解析响应失败，原始响应体：%s", string(body))
-		return fmt.Errorf("xyz dex %s order failed, status=%d, body=%s", tpsl, resp.StatusCode, string(body))
+		return "", fmt.Errorf("xyz dex %s order failed, status=%d, body=%s", tpsl, resp.StatusCode, string(body))
 	}
-
-	// 检查响应中的错误
 	if result.Status != "ok" {
-		return fmt.Errorf("xyz dex %s order failed: status=%s, body=%s", tpsl, result.Status, string(body))
+		return "", fmt.Errorf("xyz dex %s order failed: status=%s, body=%s", tpsl, result.Status, string(body))
 	}
-
-	// 检查订单状态
 	if len(result.Response.Data.Statuses) > 0 {
 		status := result.Response.Data.Statuses[0]
 		if status.Error != nil {
-			return fmt.Errorf("xyz dex %s order error: %s", tpsl, *status.Error)
+			return "", fmt.Errorf("xyz dex %s order error: %s", tpsl, *status.Error)
 		}
-		if status.Resting != nil {
-			logger.Infof("✅ xyz dex %s 订单已提交：oid=%d", tpsl, status.Resting.Oid)
+		if status.Resting != nil && status.Resting.Oid > 0 {
+			return strconv.FormatInt(status.Resting.Oid, 10), nil
+		}
+		if status.Filled != nil && status.Filled.Oid > 0 {
+			return strconv.FormatInt(status.Filled.Oid, 10), nil
 		}
 	}
-
-	logger.Infof("✅ xyz dex %s 订单提交成功：%s", tpsl, coin)
-	return nil
+	return "", nil
 }
 
-// SetStopLoss 设置止损单
-func (t *HyperliquidTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
-	coin := convertSymbolToHyperliquid(symbol)
-
-	isBuy := positionSide == "SHORT" // 空头止损 = 买入，多头止损 = 卖出
-
-	// 价格需要处理为 5 位有效数字
-	roundedStopPrice := t.roundPriceToSigfigs(stopPrice)
-
-	// 检查是否为 xyz dex 资产（股票、外汇、商品）
+// SubmitProtection 提交止损或止盈触发单。
+func (t *HyperliquidTrader) SubmitProtection(ctx context.Context, intent tradingdomain.ProtectionIntent) (tradingdomain.OrderReport, error) {
+	base := tradingdomain.OrderReport{
+		ClientOrderID: intent.ClientOrderID, Instrument: intent.Instrument, Effect: tradingdomain.EffectProtect,
+		PositionSide: intent.PositionSide, State: tradingdomain.OrderUnknown,
+		RequestedQuantity: intent.Quantity, Commission: tradingdomain.ZeroMoney("USDC"), ObservedAt: time.Now().UTC(),
+	}
+	if intent.PositionSide != tradingdomain.PositionLong && intent.PositionSide != tradingdomain.PositionShort {
+		return base, fmt.Errorf("invalid protection position side %q", intent.PositionSide)
+	}
+	if intent.Kind != tradingdomain.ProtectionStopLoss && intent.Kind != tradingdomain.ProtectionTakeProfit {
+		return base, fmt.Errorf("invalid protection kind %q", intent.Kind)
+	}
+	coin := convertSymbolToHyperliquid(intent.Instrument.Symbol)
 	isXyz := strings.HasPrefix(coin, "xyz:")
-
+	isBuy := intent.PositionSide == tradingdomain.PositionShort
+	roundedTrigger := t.roundPriceToSigfigs(intent.TriggerPrice.Decimal().InexactFloat64())
+	formatted, err := t.FormatQuantity(ctx, intent.Instrument, intent.Quantity)
+	if err != nil {
+		return base, err
+	}
+	if !formatted.Value.IsPositive() {
+		return base, fmt.Errorf("protection quantity %s is not positive", intent.Quantity)
+	}
+	tpsl := "sl"
+	if intent.Kind == tradingdomain.ProtectionTakeProfit {
+		tpsl = "tp"
+	}
+	orderSide := tradingdomain.OrderSell
+	if isBuy {
+		orderSide = tradingdomain.OrderBuy
+	}
+	base.Side = orderSide
 	if isXyz {
-		// xyz dex 止损单 —— 类似 placeXyzOrder 使用直接 API 调用
-		if err := t.placeXyzTriggerOrder(coin, isBuy, quantity, roundedStopPrice, "sl"); err != nil {
-			return fmt.Errorf("failed to set xyz dex stop loss: %w", err)
-		}
-	} else {
-		// 标准加密资产止损单
-		// 按币种精度要求舍入数量
-		roundedQuantity := t.roundToSzDecimals(coin, quantity)
-
-		// 创建止损单（触发单）
-		order := hyperliquid.CreateOrderRequest{
-			Coin:  coin,
-			IsBuy: isBuy,
-			Size:  roundedQuantity,  // 使用舍入后的数量
-			Price: roundedStopPrice, // 使用处理后的价格
-			OrderType: hyperliquid.OrderType{
-				Trigger: &hyperliquid.TriggerOrderType{
-					TriggerPx: roundedStopPrice,
-					IsMarket:  true,
-					Tpsl:      "sl", // 止损
-				},
-			},
-			ReduceOnly: true,
-		}
-
-		err := t.placeOrder(order)
+		oid, err := t.placeXyzTriggerOrder(ctx, coin, isBuy, formatted.Value.InexactFloat64(), roundedTrigger, tpsl)
 		if err != nil {
-			return fmt.Errorf("failed to set stop loss: %w", err)
+			return base, fmt.Errorf("failed to submit xyz protection: %w", err)
 		}
+		base.VenueOrderID = oid
+		base.State = tradingdomain.OrderOpen
+		base.ObservedAt = time.Now().UTC()
+		return base, nil
 	}
-
-	logger.Infof("  止损价格已设置：%.4f", roundedStopPrice)
-	return nil
+	order := hyperliquid.CreateOrderRequest{
+		Coin: coin, IsBuy: isBuy, Size: formatted.Value.InexactFloat64(), Price: roundedTrigger,
+		OrderType:  hyperliquid.OrderType{Trigger: &hyperliquid.TriggerOrderType{TriggerPx: roundedTrigger, IsMarket: true, Tpsl: hyperliquid.Tpsl(tpsl)}},
+		ReduceOnly: true,
+	}
+	ack, err := t.exchange.Order(ctx, order, nil)
+	if err != nil {
+		return base, fmt.Errorf("failed to submit Hyperliquid protection: %w", err)
+	}
+	submitted, _ := tradingdomain.NewQuantity(formatted.Value)
+	return orderAcknowledgementReport(base, ack, submitted)
 }
 
-// SetTakeProfit 设置止盈单
-func (t *HyperliquidTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
-	coin := convertSymbolToHyperliquid(symbol)
-
-	isBuy := positionSide == "SHORT" // 空头止盈 = 买入，多头止盈 = 卖出
-
-	// 价格需要处理为 5 位有效数字
-	roundedTakeProfitPrice := t.roundPriceToSigfigs(takeProfitPrice)
-
-	// 检查是否为 xyz dex 资产（股票、外汇、商品）
-	isXyz := strings.HasPrefix(coin, "xyz:")
-
-	if isXyz {
-		// xyz dex 止盈单 —— 类似 placeXyzOrder 使用直接 API 调用
-		if err := t.placeXyzTriggerOrder(coin, isBuy, quantity, roundedTakeProfitPrice, "tp"); err != nil {
-			return fmt.Errorf("failed to set xyz dex take profit: %w", err)
-		}
-	} else {
-		// 标准加密资产止盈单
-		// 按币种精度要求舍入数量
-		roundedQuantity := t.roundToSzDecimals(coin, quantity)
-
-		// 创建止盈单（触发单）
-		order := hyperliquid.CreateOrderRequest{
-			Coin:  coin,
-			IsBuy: isBuy,
-			Size:  roundedQuantity,        // 使用舍入后的数量
-			Price: roundedTakeProfitPrice, // 使用处理后的价格
-			OrderType: hyperliquid.OrderType{
-				Trigger: &hyperliquid.TriggerOrderType{
-					TriggerPx: roundedTakeProfitPrice,
-					IsMarket:  true,
-					Tpsl:      "tp", // 止盈
-				},
-			},
-			ReduceOnly: true,
-		}
-
-		err := t.placeOrder(order)
-		if err != nil {
-			return fmt.Errorf("failed to set take profit: %w", err)
-		}
+// Order 查询订单状态。
+func (t *HyperliquidTrader) Order(ctx context.Context, instrument tradingdomain.InstrumentID, orderID string) (tradingdomain.OrderReport, error) {
+	oid, err := strconv.ParseInt(strings.TrimSpace(orderID), 10, 64)
+	if err != nil || oid <= 0 {
+		return tradingdomain.OrderReport{}, fmt.Errorf("invalid order ID %q", orderID)
 	}
-
-	logger.Infof("  止盈价格已设置：%.4f", roundedTakeProfitPrice)
-	return nil
+	response, err := t.exchange.Info().QueryOrderByOid(ctx, t.walletAddr, oid)
+	if err != nil {
+		return tradingdomain.OrderReport{}, fmt.Errorf("query order %d: %w", oid, err)
+	}
+	return hyperliquidOrderStatusReport(instrument, oid, response)
 }
 
-// PlaceLimitOrder 为网格交易提交限价单
-// 实现 GridTrader 接口
-func (t *HyperliquidTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitOrderResult, error) {
-	coin := convertSymbolToHyperliquid(req.Symbol)
+func hyperliquidOrderStatusReport(instrument tradingdomain.InstrumentID, oid int64, response *hyperliquid.OrderQueryResult) (tradingdomain.OrderReport, error) {
+	expectedCoin := convertSymbolToHyperliquid(instrument.Symbol)
+	if response == nil || response.Status != hyperliquid.OrderQueryStatusSuccess || response.Order.Order.Oid != oid || response.Order.Order.Coin != expectedCoin {
+		return tradingdomain.OrderReport{}, fmt.Errorf("order %d not confirmed for %s", oid, expectedCoin)
+	}
+	order := response.Order.Order
+	original, err := decimal.NewFromString(strings.TrimSpace(order.OrigSz))
+	if err != nil || !original.IsPositive() {
+		return tradingdomain.OrderReport{}, fmt.Errorf("invalid original size for order %d", oid)
+	}
+	remaining, err := decimal.NewFromString(strings.TrimSpace(order.Sz))
+	if err != nil || remaining.IsNegative() || remaining.GreaterThan(original) {
+		return tradingdomain.OrderReport{}, fmt.Errorf("invalid remaining size for order %d", oid)
+	}
+	executed := original.Sub(remaining)
+	state := tradingdomain.OrderUnknown
+	upper := strings.ToUpper(string(response.Order.Status))
+	switch {
+	case upper == "FILLED":
+		state = tradingdomain.OrderFilled
+		executed = original
+	case upper == "OPEN":
+		if executed.IsPositive() {
+			state = tradingdomain.OrderPartiallyFilled
+		} else {
+			state = tradingdomain.OrderOpen
+		}
+	case strings.HasSuffix(upper, "CANCELED") || upper == "SCHEDULEDCANCEL":
+		state = tradingdomain.OrderCanceled
+	case strings.HasSuffix(upper, "REJECTED"):
+		state = tradingdomain.OrderRejected
+		executed = decimal.Zero
+	default:
+		return tradingdomain.OrderReport{}, fmt.Errorf("unconfirmed status %q for order %d", upper, oid)
+	}
+	report := tradingdomain.OrderReport{
+		VenueOrderID: strconv.FormatInt(oid, 10), Instrument: instrument, State: state,
+		Commission: tradingdomain.ZeroMoney("USDC"), ObservedAt: time.Now().UTC(),
+	}
+	report.RequestedQuantity, _ = tradingdomain.NewQuantity(original)
+	report.FilledQuantity, _ = tradingdomain.NewQuantity(executed)
+	return report, nil
+}
 
-	// 如指定则设置杠杆。
-	isXyz := strings.HasPrefix(coin, "xyz:")
-	if req.Leverage > 0 {
-		if err := t.SetLeverage(req.Symbol, req.Leverage); err != nil {
-			if !isXyz {
-				logger.Warnf("[Hyperliquid] 设置杠杆失败：%v", err)
-			} else {
-				logger.Warnf("[Hyperliquid] 为 %s 设置 xyz 杠杆失败：%v", coin, err)
+// OrderByClientIndex 在 Hyperliquid 上不支持按客户端序号查询。
+func (t *HyperliquidTrader) OrderByClientIndex(context.Context, tradingdomain.InstrumentID, int64) (tradingdomain.OrderReport, error) {
+	return tradingdomain.OrderReport{}, fmt.Errorf("client order index lookup is not supported by Hyperliquid")
+}
+
+func hyperliquidSideFromOpenOrder(side string) tradingdomain.OrderSide {
+	switch strings.ToLower(strings.TrimSpace(side)) {
+	case "a", "ask", "sell", "s":
+		return tradingdomain.OrderSell
+	default:
+		return tradingdomain.OrderBuy
+	}
+}
+
+func hyperliquidRestingPositionSide(side tradingdomain.OrderSide) tradingdomain.PositionSide {
+	if side == tradingdomain.OrderSell {
+		return tradingdomain.PositionShort
+	}
+	return tradingdomain.PositionLong
+}
+
+// OpenOrders 获取指定交易对象的全部挂单。
+func (t *HyperliquidTrader) OpenOrders(ctx context.Context, instrument tradingdomain.InstrumentID) ([]tradingdomain.RestingOrder, error) {
+	coin := convertSymbolToHyperliquid(instrument.Symbol)
+	if strings.HasPrefix(coin, "xyz:") {
+		return t.openXyzOrders(ctx, instrument, coin)
+	}
+	openOrders, err := t.exchange.Info().OpenOrders(ctx, t.walletAddr)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get open orders: %w", err)
+	}
+	result := make([]tradingdomain.RestingOrder, 0)
+	for _, order := range openOrders {
+		if order.Coin != coin {
+			continue
+		}
+		price, _ := tradingdomain.NewPrice(decimal.NewFromFloat(order.LimitPx))
+		quantity, _ := tradingdomain.NewQuantity(decimal.NewFromFloat(order.Size).Abs())
+		side := hyperliquidSideFromOpenOrder(order.Side)
+		resting := tradingdomain.RestingOrder{
+			OrderID: strconv.FormatInt(order.Oid, 10), Instrument: instrument, Side: side,
+			PositionSide: hyperliquidRestingPositionSide(side), Type: tradingdomain.OrderTypeLimit,
+			Price: price, Quantity: quantity, State: tradingdomain.OrderOpen,
+		}
+		if order.Cloid != nil {
+			if key, err := tradingdomain.NewIdempotencyKey(*order.Cloid); err == nil {
+				resting.ClientOrderID = key
 			}
 		}
-	}
-
-	// 将数量舍入到允许的小数位
-	roundedQuantity := t.roundToSzDecimals(coin, req.Quantity)
-
-	// 将价格四舍五入到 5 位有效数字
-	roundedPrice := t.roundPriceToSigfigs(req.Price)
-
-	// 判断买入或卖出
-	isBuy := req.Side == "BUY"
-
-	logger.Infof("[Hyperliquid] 下限价单：%s %s @ %.4f，数量=%.4f", coin, req.Side, roundedPrice, roundedQuantity)
-
-	order := hyperliquid.CreateOrderRequest{
-		Coin:  coin,
-		IsBuy: isBuy,
-		Size:  roundedQuantity,
-		Price: roundedPrice,
-		OrderType: hyperliquid.OrderType{
-			Limit: &hyperliquid.LimitOrderType{
-				Tif: hyperliquid.TifGtc, // 网格订单使用 Good Till Cancel
-			},
-		},
-		ReduceOnly: req.ReduceOnly,
-	}
-
-	ack, err := t.exchange.Order(t.ctx, order, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to place limit order: %w", err)
-	}
-	return gridLimitResult(req, roundedPrice, roundedQuantity, ack)
-}
-
-func gridLimitResult(req *types.LimitOrderRequest, price, quantity float64, ack hyperliquid.OrderStatus) (*types.LimitOrderResult, error) {
-	result := &types.LimitOrderResult{ClientID: req.ClientID, Symbol: req.Symbol, Side: req.Side, PositionSide: req.PositionSide, Price: price, Quantity: quantity}
-	switch {
-	case ack.Error != nil:
-		return nil, fmt.Errorf("limit order rejected: %s", *ack.Error)
-	case ack.Resting != nil && ack.Resting.Oid > 0:
-		result.OrderID = strconv.FormatInt(ack.Resting.Oid, 10)
-		result.Status = "NEW"
-	case ack.Filled != nil && ack.Filled.Oid > 0:
-		result.OrderID = strconv.Itoa(ack.Filled.Oid)
-		result.Status = "FILLED"
-		qty, err := strconv.ParseFloat(ack.Filled.TotalSz, 64)
-		if err != nil || !(qty > 0 && qty <= quantity) {
-			return nil, fmt.Errorf("order %s invalid fill size", result.OrderID)
-		}
-		result.ExecutedQty = qty
-		result.AvgPrice, _ = strconv.ParseFloat(ack.Filled.AvgPx, 64)
-	default:
-		return nil, fmt.Errorf("limit order missing exchange order ID; reconcile before retrying")
+		result = append(result, resting)
 	}
 	return result, nil
 }
 
-// CancelOrder 按订单 ID 撤销指定订单
-// 实现 GridTrader 接口
-func (t *HyperliquidTrader) CancelOrder(symbol, orderID string) error {
-	coin := convertSymbolToHyperliquid(symbol)
-
-	// 解析订单 ID
-	oid, err := strconv.ParseInt(orderID, 10, 64)
-	if err != nil {
-		return fmt.Errorf("invalid order ID: %w", err)
+func (t *HyperliquidTrader) openXyzOrders(ctx context.Context, instrument tradingdomain.InstrumentID, coin string) ([]tradingdomain.RestingOrder, error) {
+	if ctx == nil {
+		ctx = context.Background()
 	}
-
-	_, err = t.exchange.Cancel(t.ctx, coin, oid)
+	reqBody := hyperliquidInfoRequest{Type: "openOrders", User: t.walletAddr, Dex: "xyz"}
+	jsonBody, err := json.Marshal(reqBody)
 	if err != nil {
-		return fmt.Errorf("failed to cancel order: %w", err)
+		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
+	req, err := http.NewRequestWithContext(ctx, "POST", "https://api.hyperliquid.xyz/info", bytes.NewBuffer(jsonBody))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to execute request: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("xyz dex openOrders API error (status %d): %s", resp.StatusCode, string(body))
+	}
+	var rows []struct {
+		Coin    string `json:"coin"`
+		Oid     int64  `json:"oid"`
+		Side    string `json:"side"`
+		LimitPx string `json:"limitPx"`
+		Sz      string `json:"sz"`
+	}
+	if err := json.Unmarshal(body, &rows); err != nil {
+		return nil, fmt.Errorf("failed to parse open orders: %w", err)
+	}
+	result := make([]tradingdomain.RestingOrder, 0)
+	for _, row := range rows {
+		if row.Coin != coin {
+			continue
+		}
+		priceRaw, err := decimal.NewFromString(strings.TrimSpace(row.LimitPx))
+		if err != nil {
+			return nil, err
+		}
+		qtyRaw, err := decimal.NewFromString(strings.TrimSpace(row.Sz))
+		if err != nil {
+			return nil, err
+		}
+		price, _ := tradingdomain.NewPrice(priceRaw)
+		quantity, _ := tradingdomain.NewQuantity(qtyRaw.Abs())
+		side := hyperliquidSideFromOpenOrder(row.Side)
+		result = append(result, tradingdomain.RestingOrder{
+			OrderID: strconv.FormatInt(row.Oid, 10), Instrument: instrument, Side: side,
+			PositionSide: hyperliquidRestingPositionSide(side), Type: tradingdomain.OrderTypeLimit,
+			Price: price, Quantity: quantity, State: tradingdomain.OrderOpen,
+		})
+	}
+	return result, nil
+}
 
-	logger.Infof("✓ [Hyperliquid] 订单已撤销：%s %s", symbol, orderID)
-	return nil
+// OrderBook 获取指定交易对象的订单簿。
+func (t *HyperliquidTrader) OrderBook(ctx context.Context, instrument tradingdomain.InstrumentID, depth int) (tradingdomain.OrderBook, error) {
+	coin := convertSymbolToHyperliquid(instrument.Symbol)
+	l2Book, err := t.exchange.Info().L2Snapshot(ctx, coin)
+	if err != nil {
+		return tradingdomain.OrderBook{}, fmt.Errorf("failed to get order book: %w", err)
+	}
+	if l2Book == nil || len(l2Book.Levels) < 2 {
+		return tradingdomain.OrderBook{}, fmt.Errorf("invalid order book data")
+	}
+	convert := func(levels []hyperliquid.Level) ([]tradingdomain.PriceLevel, error) {
+		result := make([]tradingdomain.PriceLevel, 0, len(levels))
+		for i, level := range levels {
+			if depth > 0 && i >= depth {
+				break
+			}
+			price, err := tradingdomain.NewPrice(decimal.NewFromFloat(level.Px))
+			if err != nil {
+				return nil, err
+			}
+			quantity, err := tradingdomain.NewQuantity(decimal.NewFromFloat(level.Sz))
+			if err != nil {
+				return nil, err
+			}
+			result = append(result, tradingdomain.PriceLevel{Price: price, Quantity: quantity})
+		}
+		return result, nil
+	}
+	book := tradingdomain.OrderBook{Instrument: instrument}
+	if book.Bids, err = convert(l2Book.Levels[0]); err != nil {
+		return book, err
+	}
+	if book.Asks, err = convert(l2Book.Levels[1]); err != nil {
+		return book, err
+	}
+	return book, nil
 }

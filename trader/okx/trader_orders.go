@@ -1,1006 +1,740 @@
 package okx
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
-	"nofx/logger"
-	"nofx/trader/types"
-	"strconv"
 	"strings"
+	"time"
+
+	tradingdomain "nofx/domain/trading"
+	"nofx/logger"
 
 	"github.com/shopspring/decimal"
 )
 
-// OpenLong 开多仓
-func (t *OKXTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	// 撤销旧订单
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
-	}
-
-	// 设置杠杆
-	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("  ⚠️ 设置杠杆失败：%v", err)
-	}
-
-	instId := t.convertSymbol(symbol)
-
-	// 获取合约信息并计算合约数量
-	inst, err := t.getInstrument(symbol)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get instrument info: %w", err)
-	}
-
-	// OKX 使用合约张数，需要将数量（基础资产）转换为合约张数
-	// sz = quantity / ctVal（合约张数 = 资产数量 / 每张合约对应资产量）
-	sz := quantity / inst.CtVal
-	szStr := t.formatSize(sz, inst)
-
-	logger.Infof("  📊 OKX 开多：数量=%.6f，ctVal=%.6f，合约张数=%.2f", quantity, inst.CtVal, sz)
-
-	// 检查市价单最大数量限制
-	if inst.MaxMktSz > 0 && sz > inst.MaxMktSz {
-		logger.Infof("  ⚠️ OKX 市价单数量 %.2f 超过上限 %.2f，降至上限", sz, inst.MaxMktSz)
-		sz = inst.MaxMktSz
-		szStr = t.formatSize(sz, inst)
-	}
-
-	submitted, err := baseQuantity(szStr, inst.CtVal)
-	if err != nil {
-		return nil, fmt.Errorf("invalid long order quantity: %w", err)
-	}
-
-	marginMode := t.marginMode()
-
-	body := map[string]any{
-		"instId":  instId,
-		"tdMode":  marginMode,
-		"side":    "buy",
-		"ordType": "market",
-		"sz":      szStr,
-		"clOrdId": genOkxClOrdID(),
-		"tag":     okxTag,
-	}
-	if t.positionMode == "long_short_mode" {
-		body["posSide"] = "long"
-	}
-
-	data, err := t.doRequest("POST", okxOrderPath, body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open long position: %w", err)
-	}
-
-	var orders []struct {
-		OrdId   string `json:"ordId"`
-		ClOrdId string `json:"clOrdId"`
-		SCode   string `json:"sCode"`
-		SMsg    string `json:"sMsg"`
-	}
-
-	if err := json.Unmarshal(data, &orders); err != nil {
-		return nil, fmt.Errorf("failed to parse order response: %w", err)
-	}
-
-	if len(orders) == 0 || orders[0].SCode != "0" {
-		msg := "unknown error"
-		if len(orders) > 0 {
-			msg = orders[0].SMsg
-		}
-		return nil, fmt.Errorf("failed to open long position: %s", msg)
-	}
-
-	logger.Infof("✓ OKX 成功开多：%s，size：%s", symbol, szStr)
-	logger.Infof("  订单 ID：%s", orders[0].OrdId)
-
-	return t.openAcknowledgement(symbol, orders[0].OrdId, submitted)
+type okxOrderRequest struct {
+	InstID     string `json:"instId"`
+	TdMode     string `json:"tdMode"`
+	Side       string `json:"side"`
+	OrdType    string `json:"ordType"`
+	Sz         string `json:"sz"`
+	ClOrdID    string `json:"clOrdId"`
+	Tag        string `json:"tag"`
+	Px         string `json:"px,omitempty"`
+	PosSide    string `json:"posSide,omitempty"`
+	ReduceOnly bool   `json:"reduceOnly,omitempty"`
 }
 
-// OpenShort 开空仓
-func (t *OKXTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	// 撤销旧订单
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
-	}
-
-	// 设置杠杆
-	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("  ⚠️ 设置杠杆失败：%v", err)
-	}
-
-	instId := t.convertSymbol(symbol)
-
-	// 获取合约信息并计算合约数量
-	inst, err := t.getInstrument(symbol)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get instrument info: %w", err)
-	}
-
-	// OKX 使用合约张数，需要将数量（基础资产）转换为合约张数
-	// sz = quantity / ctVal（合约张数 = 资产数量 / 每张合约对应资产量）
-	sz := quantity / inst.CtVal
-	szStr := t.formatSize(sz, inst)
-
-	logger.Infof("  📊 OKX 开空：数量=%.6f，ctVal=%.6f，合约张数=%.2f", quantity, inst.CtVal, sz)
-
-	// 检查市价单最大数量限制
-	if inst.MaxMktSz > 0 && sz > inst.MaxMktSz {
-		logger.Infof("  ⚠️ OKX 市价单数量 %.2f 超过上限 %.2f，降至上限", sz, inst.MaxMktSz)
-		sz = inst.MaxMktSz
-		szStr = t.formatSize(sz, inst)
-	}
-
-	submitted, err := baseQuantity(szStr, inst.CtVal)
-	if err != nil {
-		return nil, fmt.Errorf("invalid short order quantity: %w", err)
-	}
-
-	marginMode := t.marginMode()
-
-	body := map[string]any{
-		"instId":  instId,
-		"tdMode":  marginMode,
-		"side":    "sell",
-		"ordType": "market",
-		"sz":      szStr,
-		"clOrdId": genOkxClOrdID(),
-		"tag":     okxTag,
-	}
-	if t.positionMode == "long_short_mode" {
-		body["posSide"] = "short"
-	}
-
-	data, err := t.doRequest("POST", okxOrderPath, body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open short position: %w", err)
-	}
-
-	var orders []struct {
-		OrdId   string `json:"ordId"`
-		ClOrdId string `json:"clOrdId"`
-		SCode   string `json:"sCode"`
-		SMsg    string `json:"sMsg"`
-	}
-
-	if err := json.Unmarshal(data, &orders); err != nil {
-		return nil, fmt.Errorf("failed to parse order response: %w", err)
-	}
-
-	if len(orders) == 0 || orders[0].SCode != "0" {
-		msg := "unknown error"
-		if len(orders) > 0 {
-			msg = orders[0].SMsg
-		}
-		return nil, fmt.Errorf("failed to open short position: %s", msg)
-	}
-
-	logger.Infof("✓ OKX 成功开空：%s，size：%s", symbol, szStr)
-	logger.Infof("  订单 ID：%s", orders[0].OrdId)
-
-	return t.openAcknowledgement(symbol, orders[0].OrdId, submitted)
+type okxProtectionRequest struct {
+	InstID      string `json:"instId"`
+	TdMode      string `json:"tdMode"`
+	Side        string `json:"side"`
+	PosSide     string `json:"posSide"`
+	OrdType     string `json:"ordType"`
+	Sz          string `json:"sz"`
+	AlgoClOrdID string `json:"algoClOrdId"`
+	Tag         string `json:"tag"`
+	SLTriggerPx string `json:"slTriggerPx,omitempty"`
+	SLOrdPx     string `json:"slOrdPx,omitempty"`
+	TPTriggerPx string `json:"tpTriggerPx,omitempty"`
+	TPOrdPx     string `json:"tpOrdPx,omitempty"`
 }
 
-// 市价单确认仅表示已受理。探测一次，使快速成交
-// 可立即得到保护；否则保留订单 ID 供对账。
-func (t *OKXTrader) openAcknowledgement(symbol, id string, submitted float64) (map[string]any, error) {
-	if id == "" {
-		return nil, fmt.Errorf("OKX open for %s missing order ID", symbol)
-	}
-	result := map[string]any{"orderId": id, "symbol": symbol, "status": "NEW", "quantity": submitted}
-	status, err := t.GetOrderStatus(symbol, id)
-	if err != nil {
-		return result, nil
-	}
-	qty, ok := status["executedQty"].(float64)
-	state, _ := status["status"].(string)
-	switch strings.ToUpper(state) {
-	case "FILLED", "CANCELED", "CANCELLED", "EXPIRED", "REJECTED":
-		if !ok || !(qty > 0) || qty > submitted {
-			return result, nil
-		}
-		result["status"] = strings.ToUpper(state)
-		result["executedQty"] = qty
-		if avg, ok := status["avgPrice"].(float64); ok && avg > 0 {
-			result["avgPrice"] = avg
-		}
-	}
-	return result, nil
+type okxCancelOrderRequest struct {
+	InstID string `json:"instId"`
+	OrdID  string `json:"ordId"`
 }
 
-// CloseLong 平多仓
-func (t *OKXTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
-	instId := t.convertSymbol(symbol)
-
-	// 获取合约信息以进行合约数量转换
-	inst, err := t.getInstrument(symbol)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get instrument info: %w", err)
-	}
-
-	// 使仓位缓存失效并获取最新仓位
-	t.InvalidatePositionCache()
-	positions, err := t.GetPositions()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get positions: %w", err)
-	}
-
-	// 从交易所查找实际仓位
-	var actualQty float64
-	var posFound bool
-	var posMgnMode string = "cross" // 默认使用全仓保证金
-	logger.Infof("🔍 OKX CloseLong：正在查找 symbol=%s（共 %d 个仓位）", symbol, len(positions))
-	for _, pos := range positions {
-		logger.Infof("🔍 OKX 仓位：symbol=%v，side=%v，positionAmt=%v，mgnMode=%v", pos["symbol"], pos["side"], pos["positionAmt"], pos["mgnMode"])
-		if posSymbol, ok := pos["symbol"].(string); ok && t.convertSymbol(posSymbol) == instId {
-			side := pos["side"].(string)
-			// net_mode 下 "long" 表示正仓位
-			// 双向模式下检查显式 "long" 方向
-			if side == "long" || (t.positionMode == "net_mode" && side == "long") {
-				actualQty = pos["positionAmt"].(float64)
-				posFound = true
-				if mgnMode, ok := pos["mgnMode"].(string); ok && mgnMode != "" {
-					posMgnMode = mgnMode
-				}
-				logger.Infof("🔍 OKX CloseLong：找到匹配仓位！qty=%.6f，mgnMode=%s", actualQty, posMgnMode)
-				break
-			}
-		}
-	}
-
-	if !posFound || actualQty == 0 {
-		logger.Infof("🔍 OKX CloseLong：未找到 %s 的多头仓位", symbol)
-		return map[string]any{
-			"status":  "NO_POSITION",
-			"message": fmt.Sprintf("No long position found for %s on OKX", symbol),
-		}, nil
-	}
-
-	// 使用交易所返回的实际数量（比传入数量更准确）
-	if quantity == 0 || quantity > actualQty {
-		quantity = actualQty
-	}
-
-	// 将数量（基础资产）转换为合约张数
-	// 合约张数：contracts = quantity / ctVal
-	contracts := quantity / inst.CtVal
-	szStr := t.formatSize(contracts, inst)
-
-	logger.Infof("🔻 OKX 平多：symbol=%s，instId=%s，quantity=%.6f，ctVal=%.6f，contracts=%.2f，szStr=%s，posMode=%s，mgnMode=%s",
-		symbol, instId, quantity, inst.CtVal, contracts, szStr, t.positionMode, posMgnMode)
-
-	body := map[string]any{
-		"instId":  instId,
-		"tdMode":  posMgnMode, // 使用仓位的实际保证金模式（全仓或逐仓）
-		"side":    "sell",
-		"ordType": "market",
-		"sz":      szStr,
-		"clOrdId": genOkxClOrdID(),
-		"tag":     okxTag,
-	}
-
-	// 仅在双向模式（long_short_mode）下添加 posSide
-	if t.positionMode == "long_short_mode" {
-		body["posSide"] = "long"
-	}
-
-	data, err := t.doRequest("POST", okxOrderPath, body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to close long position: %w", err)
-	}
-
-	var orders []struct {
-		OrdId string `json:"ordId"`
-		SCode string `json:"sCode"`
-		SMsg  string `json:"sMsg"`
-	}
-
-	if err := json.Unmarshal(data, &orders); err != nil {
-		return nil, err
-	}
-
-	if len(orders) == 0 || orders[0].SCode != "0" {
-		msg := "unknown error"
-		if len(orders) > 0 {
-			msg = orders[0].SMsg
-		}
-		return nil, fmt.Errorf("failed to close long position: %s", msg)
-	}
-
-	return t.closeAcknowledgement(symbol, orders[0].OrdId)
+type okxCancelAlgoRequest struct {
+	AlgoID string `json:"algoId"`
+	InstID string `json:"instId"`
 }
 
-// CloseShort 平空仓
-func (t *OKXTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
-	instId := t.convertSymbol(symbol)
-
-	// 获取合约信息以进行合约数量转换
-	inst, err := t.getInstrument(symbol)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get instrument info: %w", err)
+func okxOrderSide(value string) tradingdomain.OrderSide {
+	if strings.EqualFold(strings.TrimSpace(value), "sell") {
+		return tradingdomain.OrderSell
 	}
-
-	// 使仓位缓存失效并获取最新仓位
-	t.InvalidatePositionCache()
-	positions, err := t.GetPositions()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get positions: %w", err)
-	}
-
-	// 从交易所查找实际仓位
-	var actualQty float64
-	var posFound bool
-	var posMgnMode string = "cross" // 默认使用全仓保证金
-	logger.Infof("🔍 OKX CloseShort 搜索仓位：symbol=%s，当前仓位数量=%d", symbol, len(positions))
-	for _, pos := range positions {
-		logger.Infof("🔍 OKX 仓位：symbol=%v，side=%v，positionAmt=%v，mgnMode=%v",
-			pos["symbol"], pos["side"], pos["positionAmt"], pos["mgnMode"])
-		if posSymbol, ok := pos["symbol"].(string); ok && t.convertSymbol(posSymbol) == instId && pos["side"] == "short" {
-			actualQty = pos["positionAmt"].(float64)
-			posFound = true
-			if mgnMode, ok := pos["mgnMode"].(string); ok && mgnMode != "" {
-				posMgnMode = mgnMode
-			}
-			logger.Infof("🔍 OKX 找到空头仓位：quantity=%f（基础资产），mgnMode=%s", actualQty, posMgnMode)
-			break
-		}
-	}
-
-	if !posFound || actualQty == 0 {
-		return map[string]any{
-			"status":  "NO_POSITION",
-			"message": fmt.Sprintf("No short position found for %s on OKX", symbol),
-		}, nil
-	}
-
-	// 使用交易所返回的实际数量（比传入数量更准确）
-	if quantity == 0 || quantity > actualQty {
-		quantity = actualQty
-	}
-
-	// 确保数量为正（OKX 的 sz 参数必须为正数）
-	if quantity < 0 {
-		quantity = -quantity
-	}
-
-	// 将数量（基础资产）转换为合约张数
-	// 合约张数：contracts = quantity / ctVal
-	contracts := quantity / inst.CtVal
-	szStr := t.formatSize(contracts, inst)
-
-	logger.Infof("🔻 OKX 平空：symbol=%s，quantity=%.6f，ctVal=%.6f，contracts=%.2f，szStr=%s，posMode=%s，mgnMode=%s",
-		symbol, quantity, inst.CtVal, contracts, szStr, t.positionMode, posMgnMode)
-
-	body := map[string]any{
-		"instId":  instId,
-		"tdMode":  posMgnMode, // 使用仓位的实际保证金模式（全仓或逐仓）
-		"side":    "buy",
-		"ordType": "market",
-		"sz":      szStr,
-		"clOrdId": genOkxClOrdID(),
-		"tag":     okxTag,
-	}
-
-	// 仅在双向模式（long_short_mode）下添加 posSide
-	if t.positionMode == "long_short_mode" {
-		body["posSide"] = "short"
-	}
-
-	logger.Infof("🔻 OKX 平空请求体：%+v", body)
-
-	data, err := t.doRequest("POST", okxOrderPath, body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to close short position: %w", err)
-	}
-
-	var orders []struct {
-		OrdId string `json:"ordId"`
-		SCode string `json:"sCode"`
-		SMsg  string `json:"sMsg"`
-	}
-
-	if err := json.Unmarshal(data, &orders); err != nil {
-		return nil, err
-	}
-
-	if len(orders) == 0 || orders[0].SCode != "0" {
-		msg := "unknown error"
-		if len(orders) > 0 {
-			msg = fmt.Sprintf("sCode=%s, sMsg=%s", orders[0].SCode, orders[0].SMsg)
-		}
-		logger.Infof("❌ OKX 平空失败：%s，响应：%s", msg, string(data))
-		return nil, fmt.Errorf("failed to close short position: %s", msg)
-	}
-
-	return t.closeAcknowledgement(symbol, orders[0].OrdId)
+	return tradingdomain.OrderBuy
 }
 
-// OKX 的 sCode 仅确认受理。保持其他订单有效，同时
-// 调用方通过 GetOrderStatus 跟踪累计成交。
-func (t *OKXTrader) closeAcknowledgement(symbol, id string) (map[string]any, error) {
-	t.InvalidatePositionCache()
-	if id == "" {
-		return nil, fmt.Errorf("OKX close for %s missing order ID", symbol)
+func okxPositionSide(value string) tradingdomain.PositionSide {
+	if side, err := tradingdomain.ParsePositionSide(value); err == nil {
+		return side
 	}
-	return map[string]any{"orderId": id, "symbol": symbol, "status": "NEW"}, nil
+	return tradingdomain.PositionLong
 }
 
-// SetStopLoss 设置止损单
-func (t *OKXTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
-	instId := t.convertSymbol(symbol)
-
-	// 获取交易规则信息
-	inst, err := t.getInstrument(symbol)
-	if err != nil {
-		return fmt.Errorf("failed to get instrument info: %w", err)
+func okxOrderType(value string) tradingdomain.OrderType {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "market", "ioc", "fok":
+		return tradingdomain.OrderTypeMarket
+	case "limit", "post_only":
+		return tradingdomain.OrderTypeLimit
+	case "stop_market", "stop":
+		return tradingdomain.OrderTypeStopMarket
+	case "take_profit_market", "take_profit":
+		return tradingdomain.OrderTypeTakeProfitMarket
+	default:
+		return tradingdomain.OrderType(strings.ToUpper(strings.TrimSpace(value)))
 	}
-
-	// 计算合约张数：数量（基础资产）/ ctVal（每张合约对应资产量）
-	sz := quantity / inst.CtVal
-	szStr := t.formatSize(sz, inst)
-
-	// 判断方向
-	side := "sell"
-	posSide := "long"
-	if strings.ToUpper(positionSide) == "SHORT" {
-		side = "buy"
-		posSide = "short"
-	}
-
-	marginMode := t.marginMode()
-
-	body := map[string]any{
-		"instId":      instId,
-		"tdMode":      marginMode,
-		"side":        side,
-		"posSide":     posSide,
-		"ordType":     "conditional",
-		"sz":          szStr,
-		"slTriggerPx": fmt.Sprintf("%.8f", stopPrice),
-		"slOrdPx":     "-1", // 市价
-		"tag":         okxTag,
-	}
-
-	_, err = t.doRequest("POST", okxAlgoOrderPath, body)
-	if err != nil {
-		return fmt.Errorf("failed to set stop loss: %w", err)
-	}
-
-	logger.Infof("  止损价格已设置：%.4f", stopPrice)
-	return nil
 }
 
-// SetTakeProfit 设置止盈单
-func (t *OKXTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
-	instId := t.convertSymbol(symbol)
-
-	// 获取交易规则信息
-	inst, err := t.getInstrument(symbol)
-	if err != nil {
-		return fmt.Errorf("failed to get instrument info: %w", err)
+func okxBaseQuantityDecimal(contracts string, ctVal float64) (decimal.Decimal, error) {
+	if ctVal <= 0 || math.IsNaN(ctVal) || math.IsInf(ctVal, 0) {
+		return decimal.Zero, fmt.Errorf("invalid OKX contract value %v", ctVal)
 	}
-
-	// 计算合约张数：数量（基础资产）/ ctVal（每张合约对应资产量）
-	sz := quantity / inst.CtVal
-	szStr := t.formatSize(sz, inst)
-
-	// 判断方向
-	side := "sell"
-	posSide := "long"
-	if strings.ToUpper(positionSide) == "SHORT" {
-		side = "buy"
-		posSide = "short"
+	size, err := decimal.NewFromString(strings.TrimSpace(contracts))
+	if err != nil || size.IsNegative() {
+		return decimal.Zero, fmt.Errorf("invalid OKX contract size %q", contracts)
 	}
-
-	marginMode := t.marginMode()
-
-	body := map[string]any{
-		"instId":      instId,
-		"tdMode":      marginMode,
-		"side":        side,
-		"posSide":     posSide,
-		"ordType":     "conditional",
-		"sz":          szStr,
-		"tpTriggerPx": fmt.Sprintf("%.8f", takeProfitPrice),
-		"tpOrdPx":     "-1", // 市价
-		"tag":         okxTag,
-	}
-
-	_, err = t.doRequest("POST", okxAlgoOrderPath, body)
-	if err != nil {
-		return fmt.Errorf("failed to set take profit: %w", err)
-	}
-
-	logger.Infof("  止盈价格已设置：%.4f", takeProfitPrice)
-	return nil
-}
-
-// CancelStopLossOrders 撤销止损单
-func (t *OKXTrader) CancelStopLossOrders(symbol string) error {
-	return t.cancelAlgoOrders(symbol, "sl")
-}
-
-// CancelTakeProfitOrders 撤销止盈单
-func (t *OKXTrader) CancelTakeProfitOrders(symbol string) error {
-	return t.cancelAlgoOrders(symbol, "tp")
-}
-
-// cancelAlgoOrders 撤销算法订单
-func (t *OKXTrader) cancelAlgoOrders(symbol string, orderType string) error {
-	instId := t.convertSymbol(symbol)
-
-	// 获取待处理算法订单
-	path := fmt.Sprintf("%s?instType=SWAP&instId=%s&ordType=conditional", okxAlgoPendingPath, instId)
-	data, err := t.doRequest("GET", path, nil)
-	if err != nil {
-		return fmt.Errorf("failed to get pending algo orders for %s: %w", symbol, err)
-	}
-
-	var orders []struct {
-		AlgoId string `json:"algoId"`
-		InstId string `json:"instId"`
-	}
-
-	if err := json.Unmarshal(data, &orders); err != nil {
-		return fmt.Errorf("failed to parse pending algo orders for %s: %w", symbol, err)
-	}
-
-	canceledCount := 0
-	for _, order := range orders {
-		body := []map[string]any{
-			{
-				"algoId": order.AlgoId,
-				"instId": order.InstId,
-			},
-		}
-
-		_, err := t.doRequest("POST", okxCancelAlgoPath, body)
-		if err != nil {
-			logger.Infof("  ⚠️ 撤销算法订单失败：%v", err)
-			continue
-		}
-		canceledCount++
-	}
-
-	if canceledCount > 0 {
-		logger.Infof("  ✓ 已撤销 %d 个 %s 的算法订单", canceledCount, symbol)
-	}
-
-	return nil
-}
-
-// CancelAllOrders 撤销全部挂单
-func (t *OKXTrader) CancelAllOrders(symbol string) error {
-	instId := t.convertSymbol(symbol)
-
-	// 获取挂单
-	path := fmt.Sprintf("%s?instType=SWAP&instId=%s", okxPendingOrdersPath, instId)
-	data, err := t.doRequest("GET", path, nil)
-	if err != nil {
-		return fmt.Errorf("failed to get pending orders for %s: %w", symbol, err)
-	}
-
-	var orders []struct {
-		OrdId  string `json:"ordId"`
-		InstId string `json:"instId"`
-	}
-
-	if err := json.Unmarshal(data, &orders); err != nil {
-		return fmt.Errorf("failed to parse pending orders for %s: %w", symbol, err)
-	}
-
-	// 批量撤单
-	for _, order := range orders {
-		body := map[string]any{
-			"instId": order.InstId,
-			"ordId":  order.OrdId,
-		}
-		if _, err := t.doRequest("POST", okxCancelOrderPath, body); err != nil {
-			logger.Infof("  ⚠ 撤销订单 %s（%s）失败：%v", order.OrdId, symbol, err)
-		}
-	}
-
-	// 同时撤销算法订单
-	if err := t.cancelAlgoOrders(symbol, ""); err != nil {
-		logger.Infof("  ⚠ 撤销 %s 的算法订单失败：%v", symbol, err)
-	}
-
-	if len(orders) > 0 {
-		logger.Infof("  ✓ 已撤销 %s 的所有挂单", symbol)
-	}
-
-	return nil
-}
-
-// CancelStopOrders 撤销止损和止盈订单
-func (t *OKXTrader) CancelStopOrders(symbol string) error {
-	return t.cancelAlgoOrders(symbol, "")
+	return size.Mul(decimal.NewFromFloat(ctVal)), nil
 }
 
 // 对提交和累计的合约张数使用相同的十进制转换。
 func baseQuantity(contracts string, ctVal float64) (float64, error) {
-	if ctVal <= 0 || math.IsNaN(ctVal) || math.IsInf(ctVal, 0) {
-		return 0, fmt.Errorf("invalid OKX contract value %v", ctVal)
+	quantity, err := okxBaseQuantityDecimal(contracts, ctVal)
+	if err != nil {
+		return 0, err
 	}
-	size, err := decimal.NewFromString(contracts)
-	if err != nil || size.IsNegative() {
-		return 0, fmt.Errorf("invalid OKX contract size %q", contracts)
-	}
-	return size.Mul(decimal.NewFromFloat(ctVal)).InexactFloat64(), nil
+	return quantity.InexactFloat64(), nil
 }
 
-// GetOrderStatus 获取订单状态
-func (t *OKXTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
-	instId := t.convertSymbol(symbol)
-	path := fmt.Sprintf("/api/v5/trade/order?instId=%s&ordId=%s", instId, orderID)
-
-	data, err := t.doRequest("GET", path, nil)
+// SubmitOrder 提交市价或限价订单。
+func (t *OKXTrader) SubmitOrder(ctx context.Context, intent tradingdomain.OrderIntent) (tradingdomain.OrderReport, error) {
+	base := tradingdomain.OrderReport{
+		ClientOrderID:     intent.ClientOrderID,
+		Instrument:        intent.Instrument,
+		Effect:            intent.Effect,
+		PositionSide:      intent.PositionSide,
+		Side:              intent.Side,
+		State:             tradingdomain.OrderUnknown,
+		RequestedQuantity: intent.Quantity,
+		LimitPrice:        intent.Price,
+		Commission:        tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:        time.Now().UTC(),
+	}
+	if intent.Type != tradingdomain.OrderTypeMarket && intent.Type != tradingdomain.OrderTypeLimit {
+		return base, fmt.Errorf("OKX typed venue does not support order type %s", intent.Type)
+	}
+	if !intent.Side.Valid() {
+		return base, fmt.Errorf("invalid order side %q", intent.Side)
+	}
+	if intent.Effect == tradingdomain.EffectProtect {
+		return base, fmt.Errorf("protective orders must use SubmitProtection")
+	}
+	symbol := intent.Instrument.Symbol
+	instID := t.convertSymbol(symbol)
+	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectOpen {
+		if err := t.CancelOrders(ctx, tradingdomain.CancelOrderRequest{
+			Scope: tradingdomain.CancelAll, Instrument: intent.Instrument,
+		}); err != nil {
+			logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
+		}
+		if intent.Leverage > 0 {
+			if err := t.SetLeverage(ctx, intent.Instrument, intent.Leverage); err != nil {
+				logger.Infof("  ⚠️ 设置杠杆失败：%v", err)
+			}
+		}
+	}
+	inst, err := t.getInstrumentContext(ctx, symbol)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get order status: %w", err)
+		return base, fmt.Errorf("failed to get instrument info: %w", err)
+	}
+	ctVal, err := okxCtValDecimal(inst)
+	if err != nil {
+		return base, err
 	}
 
+	quantity := intent.Quantity
+	marginMode := tradingdomain.MarginMode(t.marginMode())
+	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectClose {
+		t.InvalidatePositionCache()
+		positions, err := t.Positions(ctx)
+		if err != nil {
+			return base, fmt.Errorf("failed to get positions: %w", err)
+		}
+		found := false
+		for _, pos := range positions {
+			if t.convertSymbol(pos.Instrument.Symbol) != instID || pos.Side != intent.PositionSide {
+				continue
+			}
+			actual := pos.Quantity
+			if quantity.IsZero() || quantity.Decimal().GreaterThan(actual.Decimal()) {
+				quantity = actual
+			}
+			marginMode = t.positionMarginMode(pos.Instrument, pos.Side)
+			found = true
+			break
+		}
+		if !found || quantity.IsZero() {
+			return base, fmt.Errorf("no %s position found for %s on OKX", intent.PositionSide, symbol)
+		}
+	}
+	if quantity.IsZero() {
+		return base, fmt.Errorf("order quantity must be greater than zero")
+	}
+	if intent.Type == tradingdomain.OrderTypeLimit && !intent.Price.IsPositive() {
+		return base, fmt.Errorf("limit order requires positive price")
+	}
+	contracts := quantity.Decimal().Div(ctVal)
+	if intent.Type == tradingdomain.OrderTypeMarket && inst.MaxMktSz > 0 {
+		maxContracts := decimal.NewFromFloat(inst.MaxMktSz)
+		if contracts.GreaterThan(maxContracts) {
+			logger.Infof("  ⚠️ OKX 市价单数量 %s 超过上限 %s，降至上限", contracts, maxContracts)
+			contracts = maxContracts
+		}
+	}
+	if !(inst.LotSz > 0) || math.IsNaN(inst.LotSz) || math.IsInf(inst.LotSz, 0) {
+		return base, fmt.Errorf("invalid OKX lot size %v", inst.LotSz)
+	}
+	precision, err := tradingdomain.NewPrecisionFromStep(decimal.NewFromFloat(inst.LotSz))
+	if err != nil {
+		return base, err
+	}
+	alignedContracts := precision.Align(contracts, tradingdomain.RoundDown)
+	if !alignedContracts.IsPositive() {
+		return base, fmt.Errorf("quantity %s is below one %s contract", quantity, symbol)
+	}
+	szStr := precision.Format(alignedContracts)
+	submittedQuantity, err := okxBaseQuantityDecimal(szStr, inst.CtVal)
+	if err != nil {
+		return base, err
+	}
+	submitted, err := tradingdomain.NewQuantity(submittedQuantity)
+	if err != nil {
+		return base, err
+	}
+	base.RequestedQuantity = submitted
+
+	orderType := "market"
+	body := okxOrderRequest{
+		InstID: instID, TdMode: string(marginMode), Side: strings.ToLower(intent.Side.String()),
+		OrdType: orderType, Sz: szStr, ClOrdID: okxClientOrderID(intent.ClientOrderID), Tag: okxTag,
+	}
+	if intent.Type == tradingdomain.OrderTypeLimit {
+		orderType = "limit"
+		body.OrdType = orderType
+		body.Px = intent.Price.Decimal().StringFixed(8)
+		if intent.PostOnly {
+			body.OrdType = "post_only"
+		}
+	}
+	if t.positionMode == "long_short_mode" {
+		body.PosSide = intent.PositionSide.String()
+	}
+	if intent.ReduceOnly {
+		body.ReduceOnly = true
+	}
+	logger.Infof("  📊 OKX 提交%s单：%s %s sz=%s", orderType, instID, strings.ToLower(intent.Side.String()), szStr)
+
+	data, err := t.doRequestContext(ctx, "POST", okxOrderPath, body)
+	if err != nil {
+		return base, fmt.Errorf("failed to submit OKX order: %w", err)
+	}
 	var orders []struct {
-		OrdId     string `json:"ordId"`
+		OrdID   string `json:"ordId"`
+		ClOrdID string `json:"clOrdId"`
+		SCode   string `json:"sCode"`
+		SMsg    string `json:"sMsg"`
+	}
+	if err := json.Unmarshal(data, &orders); err != nil {
+		return base, fmt.Errorf("failed to parse order response: %w", err)
+	}
+	if len(orders) == 0 {
+		return base, fmt.Errorf("empty OKX order response")
+	}
+	if orders[0].SCode != "0" {
+		return base, fmt.Errorf("OKX order failed: %s", orders[0].SMsg)
+	}
+	report := base
+	report.VenueOrderID = strings.TrimSpace(orders[0].OrdID)
+	if report.VenueOrderID == "" {
+		return base, fmt.Errorf("OKX order for %s missing order ID", symbol)
+	}
+	if key, err := tradingdomain.NewIdempotencyKey(orders[0].ClOrdID); err == nil {
+		report.ClientOrderID = key
+	}
+	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectOpen {
+		return t.openAcknowledgement(ctx, report, submitted)
+	}
+	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectClose {
+		t.InvalidatePositionCache()
+	}
+	report.State = tradingdomain.OrderOpen
+	report.ObservedAt = time.Now().UTC()
+	return report, nil
+}
+
+// openAcknowledgement 表示市价开仓已被受理。若立即查询到已终态的完整成交，
+// 则把该回执提升为终态；否则保持待确认并依赖对账。
+func (t *OKXTrader) openAcknowledgement(ctx context.Context, base tradingdomain.OrderReport, submitted tradingdomain.Quantity) (tradingdomain.OrderReport, error) {
+	if strings.TrimSpace(base.VenueOrderID) == "" {
+		return base, fmt.Errorf("OKX open for %s missing order ID", base.Instrument.Symbol)
+	}
+	base.State = tradingdomain.OrderOpen
+	base.RequestedQuantity = submitted
+	status, err := t.Order(ctx, base.Instrument, base.VenueOrderID)
+	if err != nil {
+		return base, nil
+	}
+	if status.State.IsTerminal() && status.HasFill() && status.FilledQuantity.Decimal().LessThanOrEqual(submitted.Decimal()) {
+		base.State = status.State
+		base.FilledQuantity = status.FilledQuantity
+		if status.AverageFillPrice.IsPositive() {
+			base.AverageFillPrice = status.AverageFillPrice
+		}
+	}
+	base.ObservedAt = time.Now().UTC()
+	return base, nil
+}
+
+// Order 查询订单状态。
+func (t *OKXTrader) Order(ctx context.Context, instrument tradingdomain.InstrumentID, orderID string) (tradingdomain.OrderReport, error) {
+	instID := t.convertSymbol(instrument.Symbol)
+	path := fmt.Sprintf("/api/v5/trade/order?instId=%s&ordId=%s", instID, orderID)
+	data, err := t.doRequestContext(ctx, "GET", path, nil)
+	if err != nil {
+		return tradingdomain.OrderReport{}, fmt.Errorf("failed to get order status: %w", err)
+	}
+	var orders []struct {
+		OrdID     string `json:"ordId"`
+		ClOrdID   string `json:"clOrdId"`
 		State     string `json:"state"`
 		AvgPx     string `json:"avgPx"`
+		Px        string `json:"px"`
+		Sz        string `json:"sz"`
 		AccFillSz string `json:"accFillSz"`
 		Fee       string `json:"fee"`
 		Side      string `json:"side"`
 		OrdType   string `json:"ordType"`
-		CTime     string `json:"cTime"`
-		UTime     string `json:"uTime"`
 	}
-
 	if err := json.Unmarshal(data, &orders); err != nil {
-		return nil, err
+		return tradingdomain.OrderReport{}, fmt.Errorf("failed to parse order status: %w", err)
 	}
-
 	if len(orders) == 0 {
-		return nil, fmt.Errorf("order not found")
+		return tradingdomain.OrderReport{}, fmt.Errorf("order not found")
 	}
-
 	order := orders[0]
-	avgPrice, _ := strconv.ParseFloat(order.AvgPx, 64)
-
-	fee, _ := strconv.ParseFloat(order.Fee, 64)
-	cTime, _ := strconv.ParseInt(order.CTime, 10, 64)
-	uTime, _ := strconv.ParseInt(order.UTime, 10, 64)
-
-	var executedQty float64
-	if order.AccFillSz != "" && order.AccFillSz != "0" {
-		inst, err := t.getInstrument(symbol)
+	report := tradingdomain.OrderReport{
+		VenueOrderID: orderID,
+		Instrument:   instrument,
+		Side:         okxOrderSide(order.Side),
+		State:        tradingdomain.ParseOrderState(order.State),
+		Commission:   tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:   time.Now().UTC(),
+	}
+	if order.OrdID != "" {
+		report.VenueOrderID = order.OrdID
+	}
+	if key, err := tradingdomain.NewIdempotencyKey(order.ClOrdID); err == nil {
+		report.ClientOrderID = key
+	}
+	if order.State != "" && report.State == tradingdomain.OrderUnknown {
+		report.Reason = order.State
+	}
+	if avgPrice, err := okxDecimal(order.AvgPx); err != nil {
+		return report, err
+	} else if avgPrice.IsPositive() {
+		report.AverageFillPrice, _ = tradingdomain.NewPrice(avgPrice)
+	}
+	if limitPrice, err := okxDecimal(order.Px); err != nil {
+		return report, err
+	} else if limitPrice.IsPositive() {
+		report.LimitPrice, _ = tradingdomain.NewPrice(limitPrice)
+	}
+	if fee, err := okxDecimal(order.Fee); err != nil {
+		return report, err
+	} else if !fee.IsZero() {
+		report.Commission = tradingdomain.NewMoney(fee.Neg(), "USDT")
+	}
+	if order.AccFillSz != "" || order.Sz != "" {
+		inst, err := t.getInstrumentContext(ctx, instrument.Symbol)
 		if err != nil {
-			return nil, fmt.Errorf("get contract value for %s: %w", symbol, err)
+			return report, fmt.Errorf("get contract value for %s: %w", instrument.Symbol, err)
 		}
-		executedQty, err = baseQuantity(order.AccFillSz, inst.CtVal)
-		if err != nil {
-			return nil, err
+		if order.AccFillSz != "" && order.AccFillSz != "0" {
+			filled, err := okxBaseQuantityDecimal(order.AccFillSz, inst.CtVal)
+			if err != nil {
+				return report, err
+			}
+			report.FilledQuantity, _ = tradingdomain.NewQuantity(filled)
+		}
+		if order.Sz != "" {
+			requested, err := okxBaseQuantityDecimal(order.Sz, inst.CtVal)
+			if err != nil {
+				return report, err
+			}
+			report.RequestedQuantity, _ = tradingdomain.NewQuantity(requested)
 		}
 	}
-
-	// 状态映射
-	statusMap := map[string]string{
-		"filled":           "FILLED",
-		"live":             "NEW",
-		"partially_filled": "PARTIALLY_FILLED",
-		"canceled":         "CANCELED",
-	}
-
-	status := statusMap[order.State]
-	if status == "" {
-		status = order.State
-	}
-
-	return map[string]any{
-		"orderId":     order.OrdId,
-		"symbol":      symbol,
-		"status":      status,
-		"avgPrice":    avgPrice,
-		"executedQty": executedQty,
-		"side":        order.Side,
-		"type":        order.OrdType,
-		"time":        cTime,
-		"updateTime":  uTime,
-		"commission":  -fee, // OKX 返回负值
-	}, nil
+	return report, nil
 }
 
-// GetOpenOrders 获取指定交易对象的全部挂单
-func (t *OKXTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
-	instId := t.convertSymbol(symbol)
-	var result []types.OpenOrder
-
-	// 1. 获取待处理限价单
-	path := fmt.Sprintf("%s?instId=%s&instType=SWAP", okxPendingOrdersPath, instId)
-	data, err := t.doRequest("GET", path, nil)
-	if err != nil {
-		logger.Warnf("[OKX] 获取挂单失败：%v", err)
-	}
-	if err == nil && data != nil {
-		var orders []struct {
-			OrdId   string `json:"ordId"`
-			InstId  string `json:"instId"`
-			Side    string `json:"side"`    // buy/sell
-			PosSide string `json:"posSide"` // long/short/net
-			OrdType string `json:"ordType"` // limit/market/post_only
-			Px      string `json:"px"`      // price
-			Sz      string `json:"sz"`      // size
-			State   string `json:"state"`   // live/partially_filled
-		}
-		if err := json.Unmarshal(data, &orders); err == nil {
-			for _, order := range orders {
-				price, _ := strconv.ParseFloat(order.Px, 64)
-				quantity, _ := strconv.ParseFloat(order.Sz, 64)
-
-				// 将 OKX side 转换为标准格式
-				side := strings.ToUpper(order.Side)
-				positionSide := strings.ToUpper(order.PosSide)
-				if positionSide == "NET" {
-					positionSide = "BOTH"
-				}
-
-				result = append(result, types.OpenOrder{
-					OrderID:      order.OrdId,
-					Symbol:       symbol,
-					Side:         side,
-					PositionSide: positionSide,
-					Type:         strings.ToUpper(order.OrdType),
-					Price:        price,
-					StopPrice:    0,
-					Quantity:     quantity,
-					Status:       "NEW",
-				})
-			}
-		}
-	}
-
-	// 2. 获取待处理算法订单（止损/止盈）
-	// OKX 的 algo orders API 要求 ordType 参数
-	algoPath := fmt.Sprintf("%s?instId=%s&instType=SWAP&ordType=conditional", okxAlgoPendingPath, instId)
-	algoData, err := t.doRequest("GET", algoPath, nil)
-	if err != nil {
-		logger.Warnf("[OKX] 获取算法订单失败：%v", err)
-	}
-	if err == nil && algoData != nil {
-		var algoOrders []struct {
-			AlgoId      string `json:"algoId"`
-			InstId      string `json:"instId"`
-			Side        string `json:"side"`
-			PosSide     string `json:"posSide"`
-			OrdType     string `json:"ordType"` // conditional/oco/trigger
-			TriggerPx   string `json:"triggerPx"`
-			SlTriggerPx string `json:"slTriggerPx"` // 止损触发价
-			TpTriggerPx string `json:"tpTriggerPx"` // 止盈触发价
-			Sz          string `json:"sz"`
-			State       string `json:"state"`
-		}
-		if err := json.Unmarshal(algoData, &algoOrders); err == nil {
-			for _, order := range algoOrders {
-				quantity, _ := strconv.ParseFloat(order.Sz, 64)
-
-				side := strings.ToUpper(order.Side)
-				positionSide := strings.ToUpper(order.PosSide)
-				if positionSide == "NET" {
-					positionSide = "BOTH"
-				}
-
-				// 检查止损订单（已设置 slTriggerPx）
-				if order.SlTriggerPx != "" {
-					slPrice, _ := strconv.ParseFloat(order.SlTriggerPx, 64)
-					if slPrice > 0 {
-						result = append(result, types.OpenOrder{
-							OrderID:      order.AlgoId + "_sl",
-							Symbol:       symbol,
-							Side:         side,
-							PositionSide: positionSide,
-							Type:         "STOP_MARKET",
-							Price:        0,
-							StopPrice:    slPrice,
-							Quantity:     quantity,
-							Status:       "NEW",
-						})
-					}
-				}
-
-				// 检查止盈订单（已设置 tpTriggerPx）
-				if order.TpTriggerPx != "" {
-					tpPrice, _ := strconv.ParseFloat(order.TpTriggerPx, 64)
-					if tpPrice > 0 {
-						result = append(result, types.OpenOrder{
-							OrderID:      order.AlgoId + "_tp",
-							Symbol:       symbol,
-							Side:         side,
-							PositionSide: positionSide,
-							Type:         "TAKE_PROFIT_MARKET",
-							Price:        0,
-							StopPrice:    tpPrice,
-							Quantity:     quantity,
-							Status:       "NEW",
-						})
-					}
-				}
-
-				// 触发订单的回退判断（已设置 triggerPx）
-				if order.TriggerPx != "" && order.SlTriggerPx == "" && order.TpTriggerPx == "" {
-					triggerPrice, _ := strconv.ParseFloat(order.TriggerPx, 64)
-					if triggerPrice > 0 {
-						result = append(result, types.OpenOrder{
-							OrderID:      order.AlgoId,
-							Symbol:       symbol,
-							Side:         side,
-							PositionSide: positionSide,
-							Type:         "STOP_MARKET",
-							Price:        0,
-							StopPrice:    triggerPrice,
-							Quantity:     quantity,
-							Status:       "NEW",
-						})
-					}
-				}
-			}
-		}
-	}
-
-	logger.Infof("✓ OKX GetOpenOrders：找到 %d 个 %s 的挂单", len(result), symbol)
-	return result, nil
+// OrderByClientIndex 在 OKX 上不支持按客户端序号查询。
+func (t *OKXTrader) OrderByClientIndex(context.Context, tradingdomain.InstrumentID, int64) (tradingdomain.OrderReport, error) {
+	return tradingdomain.OrderReport{}, fmt.Errorf("client order index lookup is not supported by OKX")
 }
 
-// PlaceLimitOrder 为网格交易提交限价单
-// 实现 GridTrader 接口
-func (t *OKXTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitOrderResult, error) {
-	instId := t.convertSymbol(req.Symbol)
-
-	// 获取交易规则信息
-	inst, err := t.getInstrument(req.Symbol)
+// OpenOrders 获取指定交易对象的所有挂单和条件单。
+func (t *OKXTrader) OpenOrders(ctx context.Context, instrument tradingdomain.InstrumentID) ([]tradingdomain.RestingOrder, error) {
+	symbol := instrument.Symbol
+	instID := t.convertSymbol(symbol)
+	inst, err := t.getInstrumentContext(ctx, symbol)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get instrument info: %w", err)
 	}
-
-	// 如果指定了杠杆则进行设置
-	if req.Leverage > 0 {
-		if err := t.SetLeverage(req.Symbol, req.Leverage); err != nil {
-			logger.Warnf("[OKX] 设置杠杆失败：%v", err)
+	if _, err := okxCtValDecimal(inst); err != nil {
+		return nil, err
+	}
+	result := make([]tradingdomain.RestingOrder, 0)
+	path := fmt.Sprintf("%s?instId=%s&instType=SWAP", okxPendingOrdersPath, instID)
+	data, err := t.doRequestContext(ctx, "GET", path, nil)
+	if err != nil {
+		logger.Warnf("[OKX] 获取挂单失败：%v", err)
+	} else if len(data) > 0 {
+		var orders []struct {
+			OrdID   string `json:"ordId"`
+			ClOrdID string `json:"clOrdId"`
+			InstID  string `json:"instId"`
+			Side    string `json:"side"`
+			PosSide string `json:"posSide"`
+			OrdType string `json:"ordType"`
+			Px      string `json:"px"`
+			Sz      string `json:"sz"`
+			State   string `json:"state"`
+		}
+		if err := json.Unmarshal(data, &orders); err != nil {
+			return nil, fmt.Errorf("failed to parse OKX open orders: %w", err)
+		}
+		for _, order := range orders {
+			price, err := okxDecimal(order.Px)
+			if err != nil {
+				return nil, err
+			}
+			size, err := okxBaseQuantityDecimal(order.Sz, inst.CtVal)
+			if err != nil {
+				return nil, err
+			}
+			priceValue, _ := tradingdomain.NewPrice(price)
+			quantity, _ := tradingdomain.NewQuantity(size)
+			resting := tradingdomain.RestingOrder{
+				OrderID:      order.OrdID,
+				Instrument:   instrument,
+				Side:         okxOrderSide(order.Side),
+				PositionSide: okxPositionSide(order.PosSide),
+				Type:         okxOrderType(order.OrdType),
+				Price:        priceValue,
+				Quantity:     quantity,
+				State:        tradingdomain.ParseOrderState(order.State),
+			}
+			if resting.State == tradingdomain.OrderUnknown {
+				resting.State = tradingdomain.OrderOpen
+			}
+			if key, err := tradingdomain.NewIdempotencyKey(order.ClOrdID); err == nil {
+				resting.ClientOrderID = key
+			}
+			result = append(result, resting)
 		}
 	}
 
-	// 将数量转换为合约张数
-	sz := req.Quantity / inst.CtVal
-	szStr := t.formatSize(sz, inst)
-	submitted, err := baseQuantity(szStr, inst.CtVal)
+	algoPath := fmt.Sprintf("%s?instId=%s&instType=SWAP&ordType=conditional", okxAlgoPendingPath, instID)
+	algoData, err := t.doRequestContext(ctx, "GET", algoPath, nil)
 	if err != nil {
-		return nil, err
+		logger.Warnf("[OKX] 获取算法订单失败：%v", err)
+	} else if len(algoData) > 0 {
+		var algoOrders []struct {
+			AlgoID      string `json:"algoId"`
+			InstID      string `json:"instId"`
+			Side        string `json:"side"`
+			PosSide     string `json:"posSide"`
+			OrdType     string `json:"ordType"`
+			TriggerPx   string `json:"triggerPx"`
+			SlTriggerPx string `json:"slTriggerPx"`
+			TpTriggerPx string `json:"tpTriggerPx"`
+			Sz          string `json:"sz"`
+			State       string `json:"state"`
+		}
+		if err := json.Unmarshal(algoData, &algoOrders); err != nil {
+			return nil, fmt.Errorf("failed to parse OKX algo orders: %w", err)
+		}
+		for _, order := range algoOrders {
+			quantityValue, err := okxBaseQuantityDecimal(order.Sz, inst.CtVal)
+			if err != nil {
+				return nil, err
+			}
+			quantity, _ := tradingdomain.NewQuantity(quantityValue)
+			base := tradingdomain.RestingOrder{
+				Instrument:   instrument,
+				Side:         okxOrderSide(order.Side),
+				PositionSide: okxPositionSide(order.PosSide),
+				Quantity:     quantity,
+				State:        tradingdomain.OrderOpen,
+			}
+			if order.State != "" {
+				if state := tradingdomain.ParseOrderState(order.State); state != tradingdomain.OrderUnknown {
+					base.State = state
+				}
+			}
+			if order.SlTriggerPx != "" {
+				trigger, err := okxDecimal(order.SlTriggerPx)
+				if err != nil {
+					return nil, err
+				}
+				if trigger.IsPositive() {
+					item := base
+					item.OrderID = order.AlgoID + "_sl"
+					item.Type = tradingdomain.OrderTypeStopMarket
+					item.TriggerPrice, _ = tradingdomain.NewPrice(trigger)
+					result = append(result, item)
+				}
+			}
+			if order.TpTriggerPx != "" {
+				trigger, err := okxDecimal(order.TpTriggerPx)
+				if err != nil {
+					return nil, err
+				}
+				if trigger.IsPositive() {
+					item := base
+					item.OrderID = order.AlgoID + "_tp"
+					item.Type = tradingdomain.OrderTypeTakeProfitMarket
+					item.TriggerPrice, _ = tradingdomain.NewPrice(trigger)
+					result = append(result, item)
+				}
+			}
+			if order.TriggerPx != "" && order.SlTriggerPx == "" && order.TpTriggerPx == "" {
+				trigger, err := okxDecimal(order.TriggerPx)
+				if err != nil {
+					return nil, err
+				}
+				if trigger.IsPositive() {
+					item := base
+					item.OrderID = order.AlgoID
+					item.Type = tradingdomain.OrderTypeStopMarket
+					item.TriggerPrice, _ = tradingdomain.NewPrice(trigger)
+					result = append(result, item)
+				}
+			}
+		}
 	}
-
-	// 确定买卖方向与仓位方向
-	side := "buy"
-	posSide := "long"
-	if req.Side == "SELL" {
-		side = "sell"
-		posSide = "short"
-	}
-
-	marginMode := t.marginMode()
-
-	body := map[string]any{
-		"instId":  instId,
-		"tdMode":  marginMode,
-		"side":    side,
-		"ordType": "limit",
-		"sz":      szStr,
-		"px":      fmt.Sprintf("%.8f", req.Price),
-		"clOrdId": genOkxClOrdID(),
-		"tag":     okxTag,
-	}
-
-	if t.positionMode == "long_short_mode" {
-		body["posSide"] = posSide
-	}
-
-	// 如果指定了只减仓则添加对应标记
-	if req.ReduceOnly {
-		body["reduceOnly"] = true
-	}
-
-	logger.Infof("[OKX] 下限价单：%s %s @ %.4f，sz=%s", instId, side, req.Price, szStr)
-
-	data, err := t.doRequest("POST", okxOrderPath, body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to place limit order: %w", err)
-	}
-
-	var orders []struct {
-		OrdId   string `json:"ordId"`
-		ClOrdId string `json:"clOrdId"`
-		SCode   string `json:"sCode"`
-		SMsg    string `json:"sMsg"`
-	}
-
-	if err := json.Unmarshal(data, &orders); err != nil {
-		return nil, fmt.Errorf("failed to parse order response: %w", err)
-	}
-
-	if len(orders) == 0 {
-		return nil, fmt.Errorf("empty order response")
-	}
-
-	if orders[0].SCode != "0" {
-		return nil, fmt.Errorf("OKX order failed: %s", orders[0].SMsg)
-	}
-
-	logger.Infof("✓ [OKX] 限价单已提交：%s %s @ %.4f，orderID=%s",
-		instId, side, req.Price, orders[0].OrdId)
-
-	return &types.LimitOrderResult{
-		OrderID:      orders[0].OrdId,
-		ClientID:     orders[0].ClOrdId,
-		Symbol:       req.Symbol,
-		Side:         req.Side,
-		PositionSide: req.PositionSide,
-		Price:        req.Price,
-		Quantity:     submitted,
-		Status:       "NEW",
-	}, nil
+	return result, nil
 }
 
-// CancelOrder 按订单 ID 撤销指定订单
-// 实现 GridTrader 接口
-func (t *OKXTrader) CancelOrder(symbol, orderID string) error {
-	instId := t.convertSymbol(symbol)
-
-	body := map[string]any{
-		"instId": instId,
-		"ordId":  orderID,
+// SubmitProtection 提交止损或止盈条件单。
+func (t *OKXTrader) SubmitProtection(ctx context.Context, intent tradingdomain.ProtectionIntent) (tradingdomain.OrderReport, error) {
+	base := tradingdomain.OrderReport{
+		ClientOrderID:     intent.ClientOrderID,
+		Instrument:        intent.Instrument,
+		Effect:            tradingdomain.EffectProtect,
+		PositionSide:      intent.PositionSide,
+		State:             tradingdomain.OrderUnknown,
+		RequestedQuantity: intent.Quantity,
+		Commission:        tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:        time.Now().UTC(),
 	}
-
-	_, err := t.doRequest("POST", "/api/v5/trade/cancel-order", body)
+	if intent.PositionSide != tradingdomain.PositionLong && intent.PositionSide != tradingdomain.PositionShort {
+		return base, fmt.Errorf("invalid protection position side %q", intent.PositionSide)
+	}
+	if intent.Kind != tradingdomain.ProtectionStopLoss && intent.Kind != tradingdomain.ProtectionTakeProfit {
+		return base, fmt.Errorf("invalid protection kind %q", intent.Kind)
+	}
+	inst, err := t.getInstrumentContext(ctx, intent.Instrument.Symbol)
 	if err != nil {
-		return fmt.Errorf("failed to cancel order: %w", err)
+		return base, fmt.Errorf("failed to get instrument info: %w", err)
 	}
+	ctVal, err := okxCtValDecimal(inst)
+	if err != nil {
+		return base, err
+	}
+	if !(inst.LotSz > 0) || math.IsNaN(inst.LotSz) || math.IsInf(inst.LotSz, 0) {
+		return base, fmt.Errorf("invalid OKX lot size %v", inst.LotSz)
+	}
+	precision, err := tradingdomain.NewPrecisionFromStep(decimal.NewFromFloat(inst.LotSz))
+	if err != nil {
+		return base, err
+	}
+	contracts := precision.Align(intent.Quantity.Decimal().Div(ctVal), tradingdomain.RoundDown)
+	if !contracts.IsPositive() {
+		return base, fmt.Errorf("protection quantity is below one %s contract", intent.Instrument.Symbol)
+	}
+	szStr := precision.Format(contracts)
+	side := tradingdomain.OrderSell
+	if intent.PositionSide == tradingdomain.PositionShort {
+		side = tradingdomain.OrderBuy
+	}
+	body := okxProtectionRequest{
+		InstID: t.convertSymbol(intent.Instrument.Symbol), TdMode: t.marginMode(),
+		Side: strings.ToLower(side.String()), PosSide: intent.PositionSide.String(),
+		OrdType: "conditional", Sz: szStr, AlgoClOrdID: okxClientOrderID(intent.ClientOrderID), Tag: okxTag,
+	}
+	if intent.Kind == tradingdomain.ProtectionStopLoss {
+		body.SLTriggerPx = intent.TriggerPrice.Decimal().StringFixed(8)
+		body.SLOrdPx = "-1"
+	} else {
+		body.TPTriggerPx = intent.TriggerPrice.Decimal().StringFixed(8)
+		body.TPOrdPx = "-1"
+	}
+	data, err := t.doRequestContext(ctx, "POST", okxAlgoOrderPath, body)
+	if err != nil {
+		return base, fmt.Errorf("failed to submit OKX protection: %w", err)
+	}
+	if len(strings.TrimSpace(string(data))) > 0 && string(data) != "null" {
+		var responses []struct {
+			AlgoID string `json:"algoId"`
+			SCode  string `json:"sCode"`
+			SMsg   string `json:"sMsg"`
+		}
+		if err := json.Unmarshal(data, &responses); err != nil {
+			return base, fmt.Errorf("failed to parse OKX protection response: %w", err)
+		}
+		if len(responses) > 0 {
+			if responses[0].SCode != "" && responses[0].SCode != "0" {
+				return base, fmt.Errorf("OKX protection rejected: %s", responses[0].SMsg)
+			}
+			base.VenueOrderID = responses[0].AlgoID
+		}
+	}
+	submitted, _ := okxBaseQuantityDecimal(szStr, inst.CtVal)
+	base.RequestedQuantity, _ = tradingdomain.NewQuantity(submitted)
+	base.Side = side
+	base.State = tradingdomain.OrderSubmitted
+	base.ObservedAt = time.Now().UTC()
+	logger.Infof("  ✓ OKX %s 已设置：%s @ %s", intent.Kind, intent.Instrument.Symbol, intent.TriggerPrice)
+	return base, nil
+}
 
-	logger.Infof("✓ [OKX] 订单已撤销：%s %s", symbol, orderID)
+func (t *OKXTrader) cancelAlgoOrders(ctx context.Context, instrument tradingdomain.InstrumentID, scope tradingdomain.CancelScope) error {
+	instID := t.convertSymbol(instrument.Symbol)
+	path := fmt.Sprintf("%s?instType=SWAP&instId=%s&ordType=conditional", okxAlgoPendingPath, instID)
+	data, err := t.doRequestContext(ctx, "GET", path, nil)
+	if err != nil {
+		return fmt.Errorf("failed to get pending algo orders for %s: %w", instrument.Symbol, err)
+	}
+	var orders []struct {
+		AlgoID      string `json:"algoId"`
+		InstID      string `json:"instId"`
+		SlTriggerPx string `json:"slTriggerPx"`
+		TpTriggerPx string `json:"tpTriggerPx"`
+		TriggerPx   string `json:"triggerPx"`
+	}
+	if err := json.Unmarshal(data, &orders); err != nil {
+		return fmt.Errorf("failed to parse pending algo orders for %s: %w", instrument.Symbol, err)
+	}
+	canceled := 0
+	for _, order := range orders {
+		if scope == tradingdomain.CancelStopLoss && order.SlTriggerPx == "" && order.TriggerPx == "" {
+			continue
+		}
+		if scope == tradingdomain.CancelTakeProfit && order.TpTriggerPx == "" {
+			continue
+		}
+		body := []okxCancelAlgoRequest{{AlgoID: order.AlgoID, InstID: order.InstID}}
+		if _, err := t.doRequestContext(ctx, "POST", okxCancelAlgoPath, body); err != nil {
+			logger.Infof("  ⚠️ 撤销算法订单失败：%v", err)
+			continue
+		}
+		canceled++
+	}
+	if canceled > 0 {
+		logger.Infof("  ✓ 已撤销 %d 个 %s 的算法订单", canceled, instrument.Symbol)
+	}
 	return nil
 }
 
-// GetOrderBook 获取指定交易对象的订单簿
-// 实现 GridTrader 接口
-func (t *OKXTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]float64, err error) {
-	instId := t.convertSymbol(symbol)
-	path := fmt.Sprintf("/api/v5/market/books?instId=%s&sz=%d", instId, depth)
-
-	data, err := t.doRequest("GET", path, nil)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to get order book: %w", err)
+// CancelOrders 按作用域撤销订单。
+func (t *OKXTrader) CancelOrders(ctx context.Context, request tradingdomain.CancelOrderRequest) error {
+	instID := t.convertSymbol(request.Instrument.Symbol)
+	switch request.Scope {
+	case tradingdomain.CancelSingle:
+		if strings.TrimSpace(request.OrderID) == "" {
+			return fmt.Errorf("single order cancellation requires an order ID")
+		}
+		body := okxCancelOrderRequest{InstID: instID, OrdID: request.OrderID}
+		if _, err := t.doRequestContext(ctx, "POST", okxCancelOrderPath, body); err != nil {
+			return fmt.Errorf("failed to cancel OKX order %s: %w", request.OrderID, err)
+		}
+		return nil
+	case tradingdomain.CancelStopLoss, tradingdomain.CancelTakeProfit, tradingdomain.CancelAllProtection:
+		return t.cancelAlgoOrders(ctx, request.Instrument, request.Scope)
+	case tradingdomain.CancelAll:
+		path := fmt.Sprintf("%s?instType=SWAP&instId=%s", okxPendingOrdersPath, instID)
+		data, err := t.doRequestContext(ctx, "GET", path, nil)
+		if err != nil {
+			return fmt.Errorf("failed to get pending orders for %s: %w", request.Instrument.Symbol, err)
+		}
+		var orders []struct {
+			OrdID  string `json:"ordId"`
+			InstID string `json:"instId"`
+		}
+		if err := json.Unmarshal(data, &orders); err != nil {
+			return fmt.Errorf("failed to parse pending orders for %s: %w", request.Instrument.Symbol, err)
+		}
+		for _, order := range orders {
+			body := okxCancelOrderRequest{InstID: order.InstID, OrdID: order.OrdID}
+			if _, err := t.doRequestContext(ctx, "POST", okxCancelOrderPath, body); err != nil {
+				logger.Infof("  ⚠ 撤销订单 %s（%s）失败：%v", order.OrdID, request.Instrument.Symbol, err)
+			}
+		}
+		if err := t.cancelAlgoOrders(ctx, request.Instrument, tradingdomain.CancelAllProtection); err != nil {
+			logger.Infof("  ⚠ 撤销 %s 的算法订单失败：%v", request.Instrument.Symbol, err)
+		}
+		return nil
+	default:
+		return fmt.Errorf("invalid cancel scope %q", request.Scope)
 	}
+}
 
+// OrderBook 获取指定交易对象的订单簿。
+func (t *OKXTrader) OrderBook(ctx context.Context, instrument tradingdomain.InstrumentID, depth int) (tradingdomain.OrderBook, error) {
+	instID := t.convertSymbol(instrument.Symbol)
+	path := fmt.Sprintf("/api/v5/market/books?instId=%s&sz=%d", instID, depth)
+	data, err := t.doRequestContext(ctx, "GET", path, nil)
+	if err != nil {
+		return tradingdomain.OrderBook{}, fmt.Errorf("failed to get order book: %w", err)
+	}
 	var result []struct {
 		Bids [][]string `json:"bids"`
 		Asks [][]string `json:"asks"`
 	}
-
 	if err := json.Unmarshal(data, &result); err != nil {
-		return nil, nil, fmt.Errorf("failed to parse order book: %w", err)
+		return tradingdomain.OrderBook{}, fmt.Errorf("failed to parse order book: %w", err)
 	}
-
+	book := tradingdomain.OrderBook{Instrument: instrument}
 	if len(result) == 0 {
-		return nil, nil, nil
+		return book, nil
 	}
-
-	// 解析买盘
-	for _, b := range result[0].Bids {
-		if len(b) >= 2 {
-			price, _ := strconv.ParseFloat(b[0], 64)
-			qty, _ := strconv.ParseFloat(b[1], 64)
-			bids = append(bids, []float64{price, qty})
+	convert := func(rows [][]string) ([]tradingdomain.PriceLevel, error) {
+		levels := make([]tradingdomain.PriceLevel, 0, len(rows))
+		for _, row := range rows {
+			if len(row) < 2 {
+				continue
+			}
+			priceRaw, err := okxDecimal(row[0])
+			if err != nil {
+				return nil, err
+			}
+			quantityRaw, err := okxDecimal(row[1])
+			if err != nil {
+				return nil, err
+			}
+			price, err := tradingdomain.NewPrice(priceRaw)
+			if err != nil {
+				return nil, err
+			}
+			quantity, err := tradingdomain.NewQuantity(quantityRaw)
+			if err != nil {
+				return nil, err
+			}
+			levels = append(levels, tradingdomain.PriceLevel{Price: price, Quantity: quantity})
 		}
+		return levels, nil
 	}
-
-	// 解析卖盘
-	for _, a := range result[0].Asks {
-		if len(a) >= 2 {
-			price, _ := strconv.ParseFloat(a[0], 64)
-			qty, _ := strconv.ParseFloat(a[1], 64)
-			asks = append(asks, []float64{price, qty})
-		}
+	if book.Bids, err = convert(result[0].Bids); err != nil {
+		return tradingdomain.OrderBook{}, err
 	}
-
-	return bids, asks, nil
+	if book.Asks, err = convert(result[0].Asks); err != nil {
+		return tradingdomain.OrderBook{}, err
+	}
+	return book, nil
 }

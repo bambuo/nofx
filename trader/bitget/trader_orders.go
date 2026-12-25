@@ -1,563 +1,372 @@
 package bitget
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"nofx/logger"
-	"nofx/trader/types"
-	"strconv"
+	"net/url"
 	"strings"
+	"time"
+
+	tradingdomain "nofx/domain/trading"
+	"nofx/logger"
 )
 
-// OpenLong 开多仓
-func (t *BitgetTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	symbol = t.convertSymbol(symbol)
-
-	// 先撤销旧订单
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
-	}
-
-	// 设置杠杆
-	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("  ⚠️ 设置杠杆失败：%v", err)
-	}
-
-	// 格式化数量
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
-
-	body := map[string]any{
-		"symbol":      symbol,
-		"productType": "USDT-FUTURES",
-		"marginMode":  "crossed",
-		"marginCoin":  "USDT",
-		"side":        "buy",
-		"orderType":   "market",
-		"size":        qtyStr,
-		"clientOid":   genBitgetClientOid(),
-	}
-
-	logger.Infof("  📊 Bitget 开多：symbol=%s，数量=%s，杠杆=%d", symbol, qtyStr, leverage)
-
-	data, err := t.doRequest("POST", bitgetOrderPath, body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open long position: %w", err)
-	}
-
-	var order struct {
-		OrderId   string `json:"orderId"`
-		ClientOid string `json:"clientOid"`
-	}
-
-	if err := json.Unmarshal(data, &order); err != nil {
-		return nil, fmt.Errorf("failed to parse order response: %w", err)
-	}
-
-	// 清除缓存
-	t.clearCache()
-
-	logger.Infof("✓ Bitget 开多成功：%s", symbol)
-
-	return acceptedOpenResult(order.OrderId, symbol, qtyStr)
+type bitgetOrderRequest struct {
+	Symbol      string `json:"symbol"`
+	ProductType string `json:"productType"`
+	MarginMode  string `json:"marginMode"`
+	MarginCoin  string `json:"marginCoin"`
+	Side        string `json:"side"`
+	OrderType   string `json:"orderType"`
+	Size        string `json:"size"`
+	ClientOID   string `json:"clientOid"`
+	Price       string `json:"price,omitempty"`
+	Force       string `json:"force,omitempty"`
+	ReduceOnly  string `json:"reduceOnly,omitempty"`
 }
 
-// OpenShort 开空仓
-func (t *BitgetTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	symbol = t.convertSymbol(symbol)
-
-	// 先撤销旧订单
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", err)
-	}
-
-	// 设置杠杆
-	if err := t.SetLeverage(symbol, leverage); err != nil {
-		logger.Infof("  ⚠️ 设置杠杆失败：%v", err)
-	}
-
-	// 格式化数量
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
-
-	body := map[string]any{
-		"symbol":      symbol,
-		"productType": "USDT-FUTURES",
-		"marginMode":  "crossed",
-		"marginCoin":  "USDT",
-		"side":        "sell",
-		"orderType":   "market",
-		"size":        qtyStr,
-		"clientOid":   genBitgetClientOid(),
-	}
-
-	logger.Infof("  📊 Bitget 开空：symbol=%s，数量=%s，杠杆=%d", symbol, qtyStr, leverage)
-
-	data, err := t.doRequest("POST", bitgetOrderPath, body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to open short position: %w", err)
-	}
-
-	var order struct {
-		OrderId   string `json:"orderId"`
-		ClientOid string `json:"clientOid"`
-	}
-
-	if err := json.Unmarshal(data, &order); err != nil {
-		return nil, fmt.Errorf("failed to parse order response: %w", err)
-	}
-
-	// 清除缓存
-	t.clearCache()
-
-	logger.Infof("✓ Bitget 开空成功：%s", symbol)
-
-	return acceptedOpenResult(order.OrderId, symbol, qtyStr)
+type bitgetPlanOrderRequest struct {
+	PlanType     string `json:"planType"`
+	Symbol       string `json:"symbol"`
+	ProductType  string `json:"productType"`
+	MarginMode   string `json:"marginMode"`
+	MarginCoin   string `json:"marginCoin"`
+	TriggerPrice string `json:"triggerPrice"`
+	TriggerType  string `json:"triggerType"`
+	Side         string `json:"side"`
+	TradeSide    string `json:"tradeSide"`
+	OrderType    string `json:"orderType"`
+	Size         string `json:"size"`
+	HoldSide     string `json:"holdSide"`
+	ClientOID    string `json:"clientOid"`
 }
 
-// CloseLong 平多仓
-func (t *BitgetTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
-	symbol = t.convertSymbol(symbol)
+type bitgetCancelOrderRequest struct {
+	Symbol      string `json:"symbol"`
+	ProductType string `json:"productType"`
+	MarginCoin  string `json:"marginCoin"`
+	OrderID     string `json:"orderId"`
+}
 
-	// 如果数量为 0，则获取当前仓位
-	if quantity == 0 {
-		positions, err := t.GetPositions()
+func bitgetOrderSide(value string) tradingdomain.OrderSide {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "sell":
+		return tradingdomain.OrderSell
+	default:
+		return tradingdomain.OrderBuy
+	}
+}
+
+func bitgetOrderType(value string) tradingdomain.OrderType {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "limit":
+		return tradingdomain.OrderTypeLimit
+	case "market":
+		return tradingdomain.OrderTypeMarket
+	case "take_profit_market", "takeprofit_market":
+		return tradingdomain.OrderTypeTakeProfitMarket
+	case "stop_market", "stopmarket":
+		return tradingdomain.OrderTypeStopMarket
+	default:
+		return tradingdomain.OrderType(strings.ToUpper(strings.TrimSpace(value)))
+	}
+}
+
+func bitgetPositionSide(posSide, holdSide string) tradingdomain.PositionSide {
+	for _, candidate := range []string{posSide, holdSide} {
+		if side, err := tradingdomain.ParsePositionSide(candidate); err == nil {
+			return side
+		}
+	}
+	return tradingdomain.PositionLong
+}
+
+func bitgetClientOID(key tradingdomain.IdempotencyKey) string {
+	if value := strings.TrimSpace(key.String()); value != "" {
+		return value
+	}
+	return genBitgetClientOid()
+}
+
+// SubmitOrder 提交市价或限价订单。
+func (t *BitgetTrader) SubmitOrder(ctx context.Context, intent tradingdomain.OrderIntent) (tradingdomain.OrderReport, error) {
+	base := tradingdomain.OrderReport{
+		ClientOrderID:     intent.ClientOrderID,
+		Instrument:        intent.Instrument,
+		Effect:            intent.Effect,
+		PositionSide:      intent.PositionSide,
+		Side:              intent.Side,
+		State:             tradingdomain.OrderUnknown,
+		RequestedQuantity: intent.Quantity,
+		LimitPrice:        intent.Price,
+		Commission:        tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:        time.Now().UTC(),
+	}
+	switch intent.Type {
+	case tradingdomain.OrderTypeMarket, tradingdomain.OrderTypeLimit:
+	default:
+		return base, fmt.Errorf("Bitget typed venue does not support order type %s", intent.Type)
+	}
+	if !intent.Side.Valid() {
+		return base, fmt.Errorf("invalid order side %q", intent.Side)
+	}
+	symbol := t.convertSymbol(intent.Instrument.Symbol)
+	quantity := intent.Quantity
+	if intent.CloseAll || quantity.IsZero() {
+		positions, err := t.Positions(ctx)
 		if err != nil {
-			return nil, err
+			return base, err
 		}
 		for _, pos := range positions {
-			if pos["symbol"] == symbol && pos["side"] == "long" {
-				quantity = pos["positionAmt"].(float64)
+			if strings.EqualFold(pos.Instrument.Symbol, symbol) && pos.Side == intent.PositionSide {
+				quantity = pos.Quantity
 				break
 			}
 		}
-		if quantity == 0 {
-			return nil, fmt.Errorf("long position not found for %s", symbol)
+		if quantity.IsZero() {
+			return base, fmt.Errorf("%s position not found for %s", intent.PositionSide, symbol)
+		}
+	}
+	if intent.Type == tradingdomain.OrderTypeLimit && !intent.Price.IsPositive() {
+		return base, fmt.Errorf("limit order requires a positive price")
+	}
+	formatted, err := t.FormatQuantity(ctx, intent.Instrument, quantity)
+	if err != nil {
+		return base, err
+	}
+	if strings.TrimSpace(formatted.Text) == "" {
+		return base, fmt.Errorf("formatted quantity is empty")
+	}
+
+	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectOpen {
+		if cancelErr := t.CancelOrders(ctx, tradingdomain.CancelOrderRequest{
+			Scope: tradingdomain.CancelAll, Instrument: intent.Instrument,
+		}); cancelErr != nil {
+			logger.Infof("  ⚠ 撤销旧挂单失败（可能原本就没有挂单）：%v", cancelErr)
+		}
+	}
+	if intent.Leverage > 0 {
+		if leverageErr := t.SetLeverage(ctx, intent.Instrument, intent.Leverage); leverageErr != nil {
+			logger.Infof("  ⚠️ 设置杠杆失败：%v", leverageErr)
 		}
 	}
 
-	// 格式化数量
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
-
-	body := map[string]any{
-		"symbol":      symbol,
-		"productType": "USDT-FUTURES",
-		"marginMode":  "crossed",
-		"marginCoin":  "USDT",
-		"side":        "sell",
-		"orderType":   "market",
-		"size":        qtyStr,
-		"reduceOnly":  "YES",
-		"clientOid":   genBitgetClientOid(),
+	orderType := "market"
+	body := bitgetOrderRequest{
+		Symbol: symbol, ProductType: "USDT-FUTURES", MarginMode: "crossed", MarginCoin: "USDT",
+		Side: strings.ToLower(intent.Side.String()), OrderType: orderType, Size: formatted.Text,
+		ClientOID: bitgetClientOID(intent.ClientOrderID),
+	}
+	if intent.Type == tradingdomain.OrderTypeLimit {
+		orderType = "limit"
+		body.OrderType = orderType
+		body.Price = intent.Price.Decimal().StringFixed(8)
+		force := "GTC"
+		switch intent.TimeInForce {
+		case tradingdomain.TimeInForceIOC:
+			force = "IOC"
+		case tradingdomain.TimeInForceFOK:
+			force = "FOK"
+		}
+		if intent.PostOnly {
+			force = "post_only"
+		}
+		body.Force = force
+	}
+	if intent.ReduceOnly {
+		body.ReduceOnly = "YES"
 	}
 
-	logger.Infof("  📊 Bitget 平多：symbol=%s，数量=%s", symbol, qtyStr)
-
-	data, err := t.doRequest("POST", bitgetOrderPath, body)
+	data, err := t.doRequestContext(ctx, "POST", bitgetOrderPath, body)
 	if err != nil {
-		return nil, fmt.Errorf("failed to close long position: %w", err)
+		return base, fmt.Errorf("failed to submit %s order: %w", orderType, err)
 	}
-
 	var order struct {
-		OrderId string `json:"orderId"`
+		OrderID   string `json:"orderId"`
+		ClientOID string `json:"clientOid"`
 	}
-
 	if err := json.Unmarshal(data, &order); err != nil {
-		return nil, err
+		return base, fmt.Errorf("failed to parse order response: %w", err)
 	}
-
-	// 清除缓存
+	report, err := bitgetAcceptedReport(base, order.OrderID, order.ClientOID, formatted)
+	if err != nil {
+		return base, err
+	}
 	t.clearCache()
-
-	logger.Infof("✓ Bitget 平多成功：%s", symbol)
-
-	return map[string]any{
-		"orderId": order.OrderId,
-		"symbol":  symbol,
-		"status":  "FILLED",
-	}, nil
+	return report, nil
 }
 
-// CloseShort 平空仓
-func (t *BitgetTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
-	symbol = t.convertSymbol(symbol)
-
-	// 如果数量为 0，则获取当前仓位
-	if quantity == 0 {
-		positions, err := t.GetPositions()
-		if err != nil {
-			return nil, err
-		}
-		for _, pos := range positions {
-			if pos["symbol"] == symbol && pos["side"] == "short" {
-				quantity = pos["positionAmt"].(float64)
-				break
-			}
-		}
-		if quantity == 0 {
-			return nil, fmt.Errorf("short position not found for %s", symbol)
-		}
+func bitgetAcceptedReport(base tradingdomain.OrderReport, orderID, responseClientOID string, formatted tradingdomain.FormattedQuantity) (tradingdomain.OrderReport, error) {
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return base, fmt.Errorf("missing order ID for %s", base.Instrument.Symbol)
 	}
-
-	// 确保数量为正数
-	if quantity < 0 {
-		quantity = -quantity
+	report := base
+	report.VenueOrderID = orderID
+	if clientID, err := tradingdomain.NewIdempotencyKey(responseClientOID); err == nil {
+		report.ClientOrderID = clientID
 	}
-
-	// 格式化数量
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
-
-	body := map[string]any{
-		"symbol":      symbol,
-		"productType": "USDT-FUTURES",
-		"marginMode":  "crossed",
-		"marginCoin":  "USDT",
-		"side":        "buy",
-		"orderType":   "market",
-		"size":        qtyStr,
-		"reduceOnly":  "YES",
-		"clientOid":   genBitgetClientOid(),
+	if !formatted.Value.IsZero() {
+		report.RequestedQuantity, _ = tradingdomain.NewQuantity(formatted.Value)
 	}
+	if base.Effect == tradingdomain.EffectClose {
+		// 旧适配器在交易所受理平仓后立即返回终态；成交记录由后续对账更新。
+		report.State = tradingdomain.OrderFilled
+	} else {
+		report.State = tradingdomain.OrderOpen
+	}
+	report.ObservedAt = time.Now().UTC()
+	return report, nil
+}
 
-	logger.Infof("  📊 Bitget 平空：symbol=%s，数量=%s", symbol, qtyStr)
-
-	data, err := t.doRequest("POST", bitgetOrderPath, body)
+// Order 查询订单状态。
+func (t *BitgetTrader) Order(ctx context.Context, instrument tradingdomain.InstrumentID, orderID string) (tradingdomain.OrderReport, error) {
+	symbol := t.convertSymbol(instrument.Symbol)
+	params := url.Values{"symbol": {symbol}, "productType": {"USDT-FUTURES"}, "orderId": {orderID}}
+	data, err := t.doRequestContext(ctx, "GET", "/api/v2/mix/order/detail", params)
 	if err != nil {
-		return nil, fmt.Errorf("failed to close short position: %w", err)
+		return tradingdomain.OrderReport{}, fmt.Errorf("failed to get order status: %w", err)
 	}
-
 	var order struct {
-		OrderId string `json:"orderId"`
-	}
-
-	if err := json.Unmarshal(data, &order); err != nil {
-		return nil, err
-	}
-
-	// 清除缓存
-	t.clearCache()
-
-	logger.Infof("✓ Bitget 平空成功：%s", symbol)
-
-	return map[string]any{
-		"orderId": order.OrderId,
-		"symbol":  symbol,
-		"status":  "FILLED",
-	}, nil
-}
-
-// SetStopLoss 设置止损单
-func (t *BitgetTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
-	// Bitget V2 使用计划单设置止损
-	symbol = t.convertSymbol(symbol)
-
-	side := "sell"
-	holdSide := "long"
-	if strings.ToUpper(positionSide) == "SHORT" {
-		side = "buy"
-		holdSide = "short"
-	}
-
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
-
-	body := map[string]any{
-		"planType":     "loss_plan",
-		"symbol":       symbol,
-		"productType":  "USDT-FUTURES",
-		"marginMode":   "crossed",
-		"marginCoin":   "USDT",
-		"triggerPrice": fmt.Sprintf("%.8f", stopPrice),
-		"triggerType":  "mark_price",
-		"side":         side,
-		"tradeSide":    "close",
-		"orderType":    "market",
-		"size":         qtyStr,
-		"holdSide":     holdSide,
-		"clientOid":    genBitgetClientOid(),
-	}
-
-	_, err := t.doRequest("POST", "/api/v2/mix/order/place-plan-order", body)
-	if err != nil {
-		return fmt.Errorf("failed to set stop loss: %w", err)
-	}
-
-	logger.Infof("  ✓ [Bitget] 止损已设置：%s @ %.4f", symbol, stopPrice)
-	return nil
-}
-
-// SetTakeProfit 设置止盈单
-func (t *BitgetTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
-	// Bitget V2 使用计划单设置止盈
-	symbol = t.convertSymbol(symbol)
-
-	side := "sell"
-	holdSide := "long"
-	if strings.ToUpper(positionSide) == "SHORT" {
-		side = "buy"
-		holdSide = "short"
-	}
-
-	qtyStr, _ := t.FormatQuantity(symbol, quantity)
-
-	body := map[string]any{
-		"planType":     "profit_plan",
-		"symbol":       symbol,
-		"productType":  "USDT-FUTURES",
-		"marginMode":   "crossed",
-		"marginCoin":   "USDT",
-		"triggerPrice": fmt.Sprintf("%.8f", takeProfitPrice),
-		"triggerType":  "mark_price",
-		"side":         side,
-		"tradeSide":    "close",
-		"orderType":    "market",
-		"size":         qtyStr,
-		"holdSide":     holdSide,
-		"clientOid":    genBitgetClientOid(),
-	}
-
-	_, err := t.doRequest("POST", "/api/v2/mix/order/place-plan-order", body)
-	if err != nil {
-		return fmt.Errorf("failed to set take profit: %w", err)
-	}
-
-	logger.Infof("  ✓ [Bitget] 止盈已设置：%s @ %.4f", symbol, takeProfitPrice)
-	return nil
-}
-
-// CancelStopLossOrders 撤销止损单
-func (t *BitgetTrader) CancelStopLossOrders(symbol string) error {
-	return t.cancelPlanOrders(symbol, "loss_plan")
-}
-
-// CancelTakeProfitOrders 撤销止盈单
-func (t *BitgetTrader) CancelTakeProfitOrders(symbol string) error {
-	return t.cancelPlanOrders(symbol, "profit_plan")
-}
-
-// cancelPlanOrders 撤销计划单
-func (t *BitgetTrader) cancelPlanOrders(symbol string, planType string) error {
-	symbol = t.convertSymbol(symbol)
-
-	// 获取待处理计划单
-	params := map[string]any{
-		"symbol":      symbol,
-		"productType": "USDT-FUTURES",
-		"planType":    planType,
-	}
-
-	data, err := t.doRequest("GET", "/api/v2/mix/order/orders-plan-pending", params)
-	if err != nil {
-		return err
-	}
-
-	var orders struct {
-		EntrustedList []struct {
-			OrderId string `json:"orderId"`
-		} `json:"entrustedList"`
-	}
-
-	if err := json.Unmarshal(data, &orders); err != nil {
-		return err
-	}
-
-	// 逐一撤销订单
-	for _, order := range orders.EntrustedList {
-		body := map[string]any{
-			"symbol":      symbol,
-			"productType": "USDT-FUTURES",
-			"marginCoin":  "USDT",
-			"orderId":     order.OrderId,
-		}
-		t.doRequest("POST", "/api/v2/mix/order/cancel-plan-order", body)
-	}
-
-	return nil
-}
-
-// CancelAllOrders 撤销全部挂单
-func (t *BitgetTrader) CancelAllOrders(symbol string) error {
-	symbol = t.convertSymbol(symbol)
-
-	// 获取挂单
-	params := map[string]any{
-		"symbol":      symbol,
-		"productType": "USDT-FUTURES",
-	}
-
-	data, err := t.doRequest("GET", bitgetPendingPath, params)
-	if err != nil {
-		return err
-	}
-
-	var orders struct {
-		EntrustedList []struct {
-			OrderId string `json:"orderId"`
-		} `json:"entrustedList"`
-	}
-
-	if err := json.Unmarshal(data, &orders); err != nil {
-		return err
-	}
-
-	// 逐一撤销订单
-	for _, order := range orders.EntrustedList {
-		body := map[string]any{
-			"symbol":      symbol,
-			"productType": "USDT-FUTURES",
-			"marginCoin":  "USDT",
-			"orderId":     order.OrderId,
-		}
-		t.doRequest("POST", bitgetCancelOrderPath, body)
-	}
-
-	// 同时撤销计划单
-	t.cancelPlanOrders(symbol, "loss_plan")
-	t.cancelPlanOrders(symbol, "profit_plan")
-
-	return nil
-}
-
-// CancelStopOrders 撤销止损和止盈订单
-func (t *BitgetTrader) CancelStopOrders(symbol string) error {
-	t.CancelStopLossOrders(symbol)
-	t.CancelTakeProfitOrders(symbol)
-	return nil
-}
-
-// GetOrderStatus 获取订单状态
-func (t *BitgetTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
-	symbol = t.convertSymbol(symbol)
-
-	params := map[string]any{
-		"symbol":      symbol,
-		"productType": "USDT-FUTURES",
-		"orderId":     orderID,
-	}
-
-	data, err := t.doRequest("GET", "/api/v2/mix/order/detail", params)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get order status: %w", err)
-	}
-
-	var order struct {
-		OrderId    string `json:"orderId"`
-		State      string `json:"state"`      // 状态：filled、canceled、partially_filled、new
-		PriceAvg   string `json:"priceAvg"`   // 平均成交价
-		BaseVolume string `json:"baseVolume"` // 已成交数量
-		Fee        string `json:"fee"`        // Fee
+		OrderID    string `json:"orderId"`
+		ClientOID  string `json:"clientOid"`
+		State      string `json:"state"`
+		PriceAvg   string `json:"priceAvg"`
+		Price      string `json:"price"`
+		Size       string `json:"size"`
+		BaseVolume string `json:"baseVolume"`
+		Fee        string `json:"fee"`
 		Side       string `json:"side"`
 		OrderType  string `json:"orderType"`
 		CTime      string `json:"cTime"`
 		UTime      string `json:"uTime"`
 	}
-
 	if err := json.Unmarshal(data, &order); err != nil {
-		return nil, err
+		return tradingdomain.OrderReport{}, fmt.Errorf("failed to parse order detail: %w", err)
 	}
-
-	avgPrice, _ := strconv.ParseFloat(order.PriceAvg, 64)
-	fillQty, _ := strconv.ParseFloat(order.BaseVolume, 64)
-	fee, _ := strconv.ParseFloat(order.Fee, 64)
-	cTime, _ := strconv.ParseInt(order.CTime, 10, 64)
-	uTime, _ := strconv.ParseInt(order.UTime, 10, 64)
-
-	// 状态映射
-	statusMap := map[string]string{
-		"filled":           "FILLED",
-		"new":              "NEW",
-		"partially_filled": "PARTIALLY_FILLED",
-		"canceled":         "CANCELED",
+	report := tradingdomain.OrderReport{
+		VenueOrderID: orderID,
+		Instrument:   instrument,
+		Side:         bitgetOrderSide(order.Side),
+		State:        tradingdomain.ParseOrderState(order.State),
+		Commission:   tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:   time.Now().UTC(),
 	}
-
-	status := statusMap[order.State]
-	if status == "" {
-		status = order.State
+	if order.State != "" && report.State == tradingdomain.OrderUnknown {
+		report.Reason = order.State
 	}
-
-	return map[string]any{
-		"orderId":     order.OrderId,
-		"symbol":      symbol,
-		"status":      status,
-		"avgPrice":    avgPrice,
-		"executedQty": fillQty,
-		"side":        order.Side,
-		"type":        order.OrderType,
-		"time":        cTime,
-		"updateTime":  uTime,
-		"commission":  -fee,
-	}, nil
+	if value := strings.TrimSpace(order.OrderID); value != "" {
+		report.VenueOrderID = value
+	}
+	if key, err := tradingdomain.NewIdempotencyKey(order.ClientOID); err == nil {
+		report.ClientOrderID = key
+	}
+	if avg, err := bitgetDecimal(order.PriceAvg); err != nil {
+		return report, err
+	} else if avg.IsPositive() {
+		report.AverageFillPrice, _ = tradingdomain.NewPrice(avg)
+	}
+	if price, err := bitgetDecimal(order.Price); err != nil {
+		return report, err
+	} else if price.IsPositive() {
+		report.LimitPrice, _ = tradingdomain.NewPrice(price)
+	}
+	if size, err := bitgetDecimal(order.Size); err != nil {
+		return report, err
+	} else if size.IsPositive() {
+		report.RequestedQuantity, _ = tradingdomain.NewQuantity(size)
+	}
+	if filled, err := bitgetDecimal(order.BaseVolume); err != nil {
+		return report, err
+	} else if filled.IsPositive() {
+		report.FilledQuantity, _ = tradingdomain.NewQuantity(filled)
+	}
+	if fee, err := bitgetDecimal(order.Fee); err != nil {
+		return report, err
+	} else if !fee.IsZero() {
+		report.Commission = tradingdomain.NewMoney(fee.Neg(), "USDT")
+	}
+	return report, nil
 }
 
-// GetOpenOrders 获取指定交易对象的全部挂单
-func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
-	symbol = t.convertSymbol(symbol)
-	var result []types.OpenOrder
+// OrderByClientIndex 在 Bitget 上不支持按客户端序号查询。
+func (t *BitgetTrader) OrderByClientIndex(context.Context, tradingdomain.InstrumentID, int64) (tradingdomain.OrderReport, error) {
+	return tradingdomain.OrderReport{}, fmt.Errorf("client order index lookup is not supported by Bitget")
+}
 
-	// 1. 获取待处理限价单
-	params := map[string]any{
-		"symbol":      symbol,
-		"productType": "USDT-FUTURES",
-	}
-
-	data, err := t.doRequest("GET", bitgetPendingPath, params)
+// OpenOrders 获取指定交易对象的全部挂单，包括计划单。
+func (t *BitgetTrader) OpenOrders(ctx context.Context, instrument tradingdomain.InstrumentID) ([]tradingdomain.RestingOrder, error) {
+	symbol := t.convertSymbol(instrument.Symbol)
+	result := make([]tradingdomain.RestingOrder, 0)
+	params := url.Values{"symbol": {symbol}, "productType": {"USDT-FUTURES"}}
+	data, err := t.doRequestContext(ctx, "GET", bitgetPendingPath, params)
 	if err != nil {
 		logger.Warnf("[Bitget] 获取挂单失败：%v", err)
-	}
-	if err == nil && data != nil {
+	} else if len(data) > 0 {
 		var orders struct {
 			EntrustedList []struct {
-				OrderId   string `json:"orderId"`
+				OrderID   string `json:"orderId"`
+				ClientOID string `json:"clientOid"`
 				Symbol    string `json:"symbol"`
-				Side      string `json:"side"`      // buy/sell
-				TradeSide string `json:"tradeSide"` // open/close
-				PosSide   string `json:"posSide"`   // long/short
-				OrderType string `json:"orderType"` // limit/market
+				Side      string `json:"side"`
+				TradeSide string `json:"tradeSide"`
+				PosSide   string `json:"posSide"`
+				HoldSide  string `json:"holdSide"`
+				OrderType string `json:"orderType"`
 				Price     string `json:"price"`
 				Size      string `json:"size"`
 				State     string `json:"state"`
 			} `json:"entrustedList"`
 		}
-		if err := json.Unmarshal(data, &orders); err == nil {
-			for _, order := range orders.EntrustedList {
-				price, _ := strconv.ParseFloat(order.Price, 64)
-				quantity, _ := strconv.ParseFloat(order.Size, 64)
-
-				// 将 side 转换为标准格式
-				side := strings.ToUpper(order.Side)
-				positionSide := strings.ToUpper(order.PosSide)
-
-				result = append(result, types.OpenOrder{
-					OrderID:      order.OrderId,
-					Symbol:       symbol,
-					Side:         side,
-					PositionSide: positionSide,
-					Type:         strings.ToUpper(order.OrderType),
-					Price:        price,
-					StopPrice:    0,
-					Quantity:     quantity,
-					Status:       "NEW",
-				})
+		if err := json.Unmarshal(data, &orders); err != nil {
+			return nil, fmt.Errorf("failed to parse Bitget open orders: %w", err)
+		}
+		for _, order := range orders.EntrustedList {
+			price, err := bitgetDecimal(order.Price)
+			if err != nil {
+				return nil, err
 			}
+			quantity, err := bitgetDecimal(order.Size)
+			if err != nil {
+				return nil, err
+			}
+			priceValue, _ := tradingdomain.NewPrice(price)
+			quantityValue, _ := tradingdomain.NewQuantity(quantity)
+			resting := tradingdomain.RestingOrder{
+				OrderID:      order.OrderID,
+				Instrument:   instrument,
+				Side:         bitgetOrderSide(order.Side),
+				PositionSide: bitgetPositionSide(order.PosSide, order.HoldSide),
+				Type:         bitgetOrderType(order.OrderType),
+				Price:        priceValue,
+				Quantity:     quantityValue,
+				State:        tradingdomain.ParseOrderState(order.State),
+			}
+			if resting.State == tradingdomain.OrderUnknown {
+				resting.State = tradingdomain.OrderOpen
+			}
+			if key, err := tradingdomain.NewIdempotencyKey(order.ClientOID); err == nil {
+				resting.ClientOrderID = key
+			}
+			result = append(result, resting)
 		}
 	}
 
-	// 2. 获取待处理计划单（止损/止盈）
-	// Bitget V2 API 需要 planType 参数：SL/TP 单使用 profit_loss
-	planParams := map[string]any{
-		"productType": "USDT-FUTURES",
-		"planType":    "profit_loss",
-	}
-
-	planData, err := t.doRequest("GET", "/api/v2/mix/order/orders-plan-pending", planParams)
+	planParams := url.Values{"productType": {"USDT-FUTURES"}, "planType": {"profit_loss"}}
+	planData, err := t.doRequestContext(ctx, "GET", "/api/v2/mix/order/orders-plan-pending", planParams)
 	if err != nil {
 		logger.Warnf("[Bitget] 获取计划单失败：%v", err)
-	}
-	if err == nil && planData != nil {
-		var planOrders struct {
+	} else if len(planData) > 0 {
+		var plans struct {
 			EntrustedList []struct {
-				OrderId                 string `json:"orderId"`
+				OrderID                 string `json:"orderId"`
+				ClientOID               string `json:"clientOid"`
 				Symbol                  string `json:"symbol"`
 				Side                    string `json:"side"`
 				PosSide                 string `json:"posSide"`
-				PlanType                string `json:"planType"` // 取值：pos_loss、pos_profit
+				HoldSide                string `json:"holdSide"`
+				PlanType                string `json:"planType"`
 				TriggerPrice            string `json:"triggerPrice"`
 				StopLossTriggerPrice    string `json:"stopLossTriggerPrice"`
 				StopSurplusTriggerPrice string `json:"stopSurplusTriggerPrice"`
@@ -565,143 +374,184 @@ func (t *BitgetTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
 				PlanStatus              string `json:"planStatus"`
 			} `json:"entrustedList"`
 		}
-		if err := json.Unmarshal(planData, &planOrders); err == nil {
-			for _, order := range planOrders.EntrustedList {
-				// 如果指定了交易对象则进行过滤
-				if symbol != "" && order.Symbol != symbol {
-					continue
-				}
-
-				// 根据计划类型确定触发价
-				var triggerPrice float64
-				orderType := "STOP_MARKET"
-
-				if order.PlanType == "pos_profit" {
-					// 止盈单
-					orderType = "TAKE_PROFIT_MARKET"
-					if order.StopSurplusTriggerPrice != "" {
-						triggerPrice, _ = strconv.ParseFloat(order.StopSurplusTriggerPrice, 64)
-					} else {
-						triggerPrice, _ = strconv.ParseFloat(order.TriggerPrice, 64)
-					}
-				} else {
-					// 止损单（pos_loss）
-					if order.StopLossTriggerPrice != "" {
-						triggerPrice, _ = strconv.ParseFloat(order.StopLossTriggerPrice, 64)
-					} else {
-						triggerPrice, _ = strconv.ParseFloat(order.TriggerPrice, 64)
-					}
-				}
-
-				quantity, _ := strconv.ParseFloat(order.Size, 64)
-				side := strings.ToUpper(order.Side)
-				positionSide := strings.ToUpper(order.PosSide)
-
-				result = append(result, types.OpenOrder{
-					OrderID:      order.OrderId,
-					Symbol:       order.Symbol,
-					Side:         side,
-					PositionSide: positionSide,
-					Type:         orderType,
-					Price:        0,
-					StopPrice:    triggerPrice,
-					Quantity:     quantity,
-					Status:       "NEW",
-				})
+		if err := json.Unmarshal(planData, &plans); err != nil {
+			return nil, fmt.Errorf("failed to parse Bitget plan orders: %w", err)
+		}
+		for _, order := range plans.EntrustedList {
+			if symbol != "" && !strings.EqualFold(order.Symbol, symbol) {
+				continue
 			}
+			triggerRaw := order.TriggerPrice
+			orderType := tradingdomain.OrderTypeStopMarket
+			if order.PlanType == "pos_profit" {
+				orderType = tradingdomain.OrderTypeTakeProfitMarket
+				if order.StopSurplusTriggerPrice != "" {
+					triggerRaw = order.StopSurplusTriggerPrice
+				}
+			} else if order.StopLossTriggerPrice != "" {
+				triggerRaw = order.StopLossTriggerPrice
+			}
+			trigger, err := bitgetDecimal(triggerRaw)
+			if err != nil {
+				return nil, err
+			}
+			quantity, err := bitgetDecimal(order.Size)
+			if err != nil {
+				return nil, err
+			}
+			triggerValue, _ := tradingdomain.NewPrice(trigger)
+			quantityValue, _ := tradingdomain.NewQuantity(quantity)
+			resting := tradingdomain.RestingOrder{
+				OrderID:      order.OrderID,
+				Instrument:   instrument,
+				Side:         bitgetOrderSide(order.Side),
+				PositionSide: bitgetPositionSide(order.PosSide, order.HoldSide),
+				Type:         orderType,
+				TriggerPrice: triggerValue,
+				Quantity:     quantityValue,
+				State:        tradingdomain.OrderOpen,
+			}
+			if key, err := tradingdomain.NewIdempotencyKey(order.ClientOID); err == nil {
+				resting.ClientOrderID = key
+			}
+			result = append(result, resting)
 		}
 	}
-
-	logger.Infof("✓ BITGET GetOpenOrders：找到 %d 个 %s 的挂单", len(result), symbol)
 	return result, nil
 }
 
-// PlaceLimitOrder 为网格交易提交限价单
-// 实现 GridTrader 接口
-func (t *BitgetTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitOrderResult, error) {
-	symbol := t.convertSymbol(req.Symbol)
-
-	// 如果指定了杠杆则进行设置
-	if req.Leverage > 0 {
-		if err := t.SetLeverage(symbol, req.Leverage); err != nil {
-			logger.Warnf("[Bitget] 设置杠杆失败：%v", err)
+// SubmitProtection 提交止损或止盈计划单。
+func (t *BitgetTrader) SubmitProtection(ctx context.Context, intent tradingdomain.ProtectionIntent) (tradingdomain.OrderReport, error) {
+	base := tradingdomain.OrderReport{
+		ClientOrderID:     intent.ClientOrderID,
+		Instrument:        intent.Instrument,
+		Effect:            tradingdomain.EffectProtect,
+		PositionSide:      intent.PositionSide,
+		State:             tradingdomain.OrderUnknown,
+		RequestedQuantity: intent.Quantity,
+		Commission:        tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:        time.Now().UTC(),
+	}
+	if intent.PositionSide == tradingdomain.PositionLong {
+		base.Side = tradingdomain.OrderSell
+	} else if intent.PositionSide == tradingdomain.PositionShort {
+		base.Side = tradingdomain.OrderBuy
+	} else {
+		return base, fmt.Errorf("invalid protection position side %q", intent.PositionSide)
+	}
+	symbol := t.convertSymbol(intent.Instrument.Symbol)
+	formatted, err := t.FormatQuantity(ctx, intent.Instrument, intent.Quantity)
+	if err != nil {
+		return base, err
+	}
+	planType := "loss_plan"
+	if intent.Kind == tradingdomain.ProtectionTakeProfit {
+		planType = "profit_plan"
+	} else if intent.Kind != tradingdomain.ProtectionStopLoss {
+		return base, fmt.Errorf("invalid protection kind %q", intent.Kind)
+	}
+	holdSide := intent.PositionSide.String()
+	body := bitgetPlanOrderRequest{
+		PlanType: planType, Symbol: symbol, ProductType: "USDT-FUTURES", MarginMode: "crossed",
+		MarginCoin: "USDT", TriggerPrice: intent.TriggerPrice.Decimal().StringFixed(8),
+		TriggerType: "mark_price", Side: strings.ToLower(base.Side.String()), TradeSide: "close",
+		OrderType: "market", Size: formatted.Text, HoldSide: holdSide,
+		ClientOID: bitgetClientOID(intent.ClientOrderID),
+	}
+	data, err := t.doRequestContext(ctx, "POST", "/api/v2/mix/order/place-plan-order", body)
+	if err != nil {
+		return base, fmt.Errorf("failed to submit Bitget protection: %w", err)
+	}
+	var response struct {
+		OrderID string `json:"orderId"`
+	}
+	if len(strings.TrimSpace(string(data))) > 0 && string(data) != "null" {
+		if err := json.Unmarshal(data, &response); err != nil {
+			return base, fmt.Errorf("failed to parse protection response: %w", err)
 		}
 	}
-
-	// 格式化数量
-	qtyStr, _ := t.FormatQuantity(symbol, req.Quantity)
-
-	// 判断方向
-	side := "buy"
-	if req.Side == "SELL" {
-		side = "sell"
+	base.VenueOrderID = strings.TrimSpace(response.OrderID)
+	base.State = tradingdomain.OrderOpen
+	if !formatted.Value.IsZero() {
+		base.RequestedQuantity, _ = tradingdomain.NewQuantity(formatted.Value)
 	}
-
-	body := map[string]any{
-		"symbol":      symbol,
-		"productType": "USDT-FUTURES",
-		"marginMode":  "crossed",
-		"marginCoin":  "USDT",
-		"side":        side,
-		"orderType":   "limit",
-		"size":        qtyStr,
-		"price":       fmt.Sprintf("%.8f", req.Price),
-		"force":       "GTC", // 撤销前有效（Good Till Cancel）
-		"clientOid":   genBitgetClientOid(),
-	}
-
-	// 如果指定了只减仓则添加对应标记
-	if req.ReduceOnly {
-		body["reduceOnly"] = "YES"
-	}
-
-	logger.Infof("[Bitget] 下限价单：%s %s @ %.4f，数量=%s", symbol, side, req.Price, qtyStr)
-
-	data, err := t.doRequest("POST", bitgetOrderPath, body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to place limit order: %w", err)
-	}
-
-	var order struct {
-		OrderId   string `json:"orderId"`
-		ClientOid string `json:"clientOid"`
-	}
-
-	if err := json.Unmarshal(data, &order); err != nil {
-		return nil, fmt.Errorf("failed to parse order response: %w", err)
-	}
-
-	logger.Infof("✓ [Bitget] 限价单已提交：%s %s @ %.4f，orderID=%s",
-		symbol, side, req.Price, order.OrderId)
-
-	return &types.LimitOrderResult{
-		OrderID:      order.OrderId,
-		ClientID:     order.ClientOid,
-		Symbol:       req.Symbol,
-		Side:         req.Side,
-		PositionSide: req.PositionSide,
-		Price:        req.Price,
-		Quantity:     req.Quantity,
-		Status:       "NEW",
-	}, nil
+	base.ObservedAt = time.Now().UTC()
+	logger.Infof("  ✓ [Bitget] 保护单已设置：%s %s @ %s", symbol, intent.Kind, intent.TriggerPrice)
+	return base, nil
 }
 
-// CancelOrder 按订单 ID 撤销指定订单
-// 实现 GridTrader 接口
-func (t *BitgetTrader) CancelOrder(symbol, orderID string) error {
-	symbol = t.convertSymbol(symbol)
-
-	body := map[string]any{
-		"symbol":      symbol,
-		"productType": "USDT-FUTURES",
-		"orderId":     orderID,
+func (t *BitgetTrader) cancelRegularOrder(ctx context.Context, instrument tradingdomain.InstrumentID, orderID string) error {
+	symbol := t.convertSymbol(instrument.Symbol)
+	body := bitgetCancelOrderRequest{Symbol: symbol, ProductType: "USDT-FUTURES", MarginCoin: "USDT", OrderID: orderID}
+	if _, err := t.doRequestContext(ctx, "POST", bitgetCancelOrderPath, body); err != nil {
+		return fmt.Errorf("failed to cancel Bitget order %s: %w", orderID, err)
 	}
-
-	_, err := t.doRequest("POST", "/api/v2/mix/order/cancel-order", body)
-	if err != nil {
-		return fmt.Errorf("failed to cancel order: %w", err)
-	}
-
-	logger.Infof("✓ [Bitget] 订单已撤销：%s %s", symbol, orderID)
 	return nil
+}
+
+func (t *BitgetTrader) cancelPlanOrders(ctx context.Context, instrument tradingdomain.InstrumentID, planType string) error {
+	symbol := t.convertSymbol(instrument.Symbol)
+	params := url.Values{"symbol": {symbol}, "productType": {"USDT-FUTURES"}, "planType": {planType}}
+	data, err := t.doRequestContext(ctx, "GET", "/api/v2/mix/order/orders-plan-pending", params)
+	if err != nil {
+		return err
+	}
+	var orders struct {
+		EntrustedList []struct {
+			OrderID string `json:"orderId"`
+		} `json:"entrustedList"`
+	}
+	if err := json.Unmarshal(data, &orders); err != nil {
+		return err
+	}
+	for _, order := range orders.EntrustedList {
+		body := bitgetCancelOrderRequest{Symbol: symbol, ProductType: "USDT-FUTURES", MarginCoin: "USDT", OrderID: order.OrderID}
+		if _, err := t.doRequestContext(ctx, "POST", "/api/v2/mix/order/cancel-plan-order", body); err != nil {
+			return fmt.Errorf("failed to cancel Bitget plan order %s: %w", order.OrderID, err)
+		}
+	}
+	return nil
+}
+
+// CancelOrders 按作用域撤销订单。
+func (t *BitgetTrader) CancelOrders(ctx context.Context, request tradingdomain.CancelOrderRequest) error {
+	switch request.Scope {
+	case tradingdomain.CancelSingle:
+		if strings.TrimSpace(request.OrderID) == "" {
+			return fmt.Errorf("single order cancellation requires an order ID")
+		}
+		return t.cancelRegularOrder(ctx, request.Instrument, request.OrderID)
+	case tradingdomain.CancelStopLoss:
+		return t.cancelPlanOrders(ctx, request.Instrument, "loss_plan")
+	case tradingdomain.CancelTakeProfit:
+		return t.cancelPlanOrders(ctx, request.Instrument, "profit_plan")
+	case tradingdomain.CancelAllProtection:
+		return t.cancelPlanOrders(ctx, request.Instrument, "profit_loss")
+	case tradingdomain.CancelAll:
+		symbol := t.convertSymbol(request.Instrument.Symbol)
+		params := url.Values{"symbol": {symbol}, "productType": {"USDT-FUTURES"}}
+		data, err := t.doRequestContext(ctx, "GET", bitgetPendingPath, params)
+		if err != nil {
+			return err
+		}
+		var orders struct {
+			EntrustedList []struct {
+				OrderID string `json:"orderId"`
+			} `json:"entrustedList"`
+		}
+		if err := json.Unmarshal(data, &orders); err != nil {
+			return err
+		}
+		for _, order := range orders.EntrustedList {
+			if err := t.cancelRegularOrder(ctx, request.Instrument, order.OrderID); err != nil {
+				return err
+			}
+		}
+		if err := t.cancelPlanOrders(ctx, request.Instrument, "loss_plan"); err != nil {
+			return err
+		}
+		return t.cancelPlanOrders(ctx, request.Instrument, "profit_plan")
+	default:
+		return fmt.Errorf("invalid cancel scope %q", request.Scope)
+	}
 }

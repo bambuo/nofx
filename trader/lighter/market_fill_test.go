@@ -1,12 +1,17 @@
 package lighter
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	tradingdomain "nofx/domain/trading"
+
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,16 +37,18 @@ func TestScaledQuantity(t *testing.T) {
 
 func TestMarketOpenConfirmation(t *testing.T) {
 	for _, tc := range []struct {
-		name, status, base, quote, want string
-		short                           bool
-		qty                             float64
+		name, status, base, quote string
+		short                     bool
+		qty                       float64
+		wantState                 tradingdomain.OrderState
+		wantErr                   bool
 	}{
-		{"full", "filled", "1", "102", "FILLED", false, 1},
-		{"partial short", "canceled-not-enough-liquidity", "0.4", "40.8", "PARTIALLY_FILLED", true, 0.4},
-		{"partial long", "canceled", "0.3", "30.6", "PARTIALLY_FILLED", false, 0.3},
-		{"canceled", "canceled", "0", "0", "CANCELED", true, 0},
-		{"malformed", "filled", "invalid", "0", "submitted", false, 0},
-		{"unconfirmed", "", "", "", "submitted", false, 0},
+		{"full", "filled", "1", "102", false, 1, tradingdomain.OrderFilled, false},
+		{"partial short", "canceled-not-enough-liquidity", "0.4", "40.8", true, 0.4, tradingdomain.OrderPartiallyFilled, false},
+		{"partial long", "canceled", "0.3", "30.6", false, 0.3, tradingdomain.OrderPartiallyFilled, false},
+		{"canceled", "canceled", "0", "0", true, 0, tradingdomain.OrderCanceled, true},
+		{"malformed", "filled", "invalid", "0", false, 0, tradingdomain.OrderUnknown, true},
+		{"unconfirmed", "", "", "", false, 0, tradingdomain.OrderPendingConfirmation, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var clientID int64
@@ -74,20 +81,23 @@ func TestMarketOpenConfirmation(t *testing.T) {
 			}))
 			defer server.Close()
 			trader := newOfflineTrader(t, server)
-			open := trader.OpenLong
+			quantity, _ := tradingdomain.NewQuantity(decimal.RequireFromString("1.0009"))
+			side := tradingdomain.PositionLong
 			if tc.short {
-				open = trader.OpenShort
+				side = tradingdomain.PositionShort
 			}
-			result, err := open("BTC", 1.0009, 2)
-			require.Equal(t, tc.want, result["status"])
-			if tc.qty == 0 {
+			intent, err := tradingdomain.NewMarketOpenIntent("lighter", "BTC", "open-"+strings.ReplaceAll(tc.name, " ", "-"), side, quantity, 2)
+			require.NoError(t, err)
+			result, err := trader.SubmitOrder(context.Background(), intent)
+			require.Equal(t, tc.wantState, result.State)
+			if tc.wantErr {
 				require.Error(t, err)
 				return
 			}
 			require.NoError(t, err)
-			require.Equal(t, tc.qty, result["executedQty"])
-			require.InDelta(t, 102, result["price"], 1e-10)
-			require.Equal(t, "450", result["orderId"])
+			require.Equal(t, tc.qty, result.FilledQuantity.Decimal().InexactFloat64())
+			require.InDelta(t, 102, result.AverageFillPrice.Decimal().InexactFloat64(), 1e-10)
+			require.Equal(t, "450", result.VenueOrderID)
 		})
 	}
 }

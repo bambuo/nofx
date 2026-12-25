@@ -2,9 +2,8 @@ package gate
 
 import (
 	"context"
-	"fmt"
 	"net/http"
-	"nofx/trader/types"
+	tradingdomain "nofx/domain/trading"
 	"strings"
 	"sync"
 	"time"
@@ -20,10 +19,10 @@ type GateTrader struct {
 	ctx       context.Context
 
 	// 缓存字段
-	cachedBalance       map[string]any
+	cachedAccount       *tradingdomain.AccountSnapshot
 	balanceCacheTime    time.Time
 	balanceCacheMutex   sync.RWMutex
-	cachedPositions     []map[string]any
+	cachedPositions     []tradingdomain.PositionSnapshot
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 	contractsCache      map[string]*gateapi.Contract
@@ -79,40 +78,16 @@ func (t *GateTrader) revertSymbol(symbol string) string {
 
 // getContract 带缓存获取合约信息
 func (t *GateTrader) getContract(symbol string) (*gateapi.Contract, error) {
-	symbol = t.convertSymbol(symbol)
-
-	// 检查缓存
-	t.contractsCacheMutex.RLock()
-	if contract, ok := t.contractsCache[symbol]; ok {
-		t.contractsCacheMutex.RUnlock()
-		return contract, nil
-	}
-	t.contractsCacheMutex.RUnlock()
-
-	// 从 API 获取
-	contract, _, err := t.client.FuturesApi.GetFuturesContract(t.ctx, "usdt", symbol)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get contract info: %w", err)
-	}
-
-	// 更新缓存
-	t.contractsCacheMutex.Lock()
-	t.contractsCache[symbol] = &contract
-	t.contractsCacheMutex.Unlock()
-
-	return &contract, nil
+	return t.contractContext(context.Background(), symbol)
 }
 
 // clearCache 清除所有缓存
 func (t *GateTrader) clearCache() {
 	t.balanceCacheMutex.Lock()
-	t.cachedBalance = nil
+	t.cachedAccount = nil
 	t.balanceCacheMutex.Unlock()
 
 	t.positionsCacheMutex.Lock()
 	t.cachedPositions = nil
 	t.positionsCacheMutex.Unlock()
 }
-
-// 确保 GateTrader 实现 Trader 接口
-var _ types.LegacyTrader = (*GateTrader)(nil)

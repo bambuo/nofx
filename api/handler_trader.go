@@ -685,8 +685,7 @@ func (s *Server) handleUpdateTrader(c *gin.Context) {
 	// 检查更新前交易员是否正在运行（更新后将其重启）
 	wasRunning := false
 	if existingMemTrader, memErr := s.traderManager.GetTrader(traderID); memErr == nil {
-		status := existingMemTrader.GetStatus()
-		if running, ok := status["is_running"].(bool); ok && running {
+		if existingMemTrader.GetStatus().IsRunning {
 			wasRunning = true
 			logger.Infof("🔄 交易员 %s 正在运行，更新后将使用新配置重启", traderID)
 		}
@@ -752,8 +751,7 @@ func (s *Server) handleDeleteTrader(c *gin.Context) {
 
 	// 如果交易员正在运行，先停止它
 	if trader, err := s.traderManager.GetTrader(traderID); err == nil {
-		status := trader.GetStatus()
-		if isRunning, ok := status["is_running"].(bool); ok && isRunning {
+		if trader.GetStatus().IsRunning {
 			trader.Stop()
 			logger.Infof("⏹  已停止运行中的交易员：%s", traderID)
 		}
@@ -785,8 +783,7 @@ func (s *Server) handleStartTrader(c *gin.Context) {
 	// 检查交易员是否在内存中以及是否正在运行
 	existingTrader, _ := s.traderManager.GetTrader(traderID)
 	if existingTrader != nil {
-		status := existingTrader.GetStatus()
-		if isRunning, ok := status["is_running"].(bool); ok && isRunning {
+		if existingTrader.GetStatus().IsRunning {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Trader is already running"})
 			return
 		}
@@ -881,8 +878,7 @@ func (s *Server) handleStopTrader(c *gin.Context) {
 	}
 
 	// 检查交易员是否正在运行
-	status := trader.GetStatus()
-	if isRunning, ok := status["is_running"].(bool); ok && !isRunning {
+	if !trader.GetStatus().IsRunning {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Trader is already stopped"})
 		return
 	}

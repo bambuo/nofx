@@ -1,88 +1,287 @@
 package trader
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	griddomain "nofx/domain/grid"
+	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 	"nofx/store"
 
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 )
 
 type executionStub struct {
-	GridTrader
-	placed      LimitOrderResult
-	request     LimitOrderRequest
-	statuses    map[string]map[string]any
-	closes      []float64
-	cancel      string
-	closeResult map[string]any
+	account      tradingdomain.AccountSnapshot
+	accountErr   error
+	positions    []tradingdomain.PositionSnapshot
+	positionsErr error
+	price        tradingdomain.Price
+	priceErr     error
+
+	placed     tradingdomain.OrderReport
+	placedErr  error
+	request    tradingdomain.OrderIntent
+	submitHook func(context.Context, tradingdomain.OrderIntent) (tradingdomain.OrderReport, error)
+
+	statuses  map[string]tradingdomain.OrderReport
+	orderErr  error
+	lookup    *tradingdomain.OrderReport
+	lookupErr error
+
+	closeReport tradingdomain.OrderReport
 	closeErr    error
-	protections []float64
-	lookup      *LimitOrderResult
+	closes      []float64
+
+	protectReport tradingdomain.OrderReport
+	protectErr    error
+	protections   []float64
+	stopQtys      []float64
+	profitQtys    []float64
+	stopCalls     int
+	profitCalls   int
+	stopErr       error
+	profitErr     error
+
+	cancel    string
+	cancelErr error
 }
 
-func (s *executionStub) GetPositions() ([]map[string]any, error) { return nil, nil }
-func (s *executionStub) GetMarketPrice(string) (float64, error)  { return 90, nil }
-func (s *executionStub) PlaceLimitOrder(r *LimitOrderRequest) (*LimitOrderResult, error) {
-	s.request = *r
-	result := s.placed
-	return &result, nil
+func testQuantity(t *testing.T, value string) tradingdomain.Quantity {
+	t.Helper()
+	quantity, err := tradingdomain.NewQuantity(decimal.RequireFromString(value))
+	require.NoError(t, err)
+	return quantity
 }
-func (s *executionStub) GetOrderStatus(_ string, id string) (map[string]any, error) {
-	if result, ok := s.statuses[id]; ok {
-		return result, nil
+
+func testPrice(t *testing.T, value string) tradingdomain.Price {
+	t.Helper()
+	price, err := tradingdomain.NewPrice(decimal.RequireFromString(value))
+	require.NoError(t, err)
+	return price
+}
+
+func testPosition(t *testing.T, symbol string, side tradingdomain.PositionSide, qty, mark string) tradingdomain.PositionSnapshot {
+	t.Helper()
+	instrument, err := tradingdomain.NewInstrumentID("unknown", symbol)
+	require.NoError(t, err)
+	return tradingdomain.PositionSnapshot{
+		Instrument: instrument, Side: side, Quantity: testQuantity(t, qty), MarkPrice: testPrice(t, mark),
 	}
-	return nil, errors.New("order unavailable")
 }
-func (s *executionStub) OrderByClientIndex(_ string, id int64) (*LimitOrderResult, error) {
-	if s.lookup == nil || s.lookup.ClientOrderIndex != id {
-		return nil, errors.New("not yet visible")
+
+func (s *executionStub) AccountSnapshot(context.Context) (tradingdomain.AccountSnapshot, error) {
+	return s.account, s.accountErr
+}
+
+func (s *executionStub) Positions(context.Context) ([]tradingdomain.PositionSnapshot, error) {
+	return s.positions, s.positionsErr
+}
+
+func (s *executionStub) MarketPrice(_ context.Context, _ tradingdomain.InstrumentID) (tradingdomain.Price, error) {
+	if s.priceErr != nil {
+		return tradingdomain.Price{}, s.priceErr
 	}
-	return s.lookup, nil
+	if s.price.IsPositive() {
+		return s.price, nil
+	}
+	return tradingdomain.NewPrice(decimal.NewFromInt(90))
 }
-func (s *executionStub) CancelOrder(_ string, id string) error { s.cancel = id; return nil }
-func (s *executionStub) CloseLong(_ string, qty float64) (map[string]any, error) {
-	s.closes = append(s.closes, qty)
-	return s.closeResult, s.closeErr
-}
-func (s *executionStub) SetStopLoss(_, _ string, qty, _ float64) error {
-	s.protections = append(s.protections, qty)
-	return nil
-}
-func (s *executionStub) SetTakeProfit(_, _ string, qty, _ float64) error {
-	s.protections = append(s.protections, qty)
+
+func (s *executionStub) SetLeverage(context.Context, tradingdomain.InstrumentID, int) error {
 	return nil
 }
 
-func executionTrader(s LegacyTrader) *AutoTrader {
+func (s *executionStub) SetMarginMode(context.Context, tradingdomain.InstrumentID, tradingdomain.MarginMode) error {
+	return nil
+}
+
+func (s *executionStub) FormatQuantity(_ context.Context, _ tradingdomain.InstrumentID, quantity tradingdomain.Quantity) (tradingdomain.FormattedQuantity, error) {
+	return tradingdomain.FormattedQuantity{Text: quantity.String(), Value: quantity.Decimal()}, nil
+}
+
+func (s *executionStub) SubmitOrder(ctx context.Context, intent tradingdomain.OrderIntent) (tradingdomain.OrderReport, error) {
+	if s.submitHook != nil {
+		return s.submitHook(ctx, intent)
+	}
+	s.request = intent
+	if intent.Effect == tradingdomain.EffectClose {
+		qty := intent.Quantity.Decimal().InexactFloat64()
+		s.closes = append(s.closes, qty)
+		report := s.closeReport
+		if report.Instrument.Venue == "" {
+			report.Instrument = intent.Instrument
+		}
+		if report.RequestedQuantity.IsZero() {
+			report.RequestedQuantity = intent.Quantity
+		}
+		if report.PositionSide == "" {
+			report.PositionSide = intent.PositionSide
+		}
+		if report.Effect == "" {
+			report.Effect = intent.Effect
+		}
+		return report, s.closeErr
+	}
+	report := s.placed
+	if report.Instrument.Venue == "" {
+		report.Instrument = intent.Instrument
+	}
+	if report.Effect == "" {
+		report.Effect = intent.Effect
+	}
+	if report.PositionSide == "" {
+		report.PositionSide = intent.PositionSide
+	}
+	if report.Side == "" {
+		report.Side = intent.Side
+	}
+	if report.RequestedQuantity.IsZero() {
+		report.RequestedQuantity = intent.Quantity
+	}
+	if report.LimitPrice.Decimal().IsZero() && intent.Price.IsPositive() {
+		report.LimitPrice = intent.Price
+	}
+	return report, s.placedErr
+}
+
+func (s *executionStub) Order(_ context.Context, instrument tradingdomain.InstrumentID, orderID string) (tradingdomain.OrderReport, error) {
+	if s.orderErr != nil {
+		return tradingdomain.OrderReport{}, s.orderErr
+	}
+	report, ok := s.statuses[orderID]
+	if !ok {
+		return tradingdomain.OrderReport{}, errors.New("order unavailable")
+	}
+	if report.Instrument.Venue == "" {
+		report.Instrument = instrument
+	}
+	if report.VenueOrderID == "" {
+		report.VenueOrderID = orderID
+	}
+	return report, nil
+}
+
+func (s *executionStub) OrderByClientIndex(_ context.Context, instrument tradingdomain.InstrumentID, index int64) (tradingdomain.OrderReport, error) {
+	if s.lookupErr != nil {
+		return tradingdomain.OrderReport{}, s.lookupErr
+	}
+	if s.lookup == nil || s.lookup.ClientOrderIndex != index {
+		return tradingdomain.OrderReport{}, errors.New("not yet visible")
+	}
+	report := *s.lookup
+	if report.Instrument.Venue == "" {
+		report.Instrument = instrument
+	}
+	return report, nil
+}
+
+func (s *executionStub) OpenOrders(context.Context, tradingdomain.InstrumentID) ([]tradingdomain.RestingOrder, error) {
+	return nil, nil
+}
+
+func (s *executionStub) SubmitProtection(_ context.Context, intent tradingdomain.ProtectionIntent) (tradingdomain.OrderReport, error) {
+	qty := intent.Quantity.Decimal().InexactFloat64()
+	s.protections = append(s.protections, qty)
+	var err error
+	if intent.Kind == tradingdomain.ProtectionStopLoss {
+		s.stopCalls++
+		s.stopQtys = append(s.stopQtys, qty)
+		err = s.stopErr
+	} else {
+		s.profitCalls++
+		s.profitQtys = append(s.profitQtys, qty)
+		err = s.profitErr
+	}
+	report := s.protectReport
+	if report.Instrument.Venue == "" {
+		report.Instrument = intent.Instrument
+	}
+	if report.ClientOrderID == "" {
+		report.ClientOrderID = intent.ClientOrderID
+	}
+	if report.Effect == "" {
+		report.Effect = tradingdomain.EffectProtect
+	}
+	if report.PositionSide == "" {
+		report.PositionSide = intent.PositionSide
+	}
+	if report.RequestedQuantity.IsZero() {
+		report.RequestedQuantity = intent.Quantity
+	}
+	if report.State == "" {
+		report.State = tradingdomain.OrderSubmitted
+	}
+	if err != nil {
+		var pending interface{ PendingClientIndex() int64 }
+		if errors.As(err, &pending) {
+			report.ClientOrderIndex = pending.PendingClientIndex()
+			report.State = tradingdomain.OrderPendingConfirmation
+		}
+		return report, fmt.Errorf("submit protection %s for %s: %w", intent.Kind, intent.Instrument.Symbol, err)
+	}
+	return report, nil
+}
+
+func (s *executionStub) CancelOrders(_ context.Context, request tradingdomain.CancelOrderRequest) error {
+	if s.cancelErr != nil {
+		return s.cancelErr
+	}
+	if request.Scope == tradingdomain.CancelSingle {
+		s.cancel = request.OrderID
+	}
+	return nil
+}
+
+func (s *executionStub) OrderBook(context.Context, tradingdomain.InstrumentID, int) (tradingdomain.OrderBook, error) {
+	return tradingdomain.OrderBook{}, nil
+}
+
+func (s *executionStub) ClosedPnL(context.Context, tradingdomain.ClosedPnLQuery) ([]tradingdomain.ClosedPnL, error) {
+	return nil, nil
+}
+
+func executionTrader(st tradingdomain.ExecutionVenue) *AutoTrader {
 	cfg := &store.GridStrategyConfig{TotalInvestment: 100, GridCount: 1, Leverage: 1, Symbol: "BTC"}
-	return &AutoTrader{execution: newLegacyVenue(s, "unknown"), config: AutoTraderConfig{StrategyConfig: &store.StrategyConfig{GridConfig: cfg}},
+	return &AutoTrader{
+		execution: st, config: AutoTraderConfig{StrategyConfig: &store.StrategyConfig{GridConfig: cfg}},
 		gridState:             &GridState{Levels: []kernel.GridLevelInfo{{Price: 100}}, OrderBook: map[string]int{}},
-		positionFirstSeenTime: map[string]int64{}}
+		positionFirstSeenTime: map[string]int64{},
+	}
 }
 
 func TestGridPlacementUsesConfirmedStatusAndCappedSize(t *testing.T) {
+	symbol := "BTC"
+	instrument, _ := tradingdomain.NewInstrumentID("unknown", symbol)
 	for _, tc := range []struct {
-		status              string
+		status              tradingdomain.OrderState
 		filled, submitted   float64
 		state               griddomain.LevelState
 		position, remaining float64
 	}{
-		{"FILLED", 0, 0, griddomain.LevelFilled, 1, 0},
-		{"CANCELED", 0, 0, griddomain.LevelEmpty, 0, 0},
-		{"CANCELED", 0.4, 1, griddomain.LevelFilled, 0.4, 0},
-		{"NEW", 0, 0, griddomain.LevelPending, 0, 1},
-		{"NEW", 0, 0.999, griddomain.LevelPending, 0, 0.999},
-		{"PARTIALLY_FILLED", 0.4, 1, griddomain.LevelPending, 0.4, 0.6},
+		{tradingdomain.OrderFilled, 0, 0, griddomain.LevelFilled, 1, 0},
+		{tradingdomain.OrderCanceled, 0, 0, griddomain.LevelEmpty, 0, 0},
+		{tradingdomain.OrderCanceled, 0.4, 1, griddomain.LevelFilled, 0.4, 0},
+		{tradingdomain.OrderOpen, 0, 0, griddomain.LevelPending, 0, 1},
+		{tradingdomain.OrderOpen, 0, 0.999, griddomain.LevelPending, 0, 0.999},
+		{tradingdomain.OrderPartiallyFilled, 0.4, 1, griddomain.LevelPending, 0.4, 0.6},
 	} {
-		t.Run(tc.status, func(t *testing.T) {
-			stub := &executionStub{placed: LimitOrderResult{OrderID: "11", Status: tc.status, ExecutedQty: tc.filled, Quantity: tc.submitted, AvgPrice: 99}}
+		t.Run(string(tc.status)+"/"+fmt.Sprint(tc.filled)+"/"+fmt.Sprint(tc.submitted), func(t *testing.T) {
+			placed := tradingdomain.OrderReport{
+				VenueOrderID: "11", Instrument: instrument, State: tc.status,
+				FilledQuantity: testQuantity(t, fmt.Sprint(tc.filled)), AverageFillPrice: testPrice(t, "99"),
+			}
+			if tc.submitted > 0 {
+				placed.RequestedQuantity = testQuantity(t, fmt.Sprint(tc.submitted))
+			}
+			stub := &executionStub{placed: placed}
 			at := executionTrader(stub)
-			require.NoError(t, at.placeGridLimitOrder(&kernel.Decision{Symbol: "BTC", Price: 100, Quantity: 2}, "BUY"))
-			require.Equal(t, 1.0, stub.request.Quantity)
+			require.NoError(t, at.placeGridLimitOrder(&kernel.Decision{Symbol: symbol, Price: 100, Quantity: 2}, "BUY"))
+			require.Equal(t, 1.0, stub.request.Quantity.Decimal().InexactFloat64())
 			l := at.gridState.Levels[0]
 			require.Equal(t, tc.state, l.State)
 			require.Equal(t, tc.position, l.PositionSize)
@@ -101,7 +300,10 @@ func TestGridPlacementUsesConfirmedStatusAndCappedSize(t *testing.T) {
 }
 
 func TestGridSyncUsesPerOrderCumulativeFills(t *testing.T) {
-	s := &executionStub{statuses: map[string]map[string]any{"a": {"status": "PARTIALLY_FILLED", "executedQty": "0.4", "avgPrice": "99"}, "b": {"status": "CANCELED"}}}
+	s := &executionStub{statuses: map[string]tradingdomain.OrderReport{
+		"a": {VenueOrderID: "a", State: tradingdomain.OrderPartiallyFilled, FilledQuantity: testQuantity(t, "0.4"), AverageFillPrice: testPrice(t, "99"), RequestedQuantity: testQuantity(t, "1")},
+		"b": {VenueOrderID: "b", State: tradingdomain.OrderCanceled},
+	}}
 	at := executionTrader(s)
 	g := at.gridState
 	g.Levels = nil
@@ -117,7 +319,7 @@ func TestGridSyncUsesPerOrderCumulativeFills(t *testing.T) {
 	require.Equal(t, griddomain.LevelEmpty, g.Levels[1].State)
 	require.Equal(t, griddomain.LevelPending, g.Levels[2].State)
 	require.NotContains(t, g.OrderBook, "b")
-	s.statuses["a"] = map[string]any{"status": "FILLED", "executedQty": 1.0, "avgPrice": 98.5}
+	s.statuses["a"] = tradingdomain.OrderReport{VenueOrderID: "a", State: tradingdomain.OrderFilled, FilledQuantity: testQuantity(t, "1"), AverageFillPrice: testPrice(t, "98.5"), RequestedQuantity: testQuantity(t, "1")}
 	at.syncGridState()
 	require.Equal(t, griddomain.LevelFilled, g.Levels[0].State)
 	require.Equal(t, 98.5, g.Levels[0].PositionEntry)
@@ -126,7 +328,10 @@ func TestGridSyncUsesPerOrderCumulativeFills(t *testing.T) {
 }
 
 func TestGridStopOnlyRetriesRemainingQuantity(t *testing.T) {
-	s := &executionStub{closeResult: map[string]any{"status": "PARTIALLY_FILLED", "executedQty": "0.4", "avgPrice": 95.0}, closeErr: errors.New("partial IOC")}
+	s := &executionStub{
+		closeReport: tradingdomain.OrderReport{State: tradingdomain.OrderPartiallyFilled, FilledQuantity: testQuantity(t, "0.4"), AverageFillPrice: testPrice(t, "95")},
+		closeErr:    errors.New("partial IOC"),
+	}
 	at := executionTrader(s)
 	at.config.StrategyConfig.GridConfig.StopLossPct = 5
 	level := &at.gridState.Levels[0]
@@ -134,7 +339,7 @@ func TestGridStopOnlyRetriesRemainingQuantity(t *testing.T) {
 	at.checkAndExecuteStopLoss()
 	require.Equal(t, 0.6, level.PositionSize)
 	require.Equal(t, griddomain.LevelFilled, level.State)
-	s.closeResult = map[string]any{"status": "FILLED", "executedQty": 0.6}
+	s.closeReport = tradingdomain.OrderReport{State: tradingdomain.OrderFilled, FilledQuantity: testQuantity(t, "0.6")}
 	s.closeErr = errors.New("cleanup failed after fill")
 	at.checkAndExecuteStopLoss()
 	at.checkAndExecuteStopLoss()
@@ -145,20 +350,28 @@ func TestGridStopOnlyRetriesRemainingQuantity(t *testing.T) {
 }
 
 func TestGridStopWaitsForUnconfirmedClose(t *testing.T) {
-	s := &executionStub{closeResult: map[string]any{"status": "submitted", "client_order_index": int64(123)}, closeErr: errors.New("timeout")}
+	s := &executionStub{
+		closeReport: tradingdomain.OrderReport{State: tradingdomain.OrderPendingConfirmation, ClientOrderIndex: 123},
+		closeErr:    errors.New("timeout"),
+	}
 	at := executionTrader(s)
 	at.config.StrategyConfig.GridConfig.StopLossPct = 5
 	at.gridState.Levels[0] = kernel.GridLevelInfo{State: "filled", Side: "buy", PositionEntry: 100, PositionSize: 1}
 	at.checkAndExecuteStopLoss()
 	at.checkAndExecuteStopLoss()
-	s.lookup = &LimitOrderResult{ClientOrderIndex: 123, Status: "CANCELED", ExecutedQty: 0.4}
+	s.lookup = &tradingdomain.OrderReport{ClientOrderIndex: 123, State: tradingdomain.OrderCanceled, FilledQuantity: testQuantity(t, "0.4")}
 	at.checkAndExecuteStopLoss()
 	require.Equal(t, []float64{1}, s.closes)
 	require.Equal(t, 0.6, at.gridState.Levels[0].PositionSize)
 }
 
 func TestGridStopIncludesFillDuringCancellation(t *testing.T) {
-	s := &executionStub{lookup: &LimitOrderResult{OrderID: "11", ClientOrderIndex: 77, Status: "CANCELED", ExecutedQty: 0.7}, closeResult: map[string]any{"status": "FILLED", "executedQty": 0.7}}
+	s := &executionStub{
+		lookup: &tradingdomain.OrderReport{
+			VenueOrderID: "11", ClientOrderIndex: 77, State: tradingdomain.OrderCanceled, FilledQuantity: testQuantity(t, "0.7"),
+		},
+		closeReport: tradingdomain.OrderReport{State: tradingdomain.OrderFilled, FilledQuantity: testQuantity(t, "0.7")},
+	}
 	at := executionTrader(s)
 	at.config.StrategyConfig.GridConfig.StopLossPct = 5
 	at.gridState.Levels[0] = kernel.GridLevelInfo{State: "pending", OrderID: "11", ClientOrderIndex: 77, Side: "buy", PositionEntry: 100, PositionSize: 0.4, OrderQuantity: 0.6}
@@ -174,7 +387,11 @@ func TestPartialOpenProtectsOnlyFilledSize(t *testing.T) {
 		s := &executionStub{}
 		at := executionTrader(s)
 		record := &store.DecisionAction{Quantity: 1, Price: 100}
-		order := map[string]any{"status": "PARTIALLY_FILLED", "orderId": "101", "executedQty": 0.4, "avgPrice": 102.0}
+		instrument, _ := tradingdomain.NewInstrumentID("unknown", "BTC")
+		order := tradingdomain.OrderReport{
+			State: tradingdomain.OrderPartiallyFilled, VenueOrderID: "101", Instrument: instrument,
+			FilledQuantity: testQuantity(t, "0.4"), AverageFillPrice: testPrice(t, "102"), RequestedQuantity: testQuantity(t, "1"),
+		}
 		require.NoError(t, at.finishOpen(order, &kernel.Decision{Symbol: "BTC"}, record, side))
 		require.Equal(t, 0.4, record.Quantity)
 		require.Equal(t, 102.0, record.Price)

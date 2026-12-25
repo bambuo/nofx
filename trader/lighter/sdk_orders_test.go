@@ -1,6 +1,7 @@
 package lighter
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -9,7 +10,10 @@ import (
 	"testing"
 	"time"
 
+	tradingdomain "nofx/domain/trading"
+
 	lighterClient "github.com/elliottech/lighter-go/client"
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 )
 
@@ -74,13 +78,32 @@ func TestSDKOrderSerialization(t *testing.T) {
 			defer server.Close()
 			trader := newOfflineTrader(t, server)
 			var err error
+			ctx := context.Background()
+			instrument, _ := tradingdomain.NewInstrumentID("lighter", "BTC")
+			base := tradingdomain.OrderReport{Instrument: instrument}
 			switch tc.name {
 			case "market":
-				_, err = trader.CreateOrder("BTC", tc.isAsk, 1.001, 0, "market", false)
+				quantity, _ := tradingdomain.NewQuantity(decimal.RequireFromString("1.001"))
+				side := tradingdomain.PositionLong
+				if tc.isAsk {
+					side = tradingdomain.PositionShort
+				}
+				intent, _ := tradingdomain.NewMarketOpenIntent("lighter", "BTC", "market-1", side, quantity, 1)
+				_, err = trader.createOrderIntent(ctx, intent, base)
 			case "cancel":
-				err = trader.CancelOrder("BTC", "12345")
+				err = trader.cancelOrderContext(ctx, "BTC", "12345")
 			default:
-				_, err = trader.CreateStopOrder("BTC", tc.isAsk, 1.001, 100, tc.name)
+				quantity, _ := tradingdomain.NewQuantity(decimal.RequireFromString("1.001"))
+				trigger, _ := tradingdomain.NewPrice(decimal.NewFromInt(100))
+				positionSide := tradingdomain.PositionShort
+				kind := tradingdomain.ProtectionTakeProfit
+				if tc.name == "stop_loss" {
+					positionSide = tradingdomain.PositionLong
+					kind = tradingdomain.ProtectionStopLoss
+				}
+				key, _ := tradingdomain.NewIdempotencyKey(tc.name)
+				intent, _ := tradingdomain.NewProtectionIntent("lighter", "BTC", key.String(), positionSide, kind, quantity, trigger)
+				_, err = trader.createProtectionOrderIntent(ctx, intent, base)
 			}
 			require.NoError(t, err)
 			require.Len(t, payload, 1)

@@ -1,6 +1,7 @@
 package indodax
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha512"
 	"encoding/hex"
@@ -39,14 +40,6 @@ type IndodaxTrader struct {
 	pairCache      map[string]*IndodaxPair
 	pairCacheMutex sync.RWMutex
 	pairCacheTime  time.Time
-
-	// 余额缓存
-	cachedBalance     map[string]any
-	cachedPositions   []map[string]any
-	balanceCacheTime  time.Time
-	positionCacheTime time.Time
-	cacheDuration     time.Duration
-	cacheMutex        sync.RWMutex
 }
 
 // IndodaxPair 表示 Indodax 上的交易对
@@ -92,12 +85,11 @@ type IndodaxTickerResponse struct {
 // NewIndodaxTrader 创建新的 Indodax 交易员实例
 func NewIndodaxTrader(apiKey, secretKey string) *IndodaxTrader {
 	return &IndodaxTrader{
-		apiKey:        apiKey,
-		secretKey:     secretKey,
-		httpClient:    &http.Client{Timeout: 30 * time.Second},
-		nonce:         time.Now().UnixMilli(),
-		pairCache:     make(map[string]*IndodaxPair),
-		cacheDuration: 15 * time.Second,
+		apiKey:     apiKey,
+		secretKey:  secretKey,
+		httpClient: &http.Client{Timeout: 30 * time.Second},
+		nonce:      time.Now().UnixMilli(),
+		pairCache:  make(map[string]*IndodaxPair),
 	}
 }
 
@@ -118,9 +110,16 @@ func (t *IndodaxTrader) sign(body string) string {
 
 // doPublicRequest 发起公开 API GET 请求
 func (t *IndodaxTrader) doPublicRequest(path string) ([]byte, error) {
+	return t.doPublicRequestContext(context.Background(), path)
+}
+
+func (t *IndodaxTrader) doPublicRequestContext(ctx context.Context, path string) ([]byte, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	reqURL := indodaxBaseURL + indodaxPublicAPI + path
 
-	req, err := http.NewRequest("GET", reqURL, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", reqURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -145,6 +144,13 @@ func (t *IndodaxTrader) doPublicRequest(path string) ([]byte, error) {
 
 // doPrivateRequest 发起已签名的私有 API POST 请求
 func (t *IndodaxTrader) doPrivateRequest(params url.Values) ([]byte, error) {
+	return t.doPrivateRequestContext(context.Background(), params)
+}
+
+func (t *IndodaxTrader) doPrivateRequestContext(ctx context.Context, params url.Values) ([]byte, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	reqURL := indodaxBaseURL + indodaxPrivateAPI
 
 	// 添加 nonce
@@ -153,7 +159,7 @@ func (t *IndodaxTrader) doPrivateRequest(params url.Values) ([]byte, error) {
 	body := params.Encode()
 	signature := t.sign(body)
 
-	req, err := http.NewRequest("POST", reqURL, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, "POST", reqURL, strings.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -287,14 +293,6 @@ func (t *IndodaxTrader) getPair(symbol string) (*IndodaxPair, error) {
 	}
 
 	return nil, fmt.Errorf("pair not found: %s", symbol)
-}
-
-// clearCache 清除缓存数据
-func (t *IndodaxTrader) clearCache() {
-	t.cacheMutex.Lock()
-	defer t.cacheMutex.Unlock()
-	t.cachedBalance = nil
-	t.cachedPositions = nil
 }
 
 // parseFloat 安全地从 interface{} 解析浮点数

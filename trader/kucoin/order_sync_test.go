@@ -1,6 +1,7 @@
 package kucoin
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -31,40 +32,39 @@ func createKuCoinTestTrader(t *testing.T) *KuCoinTrader {
 func TestKuCoinConnection(t *testing.T) {
 	trader := createKuCoinTestTrader(t)
 
-	balance, err := trader.GetBalance()
+	balance, err := trader.AccountSnapshot(context.Background())
 	if err != nil {
 		t.Fatalf("Failed to get balance: %v", err)
 	}
 
 	t.Logf("✅ 连接正常")
-	t.Logf("  账户总余额：%v", balance["totalWalletBalance"])
-	t.Logf("  可用余额：%v", balance["availableBalance"])
-	t.Logf("  未实现盈亏总额：%v", balance["totalUnrealizedProfit"])
-	t.Logf("  总权益：%v", balance["totalEquity"])
+	t.Logf("  账户总余额：%v", balance.WalletBalance)
+	t.Logf("  可用余额：%v", balance.AvailableBalance)
+	t.Logf("  未实现盈亏总额：%v", balance.UnrealizedPnL)
+	t.Logf("  总权益：%v", balance.TotalEquity)
 }
 
 // TestKuCoinGetPositions 测试仓位获取
 func TestKuCoinGetPositions(t *testing.T) {
 	trader := createKuCoinTestTrader(t)
 
-	positions, err := trader.GetPositions()
+	positions, err := trader.Positions(context.Background())
 	if err != nil {
 		t.Fatalf("Failed to get positions: %v", err)
 	}
 
 	t.Logf("📊 发现 %d 个持仓：", len(positions))
 	for i, pos := range positions {
-		symbol := pos["symbol"].(string)
-		side := pos["side"].(string)
-		posAmt := pos["positionAmt"].(float64)
-		entryPrice := pos["entryPrice"].(float64)
-		markPrice := pos["markPrice"].(float64)
-		unrealizedPnl := pos["unRealizedProfit"].(float64)
-		leverage := pos["leverage"].(float64)
-		mgnMode := pos["mgnMode"].(string)
+		symbol := pos.Instrument.Symbol
+		side := pos.Side.String()
+		posAmt := pos.Quantity.Decimal().InexactFloat64()
+		entryPrice := pos.EntryPrice.Decimal().InexactFloat64()
+		markPrice := pos.MarkPrice.Decimal().InexactFloat64()
+		unrealizedPnl := pos.UnrealizedPnL.InexactFloat64()
+		leverage := pos.Leverage
 
-		t.Logf("  [%d] %s %s：数量=%.6f 开仓价=%.4f 标记价=%.4f 盈亏=%.4f 杠杆=%.0f 模式=%s",
-			i+1, symbol, side, posAmt, entryPrice, markPrice, unrealizedPnl, leverage, mgnMode)
+		t.Logf("  [%d] %s %s：数量=%.6f 开仓价=%.4f 标记价=%.4f 盈亏=%.4f 杠杆=%d",
+			i+1, symbol, side, posAmt, entryPrice, markPrice, unrealizedPnl, leverage)
 	}
 }
 
@@ -294,16 +294,16 @@ func TestKuCoinPositionBuilding(t *testing.T) {
 	}
 
 	// 现在与交易所实际仓位比较
-	actualPositions, err := trader.GetPositions()
+	actualPositions, err := trader.Positions(context.Background())
 	if err != nil {
 		t.Fatalf("Failed to get actual positions: %v", err)
 	}
 
 	t.Logf("\n📊 交易所实际持仓：")
 	for _, pos := range actualPositions {
-		symbol := pos["symbol"].(string)
-		side := pos["side"].(string)
-		qty := pos["positionAmt"].(float64)
+		symbol := pos.Instrument.Symbol
+		side := pos.Side.String()
+		qty := pos.Quantity.Decimal().InexactFloat64()
 		t.Logf("  %s %s：数量=%.6f", symbol, side, qty)
 	}
 }
@@ -501,13 +501,13 @@ func TestKuCoinPnLCalculation(t *testing.T) {
 	trader := createKuCoinTestTrader(t)
 
 	// 获取当前余额供参考
-	balance, err := trader.GetBalance()
+	balance, err := trader.AccountSnapshot(context.Background())
 	if err != nil {
 		t.Logf("警告：无法获取余额：%v", err)
 	} else {
 		t.Logf("当前账户余额：")
-		t.Logf("  总权益：%v", balance["totalEquity"])
-		t.Logf("  可用：%v", balance["availableBalance"])
+		t.Logf("  总权益：%v", balance.TotalEquity)
+		t.Logf("  可用：%v", balance.AvailableBalance)
 	}
 
 	trades, err := trader.GetTrades(time.Time{}, 50)

@@ -1,18 +1,27 @@
 package indodax
 
 import (
+	"context"
 	"errors"
 	"testing"
 
-	"nofx/trader/types"
+	tradingdomain "nofx/domain/trading"
+
+	"github.com/shopspring/decimal"
 )
 
 func TestSpotProtectionIsExplicitlyUnsupported(t *testing.T) {
 	trader := &IndodaxTrader{}
-	if err := trader.SetStopLoss("BTCUSDT", "LONG", 1, 100); !errors.Is(err, types.ErrProtectionUnsupported) {
-		t.Fatalf("stop loss error = %v", err)
-	}
-	if err := trader.SetTakeProfit("BTCUSDT", "LONG", 1, 100); !errors.Is(err, types.ErrProtectionUnsupported) {
-		t.Fatalf("take profit error = %v", err)
+	quantity, _ := tradingdomain.NewQuantity(decimal.NewFromInt(1))
+	trigger, _ := tradingdomain.NewPrice(decimal.NewFromInt(100))
+	for _, kind := range []tradingdomain.ProtectionKind{tradingdomain.ProtectionStopLoss, tradingdomain.ProtectionTakeProfit} {
+		intent, err := tradingdomain.NewProtectionIntent("indodax", "BTCIDR", "protect-1", tradingdomain.PositionLong, kind, quantity, trigger)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = trader.SubmitProtection(context.Background(), intent)
+		if !errors.Is(err, tradingdomain.ErrProtectionUnsupported) {
+			t.Fatalf("%s error = %v", kind, err)
+		}
 	}
 }

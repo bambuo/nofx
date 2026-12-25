@@ -300,7 +300,7 @@ func (s *Server) handleUpdateStrategy(c *gin.Context) {
 
 	// 在保留未发送嵌套字段的同时叠加传入配置。
 	if len(req.Config) > 0 && string(req.Config) != "null" {
-		var patch map[string]any
+		var patch map[string]json.RawMessage
 		if err := json.Unmarshal(req.Config, &patch); err != nil {
 			SafeBadRequest(c, "Invalid config JSON")
 			return

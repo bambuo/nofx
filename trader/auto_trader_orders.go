@@ -345,8 +345,8 @@ func (at *AutoTrader) reconcilePendingOpensContext(ctx context.Context) {
 	}
 }
 
-// finishOpen 是旧版兼容垫片。
-func (at *AutoTrader) finishOpen(order map[string]any, decision *kernel.Decision, actionRecord *store.DecisionAction, side string) error {
+// finishOpen 将已确认的开仓回执纳入保护单流程。
+func (at *AutoTrader) finishOpen(report tradingdomain.OrderReport, decision *kernel.Decision, actionRecord *store.DecisionAction, side string) error {
 	plan := openOrderPlan{
 		symbol: decision.Symbol, side: side, leverage: decision.Leverage,
 		stopLoss: decision.StopLoss, takeProfit: decision.TakeProfit,
@@ -358,16 +358,33 @@ func (at *AutoTrader) finishOpen(order map[string]any, decision *kernel.Decision
 	if plan.takeProfit <= 0 {
 		plan.takeProfit = 1
 	}
-	instrument, _ := tradingdomain.NewInstrumentID(at.executionVenueName(), plan.symbol)
-	positionSide := tradingdomain.PositionLong
-	if strings.EqualFold(side, "short") {
-		positionSide = tradingdomain.PositionShort
+	if report.Instrument.Venue == "" {
+		if instrument, err := tradingdomain.NewInstrumentID(at.executionVenueName(), plan.symbol); err == nil {
+			report.Instrument = instrument
+		}
 	}
-	base := tradingdomain.OrderReport{
-		Instrument: instrument, Effect: tradingdomain.EffectOpen, PositionSide: positionSide,
-		State: tradingdomain.OrderUnknown, ObservedAt: time.Now().UTC(),
+	if report.Effect == "" {
+		report.Effect = tradingdomain.EffectOpen
 	}
-	return at.finishOpenReportContext(context.Background(), orderReportFromMap(order, base, time.Now), plan, actionRecord)
+	if report.PositionSide == "" {
+		if strings.EqualFold(side, "short") {
+			report.PositionSide = tradingdomain.PositionShort
+		} else {
+			report.PositionSide = tradingdomain.PositionLong
+		}
+	}
+	if report.State == "" {
+		report.State = tradingdomain.OrderUnknown
+	}
+	if report.RequestedQuantity.IsZero() && actionRecord.Quantity > 0 {
+		if quantity, err := tradingdomain.NewQuantity(decimal.NewFromFloat(actionRecord.Quantity)); err == nil {
+			report.RequestedQuantity = quantity
+		}
+	}
+	if report.ObservedAt.IsZero() {
+		report.ObservedAt = time.Now().UTC()
+	}
+	return at.finishOpenReportContext(context.Background(), report, plan, actionRecord)
 }
 
 // 部分成交的 IOC 没有仍在挂单的剩余部分。只保护实际敞口。

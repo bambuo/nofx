@@ -1,823 +1,538 @@
 package aster
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
-	"math"
-	"nofx/logger"
-	"nofx/trader/types"
-	"strconv"
+	"net/url"
 	"strings"
+	"time"
+
+	tradingdomain "nofx/domain/trading"
+	"nofx/logger"
+
+	"github.com/shopspring/decimal"
 )
 
-// IOC 订单在确认时即进入终态。保留实际成交
-// 数量；零成交应视为错误，而非成功的市价单。
-func executionResult(result map[string]any) (map[string]any, error) {
-	if result == nil {
-		return nil, fmt.Errorf("missing Aster order response")
-	}
-	status := strings.ToUpper(strings.TrimSpace(fmt.Sprint(result["status"])))
-	if status == "NEW" || status == "OPEN" || status == "PENDING" {
-		if qty := numericField(result["origQty"]); qty > 0 {
-			result["quantity"] = qty
-		}
-		return result, nil
-	}
-	qty := numericField(result["executedQty"])
-	if qty <= 0 {
-		return nil, fmt.Errorf("Aster order %v ended %s without a confirmed fill", result["orderId"], status)
-	}
-	result["executedQty"] = qty
-	result["status"] = "FILLED"
-	if qty := numericField(result["origQty"]); qty > 0 {
-		result["quantity"] = qty
-	}
-	if avg := numericField(result["avgPrice"]); avg > 0 {
-		result["avgPrice"] = avg
-	}
-	return result, nil
-}
-
-func numericField(value any) float64 {
-	var parsed float64
-	switch v := value.(type) {
-	case float64:
-		parsed = v
-	case string:
-		parsed, _ = strconv.ParseFloat(v, 64)
-	}
-	if parsed > 0 && !math.IsNaN(parsed) && !math.IsInf(parsed, 0) {
-		return parsed
-	}
-	return 0
-}
-
-// 激进限价模拟市价单：买入略高于、卖出略低于
-// 略低于当前价，使限价单立即成交，同时
-// 将滑点限制在 1%。
+// 激进限价模拟市价单：买入略高于、卖出略低于当前价，同时将滑点限制在 1%。
 const (
-	aggressiveBuyPriceFactor  = 1.01
-	aggressiveSellPriceFactor = 0.99
+	aggressiveBuyPriceFactor  = "1.01"
+	aggressiveSellPriceFactor = "0.99"
 )
 
-// OpenLong 开多头仓位
-func (t *AsterTrader) OpenLong(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	// 开仓前撤销所有挂单，防止残余订单导致仓位叠加
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ 撤销挂单失败（继续开仓）：%v", err)
-	}
+type asterFlexString string
 
-	// 先设置杠杆（仓位已存在时非致命）
-	if err := t.SetLeverage(symbol, leverage); err != nil {
-		// 错误 -2030：仓位存在时无法调整杠杆
-		// 加仓到现有仓位时属预期，继续使用当前杠杆
-		if strings.Contains(err.Error(), "-2030") {
-			logger.Infof("  ⚠ 无法更改杠杆（已有仓位），继续使用当前杠杆：%v", err)
-		} else {
-			return nil, fmt.Errorf("failed to set leverage: %w", err)
+func (f *asterFlexString) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		*f = ""
+		return nil
+	}
+	if trimmed[0] == '"' {
+		var value string
+		if err := json.Unmarshal(trimmed, &value); err != nil {
+			return err
 		}
+		*f = asterFlexString(value)
+		return nil
 	}
-
-	// 获取当前价格
-	price, err := t.GetMarketPrice(symbol)
-	if err != nil {
-		return nil, err
-	}
-
-	// 使用限价单模拟市价单（价格略高以确保成交）
-	limitPrice := price * aggressiveBuyPriceFactor
-
-	// 按正确精度格式化价格和数量
-	formattedPrice, err := t.formatPrice(symbol, limitPrice)
-	if err != nil {
-		return nil, err
-	}
-	formattedQty, err := t.formatQuantity(symbol, quantity)
-	if err != nil {
-		return nil, err
-	}
-
-	// 获取精度信息
-	prec, err := t.getPrecision(symbol)
-	if err != nil {
-		return nil, err
-	}
-
-	// 转换为正确精度格式的字符串
-	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
-	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
-
-	logger.Infof("  📏 精度处理：价格 %.8f -> %s（精度=%d），数量 %.8f -> %s（精度=%d）",
-		limitPrice, priceStr, prec.PricePrecision, quantity, qtyStr, prec.QuantityPrecision)
-
-	params := map[string]any{
-		"symbol":       symbol,
-		"positionSide": "BOTH",
-		"type":         "LIMIT",
-		"side":         "BUY",
-		"timeInForce":  "IOC",
-		"quantity":     qtyStr,
-		"price":        priceStr,
-	}
-
-	body, err := t.request("POST", "/fapi/v3/order", params)
-	if err != nil {
-		return nil, err
-	}
-
-	var result map[string]any
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, err
-	}
-
-	return executionResult(result)
-}
-
-// OpenShort 开空头仓位
-func (t *AsterTrader) OpenShort(symbol string, quantity float64, leverage int) (map[string]any, error) {
-	// 开仓前撤销所有挂单，防止残余订单导致仓位叠加
-	if err := t.CancelAllOrders(symbol); err != nil {
-		logger.Infof("  ⚠ 撤销挂单失败（继续开仓）：%v", err)
-	}
-
-	// 先设置杠杆（仓位已存在时非致命）
-	if err := t.SetLeverage(symbol, leverage); err != nil {
-		// 错误 -2030：仓位存在时无法调整杠杆
-		// 加仓到现有仓位时属预期，继续使用当前杠杆
-		if strings.Contains(err.Error(), "-2030") {
-			logger.Infof("  ⚠ 无法更改杠杆（已有仓位），继续使用当前杠杆：%v", err)
-		} else {
-			return nil, fmt.Errorf("failed to set leverage: %w", err)
-		}
-	}
-
-	// 获取当前价格
-	price, err := t.GetMarketPrice(symbol)
-	if err != nil {
-		return nil, err
-	}
-
-	// 使用限价单模拟市价单（价格略低以确保成交）
-	limitPrice := price * aggressiveSellPriceFactor
-
-	// 按正确精度格式化价格和数量
-	formattedPrice, err := t.formatPrice(symbol, limitPrice)
-	if err != nil {
-		return nil, err
-	}
-	formattedQty, err := t.formatQuantity(symbol, quantity)
-	if err != nil {
-		return nil, err
-	}
-
-	// 获取精度信息
-	prec, err := t.getPrecision(symbol)
-	if err != nil {
-		return nil, err
-	}
-
-	// 转换为正确精度格式的字符串
-	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
-	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
-
-	logger.Infof("  📏 精度处理：价格 %.8f -> %s（精度=%d），数量 %.8f -> %s（精度=%d）",
-		limitPrice, priceStr, prec.PricePrecision, quantity, qtyStr, prec.QuantityPrecision)
-
-	params := map[string]any{
-		"symbol":       symbol,
-		"positionSide": "BOTH",
-		"type":         "LIMIT",
-		"side":         "SELL",
-		"timeInForce":  "IOC",
-		"quantity":     qtyStr,
-		"price":        priceStr,
-	}
-
-	body, err := t.request("POST", "/fapi/v3/order", params)
-	if err != nil {
-		return nil, err
-	}
-
-	var result map[string]any
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, err
-	}
-
-	return executionResult(result)
-}
-
-// CloseLong 平多头仓位
-func (t *AsterTrader) CloseLong(symbol string, quantity float64) (map[string]any, error) {
-	// 如果数量为 0，则获取当前仓位数量
-	if quantity == 0 {
-		positions, err := t.GetPositions()
-		if err != nil {
-			return nil, err
-		}
-
-		for _, pos := range positions {
-			if pos["symbol"] == symbol && pos["side"] == "long" {
-				quantity = pos["positionAmt"].(float64)
-				break
-			}
-		}
-
-		if quantity == 0 {
-			return nil, fmt.Errorf("no long position found for %s", symbol)
-		}
-		logger.Infof("  📊 获取到多头仓位数量：%.8f", quantity)
-	}
-
-	price, err := t.GetMarketPrice(symbol)
-	if err != nil {
-		return nil, err
-	}
-
-	limitPrice := price * aggressiveSellPriceFactor
-
-	// 按正确精度格式化价格和数量
-	formattedPrice, err := t.formatPrice(symbol, limitPrice)
-	if err != nil {
-		return nil, err
-	}
-	formattedQty, err := t.formatQuantity(symbol, quantity)
-	if err != nil {
-		return nil, err
-	}
-
-	// 获取精度信息
-	prec, err := t.getPrecision(symbol)
-	if err != nil {
-		return nil, err
-	}
-
-	// 转换为正确精度格式的字符串
-	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
-	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
-
-	logger.Infof("  📏 精度处理：价格 %.8f -> %s（精度=%d），数量 %.8f -> %s（精度=%d）",
-		limitPrice, priceStr, prec.PricePrecision, quantity, qtyStr, prec.QuantityPrecision)
-
-	params := map[string]any{
-		"symbol":       symbol,
-		"positionSide": "BOTH",
-		"type":         "LIMIT",
-		"side":         "SELL",
-		"timeInForce":  "IOC",
-		"quantity":     qtyStr,
-		"price":        priceStr,
-	}
-
-	body, err := t.request("POST", "/fapi/v3/order", params)
-	if err != nil {
-		return nil, err
-	}
-
-	var result map[string]any
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, err
-	}
-
-	logger.Infof("✓ 已成功平多：%s，数量：%s", symbol, qtyStr)
-	return executionResult(result)
-}
-
-// CloseShort 平空头仓位
-func (t *AsterTrader) CloseShort(symbol string, quantity float64) (map[string]any, error) {
-	// 如果数量为 0，则获取当前仓位数量
-	if quantity == 0 {
-		positions, err := t.GetPositions()
-		if err != nil {
-			return nil, err
-		}
-
-		for _, pos := range positions {
-			if pos["symbol"] == symbol && pos["side"] == "short" {
-				// Aster 的 GetPositions 已将空头仓位数量转为正数，可直接使用
-				quantity = pos["positionAmt"].(float64)
-				break
-			}
-		}
-
-		if quantity == 0 {
-			return nil, fmt.Errorf("no short position found for %s", symbol)
-		}
-		logger.Infof("  📊 获取到空头仓位数量：%.8f", quantity)
-	}
-
-	price, err := t.GetMarketPrice(symbol)
-	if err != nil {
-		return nil, err
-	}
-
-	limitPrice := price * aggressiveBuyPriceFactor
-
-	// 按正确精度格式化价格和数量
-	formattedPrice, err := t.formatPrice(symbol, limitPrice)
-	if err != nil {
-		return nil, err
-	}
-	formattedQty, err := t.formatQuantity(symbol, quantity)
-	if err != nil {
-		return nil, err
-	}
-
-	// 获取精度信息
-	prec, err := t.getPrecision(symbol)
-	if err != nil {
-		return nil, err
-	}
-
-	// 转换为正确精度格式的字符串
-	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
-	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
-
-	logger.Infof("  📏 精度处理：价格 %.8f -> %s（精度=%d），数量 %.8f -> %s（精度=%d）",
-		limitPrice, priceStr, prec.PricePrecision, quantity, qtyStr, prec.QuantityPrecision)
-
-	params := map[string]any{
-		"symbol":       symbol,
-		"positionSide": "BOTH",
-		"type":         "LIMIT",
-		"side":         "BUY",
-		"timeInForce":  "IOC",
-		"quantity":     qtyStr,
-		"price":        priceStr,
-	}
-
-	body, err := t.request("POST", "/fapi/v3/order", params)
-	if err != nil {
-		return nil, err
-	}
-
-	var result map[string]any
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, err
-	}
-
-	logger.Infof("✓ 已成功平空：%s，数量：%s", symbol, qtyStr)
-	return executionResult(result)
-}
-
-func protectiveOrderParams(symbol, orderType, side, stopPrice, quantity string) map[string]any {
-	return map[string]any{
-		"symbol":       symbol,
-		"positionSide": "BOTH",
-		"type":         orderType,
-		"side":         side,
-		"stopPrice":    stopPrice,
-		"quantity":     quantity,
-		"timeInForce":  "GTC",
-		"reduceOnly":   "true",
-	}
-}
-
-// SetStopLoss 设置止损
-func (t *AsterTrader) SetStopLoss(symbol string, positionSide string, quantity, stopPrice float64) error {
-	side := "SELL"
-	if positionSide == "SHORT" {
-		side = "BUY"
-	}
-
-	// 按正确精度格式化价格和数量
-	formattedPrice, err := t.formatPrice(symbol, stopPrice)
-	if err != nil {
-		return err
-	}
-	formattedQty, err := t.formatQuantity(symbol, quantity)
-	if err != nil {
-		return err
-	}
-
-	// 获取精度信息
-	prec, err := t.getPrecision(symbol)
-	if err != nil {
-		return err
-	}
-
-	// 转换为正确精度格式的字符串
-	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
-	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
-
-	params := protectiveOrderParams(symbol, "STOP_MARKET", side, priceStr, qtyStr)
-
-	_, err = t.request("POST", "/fapi/v3/order", params)
-	return err
-}
-
-// SetTakeProfit 设置止盈
-func (t *AsterTrader) SetTakeProfit(symbol string, positionSide string, quantity, takeProfitPrice float64) error {
-	side := "SELL"
-	if positionSide == "SHORT" {
-		side = "BUY"
-	}
-
-	// 按正确精度格式化价格和数量
-	formattedPrice, err := t.formatPrice(symbol, takeProfitPrice)
-	if err != nil {
-		return err
-	}
-	formattedQty, err := t.formatQuantity(symbol, quantity)
-	if err != nil {
-		return err
-	}
-
-	// 获取精度信息
-	prec, err := t.getPrecision(symbol)
-	if err != nil {
-		return err
-	}
-
-	// 转换为正确精度格式的字符串
-	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
-	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
-
-	params := protectiveOrderParams(symbol, "TAKE_PROFIT_MARKET", side, priceStr, qtyStr)
-
-	_, err = t.request("POST", "/fapi/v3/order", params)
-	return err
-}
-
-// CancelStopLossOrders 仅撤销止损单（不影响止盈单）
-func (t *AsterTrader) CancelStopLossOrders(symbol string) error {
-	// 获取该交易对象的全部挂单
-	params := map[string]any{
-		"symbol": symbol,
-	}
-
-	body, err := t.request("GET", "/fapi/v3/openOrders", params)
-	if err != nil {
-		return fmt.Errorf("failed to get open orders: %w", err)
-	}
-
-	var orders []map[string]any
-	if err := json.Unmarshal(body, &orders); err != nil {
-		return fmt.Errorf("failed to parse order data: %w", err)
-	}
-
-	// 筛选并撤销止损单（撤销包括 LONG 和 SHORT 的所有方向）
-	canceledCount := 0
-	var cancelErrors []error
-	for _, order := range orders {
-		orderType, _ := order["type"].(string)
-
-		// 仅撤销止损单（不撤销止盈单）
-		if orderType == "STOP_MARKET" || orderType == "STOP" {
-			orderID, _ := order["orderId"].(float64)
-			positionSide, _ := order["positionSide"].(string)
-			cancelParams := map[string]any{
-				"symbol":  symbol,
-				"orderId": int64(orderID),
-			}
-
-			_, err := t.request("DELETE", "/fapi/v1/order", cancelParams)
-			if err != nil {
-				errMsg := fmt.Sprintf("order ID %d: %v", int64(orderID), err)
-				cancelErrors = append(cancelErrors, fmt.Errorf("%s", errMsg))
-				logger.Infof("  ⚠ 撤销止损单失败：%s", errMsg)
-				continue
-			}
-
-			canceledCount++
-			logger.Infof("  ✓ 已撤销止损单（order ID：%d，type：%s，direction：%s）", int64(orderID), orderType, positionSide)
-		}
-	}
-
-	if canceledCount == 0 && len(cancelErrors) == 0 {
-		logger.Infof("  ℹ %s 没有需要撤销的止损单", symbol)
-	} else if canceledCount > 0 {
-		logger.Infof("  ✓ 已撤销 %d 个止损订单（标的：%s）", canceledCount, symbol)
-	}
-
-	// 如果所有撤销均失败则返回错误
-	if len(cancelErrors) > 0 && canceledCount == 0 {
-		return fmt.Errorf("failed to cancel stop-loss orders: %v", cancelErrors)
-	}
-
+	*f = asterFlexString(string(trimmed))
 	return nil
 }
 
-// CancelTakeProfitOrders 仅撤销止盈单（不影响止损单）
-func (t *AsterTrader) CancelTakeProfitOrders(symbol string) error {
-	// 获取该交易对象的全部挂单
-	params := map[string]any{
-		"symbol": symbol,
-	}
+func (f asterFlexString) String() string { return strings.TrimSpace(string(f)) }
 
-	body, err := t.request("GET", "/fapi/v3/openOrders", params)
-	if err != nil {
-		return fmt.Errorf("failed to get open orders: %w", err)
-	}
-
-	var orders []map[string]any
-	if err := json.Unmarshal(body, &orders); err != nil {
-		return fmt.Errorf("failed to parse order data: %w", err)
-	}
-
-	// 筛选并撤销止盈单（撤销包括 LONG 和 SHORT 的所有方向）
-	canceledCount := 0
-	var cancelErrors []error
-	for _, order := range orders {
-		orderType, _ := order["type"].(string)
-
-		// 仅撤销止盈单（不撤销止损单）
-		if orderType == "TAKE_PROFIT_MARKET" || orderType == "TAKE_PROFIT" {
-			orderID, _ := order["orderId"].(float64)
-			positionSide, _ := order["positionSide"].(string)
-			cancelParams := map[string]any{
-				"symbol":  symbol,
-				"orderId": int64(orderID),
-			}
-
-			_, err := t.request("DELETE", "/fapi/v1/order", cancelParams)
-			if err != nil {
-				errMsg := fmt.Sprintf("order ID %d: %v", int64(orderID), err)
-				cancelErrors = append(cancelErrors, fmt.Errorf("%s", errMsg))
-				logger.Infof("  ⚠ 撤销止盈单失败：%s", errMsg)
-				continue
-			}
-
-			canceledCount++
-			logger.Infof("  ✓ 已撤销止盈单（order ID：%d，type：%s，direction：%s）", int64(orderID), orderType, positionSide)
-		}
-	}
-
-	if canceledCount == 0 && len(cancelErrors) == 0 {
-		logger.Infof("  ℹ %s 没有需要撤销的止盈单", symbol)
-	} else if canceledCount > 0 {
-		logger.Infof("  ✓ 已撤销 %d 个止盈订单（标的：%s）", canceledCount, symbol)
-	}
-
-	// 如果所有撤销均失败则返回错误
-	if len(cancelErrors) > 0 && canceledCount == 0 {
-		return fmt.Errorf("failed to cancel take-profit orders: %v", cancelErrors)
-	}
-
-	return nil
+type asterOrderResponse struct {
+	OrderID       asterFlexString `json:"orderId"`
+	ClientOrderID string          `json:"clientOrderId"`
+	Symbol        string          `json:"symbol"`
+	Status        string          `json:"status"`
+	Side          string          `json:"side"`
+	Type          string          `json:"type"`
+	OrigQty       asterFlexString `json:"origQty"`
+	ExecutedQty   asterFlexString `json:"executedQty"`
+	AvgPrice      asterFlexString `json:"avgPrice"`
+	Price         asterFlexString `json:"price"`
+	StopPrice     asterFlexString `json:"stopPrice"`
+	PositionSide  string          `json:"positionSide"`
 }
 
-// CancelAllOrders 撤销所有订单
-func (t *AsterTrader) CancelAllOrders(symbol string) error {
-	params := map[string]any{
-		"symbol": symbol,
+func asterOrderSide(value string) tradingdomain.OrderSide {
+	if strings.EqualFold(strings.TrimSpace(value), "sell") {
+		return tradingdomain.OrderSell
 	}
-
-	_, err := t.request("DELETE", "/fapi/v3/allOpenOrders", params)
-	return err
+	return tradingdomain.OrderBuy
 }
 
-// CancelStopOrders 撤销此 symbol 的止盈/止损单（用于调整 TP/SL 位置）
-func (t *AsterTrader) CancelStopOrders(symbol string) error {
-	// 获取该交易对象的全部挂单
-	params := map[string]any{
-		"symbol": symbol,
+func asterOrderType(value string) tradingdomain.OrderType {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "market":
+		return tradingdomain.OrderTypeMarket
+	case "limit":
+		return tradingdomain.OrderTypeLimit
+	case "stop_market", "stop":
+		return tradingdomain.OrderTypeStopMarket
+	case "take_profit_market", "take_profit":
+		return tradingdomain.OrderTypeTakeProfitMarket
+	default:
+		return tradingdomain.OrderType(strings.ToUpper(strings.TrimSpace(value)))
 	}
+}
 
-	body, err := t.request("GET", "/fapi/v3/openOrders", params)
-	if err != nil {
-		return fmt.Errorf("failed to get open orders: %w", err)
+func asterRestingPositionSide(orderType tradingdomain.OrderType, side tradingdomain.OrderSide) tradingdomain.PositionSide {
+	if orderType == tradingdomain.OrderTypeStopMarket || orderType == tradingdomain.OrderTypeTakeProfitMarket {
+		if side == tradingdomain.OrderSell {
+			return tradingdomain.PositionLong
+		}
+		return tradingdomain.PositionShort
 	}
-
-	var orders []map[string]any
-	if err := json.Unmarshal(body, &orders); err != nil {
-		return fmt.Errorf("failed to parse order data: %w", err)
+	if side == tradingdomain.OrderSell {
+		return tradingdomain.PositionShort
 	}
+	return tradingdomain.PositionLong
+}
 
-	// 筛选并撤销止盈/止损单
-	canceledCount := 0
-	for _, order := range orders {
-		orderType, _ := order["type"].(string)
-
-		// 仅撤销止损单和止盈单
-		if orderType == "STOP_MARKET" ||
-			orderType == "TAKE_PROFIT_MARKET" ||
-			orderType == "STOP" ||
-			orderType == "TAKE_PROFIT" {
-
-			orderID, _ := order["orderId"].(float64)
-			cancelParams := map[string]any{
-				"symbol":  symbol,
-				"orderId": int64(orderID),
-			}
-
-			_, err := t.request("DELETE", "/fapi/v3/order", cancelParams)
-			if err != nil {
-				logger.Infof("  ⚠ 撤销订单 %d 失败：%v", int64(orderID), err)
-				continue
-			}
-
-			canceledCount++
-			logger.Infof("  ✓ 已撤销 %s 的止盈/止损单（order ID：%d，type：%s）",
-				symbol, int64(orderID), orderType)
+// executionResult 将 Aster IOC/市价回执转换为规范回执。IOC 余量过期但已有部分成交时，
+// 仍然保留实际成交量并视为已完成的订单回执；零成交视为错误。
+func executionResult(base tradingdomain.OrderReport, response asterOrderResponse) (tradingdomain.OrderReport, error) {
+	report := base
+	if id := response.OrderID.String(); id != "" {
+		report.VenueOrderID = id
+	}
+	if response.ClientOrderID != "" {
+		if key, err := tradingdomain.NewIdempotencyKey(response.ClientOrderID); err == nil {
+			report.ClientOrderID = key
 		}
 	}
+	if response.Symbol != "" {
+		if instrument, err := tradingdomain.NewInstrumentID("aster", response.Symbol); err == nil {
+			report.Instrument = instrument
+		}
+	}
+	if response.Side != "" {
+		report.Side = asterOrderSide(response.Side)
+	}
+	if origRaw, err := asterDecimal(response.OrigQty.String()); err == nil && origRaw.IsPositive() {
+		report.RequestedQuantity, _ = tradingdomain.NewQuantity(origRaw)
+	}
+	status := strings.ToUpper(strings.TrimSpace(response.Status))
+	report.ObservedAt = time.Now().UTC()
+	if status == "NEW" || status == "OPEN" || status == "PENDING" || status == "" {
+		report.State = tradingdomain.OrderOpen
+		return report, nil
+	}
+	executedRaw, err := asterDecimal(response.ExecutedQty.String())
+	if err != nil {
+		return base, err
+	}
+	if !executedRaw.IsPositive() {
+		return base, fmt.Errorf("Aster order %s ended %s without a confirmed fill", response.OrderID.String(), status)
+	}
+	report.FilledQuantity, _ = tradingdomain.NewQuantity(executedRaw)
+	report.State = tradingdomain.OrderFilled
+	if avgRaw, err := asterDecimal(response.AvgPrice.String()); err == nil && avgRaw.IsPositive() {
+		report.AverageFillPrice, _ = tradingdomain.NewPrice(avgRaw)
+	}
+	return report, nil
+}
 
-	if canceledCount == 0 {
-		logger.Infof("  ℹ %s 没有需要撤销的止盈/止损单", symbol)
+// SubmitOrder 提交订单。市价意图使用带保护限价的 IOC 单模拟市价成交。
+func (t *AsterTrader) SubmitOrder(ctx context.Context, intent tradingdomain.OrderIntent) (tradingdomain.OrderReport, error) {
+	base := tradingdomain.OrderReport{
+		ClientOrderID:     intent.ClientOrderID,
+		Instrument:        intent.Instrument,
+		Effect:            intent.Effect,
+		PositionSide:      intent.PositionSide,
+		Side:              intent.Side,
+		State:             tradingdomain.OrderUnknown,
+		RequestedQuantity: intent.Quantity,
+		LimitPrice:        intent.Price,
+		Commission:        tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:        time.Now().UTC(),
+	}
+	if intent.Type != tradingdomain.OrderTypeMarket && intent.Type != tradingdomain.OrderTypeLimit {
+		return base, fmt.Errorf("Aster typed venue supports market and limit orders only, got %s", intent.Type)
+	}
+	if !intent.Side.Valid() {
+		return base, fmt.Errorf("invalid order side %q", intent.Side)
+	}
+	if intent.Effect == tradingdomain.EffectProtect {
+		return base, fmt.Errorf("protective orders must use SubmitProtection")
+	}
+	symbol := intent.Instrument.Symbol
+	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectOpen {
+		if err := t.CancelOrders(ctx, tradingdomain.CancelOrderRequest{
+			Scope: tradingdomain.CancelAll, Instrument: intent.Instrument,
+		}); err != nil {
+			logger.Infof("  ⚠ 撤销挂单失败（继续开仓）：%v", err)
+		}
+	}
+	if intent.Leverage > 0 && intent.Type == tradingdomain.OrderTypeMarket {
+		if err := t.SetLeverage(ctx, intent.Instrument, intent.Leverage); err != nil {
+			if strings.Contains(err.Error(), "-2030") {
+				logger.Infof("  ⚠ 无法更改杠杆（已有仓位），继续使用当前杠杆：%v", err)
+			} else if intent.Type == tradingdomain.OrderTypeMarket {
+				return base, fmt.Errorf("failed to set leverage: %w", err)
+			} else {
+				logger.Infof("⚠️ Aster 设置杠杆失败：%v", err)
+			}
+		}
+	}
+	quantity := intent.Quantity
+	if intent.Type == tradingdomain.OrderTypeMarket && intent.Effect == tradingdomain.EffectClose && (intent.CloseAll || quantity.IsZero()) {
+		positions, err := t.Positions(ctx)
+		if err != nil {
+			return base, err
+		}
+		found := false
+		for _, pos := range positions {
+			if strings.EqualFold(pos.Instrument.Symbol, symbol) && pos.Side == intent.PositionSide {
+				quantity = pos.Quantity
+				found = true
+				break
+			}
+		}
+		if !found || quantity.IsZero() {
+			return base, fmt.Errorf("no %s position found for %s", intent.PositionSide, symbol)
+		}
+		logger.Infof("  📊 获取到%s仓位数量：%s", intent.PositionSide, quantity)
+	}
+	if quantity.IsZero() {
+		return base, fmt.Errorf("order quantity must be greater than zero")
+	}
+	formattedQty, err := t.FormatQuantity(ctx, intent.Instrument, quantity)
+	if err != nil {
+		return base, err
+	}
+	if !formattedQty.Value.IsPositive() {
+		return base, fmt.Errorf("formatted quantity %q is not positive", formattedQty.Text)
+	}
+	prec, err := t.getPrecision(symbol)
+	if err != nil {
+		return base, err
+	}
+	var limitPrice decimal.Decimal
+	timeInForce := "GTC"
+	if intent.Type == tradingdomain.OrderTypeLimit {
+		limitPrice = intent.Price.Decimal()
+		switch intent.TimeInForce {
+		case tradingdomain.TimeInForceIOC:
+			timeInForce = "IOC"
+		case tradingdomain.TimeInForceFOK:
+			timeInForce = "FOK"
+		}
 	} else {
-		logger.Infof("  ✓ 已撤销 %d 个止盈/止损订单（标的：%s）", canceledCount, symbol)
-	}
-
-	return nil
-}
-
-// FormatQuantity 格式化数量（实现 Trader 接口）
-func (t *AsterTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
-	formatted, err := t.formatQuantity(symbol, quantity)
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%v", formatted), nil
-}
-
-// GetOrderStatus 获取订单状态
-func (t *AsterTrader) GetOrderStatus(symbol string, orderID string) (map[string]any, error) {
-	params := map[string]any{
-		"symbol":  symbol,
-		"orderId": orderID,
-	}
-
-	body, err := t.request("GET", "/fapi/v3/order", params)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get order status: %w", err)
-	}
-
-	var result map[string]any
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("failed to parse order response: %w", err)
-	}
-
-	// 标准化返回字段
-	response := map[string]any{
-		"orderId":    result["orderId"],
-		"symbol":     result["symbol"],
-		"status":     result["status"],
-		"side":       result["side"],
-		"type":       result["type"],
-		"time":       result["time"],
-		"updateTime": result["updateTime"],
-		"commission": 0.0, // Aster 可能需要单独查询
-	}
-
-	// 解析数值字段
-	if avgPrice, ok := result["avgPrice"].(string); ok {
-		if v, err := strconv.ParseFloat(avgPrice, 64); err == nil {
-			response["avgPrice"] = v
+		currentPrice, err := t.MarketPrice(ctx, intent.Instrument)
+		if err != nil {
+			return base, err
 		}
-	} else if avgPrice, ok := result["avgPrice"].(float64); ok {
-		response["avgPrice"] = avgPrice
-	}
-
-	if executedQty, ok := result["executedQty"].(string); ok {
-		if v, err := strconv.ParseFloat(executedQty, 64); err == nil {
-			response["executedQty"] = v
+		factor := aggressiveBuyPriceFactor
+		if intent.Side == tradingdomain.OrderSell {
+			factor = aggressiveSellPriceFactor
 		}
-	} else if executedQty, ok := result["executedQty"].(float64); ok {
-		response["executedQty"] = executedQty
+		limitPrice = currentPrice.Decimal().Mul(decimal.RequireFromString(factor))
+		timeInForce = "IOC"
 	}
-
-	return response, nil
+	if !limitPrice.IsPositive() {
+		return base, fmt.Errorf("limit order requires positive price")
+	}
+	formattedPriceFloat, err := t.formatPrice(symbol, limitPrice.InexactFloat64())
+	if err != nil {
+		return base, err
+	}
+	priceStr := t.formatFloatWithPrecision(formattedPriceFloat, prec.PricePrecision)
+	limitPrice, err = asterDecimal(priceStr)
+	if err != nil {
+		return base, err
+	}
+	base.LimitPrice, _ = tradingdomain.NewPrice(limitPrice)
+	params := url.Values{
+		"symbol":       {symbol},
+		"positionSide": {"BOTH"},
+		"type":         {"LIMIT"},
+		"side":         {intent.Side.String()},
+		"timeInForce":  {timeInForce},
+		"quantity":     {formattedQty.Text},
+		"price":        {priceStr},
+	}
+	if intent.ClientOrderID != "" {
+		params.Set("newClientOrderId", intent.ClientOrderID.String())
+	}
+	body, err := t.requestContext(ctx, "POST", "/fapi/v3/order", params)
+	if err != nil {
+		return base, err
+	}
+	var response asterOrderResponse
+	if err := json.Unmarshal(body, &response); err != nil {
+		return base, err
+	}
+	if response.Status == "" && response.OrderID.String() != "" {
+		response.Status = "FILLED"
+	}
+	return executionResult(base, response)
 }
 
-// GetOpenOrders 获取指定交易对象的全部挂单
-func (t *AsterTrader) GetOpenOrders(symbol string) ([]types.OpenOrder, error) {
-	params := map[string]any{
-		"symbol": symbol,
+// Order 查询订单状态。
+func (t *AsterTrader) Order(ctx context.Context, instrument tradingdomain.InstrumentID, orderID string) (tradingdomain.OrderReport, error) {
+	params := url.Values{"symbol": {instrument.Symbol}, "orderId": {orderID}}
+	body, err := t.requestContext(ctx, "GET", "/fapi/v3/order", params)
+	if err != nil {
+		return tradingdomain.OrderReport{}, fmt.Errorf("failed to get order status: %w", err)
 	}
+	var response asterOrderResponse
+	if err := json.Unmarshal(body, &response); err != nil {
+		return tradingdomain.OrderReport{}, fmt.Errorf("failed to parse order response: %w", err)
+	}
+	report := tradingdomain.OrderReport{
+		VenueOrderID: orderID,
+		Instrument:   instrument,
+		Side:         asterOrderSide(response.Side),
+		State:        tradingdomain.ParseOrderState(response.Status),
+		Commission:   tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:   time.Now().UTC(),
+	}
+	if id := response.OrderID.String(); id != "" {
+		report.VenueOrderID = id
+	}
+	if key, err := tradingdomain.NewIdempotencyKey(response.ClientOrderID); err == nil {
+		report.ClientOrderID = key
+	}
+	if response.Status != "" && report.State == tradingdomain.OrderUnknown {
+		report.Reason = response.Status
+	}
+	if raw, err := asterDecimal(response.OrigQty.String()); err != nil {
+		return report, err
+	} else if raw.IsPositive() {
+		report.RequestedQuantity, _ = tradingdomain.NewQuantity(raw)
+	}
+	if raw, err := asterDecimal(response.ExecutedQty.String()); err != nil {
+		return report, err
+	} else if raw.IsPositive() {
+		report.FilledQuantity, _ = tradingdomain.NewQuantity(raw)
+	}
+	if raw, err := asterDecimal(response.AvgPrice.String()); err != nil {
+		return report, err
+	} else if raw.IsPositive() {
+		report.AverageFillPrice, _ = tradingdomain.NewPrice(raw)
+	}
+	if raw, err := asterDecimal(response.Price.String()); err != nil {
+		return report, err
+	} else if raw.IsPositive() {
+		report.LimitPrice, _ = tradingdomain.NewPrice(raw)
+	}
+	return report, nil
+}
 
-	body, err := t.request("GET", "/fapi/v3/openOrders", params)
+func protectiveOrderParams(symbol, orderType, side, stopPrice, quantity string) url.Values {
+	return url.Values{
+		"symbol":       {symbol},
+		"positionSide": {"BOTH"},
+		"type":         {orderType},
+		"side":         {side},
+		"stopPrice":    {stopPrice},
+		"quantity":     {quantity},
+		"timeInForce":  {"GTC"},
+		"reduceOnly":   {"true"},
+	}
+}
+
+// SubmitProtection 提交止损或止盈条件单。
+func (t *AsterTrader) SubmitProtection(ctx context.Context, intent tradingdomain.ProtectionIntent) (tradingdomain.OrderReport, error) {
+	base := tradingdomain.OrderReport{
+		ClientOrderID:     intent.ClientOrderID,
+		Instrument:        intent.Instrument,
+		Effect:            tradingdomain.EffectProtect,
+		PositionSide:      intent.PositionSide,
+		State:             tradingdomain.OrderUnknown,
+		RequestedQuantity: intent.Quantity,
+		Commission:        tradingdomain.ZeroMoney("USDT"),
+		ObservedAt:        time.Now().UTC(),
+	}
+	if intent.PositionSide != tradingdomain.PositionLong && intent.PositionSide != tradingdomain.PositionShort {
+		return base, fmt.Errorf("invalid protection position side %q", intent.PositionSide)
+	}
+	orderType := "STOP_MARKET"
+	if intent.Kind == tradingdomain.ProtectionTakeProfit {
+		orderType = "TAKE_PROFIT_MARKET"
+	} else if intent.Kind != tradingdomain.ProtectionStopLoss {
+		return base, fmt.Errorf("invalid protection kind %q", intent.Kind)
+	}
+	side := tradingdomain.OrderSell
+	if intent.PositionSide == tradingdomain.PositionShort {
+		side = tradingdomain.OrderBuy
+	}
+	prec, err := t.getPrecision(intent.Instrument.Symbol)
+	if err != nil {
+		return base, err
+	}
+	formattedQty, err := t.FormatQuantity(ctx, intent.Instrument, intent.Quantity)
+	if err != nil {
+		return base, err
+	}
+	formattedPrice, err := t.formatPrice(intent.Instrument.Symbol, intent.TriggerPrice.Decimal().InexactFloat64())
+	if err != nil {
+		return base, err
+	}
+	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
+	params := protectiveOrderParams(intent.Instrument.Symbol, orderType, side.String(), priceStr, formattedQty.Text)
+	if intent.ClientOrderID != "" {
+		params.Set("newClientOrderId", intent.ClientOrderID.String())
+	}
+	body, err := t.requestContext(ctx, "POST", "/fapi/v3/order", params)
+	if err != nil {
+		return base, err
+	}
+	base.Side = side
+	base.State = tradingdomain.OrderSubmitted
+	if len(bytes.TrimSpace(body)) > 0 && string(bytes.TrimSpace(body)) != "null" {
+		var response asterOrderResponse
+		if err := json.Unmarshal(body, &response); err != nil {
+			return base, err
+		}
+		if id := response.OrderID.String(); id != "" {
+			base.VenueOrderID = id
+			base.State = tradingdomain.OrderOpen
+		}
+	}
+	base.ObservedAt = time.Now().UTC()
+	logger.Infof("  ✓ Aster %s 已设置：%s @ %s", intent.Kind, intent.Instrument.Symbol, priceStr)
+	return base, nil
+}
+
+type asterOpenOrder struct {
+	OrderID       asterFlexString `json:"orderId"`
+	ClientOrderID string          `json:"clientOrderId"`
+	Symbol        string          `json:"symbol"`
+	Side          string          `json:"side"`
+	PositionSide  string          `json:"positionSide"`
+	Type          string          `json:"type"`
+	Price         asterFlexString `json:"price"`
+	StopPrice     asterFlexString `json:"stopPrice"`
+	OrigQty       asterFlexString `json:"origQty"`
+	Status        string          `json:"status"`
+}
+
+func (t *AsterTrader) fetchOpenOrders(ctx context.Context, instrument tradingdomain.InstrumentID) ([]asterOpenOrder, error) {
+	body, err := t.requestContext(ctx, "GET", "/fapi/v3/openOrders", url.Values{"symbol": {instrument.Symbol}})
 	if err != nil {
 		return nil, fmt.Errorf("failed to get open orders: %w", err)
 	}
-
-	var orders []struct {
-		OrderID      int64  `json:"orderId"`
-		Symbol       string `json:"symbol"`
-		Side         string `json:"side"`
-		PositionSide string `json:"positionSide"`
-		Type         string `json:"type"`
-		Price        string `json:"price"`
-		StopPrice    string `json:"stopPrice"`
-		OrigQty      string `json:"origQty"`
-		Status       string `json:"status"`
-	}
-
+	var orders []asterOpenOrder
 	if err := json.Unmarshal(body, &orders); err != nil {
 		return nil, fmt.Errorf("failed to parse open orders: %w", err)
 	}
+	return orders, nil
+}
 
-	var result []types.OpenOrder
-	for _, order := range orders {
-		price, _ := strconv.ParseFloat(order.Price, 64)
-		stopPrice, _ := strconv.ParseFloat(order.StopPrice, 64)
-		quantity, _ := strconv.ParseFloat(order.OrigQty, 64)
-
-		result = append(result, types.OpenOrder{
-			OrderID:      fmt.Sprintf("%d", order.OrderID),
-			Symbol:       order.Symbol,
-			Side:         order.Side,
-			PositionSide: order.PositionSide,
-			Type:         order.Type,
-			Price:        price,
-			StopPrice:    stopPrice,
-			Quantity:     quantity,
-			Status:       order.Status,
-		})
+// OpenOrders 获取指定交易对象的全部挂单。
+func (t *AsterTrader) OpenOrders(ctx context.Context, instrument tradingdomain.InstrumentID) ([]tradingdomain.RestingOrder, error) {
+	orders, err := t.fetchOpenOrders(ctx, instrument)
+	if err != nil {
+		return nil, err
 	}
-
-	logger.Infof("✓ ASTER GetOpenOrders：找到 %d 个 %s 的挂单", len(result), symbol)
+	result := make([]tradingdomain.RestingOrder, 0, len(orders))
+	for _, order := range orders {
+		priceRaw, err := asterDecimal(order.Price.String())
+		if err != nil {
+			return nil, err
+		}
+		stopRaw, err := asterDecimal(order.StopPrice.String())
+		if err != nil {
+			return nil, err
+		}
+		qtyRaw, err := asterDecimal(order.OrigQty.String())
+		if err != nil {
+			return nil, err
+		}
+		price, _ := tradingdomain.NewPrice(priceRaw)
+		stopPrice, _ := tradingdomain.NewPrice(stopRaw)
+		quantity, _ := tradingdomain.NewQuantity(qtyRaw)
+		side := asterOrderSide(order.Side)
+		orderType := asterOrderType(order.Type)
+		state := tradingdomain.ParseOrderState(order.Status)
+		if state == tradingdomain.OrderUnknown {
+			state = tradingdomain.OrderOpen
+		}
+		resting := tradingdomain.RestingOrder{
+			OrderID:      order.OrderID.String(),
+			Instrument:   instrument,
+			Side:         side,
+			PositionSide: asterRestingPositionSide(orderType, side),
+			Type:         orderType,
+			Price:        price,
+			TriggerPrice: stopPrice,
+			Quantity:     quantity,
+			State:        state,
+		}
+		if key, err := tradingdomain.NewIdempotencyKey(order.ClientOrderID); err == nil {
+			resting.ClientOrderID = key
+		}
+		result = append(result, resting)
+	}
+	logger.Infof("✓ ASTER GetOpenOrders：找到 %d 个 %s 的挂单", len(result), instrument.Symbol)
 	return result, nil
 }
 
-// PlaceLimitOrder 为网格交易提交限价单
-func (t *AsterTrader) PlaceLimitOrder(req *types.LimitOrderRequest) (*types.LimitOrderResult, error) {
-	// 按正确精度格式化价格和数量
-	formattedPrice, err := t.formatPrice(req.Symbol, req.Price)
+func (t *AsterTrader) cancelOpenOrders(ctx context.Context, instrument tradingdomain.InstrumentID, scope tradingdomain.CancelScope) error {
+	orders, err := t.fetchOpenOrders(ctx, instrument)
 	if err != nil {
-		return nil, fmt.Errorf("failed to format price: %w", err)
+		return err
 	}
-	formattedQty, err := t.formatQuantity(req.Symbol, req.Quantity)
-	if err != nil {
-		return nil, fmt.Errorf("failed to format quantity: %w", err)
+	canceled := 0
+	var cancelErr error
+	for _, order := range orders {
+		orderType := strings.ToUpper(order.Type)
+		match := false
+		switch scope {
+		case tradingdomain.CancelStopLoss:
+			match = orderType == "STOP_MARKET" || orderType == "STOP"
+		case tradingdomain.CancelTakeProfit:
+			match = orderType == "TAKE_PROFIT_MARKET" || orderType == "TAKE_PROFIT"
+		case tradingdomain.CancelAllProtection:
+			match = orderType == "STOP_MARKET" || orderType == "STOP" ||
+				orderType == "TAKE_PROFIT_MARKET" || orderType == "TAKE_PROFIT"
+		}
+		if !match {
+			continue
+		}
+		params := url.Values{"symbol": {instrument.Symbol}, "orderId": {order.OrderID.String()}}
+		if _, err := t.requestContext(ctx, "DELETE", "/fapi/v3/order", params); err != nil {
+			cancelErr = fmt.Errorf("order ID %s: %w", order.OrderID.String(), err)
+			logger.Infof("  ⚠ 撤销订单 %s 失败：%v", order.OrderID.String(), err)
+			continue
+		}
+		canceled++
 	}
-
-	// 获取精度信息
-	prec, err := t.getPrecision(req.Symbol)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get precision: %w", err)
+	if canceled == 0 && cancelErr != nil {
+		return fmt.Errorf("failed to cancel Aster orders: %w", cancelErr)
 	}
-
-	// 转换为正确精度格式的字符串
-	priceStr := t.formatFloatWithPrecision(formattedPrice, prec.PricePrecision)
-	qtyStr := t.formatFloatWithPrecision(formattedQty, prec.QuantityPrecision)
-
-	// 判断方向
-	side := "BUY"
-	if req.Side == "SELL" || req.Side == "Sell" || req.Side == "sell" {
-		side = "SELL"
+	if canceled == 0 {
+		logger.Infof("  ℹ %s 没有需要撤销的指定订单", instrument.Symbol)
+	} else {
+		logger.Infof("  ✓ 已撤销 %d 个订单（标的：%s）", canceled, instrument.Symbol)
 	}
-
-	params := map[string]any{
-		"symbol":       req.Symbol,
-		"positionSide": "BOTH",
-		"type":         "LIMIT",
-		"side":         side,
-		"timeInForce":  "GTC",
-		"quantity":     qtyStr,
-		"price":        priceStr,
-	}
-
-	// 如指定则添加 reduceOnly
-	if req.ReduceOnly {
-		params["reduceOnly"] = "true"
-	}
-
-	body, err := t.request("POST", "/fapi/v3/order", params)
-	if err != nil {
-		return nil, fmt.Errorf("failed to place limit order: %w", err)
-	}
-
-	var result map[string]any
-	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, fmt.Errorf("failed to parse order response: %w", err)
-	}
-
-	// 提取订单 ID
-	orderID := ""
-	if id, ok := result["orderId"].(float64); ok {
-		orderID = fmt.Sprintf("%.0f", id)
-	} else if id, ok := result["orderId"].(string); ok {
-		orderID = id
-	}
-
-	// 提取客户端订单 ID
-	clientOrderID := ""
-	if cid, ok := result["clientOrderId"].(string); ok {
-		clientOrderID = cid
-	}
-
-	return &types.LimitOrderResult{
-		OrderID:  orderID,
-		ClientID: clientOrderID,
-		Symbol:   req.Symbol,
-		Side:     side,
-		Price:    formattedPrice,
-		Quantity: formattedQty,
-		Status:   "NEW",
-	}, nil
+	return nil
 }
 
-// CancelOrder 按订单 ID 撤销指定订单
-func (t *AsterTrader) CancelOrder(symbol, orderID string) error {
-	params := map[string]any{
-		"symbol":  symbol,
-		"orderId": orderID,
+// CancelOrders 按作用域撤销订单。
+func (t *AsterTrader) CancelOrders(ctx context.Context, request tradingdomain.CancelOrderRequest) error {
+	switch request.Scope {
+	case tradingdomain.CancelSingle:
+		if strings.TrimSpace(request.OrderID) == "" {
+			return fmt.Errorf("single order cancellation requires an order ID")
+		}
+		params := url.Values{"symbol": {request.Instrument.Symbol}, "orderId": {request.OrderID}}
+		if _, err := t.requestContext(ctx, "DELETE", "/fapi/v3/order", params); err != nil {
+			return fmt.Errorf("failed to cancel order %s: %w", request.OrderID, err)
+		}
+		return nil
+	case tradingdomain.CancelStopLoss, tradingdomain.CancelTakeProfit, tradingdomain.CancelAllProtection:
+		return t.cancelOpenOrders(ctx, request.Instrument, request.Scope)
+	case tradingdomain.CancelAll:
+		_, err := t.requestContext(ctx, "DELETE", "/fapi/v3/allOpenOrders", url.Values{"symbol": {request.Instrument.Symbol}})
+		return err
+	default:
+		return fmt.Errorf("invalid cancel scope %q", request.Scope)
 	}
-
-	_, err := t.request("DELETE", "/fapi/v3/order", params)
-	if err != nil {
-		return fmt.Errorf("failed to cancel order %s: %w", orderID, err)
-	}
-
-	return nil
 }

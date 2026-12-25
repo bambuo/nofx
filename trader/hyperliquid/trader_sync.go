@@ -2,6 +2,7 @@ package hyperliquid
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -51,7 +52,10 @@ func (t *HyperliquidTrader) refreshMetaIfNeeded(coin string) error {
 }
 
 // fetchXyzMeta 获取 xyz dex 资产（股票、外汇、商品）的元数据
-func (t *HyperliquidTrader) fetchXyzMeta() error {
+func (t *HyperliquidTrader) fetchXyzMeta(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	// 构建 xyz dex meta 请求
 	reqBody := map[string]string{
 		"type": "meta",
@@ -65,7 +69,7 @@ func (t *HyperliquidTrader) fetchXyzMeta() error {
 
 	apiURL := "https://api.hyperliquid.xyz/info"
 
-	req, err := http.NewRequestWithContext(t.ctx, "POST", apiURL, bytes.NewBuffer(jsonBody))
+	req, err := http.NewRequestWithContext(ctx, "POST", apiURL, bytes.NewBuffer(jsonBody))
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}

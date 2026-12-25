@@ -3,202 +3,208 @@ package aster
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"nofx/trader/types"
-	"strconv"
-	"time"
+
+	"github.com/shopspring/decimal"
 )
 
-// GetBalance 获取账户余额
-func (t *AsterTrader) GetBalance() (map[string]any, error) {
-	params := make(map[string]any)
-	body, err := t.request("GET", "/fapi/v3/balance", params)
+func asterDecimal(value string) (decimal.Decimal, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return decimal.Zero, nil
+	}
+	parsed, err := decimal.NewFromString(value)
 	if err != nil {
-		return nil, err
+		return decimal.Zero, fmt.Errorf("invalid decimal %q: %w", value, err)
 	}
+	return parsed, nil
+}
 
-	var balances []map[string]any
+// AccountSnapshot 获取账户余额快照。
+func (t *AsterTrader) AccountSnapshot(ctx context.Context) (tradingdomain.AccountSnapshot, error) {
+	body, err := t.requestContext(ctx, "GET", "/fapi/v3/balance", nil)
+	if err != nil {
+		return tradingdomain.AccountSnapshot{}, err
+	}
+	var balances []struct {
+		Asset              string `json:"asset"`
+		AvailableBalance   string `json:"availableBalance"`
+		CrossUnPnl         string `json:"crossUnPnl"`
+		CrossWalletBalance string `json:"crossWalletBalance"`
+	}
 	if err := json.Unmarshal(body, &balances); err != nil {
-		return nil, err
+		return tradingdomain.AccountSnapshot{}, err
 	}
-
-	// 查找 USDT 余额
-	availableBalance := 0.0
-	crossUnPnl := 0.0
-	crossWalletBalance := 0.0
+	availableBalance, crossUnPnl, crossWalletBalance := decimal.Zero, decimal.Zero, decimal.Zero
 	foundUSDT := false
-
 	for _, bal := range balances {
-		if asset, ok := bal["asset"].(string); ok && asset == "USDT" {
-			foundUSDT = true
-
-			// 解析 Aster 字段（参考：https://github.com/asterdex/api-docs）
-			var parseErr error
-			if avail, ok := bal["availableBalance"].(string); ok {
-				if availableBalance, parseErr = types.ParseFloatField("availableBalance", avail); parseErr != nil {
-					return nil, parseErr
-				}
-			}
-			if unpnl, ok := bal["crossUnPnl"].(string); ok {
-				if crossUnPnl, parseErr = types.ParseFloatField("crossUnPnl", unpnl); parseErr != nil {
-					return nil, parseErr
-				}
-			}
-			if cwb, ok := bal["crossWalletBalance"].(string); ok {
-				if crossWalletBalance, parseErr = types.ParseFloatField("crossWalletBalance", cwb); parseErr != nil {
-					return nil, parseErr
-				}
-			}
-			break
+		if bal.Asset != "USDT" {
+			continue
 		}
+		foundUSDT = true
+		if availableBalance, err = asterDecimal(bal.AvailableBalance); err != nil {
+			return tradingdomain.AccountSnapshot{}, err
+		}
+		if crossUnPnl, err = asterDecimal(bal.CrossUnPnl); err != nil {
+			return tradingdomain.AccountSnapshot{}, err
+		}
+		if crossWalletBalance, err = asterDecimal(bal.CrossWalletBalance); err != nil {
+			return tradingdomain.AccountSnapshot{}, err
+		}
+		break
 	}
-
 	if !foundUSDT {
 		logger.Infof("⚠️  未找到 USDT 资产记录！")
 	}
-
-	// 获取仓位以计算已用保证金和真实未实现 PnL
-	positions, err := t.GetPositions()
-	if err != nil {
-		logger.Infof("⚠️  获取仓位信息失败：%v", err)
-		// 回退：无法获取仓位时使用简单计算
-		return map[string]any{
-			"totalWalletBalance":    crossWalletBalance,
-			"availableBalance":      availableBalance,
-			"totalUnrealizedProfit": crossUnPnl,
+	positions, posErr := t.Positions(ctx)
+	if posErr != nil {
+		logger.Infof("⚠️  获取仓位信息失败：%v", posErr)
+		totalEquity := crossWalletBalance.Add(crossUnPnl)
+		return tradingdomain.AccountSnapshot{
+			Currency:         "USDT",
+			TotalEquity:      tradingdomain.NewMoney(totalEquity, "USDT"),
+			WalletBalance:    tradingdomain.NewMoney(crossWalletBalance, "USDT"),
+			AvailableBalance: tradingdomain.NewMoney(availableBalance, "USDT"),
+			UnrealizedPnL:    tradingdomain.NewMoney(crossUnPnl, "USDT"),
+			MarginUsed:       tradingdomain.ZeroMoney("USDT"),
+			ObservedAt:       time.Now().UTC(),
 		}, nil
 	}
-
-	// 关键修复：汇总仓位的真实未实现 PnL
-	// Aster 的 crossUnPnl 字段不准确，需要根据仓位数据重算
-	totalMarginUsed := 0.0
-	realUnrealizedPnl := 0.0
+	totalMarginUsed, realUnrealizedPnl := decimal.Zero, decimal.Zero
 	for _, pos := range positions {
-		markPrice := pos["markPrice"].(float64)
-		quantity := pos["positionAmt"].(float64)
-		if quantity < 0 {
-			quantity = -quantity
+		realUnrealizedPnl = realUnrealizedPnl.Add(pos.UnrealizedPnL.Amount())
+		margin := pos.MarginUsed.Amount()
+		if !margin.IsPositive() && pos.Leverage > 0 {
+			margin = pos.Quantity.Decimal().Mul(pos.MarkPrice.Decimal()).Div(decimal.NewFromInt(int64(pos.Leverage)))
 		}
-		unrealizedPnl := pos["unRealizedProfit"].(float64)
-		realUnrealizedPnl += unrealizedPnl
-
-		leverage := 10
-		if lev, ok := pos["leverage"].(float64); ok {
-			leverage = int(lev)
-		}
-		marginUsed := (quantity * markPrice) / float64(leverage)
-		totalMarginUsed += marginUsed
+		totalMarginUsed = totalMarginUsed.Add(margin)
 	}
-
-	// Aster 正确计算方法：
-	// 总净值 = 可用余额 + 已用保证金
-	// 钱包余额 = 总净值 - 未实现 PnL
-	// 未实现 PnL = 从汇总仓位计算（不要使用 API 的 crossUnPnl）
-	totalEquity := availableBalance + totalMarginUsed
-	totalWalletBalance := totalEquity - realUnrealizedPnl
-
-	return map[string]any{
-		"totalWalletBalance":    totalWalletBalance, // 钱包余额（不含未实现 PnL）
-		"availableBalance":      availableBalance,   // 可用余额
-		"totalUnrealizedProfit": realUnrealizedPnl,  // 未实现 PnL（由仓位汇总）
+	totalEquity := availableBalance.Add(totalMarginUsed)
+	totalWalletBalance := totalEquity.Sub(realUnrealizedPnl)
+	return tradingdomain.AccountSnapshot{
+		Currency:         "USDT",
+		TotalEquity:      tradingdomain.NewMoney(totalEquity, "USDT"),
+		WalletBalance:    tradingdomain.NewMoney(totalWalletBalance, "USDT"),
+		AvailableBalance: tradingdomain.NewMoney(availableBalance, "USDT"),
+		UnrealizedPnL:    tradingdomain.NewMoney(realUnrealizedPnl, "USDT"),
+		MarginUsed:       tradingdomain.NewMoney(totalMarginUsed, "USDT"),
+		ObservedAt:       time.Now().UTC(),
 	}, nil
 }
 
-// GetMarketPrice 获取市场价格
-func (t *AsterTrader) GetMarketPrice(symbol string) (float64, error) {
-	// 使用 ticker 接口获取当前价格
-	resp, err := t.client.Get(fmt.Sprintf("%s/fapi/v3/ticker/price?symbol=%s", t.baseURL, symbol))
+// MarketPrice 获取市场价格。
+func (t *AsterTrader) MarketPrice(ctx context.Context, instrument tradingdomain.InstrumentID) (tradingdomain.Price, error) {
+	endpoint := fmt.Sprintf("%s/fapi/v3/ticker/price?symbol=%s", t.baseURL, url.QueryEscape(instrument.Symbol))
+	req, err := http.NewRequestWithContext(ctx, "GET", endpoint, nil)
 	if err != nil {
-		return 0, err
+		return tradingdomain.Price{}, err
+	}
+	resp, err := t.client.Do(req)
+	if err != nil {
+		return tradingdomain.Price{}, err
 	}
 	defer resp.Body.Close()
-
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK {
-		return 0, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
+		return tradingdomain.Price{}, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
 	}
-
-	var result map[string]any
+	var result struct {
+		Price string `json:"price"`
+	}
 	if err := json.Unmarshal(body, &result); err != nil {
-		return 0, err
+		return tradingdomain.Price{}, err
 	}
-
-	priceStr, ok := result["price"].(string)
-	if !ok {
-		return 0, errors.New("unable to get price")
+	if result.Price == "" {
+		return tradingdomain.Price{}, fmt.Errorf("unable to get price")
 	}
-
-	return strconv.ParseFloat(priceStr, 64)
+	price, err := asterDecimal(result.Price)
+	if err != nil {
+		return tradingdomain.Price{}, err
+	}
+	return tradingdomain.NewPrice(price)
 }
 
-// GetClosedPnL 从 Aster 获取近期平仓成交
-// 注意：Aster 没有仓位历史 API，只有成交历史。
-// 返回逐笔平仓成交，用于实时检测仓位关闭。
-func (t *AsterTrader) GetClosedPnL(startTime time.Time, limit int) ([]types.ClosedPnLRecord, error) {
-	trades, err := t.GetTrades(startTime, limit)
+// ClosedPnL 从 Aster 成交历史推导已实现盈亏记录。
+func (t *AsterTrader) ClosedPnL(ctx context.Context, query tradingdomain.ClosedPnLQuery) ([]tradingdomain.ClosedPnL, error) {
+	trades, err := t.GetTradesContext(ctx, query.Since, query.Limit)
 	if err != nil {
 		return nil, err
 	}
-
-	// 仅筛选平仓成交（realizedPnl 不为 0）
-	var records []types.ClosedPnLRecord
+	records := make([]tradingdomain.ClosedPnL, 0)
 	for _, trade := range trades {
 		if trade.RealizedPnL == 0 {
 			continue
 		}
-
-		// 根据 PositionSide 或成交方向确定方向
-		side := "long"
-		if trade.PositionSide == "SHORT" || trade.PositionSide == "short" {
-			side = "short"
-		} else if trade.PositionSide == "BOTH" || trade.PositionSide == "" {
-			if trade.Side == "SELL" || trade.Side == "Sell" {
-				side = "long"
+		instrument, err := tradingdomain.NewInstrumentID("aster", trade.Symbol)
+		if err != nil {
+			return nil, err
+		}
+		side := tradingdomain.PositionLong
+		if strings.EqualFold(trade.PositionSide, "SHORT") {
+			side = tradingdomain.PositionShort
+		} else if trade.PositionSide == "" || strings.EqualFold(trade.PositionSide, "BOTH") {
+			if strings.EqualFold(trade.Side, "SELL") {
+				side = tradingdomain.PositionLong
 			} else {
-				side = "short"
+				side = tradingdomain.PositionShort
 			}
 		}
-
-		// 根据 PnL 计算入场价
-		var entryPrice float64
+		price, err := tradingdomain.NewPrice(decimal.NewFromFloat(trade.Price))
+		if err != nil {
+			return nil, err
+		}
+		quantity, err := tradingdomain.NewQuantity(decimal.NewFromFloat(trade.Quantity))
+		if err != nil {
+			return nil, err
+		}
+		pnl := decimal.NewFromFloat(trade.RealizedPnL)
+		entry := price.Decimal()
 		if trade.Quantity > 0 {
-			if side == "long" {
-				entryPrice = trade.Price - trade.RealizedPnL/trade.Quantity
+			adjustment := pnl.Div(decimal.NewFromFloat(trade.Quantity))
+			if side == tradingdomain.PositionLong {
+				entry = entry.Sub(adjustment)
 			} else {
-				entryPrice = trade.Price + trade.RealizedPnL/trade.Quantity
+				entry = entry.Add(adjustment)
 			}
 		}
-
-		records = append(records, types.ClosedPnLRecord{
-			Symbol:      trade.Symbol,
-			Side:        side,
-			EntryPrice:  entryPrice,
-			ExitPrice:   trade.Price,
-			Quantity:    trade.Quantity,
-			RealizedPnL: trade.RealizedPnL,
-			Fee:         trade.Fee,
-			ExitTime:    trade.Time,
-			EntryTime:   trade.Time,
-			OrderID:     trade.TradeID,
-			ExchangeID:  trade.TradeID,
-			CloseType:   "unknown",
+		if entry.IsNegative() {
+			entry = decimal.Zero
+		}
+		entryPrice, _ := tradingdomain.NewPrice(entry)
+		records = append(records, tradingdomain.ClosedPnL{
+			Instrument:   instrument,
+			PositionSide: side,
+			EntryPrice:   entryPrice,
+			ExitPrice:    price,
+			Quantity:     quantity,
+			RealizedPnL:  tradingdomain.NewMoney(pnl, "USDT"),
+			Commission:   tradingdomain.NewMoney(decimal.NewFromFloat(trade.Fee), "USDT"),
+			OpenedAt:     trade.Time,
+			ClosedAt:     trade.Time,
+			OrderID:      trade.TradeID,
+			CloseType:    "unknown",
 		})
 	}
-
 	return records, nil
 }
 
-// AsterTradeRecord 表示 Aster API 的成交
+// AsterTradeRecord 表示 Aster API 的成交。
 type AsterTradeRecord struct {
 	ID           int64  `json:"id"`
 	Symbol       string `json:"symbol"`
 	OrderID      int64  `json:"orderId"`
-	Side         string `json:"side"`         // BUY 或 SELL
-	PositionSide string `json:"positionSide"` // LONG 或 SHORT
+	Side         string `json:"side"`
+	PositionSide string `json:"positionSide"`
 	Price        string `json:"price"`
 	Qty          string `json:"qty"`
 	RealizedPnl  string `json:"realizedPnl"`
@@ -208,7 +214,7 @@ type AsterTradeRecord struct {
 	Maker        bool   `json:"maker"`
 }
 
-// GetTrades 从 Aster 获取成交历史
+// GetTrades 从 Aster 获取成交历史。
 func (t *AsterTrader) GetTrades(startTime time.Time, limit int) ([]types.TradeRecord, error) {
 	return t.GetTradesContext(context.Background(), startTime, limit)
 }
@@ -217,14 +223,10 @@ func (t *AsterTrader) GetTradesContext(ctx context.Context, startTime time.Time,
 	if limit <= 0 {
 		limit = 500
 	}
-
-	// 构建请求参数
-	params := map[string]any{
-		"startTime": startTime.UnixMilli(),
-		"limit":     limit,
+	params := url.Values{
+		"startTime": {strconv.FormatInt(startTime.UnixMilli(), 10)},
+		"limit":     {strconv.Itoa(limit)},
 	}
-
-	// 使用现有带签名的请求方法
 	body, err := t.requestContext(ctx, "GET", "/fapi/v3/userTrades", params)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -233,22 +235,18 @@ func (t *AsterTrader) GetTradesContext(ctx context.Context, startTime time.Time,
 		logger.Infof("⚠️  Aster userTrades API 出错：%v", err)
 		return []types.TradeRecord{}, nil
 	}
-
 	var asterTrades []AsterTradeRecord
 	if err := json.Unmarshal(body, &asterTrades); err != nil {
 		logger.Infof("⚠️  解析 Aster 交易响应失败：%v", err)
 		return []types.TradeRecord{}, nil
 	}
-
-	// 转换为统一 TradeRecord 格式
-	var result []types.TradeRecord
+	result := make([]types.TradeRecord, 0, len(asterTrades))
 	for _, at := range asterTrades {
 		price, _ := strconv.ParseFloat(at.Price, 64)
 		qty, _ := strconv.ParseFloat(at.Qty, 64)
 		fee, _ := strconv.ParseFloat(at.Commission, 64)
 		pnl, _ := strconv.ParseFloat(at.RealizedPnl, 64)
-
-		trade := types.TradeRecord{
+		result = append(result, types.TradeRecord{
 			TradeID:      strconv.FormatInt(at.ID, 10),
 			Symbol:       at.Symbol,
 			Side:         at.Side,
@@ -258,57 +256,69 @@ func (t *AsterTrader) GetTradesContext(ctx context.Context, startTime time.Time,
 			RealizedPnL:  pnl,
 			Fee:          fee,
 			Time:         time.UnixMilli(at.Time).UTC(),
-		}
-		result = append(result, trade)
+		})
 	}
-
 	return result, nil
 }
 
-// GetOrderBook 获取指定交易对象的订单簿
-func (t *AsterTrader) GetOrderBook(symbol string, depth int) (bids, asks [][]float64, err error) {
+// OrderBook 获取指定交易对象的订单簿。
+func (t *AsterTrader) OrderBook(ctx context.Context, instrument tradingdomain.InstrumentID, depth int) (tradingdomain.OrderBook, error) {
 	if depth <= 0 {
 		depth = 20
 	}
-
-	// Aster 使用公开端点（无需签名）
-	resp, err := t.client.Get(fmt.Sprintf("%s/fapi/v3/depth?symbol=%s&limit=%d", t.baseURL, symbol, depth))
+	endpoint := fmt.Sprintf("%s/fapi/v3/depth?symbol=%s&limit=%d", t.baseURL, url.QueryEscape(instrument.Symbol), depth)
+	req, err := http.NewRequestWithContext(ctx, "GET", endpoint, nil)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to fetch order book: %w", err)
+		return tradingdomain.OrderBook{}, err
+	}
+	resp, err := t.client.Do(req)
+	if err != nil {
+		return tradingdomain.OrderBook{}, fmt.Errorf("failed to fetch order book: %w", err)
 	}
 	defer resp.Body.Close()
-
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK {
-		return nil, nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
+		return tradingdomain.OrderBook{}, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
 	}
-
 	var result struct {
-		Bids [][]string `json:"bids"` // 格式：[[price, qty], ...]
-		Asks [][]string `json:"asks"` // 格式：[[price, qty], ...]
+		Bids [][]string `json:"bids"`
+		Asks [][]string `json:"asks"`
 	}
 	if err := json.Unmarshal(body, &result); err != nil {
-		return nil, nil, fmt.Errorf("failed to parse order book: %w", err)
+		return tradingdomain.OrderBook{}, fmt.Errorf("failed to parse order book: %w", err)
 	}
-
-	// 将字符串数组转换为 float64 数组
-	bids = make([][]float64, len(result.Bids))
-	for i, bid := range result.Bids {
-		if len(bid) >= 2 {
-			price, _ := strconv.ParseFloat(bid[0], 64)
-			qty, _ := strconv.ParseFloat(bid[1], 64)
-			bids[i] = []float64{price, qty}
+	convert := func(rows [][]string) ([]tradingdomain.PriceLevel, error) {
+		levels := make([]tradingdomain.PriceLevel, 0, len(rows))
+		for _, row := range rows {
+			if len(row) < 2 {
+				continue
+			}
+			priceRaw, err := asterDecimal(row[0])
+			if err != nil {
+				return nil, err
+			}
+			qtyRaw, err := asterDecimal(row[1])
+			if err != nil {
+				return nil, err
+			}
+			price, err := tradingdomain.NewPrice(priceRaw)
+			if err != nil {
+				return nil, err
+			}
+			quantity, err := tradingdomain.NewQuantity(qtyRaw)
+			if err != nil {
+				return nil, err
+			}
+			levels = append(levels, tradingdomain.PriceLevel{Price: price, Quantity: quantity})
 		}
+		return levels, nil
 	}
-
-	asks = make([][]float64, len(result.Asks))
-	for i, ask := range result.Asks {
-		if len(ask) >= 2 {
-			price, _ := strconv.ParseFloat(ask[0], 64)
-			qty, _ := strconv.ParseFloat(ask[1], 64)
-			asks[i] = []float64{price, qty}
-		}
+	book := tradingdomain.OrderBook{Instrument: instrument}
+	if book.Bids, err = convert(result.Bids); err != nil {
+		return book, err
 	}
-
-	return bids, asks, nil
+	if book.Asks, err = convert(result.Asks); err != nil {
+		return book, err
+	}
+	return book, nil
 }

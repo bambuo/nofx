@@ -1,37 +1,44 @@
 package okx
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"nofx/logger"
-	"strconv"
+	"strings"
 	"time"
+
+	tradingdomain "nofx/domain/trading"
+	"nofx/logger"
+
+	"github.com/shopspring/decimal"
 )
 
-// GetPositions 获取全部仓位
-func (t *OKXTrader) GetPositions() ([]map[string]any, error) {
-	// 检查缓存
+func okxPositionKey(instrument tradingdomain.InstrumentID, side tradingdomain.PositionSide) string {
+	return instrument.Key() + ":" + side.String()
+}
+
+// Positions 获取全部仓位。
+func (t *OKXTrader) Positions(ctx context.Context) ([]tradingdomain.PositionSnapshot, error) {
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
-		cached := t.cachedPositions
+		cached := append([]tradingdomain.PositionSnapshot(nil), t.cachedPositions...)
 		t.positionsCacheMutex.RUnlock()
 		logger.Infof("✓ 使用缓存的 OKX 仓位")
 		return cached, nil
 	}
 	t.positionsCacheMutex.RUnlock()
-	return t.GetFreshPositions()
+	return t.freshPositions(ctx)
 }
 
-// GetFreshPositions 绕过缓存，用于订单风险检查。
-func (t *OKXTrader) GetFreshPositions() ([]map[string]any, error) {
+// freshPositions 绕过缓存获取最新仓位。
+func (t *OKXTrader) freshPositions(ctx context.Context) ([]tradingdomain.PositionSnapshot, error) {
 	logger.Infof("🔄 正在调用 OKX API 获取仓位...")
-	data, err := t.doRequest("GET", okxPositionPath+"?instType=SWAP", nil)
+	data, err := t.doRequestContext(ctx, "GET", okxPositionPath+"?instType=SWAP", nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
-
 	var positions []struct {
-		InstId  string `json:"instId"`
+		InstID  string `json:"instId"`
 		PosSide string `json:"posSide"`
 		Pos     string `json:"pos"`
 		AvgPx   string `json:"avgPx"`
@@ -40,158 +47,198 @@ func (t *OKXTrader) GetFreshPositions() ([]map[string]any, error) {
 		Lever   string `json:"lever"`
 		LiqPx   string `json:"liqPx"`
 		Margin  string `json:"margin"`
-		MgnMode string `json:"mgnMode"` // 保证金模式："cross" 或 "isolated"
-		CTime   string `json:"cTime"`   // 仓位创建时间（毫秒）
-		UTime   string `json:"uTime"`   // 仓位最后更新时间（毫秒）
+		MgnMode string `json:"mgnMode"`
+		CTime   string `json:"cTime"`
+		UTime   string `json:"uTime"`
 	}
-
 	if err := json.Unmarshal(data, &positions); err != nil {
 		return nil, fmt.Errorf("failed to parse position data: %w", err)
 	}
-
-	logger.Infof("🔍 OKX 原始仓位响应：%d 个仓位", len(positions))
-	var result []map[string]any
+	result := make([]tradingdomain.PositionSnapshot, 0, len(positions))
+	marginModes := make(map[string]tradingdomain.MarginMode, len(positions))
+	observedAt := time.Now().UTC()
 	for _, pos := range positions {
-		logger.Infof("🔍 OKX 原始仓位：instId=%s，posSide=%s，pos=%s，mgnMode=%s", pos.InstId, pos.PosSide, pos.Pos, pos.MgnMode)
-		contractCount, _ := strconv.ParseFloat(pos.Pos, 64)
-		if contractCount == 0 {
+		contractCount, err := okxDecimal(pos.Pos)
+		if err != nil {
+			return nil, err
+		}
+		if contractCount.IsZero() {
 			continue
 		}
-
-		entryPrice, _ := strconv.ParseFloat(pos.AvgPx, 64)
-		markPrice, _ := strconv.ParseFloat(pos.MarkPx, 64)
-		upl, _ := strconv.ParseFloat(pos.Upl, 64)
-		leverage, _ := strconv.ParseFloat(pos.Lever, 64)
-		liqPrice, _ := strconv.ParseFloat(pos.LiqPx, 64)
-
-		// 转换 symbol 格式
-		symbol := t.convertSymbolBack(pos.InstId)
-		logger.Infof("🔍 OKX symbol 转换：%s → %s", pos.InstId, symbol)
-
-		// 净持仓模式下 OKX 报告 posSide="net"；pos 的符号表示
-		// 方向。在将 pos 转为绝对值前保留该方向。
-		side := "long"
-		if pos.PosSide == "short" || contractCount < 0 {
-			side = "short"
+		entryRaw, err := okxDecimal(pos.AvgPx)
+		if err != nil {
+			return nil, err
 		}
-		if contractCount < 0 {
-			contractCount = -contractCount
+		markRaw, err := okxDecimal(pos.MarkPx)
+		if err != nil {
+			return nil, err
 		}
-
-		// 将合约张数转换为实际仓位数量（基础资产）
-		// 仓位数量：positionAmt = contractCount * ctVal
-		inst, err := t.getInstrument(symbol)
-		posAmt := contractCount
-		if err == nil && inst.CtVal > 0 {
-			posAmt = contractCount * inst.CtVal
-			logger.Debugf("  📊 OKX 仓位 %s：contracts=%.4f，ctVal=%.6f，posAmt=%.6f", symbol, contractCount, inst.CtVal, posAmt)
+		upl, err := okxDecimal(pos.Upl)
+		if err != nil {
+			return nil, err
 		}
-
-		// 解析时间戳
-		cTime, _ := strconv.ParseInt(pos.CTime, 10, 64)
-		uTime, _ := strconv.ParseInt(pos.UTime, 10, 64)
-
-		// 未指定时默认使用全仓保证金模式
-		mgnMode := pos.MgnMode
-		if mgnMode == "" {
-			mgnMode = "cross"
+		leverageRaw, err := okxDecimal(pos.Lever)
+		if err != nil {
+			return nil, err
 		}
-
-		posMap := map[string]any{
-			"symbol":           symbol,
-			"positionAmt":      posAmt,
-			"entryPrice":       entryPrice,
-			"markPrice":        markPrice,
-			"unRealizedProfit": upl,
-			"leverage":         leverage,
-			"liquidationPrice": liqPrice,
-			"side":             side,
-			"mgnMode":          mgnMode, // 保证金模式："cross" 或 "isolated"
-			"createdTime":      cTime,   // 仓位开仓时间（毫秒）
-			"updatedTime":      uTime,   // 仓位最后更新时间（毫秒）
+		liqRaw, err := okxDecimal(pos.LiqPx)
+		if err != nil {
+			return nil, err
 		}
-		result = append(result, posMap)
+		marginRaw, err := okxDecimal(pos.Margin)
+		if err != nil {
+			return nil, err
+		}
+		cTime, err := okxDecimal(pos.CTime)
+		if err != nil {
+			return nil, err
+		}
+		symbol := t.convertSymbolBack(pos.InstID)
+		instrument, err := tradingdomain.NewInstrumentID("okx", symbol)
+		if err != nil {
+			return nil, err
+		}
+		contractsAbs := contractCount.Abs()
+		side := tradingdomain.PositionLong
+		if strings.EqualFold(pos.PosSide, "short") || contractCount.IsNegative() {
+			side = tradingdomain.PositionShort
+		}
+		inst, err := t.getInstrumentContext(ctx, symbol)
+		if err != nil {
+			return nil, fmt.Errorf("get instrument for position %s: %w", pos.InstID, err)
+		}
+		ctVal, err := okxCtValDecimal(inst)
+		if err != nil {
+			return nil, err
+		}
+		quantity, err := tradingdomain.NewQuantity(contractsAbs.Mul(ctVal))
+		if err != nil {
+			return nil, err
+		}
+		entryPrice, err := tradingdomain.NewPrice(entryRaw)
+		if err != nil {
+			return nil, err
+		}
+		markPrice, err := tradingdomain.NewPrice(markRaw)
+		if err != nil {
+			return nil, err
+		}
+		liquidation, err := tradingdomain.NewPrice(liqRaw)
+		if err != nil {
+			return nil, err
+		}
+		leverage := int(leverageRaw.IntPart())
+		if !marginRaw.IsPositive() && markRaw.IsPositive() && leverage > 0 {
+			marginRaw = contractsAbs.Mul(ctVal).Mul(markRaw).Div(decimal.NewFromInt(int64(leverage)))
+		}
+		mode := tradingdomain.MarginCross
+		if strings.EqualFold(pos.MgnMode, "isolated") {
+			mode = tradingdomain.MarginIsolated
+		}
+		marginModes[okxPositionKey(instrument, side)] = mode
+		var openedAt time.Time
+		if !cTime.IsZero() {
+			openedAt = time.UnixMilli(cTime.IntPart()).UTC()
+		}
+		result = append(result, tradingdomain.PositionSnapshot{
+			Instrument:       instrument,
+			Side:             side,
+			Quantity:         quantity,
+			EntryPrice:       entryPrice,
+			MarkPrice:        markPrice,
+			Leverage:         leverage,
+			UnrealizedPnL:    tradingdomain.NewMoney(upl, "USDT"),
+			LiquidationPrice: liquidation,
+			MarginUsed:       tradingdomain.NewMoney(marginRaw, "USDT"),
+			OpenedAt:         openedAt,
+			ObservedAt:       observedAt,
+		})
 	}
-
-	// 更新缓存
 	t.positionsCacheMutex.Lock()
-	t.cachedPositions = result
+	t.cachedPositions = append([]tradingdomain.PositionSnapshot(nil), result...)
+	t.positionMarginModes = marginModes
 	t.positionsCacheTime = time.Now()
 	t.positionsCacheMutex.Unlock()
-
 	return result, nil
 }
 
-// InvalidatePositionCache 清除仓位缓存，使下次调用强制获取最新数据
+func (t *OKXTrader) positionMarginMode(instrument tradingdomain.InstrumentID, side tradingdomain.PositionSide) tradingdomain.MarginMode {
+	t.positionsCacheMutex.RLock()
+	mode, ok := t.positionMarginModes[okxPositionKey(instrument, side)]
+	t.positionsCacheMutex.RUnlock()
+	if ok {
+		return mode
+	}
+	return tradingdomain.MarginCross
+}
+
+// InvalidatePositionCache 清除仓位缓存，使下次调用强制获取最新数据。
 func (t *OKXTrader) InvalidatePositionCache() {
 	t.positionsCacheMutex.Lock()
 	t.cachedPositions = nil
+	t.positionMarginModes = nil
 	t.positionsCacheTime = time.Time{}
 	t.positionsCacheMutex.Unlock()
 }
 
-// getInstrument 获取合约信息
+// getInstrument 获取合约信息。
 func (t *OKXTrader) getInstrument(symbol string) (*OKXInstrument, error) {
-	instId := t.convertSymbol(symbol)
+	return t.getInstrumentContext(context.Background(), symbol)
+}
 
-	// 检查缓存
+func (t *OKXTrader) getInstrumentContext(ctx context.Context, symbol string) (*OKXInstrument, error) {
+	instID := t.convertSymbol(symbol)
 	t.instrumentsCacheMutex.RLock()
-	if inst, ok := t.instrumentsCache[instId]; ok && time.Since(t.instrumentsCacheTime) < 5*time.Minute {
+	if inst, ok := t.instrumentsCache[instID]; ok && time.Since(t.instrumentsCacheTime) < 5*time.Minute {
 		t.instrumentsCacheMutex.RUnlock()
 		return inst, nil
 	}
 	t.instrumentsCacheMutex.RUnlock()
 
-	// 获取交易规则信息
-	path := fmt.Sprintf("%s?instType=SWAP&instId=%s", okxInstrumentsPath, instId)
-	data, err := t.doRequest("GET", path, nil)
+	path := fmt.Sprintf("%s?instType=SWAP&instId=%s", okxInstrumentsPath, instID)
+	data, err := t.doRequestContext(ctx, "GET", path, nil)
 	if err != nil {
 		return nil, err
 	}
-
 	var instruments []struct {
-		InstId   string `json:"instId"`
+		InstID   string `json:"instId"`
 		CtVal    string `json:"ctVal"`
 		CtMult   string `json:"ctMult"`
 		LotSz    string `json:"lotSz"`
 		MinSz    string `json:"minSz"`
-		MaxMktSz string `json:"maxMktSz"` // 市价单最大数量
+		MaxMktSz string `json:"maxMktSz"`
 		TickSz   string `json:"tickSz"`
 		CtType   string `json:"ctType"`
 	}
-
 	if err := json.Unmarshal(data, &instruments); err != nil {
 		return nil, err
 	}
-
 	if len(instruments) == 0 {
-		return nil, fmt.Errorf("instrument info not found: %s", instId)
+		return nil, fmt.Errorf("instrument info not found: %s", instID)
 	}
-
 	inst := instruments[0]
-	ctVal, _ := strconv.ParseFloat(inst.CtVal, 64)
-	ctMult, _ := strconv.ParseFloat(inst.CtMult, 64)
-	lotSz, _ := strconv.ParseFloat(inst.LotSz, 64)
-	minSz, _ := strconv.ParseFloat(inst.MinSz, 64)
-	maxMktSz, _ := strconv.ParseFloat(inst.MaxMktSz, 64)
-	tickSz, _ := strconv.ParseFloat(inst.TickSz, 64)
-
+	ctVal, _ := okxDecimal(inst.CtVal)
+	ctMult, _ := okxDecimal(inst.CtMult)
+	lotSz, _ := okxDecimal(inst.LotSz)
+	minSz, _ := okxDecimal(inst.MinSz)
+	maxMktSz, _ := okxDecimal(inst.MaxMktSz)
+	tickSz, _ := okxDecimal(inst.TickSz)
 	instrument := &OKXInstrument{
-		InstID:   inst.InstId,
-		CtVal:    ctVal,
-		CtMult:   ctMult,
-		LotSz:    lotSz,
-		MinSz:    minSz,
-		MaxMktSz: maxMktSz,
-		TickSz:   tickSz,
+		InstID:   inst.InstID,
+		CtVal:    ctVal.InexactFloat64(),
+		CtMult:   ctMult.InexactFloat64(),
+		LotSz:    lotSz.InexactFloat64(),
+		MinSz:    minSz.InexactFloat64(),
+		MaxMktSz: maxMktSz.InexactFloat64(),
+		TickSz:   tickSz.InexactFloat64(),
 		CtType:   inst.CtType,
 	}
-
-	// 更新缓存
 	t.instrumentsCacheMutex.Lock()
-	t.instrumentsCache[instId] = instrument
+	if t.instrumentsCache == nil {
+		t.instrumentsCache = make(map[string]*OKXInstrument)
+	}
+	t.instrumentsCache[instID] = instrument
 	t.instrumentsCacheTime = time.Now()
 	t.instrumentsCacheMutex.Unlock()
-
 	return instrument, nil
 }

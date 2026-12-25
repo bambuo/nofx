@@ -13,6 +13,48 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// PublicTraderSummary 是公开交易员列表条目。
+type PublicTraderSummary struct {
+	TraderID      string  `json:"trader_id"`
+	TraderName    string  `json:"trader_name"`
+	AIModel       string  `json:"ai_model"`
+	Exchange      string  `json:"exchange"`
+	IsRunning     bool    `json:"is_running"`
+	TotalEquity   float64 `json:"total_equity"`
+	TotalPnL      float64 `json:"total_pnl"`
+	TotalPnLPct   float64 `json:"total_pnl_pct"`
+	PositionCount int     `json:"position_count"`
+	MarginUsedPct float64 `json:"margin_used_pct"`
+}
+
+// EquityHistoryPoint 是批量净值历史的数据点。
+type EquityHistoryPoint struct {
+	Timestamp        time.Time `json:"timestamp"`
+	TotalEquity      float64   `json:"total_equity"`
+	AvailableBalance float64   `json:"available_balance"`
+	TotalPnL         float64   `json:"total_pnl"`
+	TotalPnLPct      float64   `json:"total_pnl_pct"`
+	Balance          float64   `json:"balance"`
+}
+
+// EquityHistoryBatchResponse 是批量净值历史响应。
+type EquityHistoryBatchResponse struct {
+	Histories map[string][]EquityHistoryPoint `json:"histories"`
+	Count     int                             `json:"count"`
+	Errors    map[string]string               `json:"errors,omitempty"`
+}
+
+// PublicTraderConfig 是公开交易员配置响应。
+type PublicTraderConfig struct {
+	TraderID   string `json:"trader_id"`
+	TraderName string `json:"trader_name"`
+	AIModel    string `json:"ai_model"`
+	Exchange   string `json:"exchange"`
+	IsRunning  bool   `json:"is_running"`
+	AIProvider string `json:"ai_provider"`
+	StartTime  string `json:"start_time"`
+}
+
 // handleDecisions 决策日志列表
 func (s *Server) handleDecisions(c *gin.Context) {
 	_, traderID, err := s.getTraderFromQuery(c)
@@ -197,7 +239,7 @@ func (s *Server) handleEquityHistory(c *gin.Context) {
 
 	if runtimeTrader, err := s.traderManager.GetTrader(traderID); err == nil {
 		if accountInfo, err := runtimeTrader.GetAccountInfo(); err == nil && time.Since(lastSnapshotTime) > 30*time.Second {
-			totalEquity := floatFromMap(accountInfo, "total_equity")
+			totalEquity := accountInfo.TotalEquity
 			totalPnL := totalEquity - initialBalance
 			totalPnLPct := 0.0
 			if initialBalance > 0 {
@@ -206,11 +248,11 @@ func (s *Server) handleEquityHistory(c *gin.Context) {
 			history = append(history, EquityPoint{
 				Timestamp:        time.Now().UTC().Format("2006-01-02 15:04:05"),
 				TotalEquity:      totalEquity,
-				AvailableBalance: floatFromMap(accountInfo, "available_balance"),
+				AvailableBalance: accountInfo.AvailableBalance,
 				TotalPnL:         totalPnL,
 				TotalPnLPct:      totalPnLPct,
-				PositionCount:    int(floatFromMap(accountInfo, "position_count")),
-				MarginUsedPct:    floatFromMap(accountInfo, "margin_used_pct"),
+				PositionCount:    accountInfo.PositionCount,
+				MarginUsedPct:    accountInfo.MarginUsedPct,
 			})
 		}
 	}
@@ -228,16 +270,6 @@ func equitySnapshotAvailableBalance(snap *store.EquitySnapshot) float64 {
 	return snap.Balance
 }
 
-func floatFromMap(values map[string]any, key string) float64 {
-	if value, ok := values[key].(float64); ok {
-		return value
-	}
-	if value, ok := values[key].(int); ok {
-		return float64(value)
-	}
-	return 0
-}
-
 // handlePublicTraderList 获取公开交易员列表（无需身份验证）
 func (s *Server) handlePublicTraderList(c *gin.Context) {
 	// 获取所有用户的交易员信息
@@ -247,35 +279,13 @@ func (s *Server) handlePublicTraderList(c *gin.Context) {
 		return
 	}
 
-	// 获取交易员数组
-	tradersData, exists := competition["traders"]
-	if !exists {
-		c.JSON(http.StatusOK, []map[string]any{})
-		return
-	}
-
-	traders, ok := tradersData.([]map[string]any)
-	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Trader data format error",
-		})
-		return
-	}
-
 	// 返回交易员基本信息，过滤敏感信息
-	result := make([]map[string]any, 0, len(traders))
-	for _, trader := range traders {
-		result = append(result, map[string]any{
-			"trader_id":       trader["trader_id"],
-			"trader_name":     trader["trader_name"],
-			"ai_model":        trader["ai_model"],
-			"exchange":        trader["exchange"],
-			"is_running":      trader["is_running"],
-			"total_equity":    trader["total_equity"],
-			"total_pnl":       trader["total_pnl"],
-			"total_pnl_pct":   trader["total_pnl_pct"],
-			"position_count":  trader["position_count"],
-			"margin_used_pct": trader["margin_used_pct"],
+	result := make([]PublicTraderSummary, 0, len(competition.Traders))
+	for _, trader := range competition.Traders {
+		result = append(result, PublicTraderSummary{
+			TraderID: trader.TraderID, TraderName: trader.TraderName, AIModel: trader.AIModel, Exchange: trader.Exchange,
+			IsRunning: trader.IsRunning, TotalEquity: trader.TotalEquity, TotalPnL: trader.TotalPnL,
+			TotalPnLPct: trader.TotalPnLPct, PositionCount: trader.PositionCount, MarginUsedPct: trader.MarginUsedPct,
 		})
 	}
 
@@ -324,17 +334,11 @@ func (s *Server) handleEquityHistoryBatch(c *gin.Context) {
 				return
 			}
 
-			traders, ok := topTraders["traders"].([]map[string]any)
-			if !ok {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "Trader data format error"})
-				return
-			}
-
 			// 提取交易员 ID
-			traderIDs := make([]string, 0, len(traders))
-			for _, trader := range traders {
-				if traderID, ok := trader["trader_id"].(string); ok {
-					traderIDs = append(traderIDs, traderID)
+			traderIDs := make([]string, 0, len(topTraders.Traders))
+			for _, trader := range topTraders.Traders {
+				if trader.TraderID != "" {
+					traderIDs = append(traderIDs, trader.TraderID)
 				}
 			}
 
@@ -376,9 +380,8 @@ func (s *Server) handleEquityHistoryBatch(c *gin.Context) {
 // 直接查询数据库，不依赖内存中的交易员（因此重启后仍可获取历史数据）
 // 同时追加当前实时数据点，确保图表与排行榜一致
 // hours：筛选最近 N 小时（0 = 使用默认的 500 条记录上限）
-func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[string]any {
-	result := make(map[string]any)
-	histories := make(map[string]any)
+func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) EquityHistoryBatchResponse {
+	histories := make(map[string][]EquityHistoryPoint)
 	errors := make(map[string]string)
 
 	// 所有实时数据点使用同一个一致的时间戳
@@ -428,7 +431,7 @@ func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[s
 		}
 
 		// 构建带 PnL 百分比的收益率历史数据
-		history := make([]map[string]any, 0, len(snapshots)+1)
+		history := make([]EquityHistoryPoint, 0, len(snapshots)+1)
 		var lastSnapshotTime time.Time
 		for _, snap := range snapshots {
 			totalPnL := snap.TotalEquity - initialBalance
@@ -438,13 +441,10 @@ func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[s
 				pnlPct = totalPnL / initialBalance * 100
 			}
 
-			history = append(history, map[string]any{
-				"timestamp":         snap.Timestamp,
-				"total_equity":      snap.TotalEquity,
-				"available_balance": equitySnapshotAvailableBalance(snap),
-				"total_pnl":         totalPnL,
-				"total_pnl_pct":     pnlPct,
-				"balance":           snap.Balance,
+			history = append(history, EquityHistoryPoint{
+				Timestamp: snap.Timestamp, TotalEquity: snap.TotalEquity,
+				AvailableBalance: equitySnapshotAvailableBalance(snap), TotalPnL: totalPnL,
+				TotalPnLPct: pnlPct, Balance: snap.Balance,
 			})
 			if snap.Timestamp.After(lastSnapshotTime) {
 				lastSnapshotTime = snap.Timestamp
@@ -457,21 +457,17 @@ func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[s
 			if accountInfo, err := trader.GetAccountInfo(); err == nil {
 				// 仅当距上次快照超过 30 秒时才追加
 				if now.Sub(lastSnapshotTime) > 30*time.Second {
-					totalEquity := floatFromMap(accountInfo, "total_equity")
+					totalEquity := accountInfo.TotalEquity
 					totalPnL := totalEquity - initialBalance
-					walletBalance := floatFromMap(accountInfo, "wallet_balance")
+					walletBalance := accountInfo.WalletBalance
 					pnlPct := 0.0
 					if initialBalance > 0 {
 						pnlPct = (totalEquity - initialBalance) / initialBalance * 100
 					}
 
-					history = append(history, map[string]any{
-						"timestamp":         now,
-						"total_equity":      totalEquity,
-						"available_balance": floatFromMap(accountInfo, "available_balance"),
-						"total_pnl":         totalPnL,
-						"total_pnl_pct":     pnlPct,
-						"balance":           walletBalance,
+					history = append(history, EquityHistoryPoint{
+						Timestamp: now, TotalEquity: totalEquity, AvailableBalance: accountInfo.AvailableBalance,
+						TotalPnL: totalPnL, TotalPnLPct: pnlPct, Balance: walletBalance,
 					})
 				}
 			}
@@ -480,12 +476,10 @@ func (s *Server) getEquityHistoryForTraders(traderIDs []string, hours int) map[s
 		histories[traderID] = history
 	}
 
-	result["histories"] = histories
-	result["count"] = len(histories)
+	result := EquityHistoryBatchResponse{Histories: histories, Count: len(histories)}
 	if len(errors) > 0 {
-		result["errors"] = errors
+		result.Errors = errors
 	}
-
 	return result
 }
 
@@ -507,14 +501,10 @@ func (s *Server) handleGetPublicTraderConfig(c *gin.Context) {
 	status := trader.GetStatus()
 
 	// 仅返回公开配置信息，不包含 API 密钥等敏感数据
-	result := map[string]any{
-		"trader_id":   trader.GetID(),
-		"trader_name": trader.GetName(),
-		"ai_model":    trader.GetAIModel(),
-		"exchange":    trader.GetExchange(),
-		"is_running":  status["is_running"],
-		"ai_provider": status["ai_provider"],
-		"start_time":  status["start_time"],
+	result := PublicTraderConfig{
+		TraderID: trader.GetID(), TraderName: trader.GetName(), AIModel: trader.GetAIModel(),
+		Exchange: trader.GetExchange(), IsRunning: status.IsRunning, AIProvider: status.AIProvider,
+		StartTime: status.StartTime,
 	}
 
 	c.JSON(http.StatusOK, result)

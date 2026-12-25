@@ -1,120 +1,169 @@
 package kucoin
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"time"
+
+	tradingdomain "nofx/domain/trading"
+
+	"github.com/shopspring/decimal"
 )
 
-// GetPositions 获取全部仓位
-func (t *KuCoinTrader) GetPositions() ([]map[string]any, error) {
-	// 检查缓存
+func kucoinPositionKey(instrument tradingdomain.InstrumentID, side tradingdomain.PositionSide) string {
+	return instrument.Key() + ":" + side.String()
+}
+
+// Positions 获取全部仓位。
+func (t *KuCoinTrader) Positions(ctx context.Context) ([]tradingdomain.PositionSnapshot, error) {
 	t.positionsCacheMutex.RLock()
 	if t.cachedPositions != nil && time.Since(t.positionsCacheTime) < t.cacheDuration {
-		cached := t.cachedPositions
+		cached := append([]tradingdomain.PositionSnapshot(nil), t.cachedPositions...)
 		t.positionsCacheMutex.RUnlock()
 		return cached, nil
 	}
 	t.positionsCacheMutex.RUnlock()
-	return t.GetFreshPositions()
+	return t.freshPositions(ctx)
 }
 
-// GetFreshPositions 绕过缓存，用于订单风险检查。
-func (t *KuCoinTrader) GetFreshPositions() ([]map[string]any, error) {
-	data, err := t.doRequest("GET", kucoinPositionPath, nil)
+// freshPositions 绕过缓存，用于订单风险检查。
+func (t *KuCoinTrader) freshPositions(ctx context.Context) ([]tradingdomain.PositionSnapshot, error) {
+	data, err := t.doRequestContext(ctx, "GET", kucoinPositionPath, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
-
 	var positions []struct {
-		Symbol           string  `json:"symbol"`
-		CurrentQty       int64   `json:"currentQty"`       // 仓位数量（整数张数）
-		AvgEntryPrice    float64 `json:"avgEntryPrice"`    // 平均入场价
-		MarkPrice        float64 `json:"markPrice"`        // 标记价格
-		UnrealisedPnl    float64 `json:"unrealisedPnl"`    // 未实现 PnL
-		Leverage         float64 `json:"leverage"`         // 杠杆设置
-		RealLeverage     float64 `json:"realLeverage"`     // 有效杠杆（全仓模式下可能为 nil）
-		LiquidationPrice float64 `json:"liquidationPrice"` // 强平价格
-		Multiplier       float64 `json:"multiplier"`       // 合约乘数
-		IsOpen           bool    `json:"isOpen"`
-		CrossMode        bool    `json:"crossMode"`
-		OpeningTimestamp int64   `json:"openingTimestamp"`
-		SettleCurrency   string  `json:"settleCurrency"`
+		Symbol           string      `json:"symbol"`
+		CurrentQty       int64       `json:"currentQty"`
+		AvgEntryPrice    json.Number `json:"avgEntryPrice"`
+		MarkPrice        json.Number `json:"markPrice"`
+		UnrealisedPnl    json.Number `json:"unrealisedPnl"`
+		Leverage         json.Number `json:"leverage"`
+		RealLeverage     json.Number `json:"realLeverage"`
+		LiquidationPrice json.Number `json:"liquidationPrice"`
+		Multiplier       json.Number `json:"multiplier"`
+		IsOpen           bool        `json:"isOpen"`
+		CrossMode        bool        `json:"crossMode"`
+		OpeningTimestamp int64       `json:"openingTimestamp"`
+		SettleCurrency   string      `json:"settleCurrency"`
 	}
-
 	if err := json.Unmarshal(data, &positions); err != nil {
 		return nil, fmt.Errorf("failed to parse position data: %w", err)
 	}
-
-	var result []map[string]any
+	result := make([]tradingdomain.PositionSnapshot, 0, len(positions))
+	marginModes := make(map[string]tradingdomain.MarginMode, len(positions))
+	observedAt := time.Now().UTC()
 	for _, pos := range positions {
 		if !pos.IsOpen || pos.CurrentQty == 0 {
 			continue
 		}
-
-		// 转换 symbol 格式
 		symbol := t.convertSymbolBack(pos.Symbol)
-
-		// 根据仓位数量确定方向
-		// KuCoin：正数量 = 多头，负数量 = 空头
-		side := "long"
+		instrument, err := tradingdomain.NewInstrumentID("kucoin", symbol)
+		if err != nil {
+			return nil, err
+		}
+		side := tradingdomain.PositionLong
 		qty := pos.CurrentQty
 		if qty < 0 {
-			side = "short"
+			side = tradingdomain.PositionShort
 			qty = -qty
 		}
-
-		// 使用乘数将张数转换为实际数量
-		// 仓位数量公式：lots * multiplier
-		multiplier := pos.Multiplier
-		if multiplier == 0 {
-			multiplier = 0.001 // BTC 默认值
+		multiplier, err := kucoinNumber(pos.Multiplier)
+		if err != nil {
+			return nil, err
 		}
-		positionAmt := float64(qty) * multiplier
-
-		// 确定保证金模式
-		mgnMode := "isolated"
+		if !multiplier.IsPositive() {
+			multiplier = decimal.RequireFromString("0.001")
+		}
+		quantityValue, err := tradingdomain.NewQuantity(decimal.NewFromInt(qty).Mul(multiplier))
+		if err != nil {
+			return nil, err
+		}
+		entryRaw, err := kucoinNumber(pos.AvgEntryPrice)
+		if err != nil {
+			return nil, err
+		}
+		markRaw, err := kucoinNumber(pos.MarkPrice)
+		if err != nil {
+			return nil, err
+		}
+		entryPrice, _ := tradingdomain.NewPrice(entryRaw)
+		markPrice, _ := tradingdomain.NewPrice(markRaw)
+		upl, err := kucoinNumber(pos.UnrealisedPnl)
+		if err != nil {
+			return nil, err
+		}
+		leverageRaw, err := kucoinNumber(pos.Leverage)
+		if err != nil {
+			return nil, err
+		}
+		if !leverageRaw.IsPositive() {
+			leverageRaw, _ = kucoinNumber(pos.RealLeverage)
+		}
+		if !leverageRaw.IsPositive() {
+			leverageRaw = decimal.NewFromInt(10)
+		}
+		liqRaw, err := kucoinNumber(pos.LiquidationPrice)
+		if err != nil {
+			return nil, err
+		}
+		liqPrice, _ := tradingdomain.NewPrice(liqRaw)
+		leverage := int(leverageRaw.IntPart())
+		marginUsed := decimal.Zero
+		if markRaw.IsPositive() && leverage > 0 {
+			marginUsed = quantityValue.Decimal().Mul(markRaw).Div(decimal.NewFromInt(int64(leverage)))
+		}
+		mode := tradingdomain.MarginIsolated
 		if pos.CrossMode {
-			mgnMode = "cross"
+			mode = tradingdomain.MarginCross
 		}
-
-		// 使用 Leverage 字段（设置值），回退到 RealLeverage（有效值），默认 10
-		leverage := pos.Leverage
-		if leverage == 0 {
-			leverage = pos.RealLeverage
+		marginModes[kucoinPositionKey(instrument, side)] = mode
+		currency := tradingdomain.ParseCurrency(pos.SettleCurrency)
+		if currency == tradingdomain.CurrencyUnknown {
+			currency = "USDT"
 		}
-		if leverage == 0 {
-			leverage = 10 // 默认杠杆
+		var openedAt time.Time
+		if pos.OpeningTimestamp > 0 {
+			openedAt = time.UnixMilli(pos.OpeningTimestamp).UTC()
 		}
-
-		posMap := map[string]any{
-			"symbol":           symbol,
-			"positionAmt":      positionAmt,
-			"entryPrice":       pos.AvgEntryPrice,
-			"markPrice":        pos.MarkPrice,
-			"unRealizedProfit": pos.UnrealisedPnl,
-			"leverage":         leverage,
-			"liquidationPrice": pos.LiquidationPrice,
-			"side":             side,
-			"mgnMode":          mgnMode,
-			"createdTime":      pos.OpeningTimestamp,
-		}
-		result = append(result, posMap)
+		result = append(result, tradingdomain.PositionSnapshot{
+			Instrument:       instrument,
+			Side:             side,
+			Quantity:         quantityValue,
+			EntryPrice:       entryPrice,
+			MarkPrice:        markPrice,
+			Leverage:         leverage,
+			UnrealizedPnL:    tradingdomain.NewMoney(upl, currency),
+			LiquidationPrice: liqPrice,
+			MarginUsed:       tradingdomain.NewMoney(marginUsed, currency),
+			OpenedAt:         openedAt,
+			ObservedAt:       observedAt,
+		})
 	}
-
-	// 更新缓存
 	t.positionsCacheMutex.Lock()
-	t.cachedPositions = result
+	t.cachedPositions = append([]tradingdomain.PositionSnapshot(nil), result...)
+	t.positionMarginModes = marginModes
 	t.positionsCacheTime = time.Now()
 	t.positionsCacheMutex.Unlock()
-
 	return result, nil
 }
 
-// InvalidatePositionCache 清除仓位缓存
+func (t *KuCoinTrader) positionMarginMode(instrument tradingdomain.InstrumentID, side tradingdomain.PositionSide) tradingdomain.MarginMode {
+	t.positionsCacheMutex.RLock()
+	mode, ok := t.positionMarginModes[kucoinPositionKey(instrument, side)]
+	t.positionsCacheMutex.RUnlock()
+	if ok {
+		return mode
+	}
+	return tradingdomain.MarginCross
+}
+
+// InvalidatePositionCache 清除仓位缓存。
 func (t *KuCoinTrader) InvalidatePositionCache() {
 	t.positionsCacheMutex.Lock()
 	t.cachedPositions = nil
+	t.positionMarginModes = nil
 	t.positionsCacheTime = time.Time{}
 	t.positionsCacheMutex.Unlock()
 }

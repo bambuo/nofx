@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -321,22 +322,24 @@ func normalizeTimeframe(value string) string {
 
 // MergeStrategyConfig 将部分 JSON 风格的补丁应用到完整策略配置上。
 // 嵌套对象会递归合并，因此未提供的字段保留原有值。
-func MergeStrategyConfig(base StrategyConfig, patch map[string]any) (StrategyConfig, error) {
+func MergeStrategyConfig(base StrategyConfig, patch map[string]json.RawMessage) (StrategyConfig, error) {
 	baseJSON, err := json.Marshal(base)
 	if err != nil {
 		return StrategyConfig{}, err
 	}
 
-	var mergedMap map[string]any
+	var mergedMap map[string]json.RawMessage
 	if err := json.Unmarshal(baseJSON, &mergedMap); err != nil {
 		return StrategyConfig{}, err
 	}
 
 	normalizeStrategyConfigPatch(patch)
-	if fmt.Sprint(patch["strategy_type"]) == "grid_trading" {
+	if rawJSONString(patch["strategy_type"]) == "grid_trading" {
 		ensureDefaultGridConfigMap(mergedMap)
 	}
-	mergeJSONMaps(mergedMap, patch)
+	if err := mergeJSONMaps(mergedMap, patch); err != nil {
+		return StrategyConfig{}, err
+	}
 
 	mergedJSON, err := json.Marshal(mergedMap)
 	if err != nil {
@@ -370,33 +373,49 @@ func DefaultGridStrategyConfig() GridStrategyConfig {
 	}
 }
 
-func ensureDefaultGridConfigMap(config map[string]any) {
+func rawJSONString(raw json.RawMessage) string {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		return ""
+	}
+	var value string
+	if err := json.Unmarshal(trimmed, &value); err == nil {
+		return value
+	}
+	return string(trimmed)
+}
+
+func rawJSONNonNull(raw json.RawMessage) bool {
+	trimmed := bytes.TrimSpace(raw)
+	return len(trimmed) > 0 && string(trimmed) != "null"
+}
+
+func ensureDefaultGridConfigMap(config map[string]json.RawMessage) {
 	if config == nil {
 		return
 	}
-	if existing, ok := config["grid_config"].(map[string]any); ok && len(existing) > 0 {
-		return
+	if existing, ok := config["grid_config"]; ok && rawJSONNonNull(existing) {
+		var grid map[string]json.RawMessage
+		if json.Unmarshal(existing, &grid) == nil && len(grid) > 0 {
+			return
+		}
 	}
 	defaultGrid := DefaultGridStrategyConfig()
 	raw, err := json.Marshal(defaultGrid)
 	if err != nil {
 		return
 	}
-	var gridMap map[string]any
-	if err := json.Unmarshal(raw, &gridMap); err != nil {
-		return
-	}
-	config["grid_config"] = gridMap
+	config["grid_config"] = json.RawMessage(raw)
 }
 
-func normalizeStrategyConfigPatch(patch map[string]any) {
+func normalizeStrategyConfigPatch(patch map[string]json.RawMessage) {
 	if patch == nil {
 		return
 	}
 
-	if gridConfig, hasGrid := patch["grid_config"]; hasGrid && gridConfig != nil {
+	if gridConfig, hasGrid := patch["grid_config"]; hasGrid && rawJSONNonNull(gridConfig) {
 		if _, hasType := patch["strategy_type"]; !hasType {
-			patch["strategy_type"] = "grid_trading"
+			patch["strategy_type"] = json.RawMessage(`"grid_trading"`)
 		}
 	}
 
@@ -406,37 +425,57 @@ func normalizeStrategyConfigPatch(patch map[string]any) {
 		if !ok {
 			continue
 		}
-		aiConfig, _ := patch["ai_config"].(map[string]any)
+		var aiConfig map[string]json.RawMessage
+		if existing, ok := patch["ai_config"]; ok && rawJSONNonNull(existing) {
+			_ = json.Unmarshal(existing, &aiConfig)
+		}
 		if aiConfig == nil {
-			aiConfig = map[string]any{}
-			patch["ai_config"] = aiConfig
+			aiConfig = make(map[string]json.RawMessage)
 		}
 		aiConfig[key] = value
+		encoded, err := json.Marshal(aiConfig)
+		if err == nil {
+			patch["ai_config"] = json.RawMessage(encoded)
+		}
 		delete(patch, key)
 	}
 
-	if fmt.Sprint(patch["strategy_type"]) == "grid_trading" {
+	if rawJSONString(patch["strategy_type"]) == "grid_trading" {
 		delete(patch, "ai_config")
 	}
 
 	if _, hasType := patch["strategy_type"]; hasType {
 		return
 	}
-	if gridConfig, hasGrid := patch["grid_config"]; hasGrid && gridConfig != nil {
-		patch["strategy_type"] = "grid_trading"
+	if gridConfig, hasGrid := patch["grid_config"]; hasGrid && rawJSONNonNull(gridConfig) {
+		patch["strategy_type"] = json.RawMessage(`"grid_trading"`)
 	}
 }
 
-func mergeJSONMaps(dst, src map[string]any) {
+func mergeJSONMaps(dst, src map[string]json.RawMessage) error {
 	for key, srcVal := range src {
-		srcMap, srcIsMap := srcVal.(map[string]any)
-		dstMap, dstIsMap := dst[key].(map[string]any)
-		if srcIsMap && dstIsMap {
-			mergeJSONMaps(dstMap, srcMap)
+		var srcMap map[string]json.RawMessage
+		if !rawJSONNonNull(srcVal) || json.Unmarshal(srcVal, &srcMap) != nil || srcMap == nil {
+			dst[key] = srcVal
 			continue
 		}
-		dst[key] = srcVal
+		var dstMap map[string]json.RawMessage
+		if existing, ok := dst[key]; ok && rawJSONNonNull(existing) {
+			_ = json.Unmarshal(existing, &dstMap)
+		}
+		if dstMap == nil {
+			dstMap = make(map[string]json.RawMessage)
+		}
+		if err := mergeJSONMaps(dstMap, srcMap); err != nil {
+			return err
+		}
+		encoded, err := json.Marshal(dstMap)
+		if err != nil {
+			return err
+		}
+		dst[key] = json.RawMessage(encoded)
 	}
+	return nil
 }
 
 func StrategyClampWarnings(before, after StrategyConfig, lang string) []string {

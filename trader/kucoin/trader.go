@@ -58,12 +58,13 @@ type KuCoinTrader struct {
 	serverTimeMutex  sync.RWMutex
 
 	// 余额缓存
-	cachedBalance     map[string]any
+	cachedBalance     *tradingdomain.AccountSnapshot
 	balanceCacheTime  time.Time
 	balanceCacheMutex sync.RWMutex
 
 	// 仓位缓存
-	cachedPositions     []map[string]any
+	cachedPositions     []tradingdomain.PositionSnapshot
+	positionMarginModes map[string]tradingdomain.MarginMode
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 
@@ -293,6 +294,10 @@ func (t *KuCoinTrader) convertSymbolBack(kcSymbol string) string {
 
 // getContract 获取合约信息
 func (t *KuCoinTrader) getContract(symbol string) (*KuCoinContract, error) {
+	return t.getContractContext(context.Background(), symbol)
+}
+
+func (t *KuCoinTrader) getContractContext(ctx context.Context, symbol string) (*KuCoinContract, error) {
 	kcSymbol := t.convertSymbol(symbol)
 
 	// 检查缓存
@@ -304,7 +309,7 @@ func (t *KuCoinTrader) getContract(symbol string) (*KuCoinContract, error) {
 	t.contractsCacheMutex.RUnlock()
 
 	// 获取合约信息
-	data, err := t.doRequest("GET", kucoinContractsPath, nil)
+	data, err := t.doRequestContext(ctx, "GET", kucoinContractsPath, nil)
 	if err != nil {
 		return nil, err
 	}

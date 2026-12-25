@@ -22,3 +22,15 @@ func sleepWithTraderContext(ctx context.Context, delay time.Duration) error {
 		return ctx.Err()
 	}
 }
+
+func contextErr(ctx context.Context) error {
+	if ctx == nil {
+		return nil
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	default:
+		return nil
+	}
+}

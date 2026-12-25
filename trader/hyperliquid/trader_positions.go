@@ -1,167 +1,154 @@
 package hyperliquid
 
 import (
+	"context"
 	"fmt"
-	"nofx/logger"
-	"strconv"
 	"strings"
+	"time"
+
+	tradingdomain "nofx/domain/trading"
+	"nofx/logger"
+
+	"github.com/shopspring/decimal"
 )
 
-// GetPositions 获取所有仓位（包括 xyz dex 仓位）
-func (t *HyperliquidTrader) GetPositions() ([]map[string]any, error) {
-	// 获取账户状态
-	accountState, err := t.exchange.Info().UserState(t.ctx, t.walletAddr)
+// Positions 获取所有仓位（包括 xyz dex 仓位）。
+func (t *HyperliquidTrader) Positions(ctx context.Context) ([]tradingdomain.PositionSnapshot, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	accountState, err := t.exchange.Info().UserState(ctx, t.walletAddr)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get positions: %w", err)
 	}
-
-	var result []map[string]any
-
-	// 遍历所有永续合约仓位
+	result := make([]tradingdomain.PositionSnapshot, 0, len(accountState.AssetPositions))
+	observedAt := time.Now().UTC()
 	for _, assetPos := range accountState.AssetPositions {
 		position := assetPos.Position
-
-		// 仓位数量（字符串类型）
-		posAmt, _ := strconv.ParseFloat(position.Szi, 64)
-
-		if posAmt == 0 {
-			continue // 跳过数量为零的仓位
+		snapshot, ok, err := hyperliquidPositionSnapshot(position.Coin+"USDT", position.Szi, position.EntryPx, position.LiquidationPx, position.PositionValue, position.UnrealizedPnl, position.Leverage.Value, observedAt)
+		if err != nil {
+			return nil, err
 		}
-
-		posMap := make(map[string]any)
-
-		// 规范化 symbol 格式（Hyperliquid 使用 "BTC"，我们转换为 "BTCUSDT"）
-		symbol := position.Coin + "USDT"
-		posMap["symbol"] = symbol
-
-		// 仓位数量和方向
-		if posAmt > 0 {
-			posMap["side"] = "long"
-			posMap["positionAmt"] = posAmt
-		} else {
-			posMap["side"] = "short"
-			posMap["positionAmt"] = -posAmt // 转换为正数
+		if ok {
+			result = append(result, snapshot)
 		}
-
-		// 价格信息（EntryPx 和 LiquidationPx 为指针类型）
-		var entryPrice, liquidationPx float64
-		if position.EntryPx != nil {
-			entryPrice, _ = strconv.ParseFloat(*position.EntryPx, 64)
-		}
-		if position.LiquidationPx != nil {
-			liquidationPx, _ = strconv.ParseFloat(*position.LiquidationPx, 64)
-		}
-
-		positionValue, _ := strconv.ParseFloat(position.PositionValue, 64)
-		unrealizedPnl, _ := strconv.ParseFloat(position.UnrealizedPnl, 64)
-
-		// 计算标记价格（positionValue / abs(posAmt)）
-		var markPrice float64
-		if posAmt != 0 {
-			markPrice = positionValue / absFloat(posAmt)
-		}
-
-		posMap["entryPrice"] = entryPrice
-		posMap["markPrice"] = markPrice
-		posMap["unRealizedProfit"] = unrealizedPnl
-		posMap["leverage"] = float64(position.Leverage.Value)
-		posMap["liquidationPrice"] = liquidationPx
-
-		result = append(result, posMap)
 	}
 
-	// 同时获取 xyz dex 仓位（股票、外汇、商品）
-	_, _, xyzPositions, err := t.getXYZDexBalance()
+	_, _, xyzPositions, err := t.getXYZDexBalance(ctx)
 	if err != nil {
-		// xyz dex 查询失败 —— 记录警告但不失败
 		logger.Infof("⚠️  获取 xyz dex 仓位失败：%v", err)
 	} else {
 		for _, pos := range xyzPositions {
-			posAmt, _ := strconv.ParseFloat(pos.Position.Szi, 64)
-			if posAmt == 0 {
-				continue
-			}
-
-			posMap := make(map[string]any)
-
-			// xyz dex 仓位 —— API 返回带 xyz: 前缀的币种名（例如 "xyz:SILVER"）
-			// 仅在尚未存在前缀时添加
 			symbol := pos.Position.Coin
 			if !strings.HasPrefix(symbol, "xyz:") {
 				symbol = "xyz:" + symbol
 			}
-			posMap["symbol"] = symbol
-
-			if posAmt > 0 {
-				posMap["side"] = "long"
-				posMap["positionAmt"] = posAmt
-			} else {
-				posMap["side"] = "short"
-				posMap["positionAmt"] = -posAmt
+			leverage := pos.Position.Leverage.Value
+			if leverage <= 0 {
+				leverage = 1
 			}
-
-			// 解析价格信息
-			var entryPrice, liquidationPx float64
-			if pos.Position.EntryPx != nil {
-				entryPrice, _ = strconv.ParseFloat(*pos.Position.EntryPx, 64)
+			snapshot, ok, err := hyperliquidPositionSnapshot(symbol, pos.Position.Szi, pos.Position.EntryPx, pos.Position.LiquidationPx, pos.Position.PositionValue, pos.Position.UnrealizedPnl, leverage, observedAt)
+			if err != nil {
+				return nil, err
 			}
-			if pos.Position.LiquidationPx != nil {
-				liquidationPx, _ = strconv.ParseFloat(*pos.Position.LiquidationPx, 64)
+			if ok {
+				result = append(result, snapshot)
 			}
-
-			positionValue, _ := strconv.ParseFloat(pos.Position.PositionValue, 64)
-			unrealizedPnl, _ := strconv.ParseFloat(pos.Position.UnrealizedPnl, 64)
-
-			// 根据仓位价值计算标记价格
-			var markPrice float64
-			if posAmt != 0 {
-				markPrice = positionValue / absFloat(posAmt)
-			}
-
-			// 获取杠杆（不可用时默认为 1）
-			leverage := float64(pos.Position.Leverage.Value)
-			if leverage == 0 {
-				leverage = 1.0
-			}
-
-			posMap["entryPrice"] = entryPrice
-			posMap["markPrice"] = markPrice
-			posMap["unRealizedProfit"] = unrealizedPnl
-			posMap["leverage"] = leverage
-			posMap["liquidationPrice"] = liquidationPx
-			posMap["isXyzDex"] = true // 标记为 xyz dex 仓位
-
-			result = append(result, posMap)
 		}
 	}
-
 	return result, nil
 }
 
-// SetMarginMode 设置保证金模式（与 SetLeverage 一起设置）
-func (t *HyperliquidTrader) SetMarginMode(symbol string, isCrossMargin bool) error {
-	// Hyperliquid 的保证金模式在 SetLeverage 中设置，此处仅记录
-	t.isCrossMargin = isCrossMargin
-	marginModeStr := "cross margin"
-	if !isCrossMargin {
-		marginModeStr = "isolated margin"
+func hyperliquidPositionSnapshot(symbol, sizeRaw string, entryRaw, liquidationRaw *string, valueRaw, pnlRaw string, leverage int, observedAt time.Time) (tradingdomain.PositionSnapshot, bool, error) {
+	size, err := decimal.NewFromString(strings.TrimSpace(sizeRaw))
+	if err != nil {
+		return tradingdomain.PositionSnapshot{}, false, fmt.Errorf("invalid position size %q: %w", sizeRaw, err)
 	}
-	logger.Infof("  ✓ %s 将使用 %s 模式", symbol, marginModeStr)
+	if size.IsZero() {
+		return tradingdomain.PositionSnapshot{}, false, nil
+	}
+	quantity, err := tradingdomain.NewQuantity(size.Abs())
+	if err != nil {
+		return tradingdomain.PositionSnapshot{}, false, err
+	}
+	entry := decimal.Zero
+	if entryRaw != nil && *entryRaw != "" {
+		entry, err = decimal.NewFromString(*entryRaw)
+		if err != nil {
+			return tradingdomain.PositionSnapshot{}, false, err
+		}
+	}
+	liquidation := decimal.Zero
+	if liquidationRaw != nil && *liquidationRaw != "" {
+		liquidation, err = decimal.NewFromString(*liquidationRaw)
+		if err != nil {
+			return tradingdomain.PositionSnapshot{}, false, err
+		}
+	}
+	positionValue, err := decimal.NewFromString(strings.TrimSpace(valueRaw))
+	if err != nil {
+		return tradingdomain.PositionSnapshot{}, false, err
+	}
+	pnl, err := decimal.NewFromString(strings.TrimSpace(pnlRaw))
+	if err != nil {
+		return tradingdomain.PositionSnapshot{}, false, err
+	}
+	mark := decimal.Zero
+	if !size.IsZero() {
+		mark = positionValue.Div(size.Abs())
+	}
+	if leverage <= 0 {
+		leverage = 1
+	}
+	margin := positionValue.Abs().Div(decimal.NewFromInt(int64(leverage)))
+	instrument, err := tradingdomain.NewInstrumentID("hyperliquid", symbol)
+	if err != nil {
+		return tradingdomain.PositionSnapshot{}, false, err
+	}
+	side := tradingdomain.PositionLong
+	if size.IsNegative() {
+		side = tradingdomain.PositionShort
+	}
+	entryPrice, _ := tradingdomain.NewPrice(entry)
+	markPrice, _ := tradingdomain.NewPrice(mark)
+	liquidationPrice, _ := tradingdomain.NewPrice(liquidation)
+	return tradingdomain.PositionSnapshot{
+		Instrument:       instrument,
+		Side:             side,
+		Quantity:         quantity,
+		EntryPrice:       entryPrice,
+		MarkPrice:        markPrice,
+		Leverage:         leverage,
+		UnrealizedPnL:    tradingdomain.NewMoney(pnl, "USDC"),
+		LiquidationPrice: liquidationPrice,
+		MarginUsed:       tradingdomain.NewMoney(margin, "USDC"),
+		ObservedAt:       observedAt,
+	}, true, nil
+}
+
+// SetMarginMode 设置保证金模式（与 SetLeverage 一起设置）。
+func (t *HyperliquidTrader) SetMarginMode(_ context.Context, instrument tradingdomain.InstrumentID, mode tradingdomain.MarginMode) error {
+	switch mode {
+	case tradingdomain.MarginCross:
+		t.isCrossMargin = true
+	case tradingdomain.MarginIsolated:
+		t.isCrossMargin = false
+	default:
+		return fmt.Errorf("invalid Hyperliquid margin mode %q", mode)
+	}
+	logger.Infof("  ✓ %s 将使用 %s 模式", instrument.Symbol, mode)
 	return nil
 }
 
-// SetLeverage 设置杠杆
-func (t *HyperliquidTrader) SetLeverage(symbol string, leverage int) error {
-	// Hyperliquid symbol 格式（移除 USDT 后缀）
-	coin := convertSymbolToHyperliquid(symbol)
-
-	// 调用 UpdateLeverage（leverage int、name string、isCross bool）
-	// 第三个参数：true=全仓保证金模式，false=逐仓保证金模式
-	_, err := t.exchange.UpdateLeverage(t.ctx, leverage, coin, t.isCrossMargin)
-	if err != nil {
+// SetLeverage 设置杠杆。
+func (t *HyperliquidTrader) SetLeverage(ctx context.Context, instrument tradingdomain.InstrumentID, leverage int) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	coin := convertSymbolToHyperliquid(instrument.Symbol)
+	if _, err := t.exchange.UpdateLeverage(ctx, leverage, coin, t.isCrossMargin); err != nil {
 		return fmt.Errorf("failed to set leverage: %w", err)
 	}
-
-	logger.Infof("  ✓ %s 的杠杆已切换为 %dx", symbol, leverage)
+	logger.Infof("  ✓ %s 的杠杆已切换为 %dx", instrument.Symbol, leverage)
 	return nil
 }

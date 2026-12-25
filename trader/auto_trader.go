@@ -20,6 +20,7 @@ import (
 	"nofx/trader/kucoin"
 	"nofx/trader/lighter"
 	"nofx/trader/okx"
+	"strings"
 	"sync"
 	"time"
 )
@@ -47,6 +48,25 @@ func (at *AutoTrader) logWarnf(format string, args ...any) {
 func (at *AutoTrader) logErrorf(format string, args ...any) {
 	values := append([]any{at.logTag()}, args...)
 	logger.Errorf("%s "+format, values...)
+}
+
+func (at *AutoTrader) executionVenue() tradingdomain.ExecutionVenue {
+	if at.execution == nil {
+		panic("trader execution venue is not configured")
+	}
+	return at.execution
+}
+
+func normalizedVenueName(exchange string) string {
+	venue := strings.ToLower(strings.TrimSpace(exchange))
+	if venue == "" {
+		return "unknown"
+	}
+	return venue
+}
+
+func (at *AutoTrader) executionVenueName() string {
+	return normalizedVenueName(at.exchange)
 }
 
 // AutoTraderConfig 自动交易配置（简化版 —— 所有决策由 AI 做出）
@@ -250,7 +270,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	}
 
 	// 根据配置创建相应交易员
-	var rawTrader LegacyTrader
+	var venue tradingdomain.ExecutionVenue
 	var err error
 
 	// 记录持仓模式（通用）
@@ -263,31 +283,31 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	switch config.Exchange {
 	case "binance":
 		logger.Infof("🏦 [%s] 正在使用 Binance 期货交易", config.Name)
-		rawTrader = binance.NewFuturesTrader(config.BinanceAPIKey, config.BinanceSecretKey, userID)
+		venue = binance.NewFuturesTrader(config.BinanceAPIKey, config.BinanceSecretKey, userID)
 	case "bybit":
 		logger.Infof("🏦 [%s] 正在使用 Bybit 期货交易", config.Name)
-		rawTrader = bybit.NewBybitTrader(config.BybitAPIKey, config.BybitSecretKey)
+		venue = bybit.NewBybitTrader(config.BybitAPIKey, config.BybitSecretKey)
 	case "okx":
 		logger.Infof("🏦 [%s] 正在使用 OKX 期货交易", config.Name)
-		rawTrader = okx.NewOKXTrader(config.OKXAPIKey, config.OKXSecretKey, config.OKXPassphrase)
+		venue = okx.NewOKXTrader(config.OKXAPIKey, config.OKXSecretKey, config.OKXPassphrase)
 	case "bitget":
 		logger.Infof("🏦 [%s] 正在使用 Bitget 期货交易", config.Name)
-		rawTrader = bitget.NewBitgetTrader(config.BitgetAPIKey, config.BitgetSecretKey, config.BitgetPassphrase)
+		venue = bitget.NewBitgetTrader(config.BitgetAPIKey, config.BitgetSecretKey, config.BitgetPassphrase)
 	case "gate":
 		logger.Infof("🏦 [%s] 正在使用 Gate.io 期货交易", config.Name)
-		rawTrader = gate.NewGateTrader(config.GateAPIKey, config.GateSecretKey)
+		venue = gate.NewGateTrader(config.GateAPIKey, config.GateSecretKey)
 	case "kucoin":
 		logger.Infof("🏦 [%s] 正在使用 KuCoin 期货交易", config.Name)
-		rawTrader = kucoin.NewKuCoinTrader(config.KuCoinAPIKey, config.KuCoinSecretKey, config.KuCoinPassphrase)
+		venue = kucoin.NewKuCoinTrader(config.KuCoinAPIKey, config.KuCoinSecretKey, config.KuCoinPassphrase)
 	case "hyperliquid":
 		logger.Infof("🏦 [%s] 正在使用 Hyperliquid 交易", config.Name)
-		rawTrader, err = hyperliquid.NewHyperliquidTrader(config.HyperliquidPrivateKey, config.HyperliquidWalletAddr, config.HyperliquidTestnet, config.HyperliquidUnifiedAcct)
+		venue, err = hyperliquid.NewHyperliquidTrader(config.HyperliquidPrivateKey, config.HyperliquidWalletAddr, config.HyperliquidTestnet, config.HyperliquidUnifiedAcct)
 		if err != nil {
 			return nil, fmt.Errorf("failed to initialize Hyperliquid trader: %w", err)
 		}
 	case "aster":
 		logger.Infof("🏦 [%s] 正在使用 Aster 交易", config.Name)
-		rawTrader, err = aster.NewAsterTrader(config.AsterUser, config.AsterSigner, config.AsterPrivateKey)
+		venue, err = aster.NewAsterTrader(config.AsterUser, config.AsterSigner, config.AsterPrivateKey)
 		if err != nil {
 			return nil, fmt.Errorf("failed to initialize Aster trader: %w", err)
 		}
@@ -299,7 +319,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		}
 
 		// Lighter 仅支持主网（测试网已禁用）
-		rawTrader, err = lighter.NewLighterTraderV2(
+		venue, err = lighter.NewLighterTraderV2(
 			config.LighterWalletAddr,
 			config.LighterAPIKeyPrivateKey,
 			config.LighterAPIKeyIndex,
@@ -311,7 +331,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 		logger.Infof("✓ LIGHTER 交易员初始化成功")
 	case "indodax":
 		logger.Infof("🏦 [%s] 正在使用 Indodax 现货交易", config.Name)
-		rawTrader = indodax.NewIndodaxTrader(config.IndodaxAPIKey, config.IndodaxSecretKey)
+		venue = indodax.NewIndodaxTrader(config.IndodaxAPIKey, config.IndodaxSecretKey)
 	default:
 		return nil, fmt.Errorf("unsupported trading platform: %s", config.Exchange)
 	}
@@ -319,7 +339,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	// 校验初始余额配置，为 0 时从交易所自动获取
 	if config.InitialBalance <= 0 {
 		logger.Infof("📊 [%s] 未设置初始余额，正在尝试从交易所获取当前余额...", config.Name)
-		account, err := newLegacyVenue(rawTrader, config.Exchange).AccountSnapshot(context.Background())
+		account, err := venue.AccountSnapshot(context.Background())
 		if err != nil {
 			return nil, fmt.Errorf("initial balance not set and unable to fetch balance from exchange: %w", err)
 		}
@@ -364,7 +384,7 @@ func NewAutoTrader(config AutoTraderConfig, st *store.Store, userID string) (*Au
 	}
 	logger.Infof("✓ [%s] 正在使用策略引擎（策略配置已加载）", config.Name)
 
-	client := NewExchangeClient(rawTrader, config.Exchange)
+	client := NewExchangeClient(venue, config.Exchange)
 	return &AutoTrader{
 		id:                    config.ID,
 		name:                  config.Name,

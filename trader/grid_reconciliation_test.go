@@ -1,6 +1,7 @@
 package trader
 
 import (
+	"context"
 	"errors"
 	"math"
 	"sync/atomic"
@@ -11,7 +12,6 @@ import (
 	tradingdomain "nofx/domain/trading"
 	"nofx/kernel"
 
-	"github.com/adshao/go-binance/v2/futures"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 )
@@ -24,21 +24,20 @@ func testTradingQuantity(t *testing.T, value float64) tradingdomain.Quantity {
 }
 
 func TestGridBinanceStopAcknowledgement(t *testing.T) {
-	for _, status := range []futures.OrderStatusType{futures.OrderStatusTypeFilled, futures.OrderStatusTypeNew} {
-		t.Run(string(status), func(t *testing.T) {
-			s := &executionStub{closeResult: map[string]any{"orderId": int64(111), "status": status}}
+	for _, state := range []tradingdomain.OrderState{tradingdomain.OrderFilled, tradingdomain.OrderOpen} {
+		t.Run(string(state), func(t *testing.T) {
+			s := &executionStub{closeReport: tradingdomain.OrderReport{VenueOrderID: "111", State: state}}
 			at := executionTrader(s)
 			at.config.StrategyConfig.GridConfig.StopLossPct = 5
 			l := &at.gridState.Levels[0]
 			*l = kernel.GridLevelInfo{State: "filled", Side: "buy", PositionEntry: 100, PositionSize: 1}
 			at.checkAndExecuteStopLoss()
-			// 两个确认都不包含实际成交数量。
-			{
-				require.Equal(t, "111", l.CloseOrderID)
-				at.checkAndExecuteStopLoss() // 查询失败；仍在等待同一订单
-				s.statuses = map[string]map[string]any{"111": {"status": futures.OrderStatusTypeFilled, "executedQty": "1", "orderId": int64(111)}}
-				at.checkAndExecuteStopLoss()
+			require.Equal(t, "111", l.CloseOrderID)
+			at.checkAndExecuteStopLoss() // 查询失败，仍在等待同一订单
+			s.statuses = map[string]tradingdomain.OrderReport{
+				"111": {VenueOrderID: "111", State: tradingdomain.OrderFilled, FilledQuantity: testTradingQuantity(t, 1)},
 			}
+			at.checkAndExecuteStopLoss()
 			at.checkAndExecuteStopLoss()
 			require.Equal(t, []float64{1}, s.closes)
 			require.Equal(t, griddomain.LevelStopped, l.State)
@@ -71,20 +70,22 @@ type reservedEntryStub struct {
 	entered chan struct{}
 	release chan struct{}
 	count   atomic.Int32
-	err     error
 }
 
-func (s *reservedEntryStub) PlaceLimitOrder(req *LimitOrderRequest) (*LimitOrderResult, error) {
+func (s *reservedEntryStub) SubmitOrder(ctx context.Context, intent tradingdomain.OrderIntent) (tradingdomain.OrderReport, error) {
 	if s.count.Add(1) == 1 && s.entered != nil {
 		close(s.entered)
 		<-s.release
 	}
-	result := s.placed
-	return &result, s.err
+	return s.executionStub.SubmitOrder(ctx, intent)
 }
 
 func TestGridReservationPreventsConcurrentEntry(t *testing.T) {
-	s := &reservedEntryStub{executionStub: &executionStub{placed: LimitOrderResult{OrderID: "a", Status: "NEW"}}, entered: make(chan struct{}), release: make(chan struct{})}
+	s := &reservedEntryStub{
+		executionStub: &executionStub{placed: tradingdomain.OrderReport{VenueOrderID: "a", State: tradingdomain.OrderOpen}},
+		entered:       make(chan struct{}),
+		release:       make(chan struct{}),
+	}
 	at := executionTrader(s)
 	d := &kernel.Decision{Symbol: "BTC", Quantity: 0.1, Price: 100}
 	done := make(chan error, 1)
@@ -103,13 +104,16 @@ func TestGridReservationPreventsConcurrentEntry(t *testing.T) {
 }
 
 func TestGridReconcilesUnknownEntryBeforeRetry(t *testing.T) {
-	s := &reservedEntryStub{executionStub: &executionStub{}, err: errors.New("rejected")}
+	s := &reservedEntryStub{executionStub: &executionStub{placedErr: errors.New("rejected")}}
 	at := executionTrader(s)
 	d := &kernel.Decision{Symbol: "BTC", Price: 99, Quantity: 0.3}
 	require.ErrorContains(t, at.placeGridLimitOrder(d, "BUY"), "rejected")
 	require.False(t, at.gridState.Levels[0].HasWorkingEntry())
-	s.err = errors.New("timeout")
-	s.placed = LimitOrderResult{Status: "PENDING_CONFIRMATION", ClientOrderIndex: 17, Quantity: 0.3, Price: 99}
+	s.placedErr = errors.New("timeout")
+	s.placed = tradingdomain.OrderReport{
+		State: tradingdomain.OrderPendingConfirmation, ClientOrderIndex: 17,
+		RequestedQuantity: testQuantity(t, "0.3"), LimitPrice: testPrice(t, "99"),
+	}
 	require.ErrorContains(t, at.placeGridLimitOrder(d, "BUY"), "awaiting confirmation")
 	l := &at.gridState.Levels[0]
 	require.Equal(t, griddomain.LevelPendingConfirmation, l.State)
@@ -122,15 +126,18 @@ func TestGridReconcilesUnknownEntryBeforeRetry(t *testing.T) {
 	current := at.gridState.pendingValueLocked()
 	at.gridState.mu.RUnlock()
 	require.InDelta(t, 29.7, current, 1e-10)
-	s.lookup = &LimitOrderResult{ClientOrderIndex: 17, OrderID: "778", Status: "PARTIALLY_FILLED", ExecutedQty: 0.1}
+	s.lookup = &tradingdomain.OrderReport{
+		ClientOrderIndex: 17, VenueOrderID: "778", State: tradingdomain.OrderPartiallyFilled,
+		FilledQuantity: testQuantity(t, "0.1"), AverageFillPrice: testPrice(t, "99"),
+	}
 	require.NoError(t, at.refreshGridOrders("", false))
 	require.Equal(t, griddomain.LevelPending, l.State)
 	require.Equal(t, 0.2, l.OrderQuantity)
 	require.Equal(t, 0.1, l.PositionSize)
 	require.Equal(t, 99.0, l.PositionEntry)
 	require.Equal(t, map[string]int{"778": 0}, at.gridState.OrderBook)
-	s.lookup.Status = "FILLED"
-	s.lookup.ExecutedQty = 0.3
+	s.lookup.State = tradingdomain.OrderFilled
+	s.lookup.FilledQuantity = testQuantity(t, "0.3")
 	require.NoError(t, at.refreshGridOrders("", false))
 	require.Equal(t, griddomain.LevelFilled, l.State)
 	require.Equal(t, 0.3, l.PositionSize)

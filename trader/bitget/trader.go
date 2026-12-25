@@ -9,16 +9,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
+	"net/url"
 	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/shopspring/decimal"
 )
 
 // Bitget API 端点（V2）
@@ -47,12 +45,12 @@ type BitgetTrader struct {
 	httpClient *http.Client
 
 	// 余额缓存
-	cachedBalance     map[string]any
+	cachedBalance     *tradingdomain.AccountSnapshot
 	balanceCacheTime  time.Time
 	balanceCacheMutex sync.RWMutex
 
 	// 仓位缓存
-	cachedPositions     []map[string]any
+	cachedPositions     []tradingdomain.PositionSnapshot
 	positionsCacheTime  time.Time
 	positionsCacheMutex sync.RWMutex
 
@@ -113,9 +111,11 @@ func NewBitgetTrader(apiKey, secretKey, passphrase string) *BitgetTrader {
 
 // setPositionMode 设置单向持仓模式
 func (t *BitgetTrader) setPositionMode() error {
-	body := map[string]any{
-		"productType": "USDT-FUTURES",
-		"posMode":     "one_way_mode",
+	body := struct {
+		ProductType string `json:"productType"`
+		PosMode     string `json:"posMode"`
+	}{
+		ProductType: "USDT-FUTURES", PosMode: "one_way_mode",
 	}
 
 	_, err := t.doRequest("POST", bitgetPositionModePath, body)
@@ -155,13 +155,8 @@ func (t *BitgetTrader) doRequestContext(ctx context.Context, method, path string
 	if body != nil {
 		if method == "GET" {
 			// GET 请求的 body 为查询参数
-			if params, ok := body.(map[string]any); ok {
-				var parts []string
-				for k, v := range params {
-					parts = append(parts, fmt.Sprintf("%s=%v", k, v))
-				}
-				queryString = strings.Join(parts, "&")
-				if queryString != "" {
+			if params, ok := body.(url.Values); ok {
+				if queryString = params.Encode(); queryString != "" {
 					path = path + "?" + queryString
 				}
 			}
@@ -241,10 +236,7 @@ func (t *BitgetTrader) getContract(symbol string) (*BitgetContract, error) {
 	}
 	t.contractsCacheMutex.RUnlock()
 
-	params := map[string]any{
-		"productType": "USDT-FUTURES",
-		"symbol":      symbol,
-	}
+	params := url.Values{"productType": {"USDT-FUTURES"}, "symbol": {symbol}}
 
 	data, err := t.doRequest("GET", bitgetContractsPath, params)
 	if err != nil {
@@ -299,21 +291,6 @@ func (t *BitgetTrader) getContract(symbol string) (*BitgetContract, error) {
 	return nil, fmt.Errorf("contract info not found: %s", symbol)
 }
 
-// FormatQuantity 格式化数量
-func (t *BitgetTrader) FormatQuantity(symbol string, quantity float64) (string, error) {
-	contract, err := t.getContract(symbol)
-	if err != nil {
-		return fmt.Sprintf("%.4f", quantity), nil
-	}
-
-	precision, err := tradingdomain.NewPrecisionFromDecimals(int32(contract.VolumePlace))
-	if err != nil {
-		return "", err
-	}
-	value := decimal.NewFromFloat(quantity)
-	return precision.Format(precision.Align(value, tradingdomain.RoundNearest)), nil
-}
-
 // clearCache 清除所有缓存
 func (t *BitgetTrader) clearCache() {
 	t.balanceCacheMutex.Lock()
@@ -330,21 +307,4 @@ func genBitgetClientOid() string {
 	timestamp := time.Now().UnixNano() % 10000000000000
 	rand := time.Now().Nanosecond() % 100000
 	return fmt.Sprintf("nofx%d%05d", timestamp, rand)
-}
-
-// 下单响应仅确认受理；成交由对账获取。
-func acceptedOpenResult(orderID, symbol, rawQuantity string) (map[string]any, error) {
-	quantity, err := strconv.ParseFloat(rawQuantity, 64)
-	if err != nil || !(quantity > 0) || math.IsNaN(quantity) || math.IsInf(quantity, 0) {
-		return nil, fmt.Errorf("invalid submitted quantity %q", rawQuantity)
-	}
-	if orderID == "" {
-		return nil, fmt.Errorf("missing order ID for %s", symbol)
-	}
-	return map[string]any{
-		"orderId":  orderID,
-		"symbol":   symbol,
-		"status":   "NEW",
-		"quantity": quantity,
-	}, nil
 }
