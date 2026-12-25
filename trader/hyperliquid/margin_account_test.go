@@ -9,16 +9,12 @@ import (
 )
 
 type marginInfoFixture struct {
-	mode                string
 	state               hyperliquid.UserState
 	orders              []hyperliquid.FrontendOpenOrder
 	ordersDex, stateDex string
 	collateral          string
 }
 
-func (f *marginInfoFixture) QueryUserAbstractionState(context.Context, string) (string, error) {
-	return f.mode, nil
-}
 func (f *marginInfoFixture) UserState(_ context.Context, _ string, dex ...string) (*hyperliquid.UserState, error) {
 	f.stateDex = dex[0]
 	return &f.state, nil
@@ -40,7 +36,7 @@ func TestStandardMarginSnapshotUsesDestinationClearinghouse(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			info := &marginInfoFixture{
-				mode: "disabled", collateral: "USDC", orders: []hyperliquid.FrontendOpenOrder{{Coin: tc.coin, ReduceOnly: true}},
+				collateral: "USDC", orders: []hyperliquid.FrontendOpenOrder{{Coin: tc.coin, ReduceOnly: true}},
 				state: hyperliquid.UserState{
 					MarginSummary:      hyperliquid.MarginSummary{AccountValue: "500", TotalMarginUsed: "310.25"},
 					CrossMarginSummary: hyperliquid.MarginSummary{AccountValue: "200", TotalMarginUsed: "1"},
@@ -65,15 +61,9 @@ func TestStandardMarginSnapshotUsesDestinationClearinghouse(t *testing.T) {
 }
 
 func TestStandardMarginSnapshotRejectsUnverifiedExposure(t *testing.T) {
-	info := &marginInfoFixture{mode: "disabled", orders: []hyperliquid.FrontendOpenOrder{}, state: hyperliquid.UserState{
+	info := &marginInfoFixture{orders: []hyperliquid.FrontendOpenOrder{}, state: hyperliquid.UserState{
 		MarginSummary: hyperliquid.MarginSummary{AccountValue: "100", TotalMarginUsed: "0"}, Withdrawable: "0",
 	}}
-	for _, mode := range []string{"unifiedAccount", "portfolioMargin", "dexAbstraction", "default", ""} {
-		info.mode = mode
-		_, err := standardMarginSnapshot(t.Context(), info, "wallet", "BTC")
-		require.ErrorContains(t, err, "标准账户")
-	}
-	info.mode = "disabled"
 	info.orders = []hyperliquid.FrontendOpenOrder{{Coin: "BTC", ReduceOnly: true, Children: []hyperliquid.FrontendOpenOrder{{Coin: "BTC"}}}}
 	_, err := standardMarginSnapshot(t.Context(), info, "wallet", "BTC")
 	require.ErrorContains(t, err, "挂单")

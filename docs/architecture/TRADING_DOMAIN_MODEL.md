@@ -66,11 +66,15 @@ AI 提议的预检结果保存在决策记录的 `decision_json` 内，每条决
 | Gate | USDT 经典合约账户。权益使用余额加未实现盈亏，占用使用仓位和挂单保证金。新版经典模式分别读取全仓和逐仓的仓位占用。统一账户、组合保证金及缺字段的响应无法用于强制执行。[合约账户接口](https://www.gate.com/docs/developers/apiv4/en/futures/#list-futures-accounts) |
 | KuCoin | USDT Futures 账户权益，加总持仓与挂单保证金作为已用保证金。币种和字段必须明确。[合约账户接口](https://www.kucoin.com/docs-new/docs-new/rest/account-info/account-funding/get-account-futures) |
 | OKX | 多币种保证金账户的 USD 总权益和全仓初始保证金。账户存在逐仓权益、币种级挂单冻结无法归属或缺少相关字段时拒绝开仓。[账户余额接口](https://tr.okx.com/docs-v5/en/#trading-account-rest-api-get-balance) |
-| Hyperliquid | 账户 API 明确返回 `disabled` 的标准账户，按计划交易的主 DEX 或 XYZ 查询清算账户。使用该 DEX 的 `marginSummary.accountValue`、`marginSummary.totalMarginUsed` 与 `withdrawable`。XYZ 须核实使用 USDC 抵押品。存在无法核算占用的新增敞口挂单、缺字段、统一账户或其他抽象模式时拒绝开仓。[账户抽象模式](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/account-abstraction-modes) · [清算及挂单接口](https://hyperliquid.gitbook.io/Hyperliquid-docs/for-developers/api/info-endpoint) |
-| Lighter | 经典账户的全仓开仓。按实际下单的账户索引读取 `cross_asset_value` 和 `cross_initial_margin_requirement`。发现逐仓敞口、逐仓资金仍占用、无法核对的挂单或字段缺失时拒绝开仓。已有全仓挂单必须逐笔确认为只减仓，且数量与账户统计一致。[账户接口 OpenAPI](https://raw.githubusercontent.com/elliottech/lighter-python/main/openapi.json) |
+| Hyperliquid | 标准账户（`disabled`）按目标 DEX 查询清算账户，使用 `marginSummary.accountValue`、`marginSummary.totalMarginUsed` 和 `withdrawable`。统一账户（`unifiedAccount`）仅支持主 DEX 的 USDC 全仓开仓，且须确认所有使用同一 USDC 池的 DEX 均无仓位和新增风险挂单，USDC 无冻结或借贷。该场景以 USDC 余额为权益，已用保证金为零，并按标的买卖两侧较低的可用保证金限制开仓。其他情形拒绝强制开仓。[账户抽象模式](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/account-abstraction-modes) · [合约数据接口](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/perpetuals) |
+| Lighter | 经典账户的全仓开仓，使用同一账户的 `cross_asset_value` 和 `cross_initial_margin_requirement`。已有全仓挂单必须逐笔确认只减仓，且数量与账户统计一致。逐仓 `allocated_margin` 只表示划拨资金，目前未核实可用于提交前复核的逐仓权益及初始保证金数据来源。[账户接口 OpenAPI](https://raw.githubusercontent.com/elliottech/lighter-python/main/openapi.json) |
 | Indodax | 现货账户的 IDR 余额和冻结余额只能描述现金及挂单资金。现货账户无合约保证金口径，保持观察，开启强制模式时无法校验开仓。[现货能力说明](https://help.indodax.com/hc/en-us/articles/34182765597209-Does-Indodax-have-a-maintenance-fee-margin-call-leverage-etc) |
 
 策略缺省或显式关闭 `enforce_max_margin_usage` 时按观察模式运行。交易所返回的权益和已用保证金按同一币种比较。新增占用继续按项目现有的稳定币美元名义金额口径估算，实际占用以交易所结果为准。
+
+Hyperliquid 的统一账户检查在读取挂单和仓位前后复核 USDC 余额。交易所尚未明确现货余额对合约未实现盈亏的处理，也未提供这些查询的共同快照标识。有仓位时不使用现货余额推算权益，单个 DEX 的权益也不纳入共享资金池的合计。[统一账户权益及快照讨论](https://github.com/hyperliquid-dex/hyperliquid-python-sdk/issues/346)
+
+Lighter 的公开 OpenAPI 把逐仓风险参数用于清算前后记录，未提供返回这些参数的下单前账户快照。现有开仓链路的杠杆更新也会写入全仓模式，无法保证以逐仓模式提交订单。
 
 ### 执行层变化
 

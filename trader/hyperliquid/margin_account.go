@@ -14,7 +14,6 @@ import (
 )
 
 type marginInfo interface {
-	QueryUserAbstractionState(context.Context, string) (string, error)
 	UserState(context.Context, string, ...string) (*hyperliquid.UserState, error)
 	FrontendOpenOrders(context.Context, string, ...string) ([]hyperliquid.FrontendOpenOrder, error)
 	Meta(context.Context, ...string) (*hyperliquid.Meta, error)
@@ -22,20 +21,26 @@ type marginInfo interface {
 }
 
 // FreshAccountSnapshotForOpen queries the clearinghouse that will fund this order.
-func (t *HyperliquidTrader) FreshAccountSnapshotForOpen(ctx context.Context, instrument tradingdomain.InstrumentID, _ tradingdomain.MarginMode) (tradingdomain.AccountSnapshot, error) {
-	return standardMarginSnapshot(ctx, t.exchange.Info(), t.walletAddr, convertSymbolToHyperliquid(instrument.Symbol))
+func (t *HyperliquidTrader) FreshAccountSnapshotForOpen(ctx context.Context, instrument tradingdomain.InstrumentID, marginMode tradingdomain.MarginMode) (tradingdomain.AccountSnapshot, error) {
+	return marginSnapshotForOpen(ctx, t.exchange.Info(), t.walletAddr, convertSymbolToHyperliquid(instrument.Symbol), marginMode)
 }
 
-func standardMarginSnapshot(ctx context.Context, info marginInfo, wallet, coin string) (tradingdomain.AccountSnapshot, error) {
+func marginSnapshotForOpen(ctx context.Context, info unifiedMarginInfo, wallet, coin string, marginMode tradingdomain.MarginMode) (tradingdomain.AccountSnapshot, error) {
 	mode, err := info.QueryUserAbstractionState(ctx, wallet)
 	if err != nil {
 		return tradingdomain.AccountSnapshot{}, fmt.Errorf("查询 Hyperliquid 账户模式：%w", err)
 	}
-	// “disabled” 是交易所明确关闭账户抽象的模式。缺省状态无法证明抵押品分账。
-	if mode != "disabled" {
-		return tradingdomain.AccountSnapshot{}, fmt.Errorf("Hyperliquid 保证金强制风控需要明确的标准账户模式，当前为 %q", mode)
+	switch mode {
+	case "disabled":
+		return standardMarginSnapshot(ctx, info, wallet, coin)
+	case "unifiedAccount":
+		return unifiedFlatMarginSnapshot(ctx, info, wallet, coin, marginMode)
+	default:
+		return tradingdomain.AccountSnapshot{}, fmt.Errorf("Hyperliquid 账户模式 %q 暂无法核实保证金占用", mode)
 	}
+}
 
+func standardMarginSnapshot(ctx context.Context, info marginInfo, wallet, coin string) (tradingdomain.AccountSnapshot, error) {
 	dex := ""
 	if prefix, _, ok := strings.Cut(coin, ":"); ok {
 		if prefix != "xyz" {
