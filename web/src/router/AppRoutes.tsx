@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import useSWR from 'swr'
+import useSWR, { mutate } from 'swr'
 import {
   Navigate,
   Route,
@@ -10,6 +10,7 @@ import {
   useSearchParams,
 } from 'react-router-dom'
 import HeaderBar from '../components/common/HeaderBar'
+import { useTraderStream } from '../hooks/useTraderStream'
 import { SiteFooter } from '../components/common/SiteFooter'
 import { LoginRequiredOverlay } from '../components/auth/LoginRequiredOverlay'
 import { LoginPage } from '../components/auth/LoginPage'
@@ -232,6 +233,29 @@ function DashboardRoute() {
     setDecisionsPollOff(false)
   }, [selectedTraderId])
 
+  const streamStatus = useTraderStream({
+    traderId: selectedTraderId,
+    channels: ['positions', 'decisions', 'equity'],
+    onEvent: (channel, data, eventTraderId) => {
+      if (eventTraderId !== selectedTraderId) return
+      switch (channel) {
+        case 'positions':
+          // 载荷与 GET /api/positions 同形，直接整体替换。
+          mutate(`positions-${selectedTraderId}`, data, { revalidate: false })
+          break
+        case 'decisions':
+          // 决策载荷是最新单条，重验现有列表（形状由 REST 保证）。
+          mutate(`decisions/latest-${selectedTraderId}-${decisionsLimit}`)
+          break
+        case 'equity':
+          mutate(`equity-history-${selectedTraderId}`)
+          break
+        default:
+          break
+      }
+    },
+  })
+
   const { data: traders } = useSWR<TraderInfo[]>(
     user && token ? 'traders-dashboard' : null,
     () => api.getTraders(true),
@@ -296,7 +320,8 @@ function DashboardRoute() {
     selectedTraderId ? `positions-${selectedTraderId}` : null,
     () => api.getPositions(selectedTraderId, true),
     {
-      refreshInterval: positionsPollOff ? 0 : 15000,
+      // 推送连接成功时降为慢轮询兜底；未连接时保持原有频率。
+      refreshInterval: positionsPollOff ? 0 : streamStatus === 'open' ? 60000 : 15000,
       revalidateOnFocus: false,
       dedupingInterval: 10000,
       onErrorRetry: (_err, _key, _config, revalidate, { retryCount }) => {
@@ -320,7 +345,7 @@ function DashboardRoute() {
       : null,
     () => api.getLatestDecisions(selectedTraderId, decisionsLimit, true),
     {
-      refreshInterval: decisionsPollOff ? 0 : 30000,
+      refreshInterval: decisionsPollOff ? 0 : streamStatus === 'open' ? 120000 : 30000,
       revalidateOnFocus: false,
       dedupingInterval: 20000,
       onErrorRetry: (_err, _key, _config, revalidate, { retryCount }) => {

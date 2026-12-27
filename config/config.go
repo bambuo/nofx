@@ -49,6 +49,10 @@ type Config struct {
 	// Telegram）升级为两步调用后再开启。
 	ConfirmationRequired bool
 
+	// WSPushEnabled 启用 /api/ws 实时推送（持仓/订单/决策/净值四个频道）。
+	// 默认关闭，HTTP 轮询路径不受影响；前端接入推送后轮询降级为兜底。
+	WSPushEnabled bool
+
 	// 体验改进（匿名使用统计）
 	// 帮助我们了解产品使用情况并改进体验
 	// 设置 EXPERIENCE_IMPROVEMENT=false 可禁用
@@ -122,6 +126,12 @@ func initConfig() error {
 	// 设置 CONFIRMATION_REQUIRED=true 启用。
 	if v := os.Getenv("CONFIRMATION_REQUIRED"); v != "" {
 		cfg.ConfirmationRequired = strings.ToLower(v) == "true"
+	}
+
+	// 实时推送：默认关闭，保持轮询行为。
+	// 设置 WS_PUSH_ENABLED=true 启用 /api/ws。
+	if v := os.Getenv("WS_PUSH_ENABLED"); v != "" {
+		cfg.WSPushEnabled = strings.ToLower(v) == "true"
 	}
 
 	// 体验改进：匿名使用统计

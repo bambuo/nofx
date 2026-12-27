@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tradingdomain "nofx/domain/trading"
+	"nofx/realtime"
 	"nofx/store"
 )
 
@@ -127,7 +128,11 @@ func (c *ExchangeClient) RunOrderSync(ctx context.Context, traderID, exchangeID,
 	if !ok {
 		return tradingdomain.UnsupportedCapability(c.exchangeType, tradingdomain.CapabilityOrderSync, "order sync is not supported")
 	}
-	return runner.RunOrderSync(ctx, traderID, exchangeID, exchangeType, st, interval)
+	err := runner.RunOrderSync(ctx, traderID, exchangeID, exchangeType, st, interval)
+	if err == nil {
+		emitSyncDone(traderID)
+	}
+	return err
 }
 
 func (c *ExchangeClient) SyncOrdersOnce(ctx context.Context, traderID, exchangeID, exchangeType string, st *store.Store) error {
@@ -141,5 +146,16 @@ func (c *ExchangeClient) SyncOrdersOnce(ctx context.Context, traderID, exchangeI
 	if !ok {
 		return tradingdomain.UnsupportedCapability(c.exchangeType, tradingdomain.CapabilityOrderSync, "order sync is not available")
 	}
-	return runner.SyncOrdersOnce(ctx, traderID, exchangeID, exchangeType, st)
+	err := runner.SyncOrdersOnce(ctx, traderID, exchangeID, exchangeType, st)
+	if err == nil {
+		emitSyncDone(traderID)
+	}
+	return err
+}
+
+// emitSyncDone 在一轮订单/仓位同步完成后发出变化信号；
+// 这是全部交易所适配器同步的统一收口，推送未启用时为无操作。
+func emitSyncDone(traderID string) {
+	realtime.Emit(realtime.Event{TraderID: traderID, Domain: realtime.ChannelOrders})
+	realtime.Emit(realtime.Event{TraderID: traderID, Domain: realtime.ChannelPositions})
 }

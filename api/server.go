@@ -7,9 +7,11 @@ import (
 	"net/http"
 	assistantpkg "nofx/assistant"
 	"nofx/auth"
+	"nofx/config"
 	"nofx/crypto"
 	"nofx/logger"
 	"nofx/manager"
+	"nofx/realtime"
 	"nofx/store"
 	"os"
 	"strings"
@@ -33,6 +35,8 @@ type Server struct {
 	// requireConfirmations 控制高风险写操作的双阶段确认；nil 时读全局配置。
 	// 测试可注入以覆盖环境开关。
 	requireConfirmations func() bool
+	// wsHub 是实时推送中枢；仅在 WS_PUSH_ENABLED 开启时初始化。
+	wsHub *realtime.Hub
 }
 
 // NewServer 创建 API 服务器
@@ -68,10 +72,48 @@ func NewServer(traderManager *manager.TraderManager, st *store.Store, cryptoServ
 		logger.Info("🤖 NOFXi 助手已初始化（Google ADK Go v2）")
 	}
 
+	// 实时推送：开关开启时创建中枢、注册取数器并安装事件出口。
+	if config.Get().WSPushEnabled {
+		s.wsHub = realtime.NewHub()
+		s.wireRealtimeFetchers()
+		realtime.SetSink(s.wsHub.Enqueue)
+		logger.Info("📡 实时推送已启用（/api/ws：positions/orders/decisions/equity）")
+	}
+
 	// 设置路由
 	s.setupRoutes()
 
 	return s
+}
+
+// wireRealtimeFetchers 为四个数据域注册推送载荷取数器。
+// 载荷契约：positions/orders 返回与对应 REST 端点同形的全量列表（前端整体替换），
+// decisions/equity 只返回最新一条（前端做增量并入），事件帧自带 channel 字段。
+func (s *Server) wireRealtimeFetchers() {
+	s.wsHub.SetFetcher(realtime.ChannelPositions, func(ctx context.Context, traderID string) (any, error) {
+		trader, err := s.traderManager.GetTrader(traderID)
+		if err != nil {
+			return nil, err
+		}
+		return trader.GetPositionsContext(ctx)
+	})
+	s.wsHub.SetFetcher(realtime.ChannelOrders, func(ctx context.Context, traderID string) (any, error) {
+		return s.store.Order().GetTraderOrdersFiltered(traderID, "", "", 100)
+	})
+	s.wsHub.SetFetcher(realtime.ChannelDecisions, func(ctx context.Context, traderID string) (any, error) {
+		records, err := s.store.Decision().GetLatestRecords(traderID, 1)
+		if err != nil {
+			return nil, err
+		}
+		return records, nil
+	})
+	s.wsHub.SetFetcher(realtime.ChannelEquity, func(ctx context.Context, traderID string) (any, error) {
+		snapshots, err := s.store.Equity().GetLatest(traderID, 1)
+		if err != nil {
+			return nil, err
+		}
+		return snapshots, nil
+	})
 }
 
 // corsMiddleware 返回 CORS 处理器。允许来源来自 CORS_ALLOWED_ORIGINS
@@ -147,6 +189,12 @@ func (s *Server) setupRoutes() {
 	{
 		// 健康检查
 		api.Any("/health", s.handleHealth)
+
+		// 实时推送（开关控制；认证由首帧 JWT 完成，不走 Authorization 头，
+		// 因此注册在无认证中间件的根组上）
+		if s.wsHub != nil {
+			api.GET("/ws", s.handleWebSocket)
+		}
 
 		// 管理员登录（管理员模式使用，公开）
 

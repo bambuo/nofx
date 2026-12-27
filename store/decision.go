@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"nofx/domain/risk"
+	"nofx/realtime"
 
 	"gorm.io/gorm"
 )
@@ -181,6 +182,7 @@ func (s *DecisionStore) LogDecision(record *DecisionRecord) error {
 		return fmt.Errorf("failed to insert decision record: %w", err)
 	}
 	record.ID = dbRecord.ID
+	realtime.Emit(realtime.Event{TraderID: record.TraderID, Domain: realtime.ChannelDecisions})
 	return nil
 }
 

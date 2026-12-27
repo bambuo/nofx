@@ -4,7 +4,6 @@ go 1.27.4
 
 require (
 	github.com/adshao/go-binance/v2 v2.8.16
-	github.com/agiledragon/gomonkey/v2 v2.14.5
 	github.com/antihax/optional v1.0.0
 	github.com/bybit-exchange/bybit.go.api v1.1.2
 	github.com/elliottech/lighter-go v1.0.16
@@ -14,6 +13,7 @@ require (
 	github.com/go-telegram-bot-api/telegram-bot-api/v5 v5.5.1
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
+	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 	github.com/joho/godotenv v1.5.1
 	github.com/lib/pq v1.12.3
 	github.com/rs/zerolog v1.35.1
@@ -76,7 +76,6 @@ require (
 	github.com/google/safehtml v0.1.0 // indirect
 	github.com/googleapis/enterprise-certificate-proxy v0.3.25 // indirect
 	github.com/googleapis/gax-go/v2 v2.27.0 // indirect
-	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // indirect
 	github.com/holiman/uint256 v1.3.2 // indirect
 	github.com/invopop/jsonschema v0.14.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
