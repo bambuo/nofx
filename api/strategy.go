@@ -4,13 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"nofx/kernel"
 	"nofx/logger"
-	"nofx/market"
-	"nofx/mcp"
-	_ "nofx/mcp/provider"
+	"nofx/service"
 	"nofx/store"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -510,34 +506,8 @@ func (s *Server) handlePreviewPrompt(c *gin.Context) {
 		return
 	}
 
-	// 使用默认值
-	if req.AccountEquity <= 0 {
-		req.AccountEquity = 1000.0 // 默认模拟账户净值
-	}
-	if req.PromptVariant == "" {
-		req.PromptVariant = "balanced"
-	}
-
-	// 创建策略引擎以构建提示词
-	engine := kernel.NewStrategyEngine(&req.Config)
-
-	// 构建系统提示词（使用策略引擎的内置方法）
-	systemPrompt := engine.BuildSystemPrompt(
-		req.AccountEquity,
-		req.PromptVariant,
-	)
-
-	c.JSON(http.StatusOK, gin.H{
-		"system_prompt":  systemPrompt,
-		"prompt_variant": req.PromptVariant,
-		"config_summary": gin.H{
-			"coin_source":      req.Config.CoinSource.SourceType,
-			"primary_tf":       req.Config.Indicators.Klines.PrimaryTimeframe,
-			"btc_eth_leverage": req.Config.RiskControl.BTCETHMaxLeverage,
-			"altcoin_leverage": req.Config.RiskControl.AltcoinMaxLeverage,
-			"max_positions":    req.Config.RiskControl.MaxPositions,
-		},
-	})
+	preview := s.strategyPrompt.PreviewPrompt(req.Config, req.AccountEquity, req.PromptVariant)
+	c.JSON(http.StatusOK, preview)
 }
 
 // handleStrategyTestRun AI 测试运行（不执行交易，只返回 AI 分析结果）
@@ -560,17 +530,13 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 		return
 	}
 
-	if req.PromptVariant == "" {
-		req.PromptVariant = "balanced"
-	}
-
-	// 创建策略引擎以构建提示词
-	engine := kernel.NewStrategyEngine(&req.Config)
-
-	// 获取候选币种
-	candidates, err := engine.GetCandidateCoins()
+	result, err := s.strategyPrompt.TestRun(c.Request.Context(), userID, service.StrategyTestRunInput{
+		Config:        req.Config,
+		PromptVariant: req.PromptVariant,
+		AIModelID:     req.AIModelID,
+		RunRealAI:     req.RunRealAI,
+	})
 	if err != nil {
-		logger.Errorf("[API 错误] 获取候选币种失败：%v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error":       "Failed to get candidate coins",
 			"ai_response": "",
@@ -578,144 +544,5 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 		return
 	}
 
-	// 获取时间周期配置
-	timeframes := req.Config.Indicators.Klines.SelectedTimeframes
-	primaryTimeframe := req.Config.Indicators.Klines.PrimaryTimeframe
-	klineCount := req.Config.Indicators.Klines.PrimaryCount
-
-	// 如果未选择时间周期，使用默认值
-	if len(timeframes) == 0 {
-		// 向后兼容：使用主时间周期和较长时间周期
-		if primaryTimeframe != "" {
-			timeframes = append(timeframes, primaryTimeframe)
-		} else {
-			timeframes = append(timeframes, "3m")
-		}
-		if req.Config.Indicators.Klines.LongerTimeframe != "" {
-			timeframes = append(timeframes, req.Config.Indicators.Klines.LongerTimeframe)
-		}
-	}
-	if primaryTimeframe == "" {
-		primaryTimeframe = timeframes[0]
-	}
-	if klineCount <= 0 {
-		klineCount = 30
-	}
-
-	fmt.Printf("📊 使用时间周期：%v，主周期：%s，K 线数量：%d\n", timeframes, primaryTimeframe, klineCount)
-
-	// 获取真实市场数据（使用多个时间周期）
-	marketDataMap := make(map[string]*market.Data)
-	for _, coin := range candidates {
-		data, err := market.GetWithTimeframes(coin.Symbol, timeframes, primaryTimeframe, klineCount)
-		if err != nil {
-			// 如果获取某个币种数据失败，记录日志但继续
-			fmt.Printf("⚠️  获取 %s 的市场数据失败：%v\n", coin.Symbol, err)
-			continue
-		}
-		marketDataMap[coin.Symbol] = data
-	}
-
-	// 构建真实上下文（用于生成用户提示词）
-	testContext := &kernel.Context{
-		CurrentTime:    time.Now().UTC().Format("2006-01-02 15:04:05 UTC"),
-		RuntimeMinutes: 0,
-		CallCount:      1,
-		Account: kernel.AccountInfo{
-			TotalEquity:      1000.0,
-			AvailableBalance: 1000.0,
-			UnrealizedPnL:    0,
-			TotalPnL:         0,
-			TotalPnLPct:      0,
-			MarginUsed:       0,
-			MarginUsedPct:    0,
-			PositionCount:    0,
-		},
-		Positions:      []kernel.PositionInfo{},
-		CandidateCoins: candidates,
-		PromptVariant:  req.PromptVariant,
-		MarketDataMap:  marketDataMap,
-	}
-
-	// 构建系统提示词
-	systemPrompt := engine.BuildSystemPrompt(1000.0, req.PromptVariant)
-
-	// 构建用户提示词（使用真实市场数据）
-	userPrompt := engine.BuildUserPrompt(testContext)
-
-	// 如果请求真实 AI 调用
-	if req.RunRealAI && req.AIModelID != "" {
-		aiResponse, aiErr := s.runRealAITest(userID, req.AIModelID, systemPrompt, userPrompt)
-		if aiErr != nil {
-			c.JSON(http.StatusOK, gin.H{
-				"system_prompt":   systemPrompt,
-				"user_prompt":     userPrompt,
-				"candidate_count": len(candidates),
-				"candidates":      candidates,
-				"prompt_variant":  req.PromptVariant,
-				"ai_response":     fmt.Sprintf("❌ AI call failed: %s", aiErr.Error()),
-				"ai_error":        aiErr.Error(),
-				"note":            "AI call error",
-			})
-			return
-		}
-
-		c.JSON(http.StatusOK, gin.H{
-			"system_prompt":   systemPrompt,
-			"user_prompt":     userPrompt,
-			"candidate_count": len(candidates),
-			"candidates":      candidates,
-			"prompt_variant":  req.PromptVariant,
-			"ai_response":     aiResponse,
-			"note":            "✅ Real AI test run successful",
-		})
-		return
-	}
-
-	// 返回结果（不实际调用 AI，只返回构建的提示词）
-	c.JSON(http.StatusOK, gin.H{
-		"system_prompt":   systemPrompt,
-		"user_prompt":     userPrompt,
-		"candidate_count": len(candidates),
-		"candidates":      candidates,
-		"prompt_variant":  req.PromptVariant,
-		"ai_response":     "Please select an AI model and click 'Run Test' to perform real AI analysis.",
-		"note":            "AI model not selected or real AI call not enabled",
-	})
-}
-
-// runRealAITest 执行真实 AI 测试调用
-func (s *Server) runRealAITest(userID, modelID, systemPrompt, userPrompt string) (string, error) {
-	// 获取 AI 模型配置
-	model, err := s.store.AIModel().Get(userID, modelID)
-	if err != nil {
-		return "", fmt.Errorf("failed to get AI model: %w", err)
-	}
-
-	if !model.Enabled {
-		return "", fmt.Errorf("AI model %s is not enabled", model.Name)
-	}
-
-	if model.APIKey == "" {
-		return "", fmt.Errorf("AI model %s is missing API Key", model.Name)
-	}
-
-	// 通过注册表创建 AI 客户端
-	provider := model.Provider
-	apiKey := string(model.APIKey)
-
-	aiClient := mcp.NewAIClientByProvider(provider)
-	if aiClient == nil {
-		aiClient = mcp.NewClient()
-	}
-
-	aiClient.SetAPIKey(apiKey, model.CustomAPIURL, model.CustomModelName)
-
-	// 调用 AI API
-	response, err := aiClient.CallWithMessages(systemPrompt, userPrompt)
-	if err != nil {
-		return "", fmt.Errorf("AI API call failed: %w", err)
-	}
-
-	return response, nil
+	c.JSON(http.StatusOK, result)
 }

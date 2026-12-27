@@ -326,7 +326,7 @@ func (s *Server) handleUpdateExchangeConfigs(c *gin.Context) {
 		}
 	}
 
-	s.exchangeAccountStateCache.Invalidate(userID)
+	s.exchangeAccountStates.Invalidate(userID)
 
 	// 重新加载前先从内存移除受影响的交易员，以读取新配置
 	for traderID := range tradersToReload {
@@ -451,7 +451,7 @@ func (s *Server) handleCreateExchange(c *gin.Context) {
 		}
 	}
 
-	s.exchangeAccountStateCache.Invalidate(userID)
+	s.exchangeAccountStates.Invalidate(userID)
 
 	logger.Infof("✓ 已创建交易所账户：type=%s，name=%s，id=%s", req.ExchangeType, req.AccountName, id)
 	c.JSON(http.StatusOK, gin.H{
@@ -496,7 +496,7 @@ func (s *Server) handleDeleteExchange(c *gin.Context) {
 		return
 	}
 
-	s.exchangeAccountStateCache.Invalidate(userID)
+	s.exchangeAccountStates.Invalidate(userID)
 
 	logger.Infof("✓ 已删除交易所账户：id=%s", exchangeID)
 	c.JSON(http.StatusOK, gin.H{"message": "Exchange account deleted"})

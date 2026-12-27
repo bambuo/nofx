@@ -14,6 +14,7 @@ import (
 	"nofx/config"
 	"nofx/logger"
 	"nofx/market"
+	"nofx/service"
 	"nofx/store"
 
 	"github.com/gin-gonic/gin"
@@ -226,7 +227,7 @@ func previewClosePosition(s *Server, c *gin.Context, traderID string) (string, s
 	if err != nil || full == nil || full.Exchange == nil {
 		return "", "", errors.New("trader does not exist or has no exchange account")
 	}
-	if client, createErr := buildExchangeProbeTrader(full.Exchange, userID); createErr == nil {
+	if client, createErr := service.BuildExchangeProbeTrader(full.Exchange, userID); createErr == nil {
 		if positions, posErr := client.Positions(c.Request.Context()); posErr == nil {
 			for _, pos := range positions {
 				if market.Normalize(pos.Instrument.Symbol) != symbol || pos.Side.String() != requestedSide {

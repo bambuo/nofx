@@ -3,7 +3,7 @@ package agent
 import "fmt"
 
 // BuildAgentPrompt 构建完整系统提示词，并注入实时 API 文档。
-// apiDocs 是 api.GetAPIDocs() 的输出 —— 反映当前所有已注册路由及其完整 schema。
+// apiDocs 是 apidocs.GetAPIDocs() 的输出 —— 反映当前所有已注册路由及其完整 schema。
 // userEmail 是已绑定用户的注册邮箱（用户询问 "who am I" 时显示）。
 // userID 是仅用于 API 身份验证的内部数据库 UUID。
 func BuildAgentPrompt(apiDocs, userEmail, userID string) string {

@@ -5,9 +5,12 @@ import (
 	"nofx/auth"
 	"nofx/config"
 	"nofx/crypto"
+	"nofx/kernel"
 	"nofx/logger"
 	"nofx/manager"
+	"nofx/mcp"
 	_ "nofx/mcp/provider"
+	"nofx/provider/hyperliquid"
 	"nofx/store"
 	"nofx/telemetry"
 	"os"
@@ -43,6 +46,21 @@ func main() {
 	config.MustInit()
 	cfg := config.Get()
 	logger.Info("✅ 配置已加载")
+
+	// 体验改进遥测初始化与 AI token 用量回调（装配层职责；config 只负责加载配置）
+	telemetry.Init(cfg.ExperienceImprovement, "")
+	mcp.TokenUsageCallback = func(usage mcp.TokenUsage) {
+		telemetry.TrackAIUsage(telemetry.AIUsageEvent{
+			ModelProvider: usage.Provider,
+			ModelName:     usage.Model,
+			InputTokens:   usage.PromptTokens,
+			OutputTokens:  usage.CompletionTokens,
+		})
+	}
+
+	// 装配默认候选币种发现实现（Hyperliquid 目录）；
+	// 策略内核据此发现 hyper_all/hyper_main/hyper_rank 候选，不再直接依赖具体交易所 provider。
+	kernel.SetDefaultCoinUniverse(hyperliquid.NewCoinUniverse())
 
 	// 在初始化数据库之前初始化加密服务（以便 EncryptedString 读取时能解密）
 	logger.Info("🔐 正在初始化加密服务...")

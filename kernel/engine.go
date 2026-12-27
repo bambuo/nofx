@@ -7,10 +7,10 @@ import (
 	"io"
 	"net/http"
 	"nofx/domain/risk"
+	strategyDomain "nofx/domain/strategy"
 	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"nofx/market"
-	"nofx/provider/hyperliquid"
 	"nofx/security"
 	"nofx/store"
 	"slices"
@@ -149,15 +149,46 @@ type StrategyEngine struct {
 	// marketDataFetcher 可选行情取数器注入点（负载/单元测试用）；
 	// nil 时回退 market.GetWithTimeframesContext（生产默认）。
 	marketDataFetcher MarketDataFetcher
+	// coinUniverse 候选币种发现端口；nil 时使用包级默认实现
+	// （由 main 装配层通过 SetDefaultCoinUniverse 注入）。
+	coinUniverse strategyDomain.CoinUniverse
 }
 
 // MarketDataFetcher 拉取单币种的多周期行情快照。
 // 签名与 market.GetWithTimeframesContext 一致，便于替换外部行情源。
 type MarketDataFetcher func(ctx context.Context, symbol string, timeframes []string, primaryTimeframe string, count int) (*market.Data, error)
 
+// defaultCoinUniverse 是包级默认的候选币种发现实现，由装配层设置。
+var defaultCoinUniverse strategyDomain.CoinUniverse
+
+// SetDefaultCoinUniverse 安装默认候选币种发现实现（由 main/装配层调用；
+// 传 nil 取消）。hyper_all / hyper_main / hyper_rank 币种源依赖它。
+func SetDefaultCoinUniverse(u strategyDomain.CoinUniverse) {
+	defaultCoinUniverse = u
+}
+
 // NewStrategyEngine 创建策略执行引擎。
 func NewStrategyEngine(config *store.StrategyConfig) *StrategyEngine {
 	return &StrategyEngine{config: config}
+}
+
+// SetCoinUniverse 为当前引擎注入候选币种发现实现（优先于包级默认）。
+func (e *StrategyEngine) SetCoinUniverse(u strategyDomain.CoinUniverse) {
+	if e == nil {
+		return
+	}
+	e.coinUniverse = u
+}
+
+// getCoinUniverse 返回生效的候选币种发现实现：引擎注入优先，其次包级默认。
+func (e *StrategyEngine) getCoinUniverse() (strategyDomain.CoinUniverse, error) {
+	if e != nil && e.coinUniverse != nil {
+		return e.coinUniverse, nil
+	}
+	if defaultCoinUniverse != nil {
+		return defaultCoinUniverse, nil
+	}
+	return nil, fmt.Errorf("coin universe provider is not configured (hyper_* coin sources require SetDefaultCoinUniverse or StrategyEngine.SetCoinUniverse)")
 }
 
 // SetMarketDataFetcher 注入行情取数器；传 nil 恢复默认的
@@ -368,9 +399,13 @@ func (e *StrategyEngine) getHyperAllCoins() ([]CandidateCoin, error) {
 }
 
 func (e *StrategyEngine) getHyperAllCoinsContext(ctx context.Context) ([]CandidateCoin, error) {
-	symbols, err := hyperliquid.GetAllCoinSymbols(ctx)
+	universe, err := e.getCoinUniverse()
 	if err != nil {
-		return nil, fmt.Errorf("failed to get Hyperliquid coins: %w", err)
+		return nil, err
+	}
+	symbols, err := universe.AllSymbols(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	var candidates []CandidateCoin
@@ -396,9 +431,13 @@ func (e *StrategyEngine) getHyperMainCoinsContext(ctx context.Context, limit int
 		limit = 20
 	}
 
-	symbols, err := hyperliquid.GetMainCoinSymbols(ctx, limit)
+	universe, err := e.getCoinUniverse()
 	if err != nil {
-		return nil, fmt.Errorf("failed to get Hyperliquid main coins: %w", err)
+		return nil, err
+	}
+	symbols, err := universe.MainSymbols(ctx, limit)
+	if err != nil {
+		return nil, err
 	}
 
 	var candidates []CandidateCoin
@@ -439,63 +478,37 @@ func (e *StrategyEngine) getHyperRankCoinsContext(ctx context.Context, category,
 	}
 	limit = clampHyperRankLimit(limit)
 
-	var ranked []struct {
-		symbol string
-		info   hyperliquid.CoinInfo
-		cat    string
+	universe, err := e.getCoinUniverse()
+	if err != nil {
+		return nil, err
+	}
+	listings, err := universe.Listings(ctx, category)
+	if err != nil {
+		return nil, err
 	}
 
-	if category == "crypto" || category == "all" {
-		coins, err := hyperliquid.GetPerpDexCoins(ctx, "")
-		if err != nil {
-			return nil, fmt.Errorf("failed to get Hyperliquid crypto ranking: %w", err)
-		}
-		for _, coin := range coins {
-			ranked = append(ranked, struct {
-				symbol string
-				info   hyperliquid.CoinInfo
-				cat    string
-			}{symbol: market.Normalize(coin.Symbol + "USDT"), info: coin, cat: "crypto"})
-		}
-	}
-
-	if category != "crypto" {
-		coins, err := hyperliquid.GetPerpDexCoins(ctx, "xyz")
-		if err != nil {
-			return nil, fmt.Errorf("failed to get Hyperliquid XYZ ranking: %w", err)
-		}
-		for _, coin := range coins {
-			base := strings.TrimPrefix(coin.Symbol, "xyz:")
-			cat := hyperliquid.XYZCategory(base)
-			if category != "all" && cat != category {
-				continue
-			}
-			ranked = append(ranked, struct {
-				symbol string
-				info   hyperliquid.CoinInfo
-				cat    string
-			}{symbol: hyperliquid.FormatCoinForAPI("xyz:" + base), info: coin, cat: cat})
-		}
-	}
-
-	sort.SliceStable(ranked, func(i, j int) bool {
+	// 排名逻辑保持在内核：按方向（涨幅/跌幅/成交额）排序后取前 limit。
+	sort.SliceStable(listings, func(i, j int) bool {
 		switch direction {
 		case "losers":
-			return ranked[i].info.Change24hPct < ranked[j].info.Change24hPct
+			return listings[i].Change24hPct < listings[j].Change24hPct
 		case "volume":
-			return ranked[i].info.Volume24h > ranked[j].info.Volume24h
+			return listings[i].Volume24h > listings[j].Volume24h
 		default:
-			return ranked[i].info.Change24hPct > ranked[j].info.Change24hPct
+			return listings[i].Change24hPct > listings[j].Change24hPct
 		}
 	})
 
-	if len(ranked) > limit {
-		ranked = ranked[:limit]
+	if len(listings) > limit {
+		listings = listings[:limit]
 	}
-	candidates := make([]CandidateCoin, 0, len(ranked))
+	candidates := make([]CandidateCoin, 0, len(listings))
 	source := fmt.Sprintf("hyper_rank_%s_%s", category, direction)
-	for _, item := range ranked {
-		candidates = append(candidates, CandidateCoin{Symbol: item.symbol, Sources: []string{source}})
+	for _, item := range listings {
+		candidates = append(candidates, CandidateCoin{
+			Symbol:  market.Normalize(item.Symbol),
+			Sources: []string{source},
+		})
 	}
 	logger.Infof("✅ 已加载 %d 个 Hyperliquid 排名币种（%s/%s，上限 %d）", len(candidates), category, direction, limit)
 	return candidates, nil
@@ -505,8 +518,12 @@ func (e *StrategyEngine) getHyperRankCoinsContext(ctx context.Context, category,
 // 外部数据
 // ============================================================================
 
-// FetchMarketData 根据策略配置获取市场数据
+// FetchMarketData 根据策略配置获取市场数据。
+// 若注入了 MarketDataFetcher（负载/单测），则经注入实现取数；否则回退真实行情源。
 func (e *StrategyEngine) FetchMarketData(symbol string) (*market.Data, error) {
+	if e != nil && e.marketDataFetcher != nil {
+		return e.marketDataFetcher(context.Background(), symbol, []string{"3m", "4h"}, "3m", 100)
+	}
 	return market.Get(symbol)
 }
 

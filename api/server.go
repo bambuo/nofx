@@ -12,6 +12,7 @@ import (
 	"nofx/logger"
 	"nofx/manager"
 	"nofx/realtime"
+	"nofx/service"
 	"nofx/store"
 	"os"
 	"strings"
@@ -22,19 +23,20 @@ import (
 
 // Server HTTP API 服务器
 type Server struct {
-	router                    *gin.Engine
-	traderManager             *manager.TraderManager
-	store                     *store.Store
-	cryptoHandler             *CryptoHandler
-	exchangeAccountStateCache *ExchangeAccountStateCache
-	httpServer                *http.Server
-	port                      int
-	telegramReloadCh          chan<- struct{}       // 通知 Telegram 机器人重新加载
-	authLimiter               *ipRateLimiter        // 登录/注册的按 IP 限流
-	apiLimiter                *ipRateLimiter        // 全 API 按 IP 的常规限流
-	assistantLimiter          *ipRateLimiter        // 助手对话（LLM 成本）独立预算
-	wsLimiter                 *ipRateLimiter        // WebSocket 升级独立预算，不与普通 API 抢额度
-	assistant                 *assistantpkg.Service // 基于 ADK 的对话助手
+	router                *gin.Engine
+	traderManager         *manager.TraderManager
+	store                 *store.Store
+	cryptoHandler         *CryptoHandler
+	exchangeAccountStates *service.ExchangeAccountStateService
+	strategyPrompt        *service.StrategyPromptService
+	httpServer            *http.Server
+	port                  int
+	telegramReloadCh      chan<- struct{}       // 通知 Telegram 机器人重新加载
+	authLimiter           *ipRateLimiter        // 登录/注册的按 IP 限流
+	apiLimiter            *ipRateLimiter        // 全 API 按 IP 的常规限流
+	assistantLimiter      *ipRateLimiter        // 助手对话（LLM 成本）独立预算
+	wsLimiter             *ipRateLimiter        // WebSocket 升级独立预算，不与普通 API 抢额度
+	assistant             *assistantpkg.Service // 基于 ADK 的对话助手
 	// requireConfirmations 控制高风险写操作的双阶段确认；nil 时读全局配置。
 	// 测试可注入以覆盖环境开关。
 	requireConfirmations func() bool
@@ -63,12 +65,13 @@ func NewServer(traderManager *manager.TraderManager, st *store.Store, cryptoServ
 	cryptoHandler := NewCryptoHandler(cryptoService)
 
 	s := &Server{
-		router:                    router,
-		traderManager:             traderManager,
-		store:                     st,
-		cryptoHandler:             cryptoHandler,
-		exchangeAccountStateCache: NewExchangeAccountStateCache(),
-		port:                      port,
+		router:                router,
+		traderManager:         traderManager,
+		store:                 st,
+		cryptoHandler:         cryptoHandler,
+		exchangeAccountStates: service.NewExchangeAccountStateService(st),
+		strategyPrompt:        service.NewStrategyPromptService(st),
+		port:                  port,
 		// 认证限流：允许少量突发（输入错误/刷新页面），之后每个 IP 持续约每 6 秒
 		// 1 次尝试（10 次/分钟）。这对人类足够宽松，
 		// 对在线密码暴力破解则形成阻碍。

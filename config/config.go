@@ -2,8 +2,6 @@ package config
 
 import (
 	"fmt"
-	"nofx/mcp"
-	"nofx/telemetry"
 	"os"
 	"strconv"
 	"strings"
@@ -174,19 +172,6 @@ func initConfig() error {
 	}
 
 	global = cfg
-
-	// 初始化体验改进功能（安装 ID 将在数据库初始化后设置）
-	telemetry.Init(cfg.ExperienceImprovement, "")
-
-	// 设置 AI token 用量追踪回调
-	mcp.TokenUsageCallback = func(usage mcp.TokenUsage) {
-		telemetry.TrackAIUsage(telemetry.AIUsageEvent{
-			ModelProvider: usage.Provider,
-			ModelName:     usage.Model,
-			InputTokens:   usage.PromptTokens,
-			OutputTokens:  usage.CompletionTokens,
-		})
-	}
 	return nil
 }
 

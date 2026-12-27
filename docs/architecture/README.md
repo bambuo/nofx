@@ -76,20 +76,44 @@ NOFX 是一个支持加密货币和美股市场的全栈 AI 交易平台：
 
 ```
 nofx/
-├── main.go                    # 程序入口
-├── api/                       # HTTP API (Gin 框架)
-├── trader/                    # 交易执行层
-├── strategy/                  # 策略引擎
-├── market/                    # 行情数据服务
-├── mcp/                       # AI 模型客户端
-├── store/                     # 数据库操作
-├── auth/                      # JWT 认证
-├── manager/                   # 多交易员管理
+├── main.go / cli.go           # 程序入口 / 本地管理子命令（reset-password 等）
+├── api/                       # HTTP API (Gin)：路由、处理器、确认/限流、WS 端点
+├── apidocs/                   # 中立 API 路由文档注册表（api 写入，telegram 等读取）
+├── manager/                   # 交易员生命周期与内存缓存
+├── service/                   # 应用用例编排（交易所账户状态探测、策略提示词预览/测试运行）
+├── assistant/                 # NOFXi 对话助手（ADK 运行时、工具、待确认动作）
+├── telegram/                  # Telegram 通道适配器（bot + agent + session）
+├── trader/                    # 交易执行编排（AutoTrader、保护单、网格、持仓重建）
+│   ├── <exchange>/            # 交易所适配器：binance/bybit/okx/bitget/gate/kucoin/
+│   │                          #   hyperliquid/aster/lighter/indodax（实现 domain/trading 能力）
+│   ├── syncloop/              # 订单同步循环统一生命周期
+│   └── types/                 # 适配器共享类型
+├── kernel/                    # 策略引擎：候选币种、提示词构建、决策解析、风控预检、网格决策
+├── domain/                    # 纯领域核心（仅依赖 decimal 与域内包）
+│   ├── trading/               # 提案/精度/状态机/能力接口（Venue 端口）
+│   ├── risk/                  # 风控策略与规则管线
+│   ├── grid/                  # 网格领域模型
+│   └── strategy/              # 策略规格 Spec（由 store.StrategyConfig 编译）
+├── store/                     # 持久化：GORM 模型、迁移、查询（SQLite/PostgreSQL）
+├── market/                    # 行情：多周期数据组装、K 线统一入口（GetKlines）、指标计算
+├── provider/                  # 行情/数据源：coinank、alpaca、twelvedata、hyperliquid
+├── mcp/                       # AI 模型客户端与 provider 注册（openai/deepseek/claude/gemini…）
+├── crypto/                    # 传输/存储加密（RSA/AES、EncryptedString）
+├── auth/                      # JWT 签发校验、令牌黑名单、bcrypt
+├── security/                  # SSRF 防护 URL 校验
+├── realtime/                  # WebSocket 推送 hub 与事件 sink
+├── metrics/                   # 进程内运行指标注册表
+├── config/                    # 全局配置加载与安全校验
+├── logger/                    # logrus 封装
+├── telemetry/                 # 匿名使用统计
+├── hook/                      # 旧式调试 Hook 全局表（待收敛）
 └── web/                       # React 前端
     ├── src/pages/             # 页面组件
     ├── src/components/        # 共享组件
     └── src/lib/api.ts         # API 客户端
 ```
+
+**分层依赖约定** 见 [LAYERING.md](LAYERING.md)（规则、豁免清单、PR 检查命令）；改动跨层依赖前请先阅读。
 
 ---
 

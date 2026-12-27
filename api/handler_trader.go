@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"nofx/logger"
+	"nofx/service"
 	"nofx/store"
 
 	"github.com/gin-gonic/gin"
@@ -467,7 +468,7 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 	}
 
 	{
-		tempTrader, createErr := buildExchangeProbeTrader(exchangeCfg, userID)
+		tempTrader, createErr := service.BuildExchangeProbeTrader(exchangeCfg, userID)
 		if createErr != nil {
 			SafeBadRequestWithDetails(c, formatTraderCreationError(
 				fmt.Sprintf("Exchange account \"%s\" did not pass initialization validation, because: %s", exchangeDisplayName(exchangeCfg), humanizeTraderSetupReason(SanitizeError(createErr, "Configuration validation failed"))),
@@ -489,7 +490,7 @@ func (s *Server) handleCreateTrader(c *gin.Context) {
 				if extractedBalance > 0 {
 					actualBalance = extractedBalance
 					logger.Infof("✓ 已查询到交易所总净值：%.2f %s（用户输入：%.2f）",
-						actualBalance, accountAssetForExchange(exchangeCfg.ExchangeType), req.InitialBalance)
+						actualBalance, service.AccountAssetForExchange(exchangeCfg.ExchangeType), req.InitialBalance)
 				} else {
 					logger.Infof("⚠️ 无法从账户快照中提取总净值，account=%+v，初始余额使用用户输入", account)
 				}

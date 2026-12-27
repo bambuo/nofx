@@ -19,73 +19,47 @@ func getKlinesFromCoinAnk(symbol, interval, exchange string, limit int) ([]Kline
 	return getKlinesFromCoinAnkContext(context.Background(), symbol, interval, exchange, limit)
 }
 
+// getKlinesFromCoinAnkContext 从 CoinAnk API 获取 K 线数据（内部行情路径）。
+// 与 HTTP 查询路径共用 fetchCoinAnkKlines 核心实现，差异仅在选项：
+// 内部路径不做 OKX 合约 symbol 转换且空结果也回退 Binance。
 func getKlinesFromCoinAnkContext(ctx context.Context, symbol, interval, exchange string, limit int) ([]Kline, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	// 将 interval 字符串映射到 coinank 枚举
-	var coinankInterval coinank_enum.Interval
-	switch interval {
-	case "1m":
-		coinankInterval = coinank_enum.Minute1
-	case "3m":
-		coinankInterval = coinank_enum.Minute3
-	case "5m":
-		coinankInterval = coinank_enum.Minute5
-	case "15m":
-		coinankInterval = coinank_enum.Minute15
-	case "30m":
-		coinankInterval = coinank_enum.Minute30
-	case "1h":
-		coinankInterval = coinank_enum.Hour1
-	case "2h":
-		coinankInterval = coinank_enum.Hour2
-	case "4h":
-		coinankInterval = coinank_enum.Hour4
-	case "6h":
-		coinankInterval = coinank_enum.Hour6
-	case "8h":
-		coinankInterval = coinank_enum.Hour8
-	case "12h":
-		coinankInterval = coinank_enum.Hour12
-	case "1d":
-		coinankInterval = coinank_enum.Day1
-	case "3d":
-		coinankInterval = coinank_enum.Day3
-	case "1w":
-		coinankInterval = coinank_enum.Week1
-	default:
-		return nil, fmt.Errorf("unsupported interval: %s", interval)
-	}
+	return fetchCoinAnkKlines(ctx, symbol, interval, exchange, limit, coinAnkKlineOptions{
+		fallbackOnEmpty: true,
+	})
+}
 
-	// 将 exchange 字符串映射到 coinank 枚举
-	var coinankExchange coinank_enum.Exchange
-	switch strings.ToLower(exchange) {
-	case "binance":
-		coinankExchange = coinank_enum.Binance
-	case "bybit":
-		coinankExchange = coinank_enum.Bybit
-	case "okx":
-		coinankExchange = coinank_enum.Okex
-	case "bitget":
-		coinankExchange = coinank_enum.Bitget
-	case "gate":
-		coinankExchange = coinank_enum.Gate
-	case "hyperliquid":
-		coinankExchange = coinank_enum.Hyperliquid
-	case "aster":
-		coinankExchange = coinank_enum.Aster
-	default:
-		// 未知交易所默认使用 Binance
-		coinankExchange = coinank_enum.Binance
+// coinAnkKlineOptions 控制 CoinAnk K 线取数的行为差异。
+type coinAnkKlineOptions struct {
+	// convertOKXSymbol 将 BTCUSDT 转为 OKX 合约格式 BTC-USDT-SWAP。
+	convertOKXSymbol bool
+	// fallbackOnEmpty 交易所专用数据为空时也回退 Binance（内部行情路径需要）。
+	fallbackOnEmpty bool
+	// warnUnknownExchange 未知交易所回退 Binance 时记录告警。
+	warnUnknownExchange bool
+}
+
+// fetchCoinAnkKlines 是 CoinAnk K 线取数的唯一实现（路由 + 回退 + 格式转换）。
+func fetchCoinAnkKlines(ctx context.Context, symbol, interval, exchange string, limit int, opts coinAnkKlineOptions) ([]Kline, error) {
+	coinankInterval, err := parseCoinAnkInterval(interval)
+	if err != nil {
+		return nil, err
+	}
+	coinankExchange := coinAnkExchange(exchange, opts.warnUnknownExchange)
+
+	apiSymbol := symbol
+	if opts.convertOKXSymbol {
+		apiSymbol = coinAnkAPIKlineSymbol(symbol, coinankExchange)
 	}
 
 	// 调用 CoinAnk 免费/开放 API（无需身份验证）
 	ts := time.Now().UnixMilli()
 	// 使用 "To" 侧从当前时间向前查找（获取历史 K 线）
-	coinankKlines, err := coinank_api.Kline(ctx, symbol, coinankExchange, ts, coinank_enum.To, limit, coinankInterval)
-	if err != nil || len(coinankKlines) == 0 {
-		// 如果交易所专用数据失败或为空，回退到 Binance
+	coinankKlines, err := coinank_api.Kline(ctx, apiSymbol, coinankExchange, ts, coinank_enum.To, limit, coinankInterval)
+	if err != nil || (opts.fallbackOnEmpty && len(coinankKlines) == 0) {
+		// 交易所专用数据失败或为空时，回退到 Binance
 		if coinankExchange != coinank_enum.Binance {
 			if err != nil {
 				logger.Warnf("⚠️ CoinAnk %s 数据获取失败，回退到 Binance：%v", exchange, err)
@@ -102,20 +76,111 @@ func getKlinesFromCoinAnkContext(ctx context.Context, symbol, interval, exchange
 	}
 
 	// 将 coinank K 线格式转换为 market.Kline 格式
+	// Coinank：Volume = BTC 数量，Quantity = USDT 成交额
 	klines := make([]Kline, len(coinankKlines))
 	for i, ck := range coinankKlines {
 		klines[i] = Kline{
-			OpenTime:  ck.StartTime,
-			Open:      ck.Open,
-			High:      ck.High,
-			Low:       ck.Low,
-			Close:     ck.Close,
-			Volume:    ck.Volume,
-			CloseTime: ck.EndTime,
+			OpenTime:    ck.StartTime,
+			Open:        ck.Open,
+			High:        ck.High,
+			Low:         ck.Low,
+			Close:       ck.Close,
+			Volume:      ck.Volume,
+			QuoteVolume: ck.Quantity,
+			CloseTime:   ck.EndTime,
 		}
 	}
 
 	return klines, nil
+}
+
+// parseCoinAnkInterval 将 interval 字符串映射为 CoinAnk 枚举（覆盖全部受支持周期）。
+func parseCoinAnkInterval(interval string) (coinank_enum.Interval, error) {
+	switch interval {
+	case "1s":
+		return coinank_enum.Second1, nil
+	case "5s":
+		return coinank_enum.Second5, nil
+	case "10s":
+		return coinank_enum.Second10, nil
+	case "30s":
+		return coinank_enum.Second30, nil
+	case "1m":
+		return coinank_enum.Minute1, nil
+	case "3m":
+		return coinank_enum.Minute3, nil
+	case "5m":
+		return coinank_enum.Minute5, nil
+	case "10m":
+		return coinank_enum.Minute10, nil
+	case "15m":
+		return coinank_enum.Minute15, nil
+	case "30m":
+		return coinank_enum.Minute30, nil
+	case "1h":
+		return coinank_enum.Hour1, nil
+	case "2h":
+		return coinank_enum.Hour2, nil
+	case "4h":
+		return coinank_enum.Hour4, nil
+	case "6h":
+		return coinank_enum.Hour6, nil
+	case "8h":
+		return coinank_enum.Hour8, nil
+	case "12h":
+		return coinank_enum.Hour12, nil
+	case "1d":
+		return coinank_enum.Day1, nil
+	case "3d":
+		return coinank_enum.Day3, nil
+	case "1w":
+		return coinank_enum.Week1, nil
+	case "1M":
+		return coinank_enum.Month1, nil
+	default:
+		return "", fmt.Errorf("unsupported interval for coinank: %s", interval)
+	}
+}
+
+// coinAnkExchange 将 exchange 字符串映射为 CoinAnk 枚举。
+// lighter/kucoin 无直接 CoinAnk 支持，使用 Binance 数据回退；
+// 未知交易所默认 Binance（warnUnknown 时记录告警）。
+func coinAnkExchange(exchange string, warnUnknown bool) coinank_enum.Exchange {
+	switch strings.ToLower(exchange) {
+	case "binance":
+		return coinank_enum.Binance
+	case "bybit":
+		return coinank_enum.Bybit
+	case "okx":
+		return coinank_enum.Okex
+	case "bitget":
+		return coinank_enum.Bitget
+	case "gate":
+		return coinank_enum.Gate
+	case "hyperliquid":
+		return coinank_enum.Hyperliquid
+	case "aster":
+		return coinank_enum.Aster
+	case "lighter", "kucoin":
+		// 无直接 CoinAnk 支持，使用 Binance 数据回退
+		return coinank_enum.Binance
+	default:
+		if warnUnknown {
+			logger.Warnf("⚠️ 未知交易所 '%s'，CoinAnk 默认使用 Binance", exchange)
+		}
+		return coinank_enum.Binance
+	}
+}
+
+// coinAnkAPIKlineSymbol 返回请求 CoinAnk 时使用的 symbol。
+// OKX 使用合约格式（BTC-USDT-SWAP）而非现货格式（BTCUSDT）。
+func coinAnkAPIKlineSymbol(symbol string, exchange coinank_enum.Exchange) string {
+	if exchange == coinank_enum.Okex {
+		if before, ok := strings.CutSuffix(symbol, "USDT"); ok {
+			return fmt.Sprintf("%s-USDT-SWAP", before)
+		}
+	}
+	return symbol
 }
 
 // getKlinesFromHyperliquid 从 Hyperliquid API 获取 xyz dex 资产的 K 线数据
@@ -151,13 +216,14 @@ func getKlinesFromHyperliquidContext(ctx context.Context, symbol, interval strin
 		volume, _ := strconv.ParseFloat(c.Volume, 64)
 
 		klines[i] = Kline{
-			OpenTime:  c.OpenTime,
-			Open:      open,
-			High:      high,
-			Low:       low,
-			Close:     closePrice,
-			Volume:    volume,
-			CloseTime: c.CloseTime,
+			OpenTime:    c.OpenTime,
+			Open:        open,
+			High:        high,
+			Low:         low,
+			Close:       closePrice,
+			Volume:      volume,
+			QuoteVolume: volume * closePrice,
+			CloseTime:   c.CloseTime,
 		}
 	}
 

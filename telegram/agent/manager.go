@@ -20,7 +20,8 @@ type Manager struct {
 	systemPrompt string
 }
 
-// NewManager 创建 Manager。此前调用 api.GetAPIDocs()，并将其结果作为 apiDocs 传入。
+// NewManager 创建 Manager。apiDocs 通常来自 apidocs.GetAPIDocs()
+// （api 包注册路由时写入的中立文档注册表）。
 // userEmail 是用户询问 "who am I" 时显示的注册邮箱。
 // userID 是用于 API 身份验证的内部数据库 UUID。
 func NewManager(apiPort int, botToken, userEmail, userID string, getLLM func() mcp.AIClient, apiDocs string) *Manager {

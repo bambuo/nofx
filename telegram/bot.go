@@ -1,7 +1,7 @@
 package telegram
 
 import (
-	"nofx/api"
+	"nofx/apidocs"
 	"nofx/config"
 	"nofx/logger"
 	"nofx/mcp"
@@ -92,7 +92,7 @@ func runBot(token string, cfg *config.Config, st *store.Store) bool {
 		botToken = newToken
 		agents = agent.NewManager(cfg.APIServerPort, botToken, botUserEmail, botUserID,
 			func() mcp.AIClient { return newLLMClient(st, botUserID) },
-			api.GetAPIDocs(),
+			apidocs.GetAPIDocs(),
 		)
 		if prev == "" {
 			logger.Infof("Bot：已解析用户 %s（%s）", botUserID, botUserEmail)

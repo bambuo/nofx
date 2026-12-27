@@ -11,6 +11,7 @@ import (
 	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
 	"nofx/market"
+	"nofx/service"
 	"nofx/store"
 	"nofx/trader"
 
@@ -53,7 +54,7 @@ func (s *Server) handleSyncBalance(c *gin.Context) {
 		return
 	}
 
-	tempTrader, createErr := buildExchangeProbeTrader(exchangeCfg, userID)
+	tempTrader, createErr := service.BuildExchangeProbeTrader(exchangeCfg, userID)
 	if createErr != nil {
 		logger.Infof("⚠️ 创建临时交易员失败：%v", createErr)
 		SafeInternalError(c, "Failed to connect to exchange", createErr)
@@ -78,7 +79,7 @@ func (s *Server) handleSyncBalance(c *gin.Context) {
 		return
 	}
 
-	s.exchangeAccountStateCache.Invalidate(userID)
+	s.exchangeAccountStates.Invalidate(userID)
 
 	oldBalance := traderConfig.InitialBalance
 
@@ -149,7 +150,7 @@ func (s *Server) handleClosePosition(c *gin.Context) {
 	}
 
 	// 交易所客户端只暴露类型化端口，控制接口不再解析原始 map。
-	client, createErr := buildExchangeProbeTrader(exchangeCfg, userID)
+	client, createErr := service.BuildExchangeProbeTrader(exchangeCfg, userID)
 	if createErr != nil {
 		logger.Infof("⚠️ 创建临时交易员失败：%v", createErr)
 		SafeInternalError(c, "Failed to connect to exchange", createErr)
