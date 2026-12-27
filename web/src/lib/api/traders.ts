@@ -4,6 +4,7 @@ import type {
   CreateTraderRequest,
 } from '../../types'
 import { API_BASE, httpClient } from './helpers'
+import { confirmHeaders, confirmRisk } from './confirmation'
 import { ApiError } from '../httpClient'
 
 function throwApiError(
@@ -48,27 +49,21 @@ export const traderApi = {
   },
 
   async deleteTrader(traderId: string): Promise<void> {
-    const result = await httpClient.delete(`${API_BASE}/traders/${traderId}`)
-    if (!result.success) throw new Error('Failed to delete trader')
+    await confirmRisk((token) =>
+      httpClient.delete(`${API_BASE}/traders/${traderId}`, confirmHeaders(token))
+    )
   },
 
   async startTrader(traderId: string): Promise<void> {
-    const result = await httpClient.post(
-      `${API_BASE}/traders/${traderId}/start`
+    await confirmRisk((token) =>
+      httpClient.post(`${API_BASE}/traders/${traderId}/start`, undefined, confirmHeaders(token))
     )
-    if (!result.success) {
-      throwApiError(
-        result.message || 'Failed to start trader',
-        result.errorKey,
-        result.errorParams,
-        result.statusCode
-      )
-    }
   },
 
   async stopTrader(traderId: string): Promise<void> {
-    const result = await httpClient.post(`${API_BASE}/traders/${traderId}/stop`)
-    if (!result.success) throw new Error('Failed to stop trader')
+    await confirmRisk((token) =>
+      httpClient.post(`${API_BASE}/traders/${traderId}/stop`, undefined, confirmHeaders(token))
+    )
   },
 
   async toggleCompetition(traderId: string, showInCompetition: boolean): Promise<void> {
@@ -80,12 +75,13 @@ export const traderApi = {
   },
 
   async closePosition(traderId: string, symbol: string, side: string): Promise<{ message: string }> {
-    const result = await httpClient.post<{ message: string }>(
-      `${API_BASE}/traders/${traderId}/close-position`,
-      { symbol, side }
+    return confirmRisk((token) =>
+      httpClient.post<{ message: string }>(
+        `${API_BASE}/traders/${traderId}/close-position`,
+        { symbol, side },
+        confirmHeaders(token)
+      )
     )
-    if (!result.success) throw new Error('Failed to close position')
-    return result.data!
   },
 
   async updateTraderPrompt(
@@ -115,18 +111,12 @@ export const traderApi = {
     traderId: string,
     request: CreateTraderRequest
   ): Promise<TraderInfo> {
-    const result = await httpClient.put<TraderInfo>(
-      `${API_BASE}/traders/${traderId}`,
-      request
-    )
-    if (!result.success) {
-      throwApiError(
-        result.message || 'Failed to update trader',
-        result.errorKey,
-        result.errorParams,
-        result.statusCode
+    return confirmRisk((token) =>
+      httpClient.put<TraderInfo>(
+        `${API_BASE}/traders/${traderId}`,
+        request,
+        confirmHeaders(token)
       )
-    }
-    return result.data!
+    )
   },
 }

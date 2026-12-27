@@ -25,6 +25,9 @@ type apiRequest struct {
 	Method string         `json:"method"`
 	Path   string         `json:"path"`
 	Body   map[string]any `json:"body"`
+	// ConfirmToken 携带 409 confirmation_required 预览返回的令牌，
+	// 用于在用户明确确认后重放同一请求。
+	ConfirmToken string `json:"confirm_token,omitempty"`
 }
 
 // allowedRoute 是 LLM 工具允许列表中的一项。机器人代理使用
@@ -171,6 +174,9 @@ func (t *apiCallTool) execute(req *apiRequest) string {
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+t.token)
+	if token := strings.TrimSpace(req.ConfirmToken); token != "" {
+		httpReq.Header.Set("X-Confirm-Token", token)
+	}
 
 	resp, err := t.client.Do(httpReq)
 	if err != nil {

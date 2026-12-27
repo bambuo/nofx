@@ -18,9 +18,25 @@ function getLang(): Language {
   return saved === 'zh' || saved === 'id' ? saved : 'en'
 }
 
+/** 读取当前界面语言，供 API 层的确认弹窗使用 */
+export function currentLanguage(): Language {
+  return getLang()
+}
+
 /**
  * 业务响应格式 —— 只有业务错误会到达调用方
  */
+export interface ConfirmationPreview {
+  id: string
+  kind: string
+  target_kind?: string
+  target_id?: string
+  summary: string
+  risk_notice: string
+  expires_at: string
+  created_at: string
+}
+
 export interface ApiResponse<T = any> {
   success: boolean
   data?: T
@@ -28,6 +44,10 @@ export interface ApiResponse<T = any> {
   errorKey?: string
   errorParams?: Record<string, string>
   statusCode?: number
+  /** 服务器返回的错误类别（如 confirmation_required） */
+  code?: string
+  /** 409 confirmation_required 时携带的操作预览 */
+  confirmation?: ConfirmationPreview
 }
 
 export class ApiError extends Error {
@@ -261,6 +281,8 @@ export class HttpClient {
           errorKey: errorData?.error_key,
           errorParams: errorData?.error_params,
           statusCode: error.response.status,
+          code: errorData?.code,
+          confirmation: errorData?.preview,
         }
       }
 

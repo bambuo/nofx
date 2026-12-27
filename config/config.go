@@ -43,6 +43,12 @@ type Config struct {
 	// 需要 HTTPS 或 localhost。通过 IP 进行 HTTP 访问时设为 false。
 	TransportEncryption bool
 
+	// ConfirmationRequired 对高风险写操作（启动/停止/删除交易员、手动平仓、
+	// 覆盖交易员配置与提示词）启用服务端双阶段确认：无确认令牌的请求
+	// 返回 confirmation_required 预览。默认关闭；在所有写客户端（Web、
+	// Telegram）升级为两步调用后再开启。
+	ConfirmationRequired bool
+
 	// 体验改进（匿名使用统计）
 	// 帮助我们了解产品使用情况并改进体验
 	// 设置 EXPERIENCE_IMPROVEMENT=false 可禁用
@@ -110,6 +116,12 @@ func initConfig() error {
 	// 设置 TRANSPORT_ENCRYPTION=true 启用（需要 HTTPS 或 localhost）
 	if v := os.Getenv("TRANSPORT_ENCRYPTION"); v != "" {
 		cfg.TransportEncryption = strings.ToLower(v) == "true"
+	}
+
+	// 高风险写操作服务端确认：默认关闭，保持旧行为。
+	// 设置 CONFIRMATION_REQUIRED=true 启用。
+	if v := os.Getenv("CONFIRMATION_REQUIRED"); v != "" {
+		cfg.ConfirmationRequired = strings.ToLower(v) == "true"
 	}
 
 	// 体验改进：匿名使用统计

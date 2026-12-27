@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { mutate } from 'swr'
 import { api } from '../lib/api'
+import { isConfirmationCancelled } from '../lib/api/confirmation'
 import { ChartTabs } from '../components/charts/ChartTabs'
 import { DecisionCard } from '../components/trader/DecisionCard'
 import { PositionHistory } from '../components/trader/PositionHistory'
@@ -221,6 +222,7 @@ export function TraderDashboardPage({
                 mutate(`account-${selectedTraderId}`),
             ])
         } catch (err: unknown) {
+            if (isConfirmationCancelled(err)) return
             const errorMsg =
                 err instanceof Error
                     ? err.message

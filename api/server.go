@@ -30,6 +30,9 @@ type Server struct {
 	telegramReloadCh          chan<- struct{}       // 通知 Telegram 机器人重新加载
 	authLimiter               *ipRateLimiter        // 登录/注册的按 IP 限流
 	assistant                 *assistantpkg.Service // 基于 ADK 的对话助手
+	// requireConfirmations 控制高风险写操作的双阶段确认；nil 时读全局配置。
+	// 测试可注入以覆盖环境开关。
+	requireConfirmations func() bool
 }
 
 // NewServer 创建 API 服务器
@@ -234,30 +237,30 @@ NOTE: The id field is "trader_id" (NOT "id"). Always read trader_id from this en
 				`Body: {"name":"<string, required>","ai_model_id":"<EXACT id field from GET /api/models — e.g. 'abc123_deepseek', NOT the provider name 'deepseek'>","exchange_id":"<EXACT id field from GET /api/exchanges — e.g. '05785d3b-841e-...', NOT the type name>","strategy_id":"<EXACT id field from GET /api/strategies>","scan_interval_minutes":<int, default 15, minimum 3>}
 IMPORTANT: ai_model_id and exchange_id must be the full "id" value from the Account State, not the provider/type name.`,
 				s.handleCreateTrader)
-			s.routeWithSchema(protected, "PUT", "/traders/:id", "Update trader configuration",
+			s.routeConfirmable(protected, "PUT", "/traders/:id", "Update trader configuration",
 				`:id = trader_id from GET /api/my-traders
 Body: {"name":"<string>","ai_model_id":"<EXACT id from GET /api/models>","exchange_id":"<EXACT id from GET /api/exchanges>","strategy_id":"<EXACT id from GET /api/strategies>","scan_interval_minutes":<int, min 3>,"is_cross_margin":<bool>}
 Only include fields you want to change.`,
-				s.handleUpdateTrader)
-			s.routeWithSchema(protected, "DELETE", "/traders/:id", "Delete trader",
+				traderConfirmSpec(assistantpkg.ActionUpdateTrader, previewUpdateTrader), s.handleUpdateTrader)
+			s.routeConfirmable(protected, "DELETE", "/traders/:id", "Delete trader",
 				`:id = trader_id from GET /api/my-traders. Stops and permanently removes the trader and all its data.`,
-				s.handleDeleteTrader)
-			s.routeWithSchema(protected, "POST", "/traders/:id/start", "Start trader — begins live trading",
+				traderConfirmSpec(assistantpkg.ActionDeleteTrader, previewDeleteTrader), s.handleDeleteTrader)
+			s.routeConfirmable(protected, "POST", "/traders/:id/start", "Start trader — begins live trading",
 				`:id = trader_id from GET /api/my-traders. No request body needed. The trader must have a valid exchange and AI model configured.`,
-				s.handleStartTrader)
-			s.routeWithSchema(protected, "POST", "/traders/:id/stop", "Stop trader — halts live trading",
+				traderConfirmSpec(assistantpkg.ActionStartTrader, previewStartTrader), s.handleStartTrader)
+			s.routeConfirmable(protected, "POST", "/traders/:id/stop", "Stop trader — halts live trading",
 				`:id = trader_id from GET /api/my-traders. No request body needed. Gracefully stops the trading loop.`,
-				s.handleStopTrader)
-			s.routeWithSchema(protected, "PUT", "/traders/:id/prompt", "Override the trader's AI system prompt",
+				traderConfirmSpec(assistantpkg.ActionStopTrader, previewStopTrader), s.handleStopTrader)
+			s.routeConfirmable(protected, "PUT", "/traders/:id/prompt", "Override the trader's AI system prompt",
 				`Body: {"prompt":"<string — the full custom prompt text>"}`,
-				s.handleUpdateTraderPrompt)
+				traderConfirmSpec(assistantpkg.ActionUpdateTraderPrm, previewUpdateTraderPrompt), s.handleUpdateTraderPrompt)
 			s.routeWithSchema(protected, "POST", "/traders/:id/sync-balance", "Sync account balance from exchange",
 				`:id = trader_id from GET /api/my-traders. No request body needed. Refreshes initial_balance from the exchange.`,
 				s.handleSyncBalance)
-			s.routeWithSchema(protected, "POST", "/traders/:id/close-position", "Force-close an open position",
+			s.routeConfirmable(protected, "POST", "/traders/:id/close-position", "Force-close an open position",
 				`:id = trader_id from GET /api/my-traders.
-Body: {"symbol":"<string, e.g. BTCUSDT — must match an open position symbol from GET /api/positions>"}`,
-				s.handleClosePosition)
+Body: {"symbol":"<string, e.g. BTCUSDT — must match an open position symbol from GET /api/positions>","side":"<LONG|SHORT>"}`,
+				traderConfirmSpec(assistantpkg.ActionClosePosition, previewClosePosition), s.handleClosePosition)
 			s.routeWithSchema(protected, "PUT", "/traders/:id/competition", "Toggle competition leaderboard visibility",
 				`:id = trader_id from GET /api/my-traders.
 Body: {"show_in_competition":<bool>}`,
@@ -300,9 +303,10 @@ Required fields by exchange:
 				`Body: {"id":"<EXACT id from GET /api/exchanges>","exchange_type":"<string>","account_name":"<string>","enabled":<bool>,"api_key":"<string>","secret_key":"<string>","passphrase":"<string, for okx/gate/kucoin>"}
 Use this to enable/disable an exchange or update API credentials. The "id" field is required to identify which exchange to update.`,
 				s.handleUpdateExchangeConfigs)
-			s.routeWithSchema(protected, "DELETE", "/exchanges/:id", "Delete exchange account",
+			s.routeConfirmable(protected, "DELETE", "/exchanges/:id", "Delete exchange account",
 				`:id = EXACT id from GET /api/exchanges. Permanently removes the exchange account and disconnects any traders using it.`,
-				s.handleDeleteExchange)
+				confirmSpecFor(assistantpkg.ActionDeleteExchange, "exchange",
+					func(c *gin.Context) string { return c.Param("id") }, previewDeleteExchange), s.handleDeleteExchange)
 
 			// Telegram 机器人配置
 			s.routeWithSchema(protected, "GET", "/telegram", "Get Telegram bot configuration",
@@ -380,9 +384,10 @@ StrategyConfig fields:
 IMPORTANT: config is merged with existing values server-side, but always send the complete section you are modifying.
 After updating, always GET /api/strategies/:id to verify and show the user actual saved values.`,
 				s.handleUpdateStrategy)
-			s.routeWithSchema(protected, "DELETE", "/strategies/:id", "Delete strategy",
+			s.routeConfirmable(protected, "DELETE", "/strategies/:id", "Delete strategy",
 				`:id = EXACT id from GET /api/strategies. Cannot delete a strategy that is currently assigned to a running trader.`,
-				s.handleDeleteStrategy)
+				confirmSpecFor(assistantpkg.ActionDeleteStrategy, "strategy",
+					func(c *gin.Context) string { return c.Param("id") }, previewDeleteStrategy), s.handleDeleteStrategy)
 			s.routeWithSchema(protected, "POST", "/strategies/:id/activate", "Mark a strategy as the active strategy for this user",
 				`:id = EXACT id from GET /api/strategies.
 No request body needed. Sets this strategy as is_active=true (and deactivates the previous active strategy).

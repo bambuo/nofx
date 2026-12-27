@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import useSWR from 'swr'
 import { api } from '../../lib/api'
+import { isConfirmationCancelled } from '../../lib/api/confirmation'
 import type {
   TraderInfo,
   CreateTraderRequest,
@@ -270,6 +271,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
       setEditingTrader(null)
       await mutateTraders()
     } catch (error) {
+      if (isConfirmationCancelled(error)) return
       console.error('更新交易员失败：', error)
       toast.error(t('updateTraderFailed', language))
     }
@@ -287,6 +289,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
 
       await mutateTraders()
     } catch (error) {
+      if (isConfirmationCancelled(error)) return
       console.error('删除交易员失败：', error)
       toast.error(t('deleteTraderFailed', language))
     }
@@ -304,6 +307,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
 
       await mutateTraders()
     } catch (error) {
+      if (isConfirmationCancelled(error)) return
       console.error('切换交易员状态失败：', error)
       toast.error(t('operationFailed', language))
     }
@@ -524,6 +528,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
       setShowExchangeModal(false)
       setEditingExchange(null)
     } catch (error) {
+      if (isConfirmationCancelled(error)) return
       console.error('删除交易所配置失败：', error)
       toast.error(t('deleteExchangeConfigFailed', language))
     }

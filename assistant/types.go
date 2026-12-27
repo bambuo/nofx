@@ -6,15 +6,25 @@ import (
 )
 
 const (
-	AppName         = "nofxi_assistant"
-	AgentName       = "nofxi_assistant"
-	actionStop      = "stop_trader"
-	statusPending   = "pending"
-	statusExecuting = "executing"
-	statusCompleted = "completed"
-	statusCanceled  = "canceled"
-	statusFailed    = "failed"
-	actionTTL       = 5 * time.Minute
+	AppName   = "nofxi_assistant"
+	AgentName = "nofxi_assistant"
+	// 动作类型：stop_trader 由助手会话预览使用；其余由 HTTP 双阶段确认使用。
+	actionStop = "stop_trader"
+	// ActionStopTrader 供 HTTP 确认路由与助手预览共用同一种动作标识。
+	ActionStopTrader      = actionStop
+	ActionStartTrader     = "start_trader"
+	ActionDeleteTrader    = "delete_trader"
+	ActionClosePosition   = "close_position"
+	ActionUpdateTrader    = "update_trader"
+	ActionUpdateTraderPrm = "update_trader_prompt"
+	ActionDeleteExchange  = "delete_exchange"
+	ActionDeleteStrategy  = "delete_strategy"
+	statusPending         = "pending"
+	statusExecuting       = "executing"
+	statusCompleted       = "completed"
+	statusCanceled        = "canceled"
+	statusFailed          = "failed"
+	actionTTL             = 5 * time.Minute
 )
 
 var (
@@ -27,6 +37,8 @@ var (
 	ErrActionNotFound       = errors.New("assistant action not found")
 	ErrActionNotPending     = errors.New("assistant action is no longer pending")
 	ErrActionExpired        = errors.New("assistant action has expired")
+	// ErrActionMismatch 表示确认请求的参数与创建预览时不一致，必须重新预览。
+	ErrActionMismatch = errors.New("confirmation request does not match the previewed action")
 )
 
 // ModelOption 是展示给聊天界面的安全模型元数据，任何凭证都不会离开服务层。
@@ -99,6 +111,13 @@ type pendingAction struct {
 	CreatedAt   time.Time `gorm:"column:created_at;not null"`
 	CompletedAt time.Time `gorm:"column:completed_at"`
 	Error       string    `gorm:"column:error;not null;default:''"`
+	// TargetKind/TargetID 是 HTTP 双阶段确认使用的通用目标定位，
+	// 与 assistant 会话预览（TraderID/TraderName）并存；历史数据回填为空。
+	TargetKind string `gorm:"column:target_kind;not null;default:''"`
+	TargetID   string `gorm:"column:target_id;not null;default:'';index"`
+	// BodyHash 是确认请求体的 SHA-256 摘要，保证令牌只对创建预览时的
+	// 同一参数生效；无请求体的操作为空串。
+	BodyHash string `gorm:"column:body_hash;not null;default:''"`
 }
 
 func (pendingAction) TableName() string { return "assistant_pending_actions" }

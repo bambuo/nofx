@@ -13,6 +13,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useLanguage } from '../contexts/LanguageContext'
 import { DeepVoidBackground } from '../components/common/DeepVoidBackground'
 import { api } from '../lib/api'
+import { isConfirmationCancelled } from '../lib/api/confirmation'
 import { confirmToast, notify } from '../lib/notify'
 import type {
   AIStrategyConfig,
@@ -403,6 +404,7 @@ export function StrategyStudioPage() {
       )
       await loadStrategies()
     } catch (err) {
+      if (isConfirmationCancelled(err)) return
       notify.error(
         err instanceof Error ? err.message : 'Failed to delete strategy'
       )

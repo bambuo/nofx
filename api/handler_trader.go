@@ -742,23 +742,21 @@ func (s *Server) handleDeleteTrader(c *gin.Context) {
 	userID := c.GetString("user_id")
 	traderID := c.Param("id")
 
-	// 从数据库删除
-	err := s.store.Trader().Delete(userID, traderID)
-	if err != nil {
-		SafeInternalError(c, "Failed to delete trader", err)
-		return
-	}
-
-	// 如果交易员正在运行，先停止它
+	// 先停止运行中的实例并移出内存，再删除数据库记录。
+	// 若顺序颠倒，删除失败会出现“记录已消失但实例仍在交易”的窗口。
 	if trader, err := s.traderManager.GetTrader(traderID); err == nil {
 		if trader.GetStatus().IsRunning {
 			trader.Stop()
 			logger.Infof("⏹  已停止运行中的交易员：%s", traderID)
 		}
 	}
-
-	// 从内存移除交易员
 	s.traderManager.RemoveTrader(traderID)
+
+	err := s.store.Trader().Delete(userID, traderID)
+	if err != nil {
+		SafeInternalError(c, "Failed to delete trader", err)
+		return
+	}
 
 	logger.Infof("✓ 已删除交易员：%s", traderID)
 	c.JSON(http.StatusOK, gin.H{"message": "Trader deleted"})

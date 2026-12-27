@@ -7,6 +7,7 @@ import type {
   CreateExchangeRequest,
 } from '../../types'
 import { API_BASE, httpClient, CryptoService } from './helpers'
+import { confirmHeaders, confirmRisk } from './confirmation'
 
 export const configApi = {
   async getModelConfigs(): Promise<AIModel[]> {
@@ -141,8 +142,9 @@ export const configApi = {
   },
 
   async deleteExchange(exchangeId: string): Promise<void> {
-    const result = await httpClient.delete(`${API_BASE}/exchanges/${exchangeId}`)
-    if (!result.success) throw new Error('Failed to delete exchange account')
+    await confirmRisk((token) =>
+      httpClient.delete(`${API_BASE}/exchanges/${exchangeId}`, confirmHeaders(token))
+    )
   },
 
   async updateExchangeConfigsEncrypted(

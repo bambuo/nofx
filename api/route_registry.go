@@ -45,6 +45,29 @@ func (s *Server) routeWithSchema(g *gin.RouterGroup, method, path, description, 
 	}
 }
 
+// routeConfirmable 注册一条需要双阶段确认的高风险写路由：确认中间件
+// 在处理器之前执行，注册文档保持与普通路由一致（LLM schema 不变，
+// 确认语义由 confirmation_required 响应承载）。
+func (s *Server) routeConfirmable(g *gin.RouterGroup, method, path, description, schema string, spec *confirmationSpec, h gin.HandlerFunc) {
+	fullPath := strings.TrimSuffix(g.BasePath(), "/") + "/" + strings.TrimPrefix(path, "/")
+	routeRegistry = append(routeRegistry, RouteDoc{
+		Method:      method,
+		Path:        fullPath,
+		Description: description + " (server-side confirmation)",
+		Schema:      schema,
+	})
+	switch method {
+	case "POST":
+		g.POST(path, s.confirmable(spec), h)
+	case "PUT":
+		g.PUT(path, s.confirmable(spec), h)
+	case "DELETE":
+		g.DELETE(path, s.confirmable(spec), h)
+	default:
+		panic(fmt.Sprintf("routeConfirmable only supports write methods, got %s %s", method, path))
+	}
+}
+
 // GetAPIDocs 返回格式化 API 文档，供注入 LLM 系统提示词。
 // 带 schema 文档的路由包含完整参数详情。
 func GetAPIDocs() string {

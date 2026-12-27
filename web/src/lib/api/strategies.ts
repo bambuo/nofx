@@ -3,6 +3,7 @@ import type {
   StrategyConfig,
 } from '../../types'
 import { API_BASE, httpClient } from './helpers'
+import { confirmHeaders, confirmRisk } from './confirmation'
 
 export const strategyApi = {
   async getStrategies(): Promise<Strategy[]> {
@@ -54,8 +55,9 @@ export const strategyApi = {
   },
 
   async deleteStrategy(strategyId: string): Promise<void> {
-    const result = await httpClient.delete(`${API_BASE}/strategies/${strategyId}`)
-    if (!result.success) throw new Error('Failed to delete strategy')
+    await confirmRisk((token) =>
+      httpClient.delete(`${API_BASE}/strategies/${strategyId}`, confirmHeaders(token))
+    )
   },
 
   async activateStrategy(strategyId: string): Promise<Strategy> {
