@@ -146,11 +146,36 @@ type FullDecision struct {
 // StrategyEngine 策略执行引擎
 type StrategyEngine struct {
 	config *store.StrategyConfig
+	// marketDataFetcher 可选行情取数器注入点（负载/单元测试用）；
+	// nil 时回退 market.GetWithTimeframesContext（生产默认）。
+	marketDataFetcher MarketDataFetcher
 }
+
+// MarketDataFetcher 拉取单币种的多周期行情快照。
+// 签名与 market.GetWithTimeframesContext 一致，便于替换外部行情源。
+type MarketDataFetcher func(ctx context.Context, symbol string, timeframes []string, primaryTimeframe string, count int) (*market.Data, error)
 
 // NewStrategyEngine 创建策略执行引擎。
 func NewStrategyEngine(config *store.StrategyConfig) *StrategyEngine {
 	return &StrategyEngine{config: config}
+}
+
+// SetMarketDataFetcher 注入行情取数器；传 nil 恢复默认的
+// market.GetWithTimeframesContext。用于负载测试隔离外部行情依赖。
+// 须在并发使用同一引擎之前调用（无内部锁）。
+func (e *StrategyEngine) SetMarketDataFetcher(fn MarketDataFetcher) {
+	if e == nil {
+		return
+	}
+	e.marketDataFetcher = fn
+}
+
+// getMarketDataWithTimeframes 走注入的取数器；未注入时回退真实行情源。
+func (e *StrategyEngine) getMarketDataWithTimeframes(ctx context.Context, symbol string, timeframes []string, primaryTimeframe string, count int) (*market.Data, error) {
+	if e != nil && e.marketDataFetcher != nil {
+		return e.marketDataFetcher(ctx, symbol, timeframes, primaryTimeframe, count)
+	}
+	return market.GetWithTimeframesContext(ctx, symbol, timeframes, primaryTimeframe, count)
 }
 
 func (e *StrategyEngine) usesHyperliquidNativeUniverse() bool {

@@ -180,7 +180,7 @@ func fetchMarketDataWithStrategy(requestCtx context.Context, ctx *Context, engin
 		if err := requestCtx.Err(); err != nil {
 			return err
 		}
-		data, err := market.GetWithTimeframesContext(requestCtx, pos.Symbol, timeframes, primaryTimeframe, klineCount)
+		data, err := engine.getMarketDataWithTimeframes(requestCtx, pos.Symbol, timeframes, primaryTimeframe, klineCount)
 		if err != nil {
 			logger.Infof("⚠️  获取仓位 %s 的市场数据失败：%v", pos.Symbol, err)
 			continue
@@ -204,7 +204,7 @@ func fetchMarketDataWithStrategy(requestCtx context.Context, ctx *Context, engin
 			continue
 		}
 
-		data, err := market.GetWithTimeframesContext(requestCtx, coin.Symbol, timeframes, primaryTimeframe, klineCount)
+		data, err := engine.getMarketDataWithTimeframes(requestCtx, coin.Symbol, timeframes, primaryTimeframe, klineCount)
 		if err != nil {
 			logger.Infof("⚠️  获取 %s 的市场数据失败：%v", coin.Symbol, err)
 			continue
