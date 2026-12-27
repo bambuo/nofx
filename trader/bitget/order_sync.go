@@ -299,7 +299,7 @@ func (t *BitgetTrader) SyncOrdersFromBitgetContext(ctx context.Context, traderID
 
 // RunOrderSync 在当前调用方 goroutine 中运行同步循环并在退出前等待在途同步。
 func (t *BitgetTrader) RunOrderSync(ctx context.Context, traderID string, exchangeID string, exchangeType string, st *store.Store, interval time.Duration) error {
-	return syncloop.RunContext(ctx, interval, "Bitget", func(ctx context.Context) error {
+	return syncloop.RunContextObserved(ctx, interval, "Bitget", traderID, func(ctx context.Context) error {
 		return t.SyncOrdersFromBitgetContext(ctx, traderID, exchangeID, exchangeType, st)
 	})
 }

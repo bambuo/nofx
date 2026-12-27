@@ -8,6 +8,7 @@ import (
 	"nofx/kernel"
 	"nofx/logger"
 	"nofx/market"
+	"nofx/metrics"
 	"nofx/store"
 	"nofx/telemetry"
 	"strings"
@@ -49,14 +50,88 @@ func (at *AutoTrader) saveDecision(record *store.DecisionRecord) error {
 	if record.Timestamp.IsZero() {
 		record.Timestamp = time.Now().UTC()
 	}
+	if !record.CycleStartedAt.IsZero() {
+		record.CycleDurationMs = time.Since(record.CycleStartedAt).Milliseconds()
+	}
 
 	if err := at.store.Decision().LogDecision(record); err != nil {
 		logger.Infof("⚠️ 保存决策记录失败：%v", err)
 		return err
 	}
 
+	metrics.Default().RecordCycle(record.TraderID, at.name, record.CycleStartedAt, record.CycleDurationMs, record.Success)
 	logger.Infof("📝 决策记录已保存：trader=%s，cycle=%d", at.id, at.cycleNumber)
 	return nil
+}
+
+// marketStaleFactor 是行情陈旧判定倍数：最新 K 线距今超过主周期该倍数即视为陈旧。
+const marketStaleFactor = 2
+
+// collectRuntimeHealthMetrics 采集周期末的运行健康指标：
+// 行情新鲜度、保护覆盖数量与未完结订单年龄。
+func (at *AutoTrader) collectRuntimeHealthMetrics(tradeCtx *kernel.Context) {
+	reg := metrics.Default()
+
+	// 行情新鲜度：取所有已取回行情中最旧的一路作为代表。
+	if tradeCtx != nil && len(tradeCtx.MarketDataMap) > 0 {
+		now := time.Now().UTC()
+		var oldest time.Duration
+		for _, d := range tradeCtx.MarketDataMap {
+			if d == nil {
+				continue
+			}
+			if age := d.Age(now); age > oldest {
+				oldest = age
+			}
+		}
+		stale := false
+		if threshold := at.marketStaleThreshold(); threshold > 0 && oldest > threshold {
+			stale = true
+			at.logWarnf("⚠️ 行情陈旧：最旧行情距今 %v（阈值 %v）", oldest.Round(time.Second), threshold)
+		}
+		reg.SetMarketDataAge(at.id, oldest.Milliseconds(), stale)
+	}
+
+	// 保护覆盖：仅统计本进程内跟踪到的仓位。
+	protected, tracked := at.protectionCoverage()
+	unprotected := 0
+	if tradeCtx != nil {
+		unprotected = tradeCtx.Account.PositionCount - protected
+		if unprotected < 0 {
+			unprotected = 0
+		}
+	}
+	reg.SetProtectionCoverage(at.id, tracked, protected, unprotected)
+
+	// 未完结订单：数量与最老订单年龄。
+	if at.store != nil {
+		summary, err := at.store.Order().GetOpenOrderSummary(at.id)
+		if err != nil {
+			at.logWarnf("⚠️ 统计未完结订单失败：%v", err)
+		} else {
+			reg.SetOpenOrders(at.id, summary.Count, summary.OldestAgeMs)
+		}
+	}
+}
+
+// marketStaleThreshold 返回行情陈旧阈值（主周期时长的两倍）。
+func (at *AutoTrader) marketStaleThreshold() time.Duration {
+	if at.strategyEngine == nil {
+		return 0
+	}
+	cfg := at.strategyEngine.GetConfig()
+	if cfg == nil {
+		return 0
+	}
+	tf := cfg.Indicators.Klines.PrimaryTimeframe
+	if tf == "" {
+		return 0
+	}
+	dur, err := market.TFDuration(tf)
+	if err != nil {
+		return 0
+	}
+	return dur * marketStaleFactor
 }
 
 // GetStatus 获取系统状态（供 API）。

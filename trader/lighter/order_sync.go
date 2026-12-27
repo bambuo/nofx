@@ -161,7 +161,7 @@ func (t *LighterTraderV2) SyncOrdersFromLighterContext(ctx context.Context, trad
 
 // RunOrderSync 在当前调用方 goroutine 中运行同步循环并在退出前等待在途同步。
 func (t *LighterTraderV2) RunOrderSync(ctx context.Context, traderID string, exchangeID string, exchangeType string, st *store.Store, interval time.Duration) error {
-	return syncloop.RunContext(ctx, interval, "Lighter", func(ctx context.Context) error {
+	return syncloop.RunContextObserved(ctx, interval, "Lighter", traderID, func(ctx context.Context) error {
 		err := t.SyncOrdersFromLighterContext(ctx, traderID, exchangeID, exchangeType, st)
 		// 404 仅表示账户尚无成交，视为成功的空同步。
 		if err != nil && strings.Contains(err.Error(), "status 404") {

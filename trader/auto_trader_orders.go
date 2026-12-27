@@ -463,6 +463,21 @@ func (at *AutoTrader) finishOpenReportContext(ctx context.Context, report tradin
 	return nil
 }
 
+// protectionCoverage 统计本进程内已建立完整保护（止损+止盈）的仓位数量
+// 与被跟踪的待开仓数量。
+// 注意：只反映本进程跟踪到的仓位，进程重启后历史仓位不在统计内。
+func (at *AutoTrader) protectionCoverage() (protected int, tracked int) {
+	at.openMu.Lock()
+	defer at.openMu.Unlock()
+	for _, p := range at.pendingOpens {
+		tracked++
+		if p.stop.done && p.profit.done {
+			protected++
+		}
+	}
+	return protected, tracked
+}
+
 type protectionLeg struct {
 	done   bool
 	index  int64

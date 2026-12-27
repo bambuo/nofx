@@ -333,6 +333,37 @@ func (s *OrderStore) GetTraderOrdersFiltered(traderID string, symbol string, sta
 	return orders, nil
 }
 
+// openOrderStatuses 是「未完结」的订单状态集合：这些订单尚未到达终态，
+// 若长时间停留说明同步未推进或成交未回写。
+var openOrderStatuses = []string{"NEW", "PARTIALLY_FILLED", "PENDING_CONFIRMATION", "SUBMITTED"}
+
+// OpenOrderSummary 汇总交易员未完结订单的数量与最老订单年龄。
+type OpenOrderSummary struct {
+	Count       int   `gorm:"column:cnt" json:"count"`
+	OldestAgeMs int64 `gorm:"column:oldest_age_ms" json:"oldest_age_ms"`
+}
+
+// GetOpenOrderSummary 统计交易员未完结订单数量，以及其中最老订单的年龄（毫秒）。
+// 最老订单年龄是「订单卡住」的直接证据：正常成交会在数秒内离开未完结状态。
+func (s *OrderStore) GetOpenOrderSummary(traderID string) (OpenOrderSummary, error) {
+	var summary OpenOrderSummary
+	var oldestCreatedAt int64
+	err := s.db.Model(&TraderOrder{}).
+		Where("trader_id = ? AND status IN ?", traderID, openOrderStatuses).
+		Select("COUNT(*) AS cnt, COALESCE(MIN(created_at), 0) AS oldest_created_at").
+		Row().Scan(&summary.Count, &oldestCreatedAt)
+	if err != nil {
+		return OpenOrderSummary{}, fmt.Errorf("failed to summarize open orders: %w", err)
+	}
+	if oldestCreatedAt > 0 {
+		summary.OldestAgeMs = time.Now().UnixMilli() - oldestCreatedAt
+		if summary.OldestAgeMs < 0 {
+			summary.OldestAgeMs = 0
+		}
+	}
+	return summary, nil
+}
+
 // GetOrderFills 获取指定订单的成交记录。traderID 参数
 // 限定连接范围，使调用方无法读取不属于其交易员的
 // 订单成交记录（IDOR 边界）。仅已核验所有权的可信内部调用方

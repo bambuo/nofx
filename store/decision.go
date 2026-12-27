@@ -33,7 +33,11 @@ type DecisionRecordDB struct {
 	Success             bool      `gorm:"default:false"`
 	ErrorMessage        string    `gorm:"column:error_message;default:''"`
 	AIRequestDurationMs int64     `gorm:"column:ai_request_duration_ms;default:0"`
-	CreatedAt           time.Time `json:"created_at"`
+	// CycleStartedAt 是周期开始时刻；CycleDurationMs 是该周期耗时。
+	// 与 Timestamp（记录落库时刻）语义不同，保留两者以便排查周期耗时。
+	CycleStartedAt  time.Time `gorm:"column:cycle_started_at" json:"cycle_started_at"`
+	CycleDurationMs int64     `gorm:"column:cycle_duration_ms;default:0" json:"cycle_duration_ms"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 func (DecisionRecordDB) TableName() string { return "decision_records" }
@@ -54,6 +58,8 @@ type DecisionRecord struct {
 	Success             bool               `json:"success"`
 	ErrorMessage        string             `json:"error_message"`
 	AIRequestDurationMs int64              `json:"ai_request_duration_ms"`
+	CycleStartedAt      time.Time          `json:"cycle_started_at,omitempty"`
+	CycleDurationMs     int64              `json:"cycle_duration_ms"`
 	AccountState        AccountSnapshot    `json:"account_state"`
 	Positions           []PositionSnapshot `json:"positions"`
 	Decisions           []DecisionAction   `json:"decisions"`
@@ -176,6 +182,8 @@ func (s *DecisionStore) LogDecision(record *DecisionRecord) error {
 		Success:             record.Success,
 		ErrorMessage:        record.ErrorMessage,
 		AIRequestDurationMs: record.AIRequestDurationMs,
+		CycleStartedAt:      record.CycleStartedAt,
+		CycleDurationMs:     record.CycleDurationMs,
 	}
 
 	if err := s.db.Create(dbRecord).Error; err != nil {

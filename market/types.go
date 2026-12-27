@@ -19,6 +19,46 @@ type Data struct {
 	TimeframeData map[string]*TimeframeSeriesData `json:"timeframe_data,omitempty"`
 }
 
+// LatestCandleTime 返回数据集中最新的 K 线时间（UTC）。
+// 没有 K 线时返回零值。
+func (d *Data) LatestCandleTime() time.Time {
+	if d == nil {
+		return time.Time{}
+	}
+	var latest int64
+	for _, series := range d.TimeframeData {
+		if series == nil {
+			continue
+		}
+		for _, k := range series.Klines {
+			if k.Time > latest {
+				latest = k.Time
+			}
+		}
+	}
+	if latest == 0 {
+		return time.Time{}
+	}
+	return time.UnixMilli(latest).UTC()
+}
+
+// Age 返回行情年龄：距最新 K 线的时间。
+// 没有 K 线时返回 0（未知，不参与陈旧判定）。
+func (d *Data) Age(now time.Time) time.Duration {
+	if d == nil {
+		return 0
+	}
+	latest := d.LatestCandleTime()
+	if latest.IsZero() {
+		return 0
+	}
+	age := now.Sub(latest)
+	if age < 0 {
+		return 0
+	}
+	return age
+}
+
 // KlineBar 单根带 OHLCV 数据的 K 线
 type KlineBar struct {
 	Time   int64   `json:"time"`   // Unix 毫秒时间戳

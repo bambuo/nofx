@@ -294,6 +294,9 @@ func (s *Server) setupRoutes() {
 			// 登出（加入黑名单）
 			s.route(protected, "POST", "/logout", "Logout (blacklist token)", s.handleLogout)
 
+			// 系统健康快照（周期耗时/同步延迟/行情年龄/保护覆盖/未完结订单）
+			s.route(protected, "GET", "/system/health", "Trading runtime health snapshot", s.handleSystemHealth)
+
 			// 用户账户管理
 			s.routeWithSchema(protected, "PUT", "/user/password", "Change current user password",
 				`Body: {"new_password":"<string, min 8 chars>"}`,
@@ -525,10 +528,12 @@ Returns: {"total_trades","win_trades","loss_trades","win_rate","profit_factor","
 }
 
 // handleHealth 健康检查
+// 只返回存活状态（供容器健康检查使用）；运行细节见 GET /api/system/health。
 func (s *Server) handleHealth(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
-		"status": "ok",
-		"time":   c.Request.Context().Value("time"),
+		"status":  "ok",
+		"time":    time.Now().UTC().Format(time.RFC3339),
+		"details": "/api/system/health",
 	})
 }
 
@@ -781,7 +786,7 @@ func (s *Server) Start() error {
 	logger.Infof("  • GET  /api/decisions?trader_id=xxx  - 指定交易员的决策日志")
 	logger.Infof("  • GET  /api/decisions/latest?trader_id=xxx - 指定交易员的最新决策")
 	logger.Infof("  • GET  /api/statistics?trader_id=xxx - 指定交易员的统计信息")
-	logger.Infof("  • GET  /api/performance?trader_id=xxx - 指定交易员的 AI 学习表现分析")
+	logger.Infof("  • GET  /api/system/health - 交易运行健康快照（周期耗时/同步延迟/行情年龄/保护覆盖）")
 	logger.Info()
 
 	s.httpServer = &http.Server{

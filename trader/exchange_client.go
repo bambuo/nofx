@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tradingdomain "nofx/domain/trading"
+	"nofx/metrics"
 	"nofx/realtime"
 	"nofx/store"
 )
@@ -146,7 +147,10 @@ func (c *ExchangeClient) SyncOrdersOnce(ctx context.Context, traderID, exchangeI
 	if !ok {
 		return tradingdomain.UnsupportedCapability(c.exchangeType, tradingdomain.CapabilityOrderSync, "order sync is not available")
 	}
+	start := time.Now()
 	err := runner.SyncOrdersOnce(ctx, traderID, exchangeID, exchangeType, st)
+	// 单次同步（手动平仓后、持仓历史刷新等）也计入同步延迟指标。
+	metrics.Default().RecordOrderSync(traderID, time.Since(start).Milliseconds(), err)
 	if err == nil {
 		emitSyncDone(traderID)
 	}

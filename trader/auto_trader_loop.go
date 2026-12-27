@@ -9,6 +9,7 @@ import (
 	"nofx/kernel"
 	"nofx/logger"
 	"nofx/market"
+	"nofx/metrics"
 	"nofx/provider/hyperliquid"
 	"nofx/store"
 	"strings"
@@ -48,11 +49,17 @@ func (at *AutoTrader) runCycleContext(requestCtx context.Context) error {
 		at.logWarnf("⚠️ 策略刷新失败，使用当前内存中的配置：%v", err)
 	}
 
-	// 创建决策记录
+	// 创建决策记录（CycleStartedAt 标记周期起点，用于还原周期耗时）
+	cycleStart := time.Now().UTC()
 	record := &store.DecisionRecord{
-		ExecutionLog: []string{},
-		Success:      true,
+		ExecutionLog:   []string{},
+		Success:        true,
+		CycleStartedAt: cycleStart,
 	}
+
+	// 采集运行健康指标：用 defer 覆盖早退与失败路径（风控暂停、无候选币种、AI 失败）。
+	var healthCtx *kernel.Context
+	defer func() { at.collectRuntimeHealthMetrics(healthCtx) }()
 
 	// 1. 检查是否需要停止交易
 	if time.Now().Before(at.stopUntil) {
@@ -87,6 +94,7 @@ func (at *AutoTrader) runCycleContext(requestCtx context.Context) error {
 		}
 		return fmt.Errorf("failed to build trading context: %w", err)
 	}
+	healthCtx = tradeCtx
 
 	// 独立保存净值快照（与 AI 决策解耦，用于绘制收益曲线）
 	// 注意：必须在检查候选币种前调用，确保净值始终被记录
@@ -183,6 +191,8 @@ func (at *AutoTrader) runCycleContext(requestCtx context.Context) error {
 			}
 		}
 
+		metrics.Default().RecordAIFailure(at.id, at.consecutiveAIFailures, at.safeMode)
+
 		if saveErr := at.saveDecision(record); saveErr != nil {
 			at.logWarnf("⚠ 保存决策记录失败：%v", saveErr)
 		}
@@ -206,6 +216,7 @@ func (at *AutoTrader) runCycleContext(requestCtx context.Context) error {
 		at.safeMode = false
 		at.safeModeReason = ""
 	}
+	metrics.Default().RecordAISuccess(at.id, at.safeMode)
 
 	// // 旧停用代码：5. 输出系统提示词
 	// 旧停用代码：logger.Infof("\n" + strings.Repeat("=", 70))
@@ -317,7 +328,7 @@ func (at *AutoTrader) runCycleContext(requestCtx context.Context) error {
 		record.Decisions = append(record.Decisions, actionRecord)
 	}
 
-	// 9. 保存决策记录
+	// 9. 保存决策记录（运行健康指标由 defer 采集）
 	if err := at.saveDecision(record); err != nil {
 		at.logWarnf("⚠ 保存决策记录失败：%v", err)
 	}

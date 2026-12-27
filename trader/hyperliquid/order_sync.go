@@ -152,7 +152,7 @@ func (t *HyperliquidTrader) SyncOrdersFromHyperliquidContext(ctx context.Context
 
 // RunOrderSync 在当前调用方 goroutine 中运行同步循环并在退出前等待在途同步。
 func (t *HyperliquidTrader) RunOrderSync(ctx context.Context, traderID string, exchangeID string, exchangeType string, st *store.Store, interval time.Duration) error {
-	return syncloop.RunContext(ctx, interval, "Hyperliquid", func(ctx context.Context) error {
+	return syncloop.RunContextObserved(ctx, interval, "Hyperliquid", traderID, func(ctx context.Context) error {
 		return t.SyncOrdersFromHyperliquidContext(ctx, traderID, exchangeID, exchangeType, st)
 	})
 }

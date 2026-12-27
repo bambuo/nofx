@@ -374,7 +374,7 @@ func (t *FuturesTrader) RunOrderSync(ctx context.Context, traderID string, excha
 	if err := t.SyncOrdersFromBinanceContext(ctx, traderID, exchangeID, exchangeType, st); err != nil && ctx.Err() == nil {
 		logger.Infof("⚠️  首次 Binance 订单同步失败：%v", err)
 	}
-	return syncloop.RunContext(ctx, interval, "Binance", func(ctx context.Context) error {
+	return syncloop.RunContextObserved(ctx, interval, "Binance", traderID, func(ctx context.Context) error {
 		return t.SyncOrdersFromBinanceContext(ctx, traderID, exchangeID, exchangeType, st)
 	})
 }
