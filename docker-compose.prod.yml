@@ -15,7 +15,10 @@ services:
     restart: unless-stopped
     stop_grace_period: 30s
     ports:
-      - "${NOFX_BACKEND_PORT:-8080}:8080"
+      # 仅绑定主机回环：外部流量必须经 nginx 前端容器转发（合法 XFF），
+      # 防止绕过反向代理直连后端并伪造 X-Forwarded-For 换限流桶。
+      # 如必须直接对外暴露，请同时设置 TRUSTED_PROXIES=127.0.0.1。
+      - "127.0.0.1:${NOFX_BACKEND_PORT:-8080}:8080"
     volumes:
       # 数据库和日志的数据目录
       - ./data:/app/data

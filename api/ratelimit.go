@@ -84,18 +84,36 @@ func (l *ipRateLimiter) allow(key string, now time.Time) bool {
 	return true
 }
 
+// reject 检查并消耗 key 的一个令牌；超限时写 429 并中止。
+func (l *ipRateLimiter) reject(c *gin.Context) bool {
+	if l.allow(c.ClientIP(), time.Now()) {
+		return false
+	}
+	c.Header("Retry-After", "60")
+	c.JSON(http.StatusTooManyRequests, gin.H{
+		"error": "Too many requests. Please slow down and try again in a minute.",
+	})
+	c.Abort()
+	return true
+}
+
 // rateLimitMiddleware 按客户端 IP 限制请求速率，调用方超过配置速率时
 // 返回 429。
 func rateLimitMiddleware(l *ipRateLimiter) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !l.allow(c.ClientIP(), time.Now()) {
-			c.Header("Retry-After", "60")
-			c.JSON(http.StatusTooManyRequests, gin.H{
-				"error": "Too many requests. Please slow down and try again in a minute.",
-			})
-			c.Abort()
+		if l.reject(c) {
 			return
 		}
 		c.Next()
+	}
+}
+
+// rateLimitHandler 给单个高成本端点套独立预算（如助手对话触发 LLM 调用）。
+func rateLimitHandler(l *ipRateLimiter, h gin.HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if l.reject(c) {
+			return
+		}
+		h(c)
 	}
 }

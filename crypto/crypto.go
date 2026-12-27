@@ -86,23 +86,20 @@ func loadRSAPrivateKeyFromEnv() (*rsa.PrivateKey, error) {
 	return ParseRSAPrivateKeyFromPEM([]byte(keyPEM))
 }
 
-// loadDataKeyFromEnv 从环境变量加载 AES 数据加密密钥
+// loadDataKeyFromEnv 从环境变量加载 AES 数据加密密钥。
+// 严格校验：值必须能以 Base64（std/raw）或 Hex 解码为恰好 16/24/32 字节；
+// 不再对任意字符串做 SHA-256 兜底，避免低熵口令被静默当成密钥。
 func loadDataKeyFromEnv() ([]byte, error) {
 	keyStr := strings.TrimSpace(os.Getenv(EnvDataEncryptionKey))
 	if keyStr == "" {
 		return nil, fmt.Errorf("environment variable %s not set, please configure data encryption key in .env", EnvDataEncryptionKey)
 	}
 
-	// 尝试解码
 	if key, ok := decodePossibleKey(keyStr); ok {
 		return key, nil
 	}
 
-	// 解码失败时使用 SHA256 哈希作为密钥
-	sum := sha256.Sum256([]byte(keyStr))
-	key := make([]byte, len(sum))
-	copy(key, sum[:])
-	return key, nil
+	return nil, fmt.Errorf("environment variable %s must decode (Base64 or Hex) to exactly 16, 24 or 32 bytes; generate one with `openssl rand -base64 32`", EnvDataEncryptionKey)
 }
 
 // ParseRSAPrivateKeyFromPEM 从 PEM 格式解析 RSA 私钥
@@ -149,18 +146,13 @@ func decodePossibleKey(value string) ([]byte, bool) {
 	return nil, false
 }
 
-// normalizeAESKey 规范化 AES 密钥长度
+// normalizeAESKey 校验 AES 密钥长度（仅接受 16/24/32 字节的合法密钥）。
 func normalizeAESKey(raw []byte) ([]byte, bool) {
 	switch len(raw) {
 	case 16, 24, 32:
 		return raw, true
-	case 0:
-		return nil, false
 	default:
-		sum := sha256.Sum256(raw)
-		key := make([]byte, len(sum))
-		copy(key, sum[:])
-		return key, true
+		return nil, false
 	}
 }
 
@@ -410,6 +402,16 @@ func SetGlobalCryptoService(cs *CryptoService) {
 	globalCryptoService = cs
 }
 
+// HasGlobalCryptoService 报告是否已安装全局加密服务。
+func HasGlobalCryptoService() bool {
+	return globalCryptoService != nil
+}
+
+// IsEncryptedValue 报告持久化值是否已是本包加密格式（供存量迁移等场景使用）。
+func IsEncryptedValue(value string) bool {
+	return isEncryptedStorageValue(value)
+}
+
 // EncryptedString 是在保存时自动加密、加载时自动解密的自定义类型
 // 用法：GORM 模型中的敏感字段应使用 EncryptedString 代替 string
 type EncryptedString string
@@ -437,11 +439,12 @@ func (es *EncryptedString) Scan(value any) error {
 	if globalCryptoService != nil && str != "" && globalCryptoService.IsEncryptedStorageValue(str) {
 		decrypted, err := globalCryptoService.DecryptFromStorage(str)
 		if err != nil {
-			// 解密失败时返回原值
-			*es = EncryptedString(str)
-		} else {
-			*es = EncryptedString(decrypted)
+			// fail-fast：带前缀却无法解密说明密钥不匹配或数据损坏。
+			// 把密文原样当明文教给上层会把 "ENC:v1:…" 发往交易所，
+			// 故障被掩盖成诡异的 API 错误，必须显式失败。
+			return fmt.Errorf("failed to decrypt stored credential: %w", err)
 		}
+		*es = EncryptedString(decrypted)
 	} else {
 		*es = EncryptedString(str)
 	}

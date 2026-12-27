@@ -213,6 +213,12 @@ jobs:
       - name: Build
         run: go build -v -o nofx
 
+      # Go 可达漏洞扫描：非阻断起步，存量漏洞清零后再改为强制门禁。
+      # 版本固定到发布 tag（与仓内动作固定纪律一致），升级需手动或 CI 侧变更。
+      - name: govulncheck
+        continue-on-error: true
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
   # 前端测试
   frontend-tests:
     name: Frontend Tests (React/TypeScript)
@@ -244,6 +250,12 @@ jobs:
         working-directory: ./web
         run: npm run build
         # 注意：构建脚本运行 "tsc && vite build"，其中包含类型检查
+
+      # 生产依赖高危漏洞审计：非阻断起步，存量清零后再改为强制门禁
+      - name: npm audit
+        working-directory: ./web
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
 
   # 根据变更文件自动添加标签
   auto-label:

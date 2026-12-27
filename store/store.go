@@ -160,6 +160,9 @@ func (s *Store) initTables() error {
 	if err := s.TelegramConfig().(*telegramConfigStore).initTables(); err != nil {
 		return fmt.Errorf("failed to initialize telegram config tables: %w", err)
 	}
+
+	// 把升级前以明文存储的凭据统一加密（幂等，见 credential_migrate.go）
+	s.encryptExistingPlaintextCredentials()
 	return nil
 }
 

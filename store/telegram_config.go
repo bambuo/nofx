@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"nofx/crypto"
 	"sync"
 	"time"
 
@@ -11,13 +12,13 @@ import (
 
 // TelegramConfig 存储 Telegram 机器人绑定（单行，始终 ID=1）
 type TelegramConfig struct {
-	ID        uint      `gorm:"primaryKey"`
-	BotToken  string    `gorm:"column:bot_token"`
-	ChatID    int64     `gorm:"column:chat_id"`
-	Username  string    `gorm:"column:username"` // 用于显示的 @username
-	BoundAt   time.Time `gorm:"column:bound_at"`
-	ModelID   string    `gorm:"column:model_id;default:''"` // Telegram 回复所使用的 AI 模型
-	Language  string    `gorm:"column:language;default:''"` // "zh" 或 "en"；空值表示尚未选择
+	ID        uint                   `gorm:"primaryKey"`
+	BotToken  crypto.EncryptedString `gorm:"column:bot_token"` // Telegram BotFather 令牌，落库自动加密
+	ChatID    int64                  `gorm:"column:chat_id"`
+	Username  string                 `gorm:"column:username"` // 用于显示的 @username
+	BoundAt   time.Time              `gorm:"column:bound_at"`
+	ModelID   string                 `gorm:"column:model_id;default:''"` // Telegram 回复所使用的 AI 模型
+	Language  string                 `gorm:"column:language;default:''"` // "zh" 或 "en"；空值表示尚未选择
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -82,7 +83,7 @@ func (s *telegramConfigStore) Save(botToken, modelID string) error {
 		return result.Error
 	}
 	cfg.ID = 1
-	cfg.BotToken = botToken
+	cfg.BotToken = crypto.EncryptedString(botToken)
 	cfg.ModelID = modelID
 	return s.db.Save(&cfg).Error
 }

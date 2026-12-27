@@ -31,6 +31,9 @@ type Server struct {
 	port                      int
 	telegramReloadCh          chan<- struct{}       // 通知 Telegram 机器人重新加载
 	authLimiter               *ipRateLimiter        // 登录/注册的按 IP 限流
+	apiLimiter                *ipRateLimiter        // 全 API 按 IP 的常规限流
+	assistantLimiter          *ipRateLimiter        // 助手对话（LLM 成本）独立预算
+	wsLimiter                 *ipRateLimiter        // WebSocket 升级独立预算，不与普通 API 抢额度
 	assistant                 *assistantpkg.Service // 基于 ADK 的对话助手
 	// requireConfirmations 控制高风险写操作的双阶段确认；nil 时读全局配置。
 	// 测试可注入以覆盖环境开关。
@@ -46,8 +49,15 @@ func NewServer(traderManager *manager.TraderManager, st *store.Store, cryptoServ
 
 	router := gin.Default()
 
+	// 安全：显式声明可信代理（默认仅回环 + RFC1918），防止伪造
+	// X-Forwarded-For 绕过按 IP 的限流；见 security.go。
+	applyTrustedProxies(router)
+
 	// 启用 CORS
 	router.Use(corsMiddleware())
+
+	// 基础安全响应头（nosniff / 防点击劫持 / CSP 观察模式等）
+	router.Use(securityHeadersMiddleware())
 
 	// 创建加密处理器
 	cryptoHandler := NewCryptoHandler(cryptoService)
@@ -63,6 +73,14 @@ func NewServer(traderManager *manager.TraderManager, st *store.Store, cryptoServ
 		// 1 次尝试（10 次/分钟）。这对人类足够宽松，
 		// 对在线密码暴力破解则形成阻碍。
 		authLimiter: newIPRateLimiter(1.0/6.0, 8),
+		// 全 API 限流：300 req/min/IP、突发 100。按 DashboardRoute 多面板
+		// 轮询聚合（约 25 req/min/会话）留了多标签页与代理后共享 IP 的余量。
+		apiLimiter: newIPRateLimiter(5.0, 100),
+		// 助手对话触发 LLM 调用，独立且更严：10 req/min/IP、突发 5。
+		assistantLimiter: newIPRateLimiter(10.0/60.0, 5),
+		// WS 升级独立预算：30 次/min/IP、突发 10。断线退避（1s→30s）
+		// 产生的重连风暴不会挤占普通 API 的共享桶。
+		wsLimiter: newIPRateLimiter(30.0/60.0, 10),
 	}
 	assistantService, err := assistantpkg.NewService(st, traderManager)
 	if err != nil {
@@ -183,18 +201,29 @@ func (s *Server) setupRoutes() {
 	if s.authLimiter == nil {
 		s.authLimiter = newIPRateLimiter(1.0/6.0, 8)
 	}
+	if s.apiLimiter == nil {
+		s.apiLimiter = newIPRateLimiter(5.0, 100)
+	}
+	if s.assistantLimiter == nil {
+		s.assistantLimiter = newIPRateLimiter(10.0/60.0, 5)
+	}
+	if s.wsLimiter == nil {
+		s.wsLimiter = newIPRateLimiter(30.0/60.0, 10)
+	}
 
-	// API 路由组
-	api := s.router.Group("/api")
+	// 实时推送（开关控制；认证由首帧 JWT 完成，不走 Authorization 头，
+	// 因此注册在无认证中间件的根组上）。独立组挂 wsLimiter：
+	// 重连风暴不消耗全局 apiLimiter，普通 API 也不被 WS 抢占。
+	if s.wsHub != nil {
+		wsRoutes := s.router.Group("/api", rateLimitMiddleware(s.wsLimiter))
+		wsRoutes.GET("/ws", s.handleWebSocket)
+	}
+
+	// API 路由组（全 API 按 IP 限流兜底；更严预算见 authRoutes/assistant）
+	api := s.router.Group("/api", rateLimitMiddleware(s.apiLimiter))
 	{
 		// 健康检查
 		api.Any("/health", s.handleHealth)
-
-		// 实时推送（开关控制；认证由首帧 JWT 完成，不走 Authorization 头，
-		// 因此注册在无认证中间件的根组上）
-		if s.wsHub != nil {
-			api.GET("/ws", s.handleWebSocket)
-		}
 
 		// 管理员登录（管理员模式使用，公开）
 
@@ -257,7 +286,7 @@ func (s *Server) setupRoutes() {
 			s.route(protected, "GET", "/assistant/sessions/:id", "Get assistant conversation messages", s.handleAssistantSessionMessages)
 			s.route(protected, "GET", "/assistant/sessions/:id/actions", "List assistant action previews for a conversation", s.handleAssistantSessionActions)
 			s.route(protected, "DELETE", "/assistant/sessions/:id", "Delete an assistant conversation", s.handleAssistantSessionDelete)
-			s.route(protected, "POST", "/assistant/chat", "Send a message to the NOFXi assistant", s.handleAssistantChat)
+			s.route(protected, "POST", "/assistant/chat", "Send a message to the NOFXi assistant", rateLimitHandler(s.assistantLimiter, s.handleAssistantChat))
 			s.route(protected, "GET", "/assistant/actions/:id", "Get a pending assistant action", s.handleAssistantAction)
 			s.route(protected, "POST", "/assistant/actions/:id/confirm", "Confirm and execute a pending assistant action", s.handleAssistantActionConfirm)
 			s.route(protected, "POST", "/assistant/actions/:id/cancel", "Cancel a pending assistant action", s.handleAssistantActionCancel)
