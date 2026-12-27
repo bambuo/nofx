@@ -10,19 +10,19 @@
 #     不参与硬门禁，避免重构搬移代码造成误报。
 #   - 覆盖率提升后，人工确认并执行以下命令更新本文件：
 #       python .github/workflows/scripts/calculate_coverage.py coverage.out report.md --emit-baseline > docs/testing/coverage-baseline.txt
-total=32.0
+total=35.79
 package nofx 43.55
-package nofx/api 13.41
+package nofx/api 15.83
 package nofx/assistant 56.5
 package nofx/auth 80.0
-package nofx/config 0.0
+package nofx/config 96.15
 package nofx/crypto 50.0
 package nofx/domain/grid 64.29
 package nofx/domain/risk 96.1
 package nofx/domain/strategy 67.54
 package nofx/domain/trading 61.25
 package nofx/hook 0.0
-package nofx/kernel 31.0
+package nofx/kernel 45.22
 package nofx/logger 0.0
 package nofx/manager 28.99
 package nofx/market 20.46
@@ -36,12 +36,12 @@ package nofx/provider/hyperliquid 43.02
 package nofx/provider/twelvedata 0.0
 package nofx/realtime 86.49
 package nofx/safe 0.0
-package nofx/security 0.0
-package nofx/store 27.26
+package nofx/security 82.86
+package nofx/store 43.71
 package nofx/telegram 0.0
 package nofx/telegram/agent 63.91
 package nofx/telegram/session 0.0
-package nofx/telemetry 0.0
+package nofx/telemetry 97.26
 package nofx/trader 42.29
 package nofx/trader/aster 42.32
 package nofx/trader/binance 27.99
@@ -55,4 +55,3 @@ package nofx/trader/lighter 42.08
 package nofx/trader/okx 42.73
 package nofx/trader/syncloop 85.19
 package nofx/trader/types 100.0
-package nofx/web/node_modules/flatted/golang/pkg/flatted 0.0

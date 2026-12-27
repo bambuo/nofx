@@ -57,6 +57,10 @@ def analyze_profile(coverage_file: str) -> Tuple[float, Dict[str, float], int, i
             except ValueError:
                 continue
             path = file_loc.split(':', 1)[0]
+            # 过滤 node_modules 里的第三方 Go 包（本地存在 node_modules 时
+            # `go test ./...` 会将其纳入，但 CI 无 node_modules，须保持口径一致）。
+            if '/node_modules/' in path or path.startswith('node_modules/'):
+                continue
             pkg = path.rsplit('/', 1)[0] if '/' in path else '.'
             pkg_stmts[pkg] = pkg_stmts.get(pkg, 0) + num_stmts
             if count > 0:
