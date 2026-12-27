@@ -225,12 +225,12 @@ func (t *OKXTrader) getInstrumentContext(ctx context.Context, symbol string) (*O
 	tickSz, _ := okxDecimal(inst.TickSz)
 	instrument := &OKXInstrument{
 		InstID:   inst.InstID,
-		CtVal:    ctVal.InexactFloat64(),
-		CtMult:   ctMult.InexactFloat64(),
-		LotSz:    lotSz.InexactFloat64(),
-		MinSz:    minSz.InexactFloat64(),
-		MaxMktSz: maxMktSz.InexactFloat64(),
-		TickSz:   tickSz.InexactFloat64(),
+		CtVal:    ctVal,
+		CtMult:   ctMult,
+		LotSz:    lotSz,
+		MinSz:    minSz,
+		MaxMktSz: maxMktSz,
+		TickSz:   tickSz,
 		CtType:   inst.CtType,
 	}
 	t.instrumentsCacheMutex.Lock()

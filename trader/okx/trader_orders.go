@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -81,24 +80,15 @@ func okxOrderType(value string) tradingdomain.OrderType {
 	}
 }
 
-func okxBaseQuantityDecimal(contracts string, ctVal float64) (decimal.Decimal, error) {
-	if ctVal <= 0 || math.IsNaN(ctVal) || math.IsInf(ctVal, 0) {
-		return decimal.Zero, fmt.Errorf("invalid OKX contract value %v", ctVal)
+func okxBaseQuantityDecimal(contracts string, ctVal decimal.Decimal) (decimal.Decimal, error) {
+	if !ctVal.IsPositive() {
+		return decimal.Zero, fmt.Errorf("invalid OKX contract value %s", ctVal)
 	}
 	size, err := decimal.NewFromString(strings.TrimSpace(contracts))
 	if err != nil || size.IsNegative() {
 		return decimal.Zero, fmt.Errorf("invalid OKX contract size %q", contracts)
 	}
-	return size.Mul(decimal.NewFromFloat(ctVal)), nil
-}
-
-// 对提交和累计的合约张数使用相同的十进制转换。
-func baseQuantity(contracts string, ctVal float64) (float64, error) {
-	quantity, err := okxBaseQuantityDecimal(contracts, ctVal)
-	if err != nil {
-		return 0, err
-	}
-	return quantity.InexactFloat64(), nil
+	return size.Mul(ctVal), nil
 }
 
 // SubmitOrder 提交市价或限价订单。
@@ -186,17 +176,16 @@ func (t *OKXTrader) SubmitOrder(ctx context.Context, intent tradingdomain.OrderI
 		return base, fmt.Errorf("limit order requires positive price")
 	}
 	contracts := quantity.Decimal().Div(ctVal)
-	if intent.Type == tradingdomain.OrderTypeMarket && inst.MaxMktSz > 0 {
-		maxContracts := decimal.NewFromFloat(inst.MaxMktSz)
-		if contracts.GreaterThan(maxContracts) {
-			logger.Infof("  ⚠️ OKX 市价单数量 %s 超过上限 %s，降至上限", contracts, maxContracts)
-			contracts = maxContracts
+	if intent.Type == tradingdomain.OrderTypeMarket && inst.MaxMktSz.IsPositive() {
+		if contracts.GreaterThan(inst.MaxMktSz) {
+			logger.Infof("  ⚠️ OKX 市价单数量 %s 超过上限 %s，降至上限", contracts, inst.MaxMktSz)
+			contracts = inst.MaxMktSz
 		}
 	}
-	if !(inst.LotSz > 0) || math.IsNaN(inst.LotSz) || math.IsInf(inst.LotSz, 0) {
-		return base, fmt.Errorf("invalid OKX lot size %v", inst.LotSz)
+	if !inst.LotSz.IsPositive() {
+		return base, fmt.Errorf("invalid OKX lot size %s", inst.LotSz)
 	}
-	precision, err := tradingdomain.NewPrecisionFromStep(decimal.NewFromFloat(inst.LotSz))
+	precision, err := tradingdomain.NewPrecisionFromStep(inst.LotSz)
 	if err != nil {
 		return base, err
 	}
@@ -549,10 +538,10 @@ func (t *OKXTrader) SubmitProtection(ctx context.Context, intent tradingdomain.P
 	if err != nil {
 		return base, err
 	}
-	if !(inst.LotSz > 0) || math.IsNaN(inst.LotSz) || math.IsInf(inst.LotSz, 0) {
-		return base, fmt.Errorf("invalid OKX lot size %v", inst.LotSz)
+	if !inst.LotSz.IsPositive() {
+		return base, fmt.Errorf("invalid OKX lot size %s", inst.LotSz)
 	}
-	precision, err := tradingdomain.NewPrecisionFromStep(decimal.NewFromFloat(inst.LotSz))
+	precision, err := tradingdomain.NewPrecisionFromStep(inst.LotSz)
 	if err != nil {
 		return base, err
 	}

@@ -28,7 +28,7 @@ func testOKXInstrument() tradingdomain.InstrumentID {
 func TestOKXCloseAcceptanceAndPartialFill(t *testing.T) {
 	for _, side := range []string{"long", "short"} {
 		t.Run(side, func(t *testing.T) {
-			client := &OKXTrader{positionMode: "long_short_mode", cacheDuration: time.Minute, instrumentsCacheTime: time.Now(), instrumentsCache: map[string]*OKXInstrument{"BTC-USDT-SWAP": {CtVal: 0.1, LotSz: 1}}}
+			client := &OKXTrader{positionMode: "long_short_mode", cacheDuration: time.Minute, instrumentsCacheTime: time.Now(), instrumentsCache: map[string]*OKXInstrument{"BTC-USDT-SWAP": {CtVal: decimal.RequireFromString("0.1"), LotSz: decimal.NewFromInt(1)}}}
 			client.httpClient = &http.Client{Transport: closeTransport(func(r *http.Request) (*http.Response, error) {
 				var data string
 				switch r.Method + " " + r.URL.Path {
@@ -67,7 +67,7 @@ func TestOKXCloseAcceptanceAndPartialFill(t *testing.T) {
 }
 
 func TestOKXNetModeShortDirection(t *testing.T) {
-	client := &OKXTrader{positionMode: "net_mode", cacheDuration: time.Minute, instrumentsCacheTime: time.Now(), instrumentsCache: map[string]*OKXInstrument{"BTC-USDT-SWAP": {CtVal: 0.1, LotSz: 1}}}
+	client := &OKXTrader{positionMode: "net_mode", cacheDuration: time.Minute, instrumentsCacheTime: time.Now(), instrumentsCache: map[string]*OKXInstrument{"BTC-USDT-SWAP": {CtVal: decimal.RequireFromString("0.1"), LotSz: decimal.NewFromInt(1)}}}
 	var submitted map[string]any
 	client.httpClient = &http.Client{Transport: closeTransport(func(r *http.Request) (*http.Response, error) {
 		var data string
@@ -99,7 +99,7 @@ func TestOKXNetModeShortDirection(t *testing.T) {
 }
 
 func TestOKXOpenReturnsAcceptedSize(t *testing.T) {
-	client := &OKXTrader{positionMode: "net_mode", instrumentsCacheTime: time.Now(), instrumentsCache: map[string]*OKXInstrument{"BTC-USDT-SWAP": {CtVal: 0.1, LotSz: 1}}}
+	client := &OKXTrader{positionMode: "net_mode", instrumentsCacheTime: time.Now(), instrumentsCache: map[string]*OKXInstrument{"BTC-USDT-SWAP": {CtVal: decimal.RequireFromString("0.1"), LotSz: decimal.NewFromInt(1)}}}
 	var submitted map[string]any
 	client.httpClient = &http.Client{Transport: closeTransport(func(r *http.Request) (*http.Response, error) {
 		response := `{"code":"0","data":[]}`
@@ -141,7 +141,7 @@ func TestOKXOpenReturnsAcceptedSize(t *testing.T) {
 }
 
 func TestOKXOpenAcknowledgementPromotesConfirmedFill(t *testing.T) {
-	client := &OKXTrader{positionMode: "net_mode", instrumentsCacheTime: time.Now(), instrumentsCache: map[string]*OKXInstrument{"BTC-USDT-SWAP": {CtVal: 0.1, LotSz: 1}}}
+	client := &OKXTrader{positionMode: "net_mode", instrumentsCacheTime: time.Now(), instrumentsCache: map[string]*OKXInstrument{"BTC-USDT-SWAP": {CtVal: decimal.RequireFromString("0.1"), LotSz: decimal.NewFromInt(1)}}}
 	state := "filled"
 	client.httpClient = &http.Client{Transport: closeTransport(func(r *http.Request) (*http.Response, error) {
 		require.Equal(t, "GET", r.Method)

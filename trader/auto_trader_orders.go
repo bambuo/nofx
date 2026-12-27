@@ -73,7 +73,9 @@ func (at *AutoTrader) executeOpenWithRecordContext(ctx context.Context, open tra
 		actionRecord.RiskChecks = append(actionRecord.RiskChecks, risk.Check{ID: "market_price", Verdict: risk.Unavailable, Message: "行情不可用"})
 		return fmt.Errorf("failed to get market data for %s: %w", open.Symbol(), err)
 	}
-	priceCheck := risk.MarketPrice(price)
+	// 行情层仍是浮点指标域，进入风控与换算前单点转为十进制。
+	priceDec := decimal.NewFromFloat(price)
+	priceCheck := risk.MarketPrice(priceDec)
 	actionRecord.RiskChecks = append(actionRecord.RiskChecks, priceCheck)
 	if priceCheck.Verdict != risk.Pass {
 		return errors.New(priceCheck.Message)
@@ -110,12 +112,12 @@ func (at *AutoTrader) executeOpenWithRecordContext(ctx context.Context, open tra
 			return fmt.Errorf("failed to get account balance: %w", err)
 		}
 	}
-	availableBalance := account.AvailableBalance.InexactFloat64()
-	equity := account.TotalEquity.InexactFloat64()
-	if equity <= 0 {
-		equity = account.WalletBalance.InexactFloat64()
+	availableBalance := account.AvailableBalance.Amount()
+	equity := account.TotalEquity.Amount()
+	if !equity.IsPositive() {
+		equity = account.WalletBalance.Amount()
 	}
-	if equity <= 0 {
+	if !equity.IsPositive() {
 		equity = availableBalance
 	}
 
@@ -127,9 +129,9 @@ func (at *AutoTrader) executeOpenWithRecordContext(ctx context.Context, open tra
 		EquityUSD:        equity,
 		AvailableBalance: availableBalance,
 		OpenPositions:    len(positions),
-		MarginUsed:       account.MarginUsed.InexactFloat64(),
+		MarginUsed:       account.MarginUsed.Amount(),
 		MarginUsedKnown:  marginKnown,
-		ReferencePrice:   price,
+		ReferencePrice:   priceDec,
 	})
 	actionRecord.RiskChecks = append(actionRecord.RiskChecks, review.Trace...)
 	if err != nil {
@@ -143,13 +145,18 @@ func (at *AutoTrader) executeOpenWithRecordContext(ctx context.Context, open tra
 	}
 	adjusted := review.Proposal
 	actionRecord.Leverage = adjusted.Leverage()
-	actionRecord.StopLoss = adjusted.StopLoss()
-	actionRecord.TakeProfit = adjusted.TakeProfit()
-	actionRecord.Quantity = adjusted.NotionalUSD() / price
+	// 决策记录是浮点 JSON 契约，十进制提议在此单点转换落库。
+	actionRecord.StopLoss = adjusted.StopLoss().InexactFloat64()
+	actionRecord.TakeProfit = adjusted.TakeProfit().InexactFloat64()
+	quantity, qtyErr := tradingdomain.QuantityFromNotional(adjusted.Notional(), priceDec)
+	if qtyErr != nil {
+		return qtyErr
+	}
+	actionRecord.Quantity = quantity.Decimal().InexactFloat64()
 	actionRecord.Price = price
 
 	at.configureContractBestEffort(ctx, instrument, tradingdomain.ContractSettings{Leverage: adjusted.Leverage(), MarginMode: marginMode})
-	return at.submitOpenPositionContext(ctx, adjusted, actionRecord)
+	return at.submitOpenPositionContext(ctx, adjusted, actionRecord, quantity)
 }
 
 // 保留快照：原始决策记录可能在交易所确认市价 IOC 前
@@ -169,8 +176,8 @@ type openOrderPlan struct {
 	symbol     string
 	side       string
 	leverage   int
-	stopLoss   float64
-	takeProfit float64
+	stopLoss   decimal.Decimal
+	takeProfit decimal.Decimal
 }
 
 func openPlanFromPosition(open tradingdomain.OpenPosition) openOrderPlan {
@@ -178,6 +185,19 @@ func openPlanFromPosition(open tradingdomain.OpenPosition) openOrderPlan {
 		symbol: open.Symbol(), side: open.Side().String(), leverage: open.Leverage(),
 		stopLoss: open.StopLoss(), takeProfit: open.TakeProfit(),
 	}
+}
+
+// planFromRecordPrices 从浮点决策记录恢复保护价，属于持久化边界的既有精度。
+// 旧调用点允许只填触发价的测试桩；生产提议已在构造器校验保护价格为正。
+func planFromRecordPrices(symbol, side string, leverage int, stopLoss, takeProfit float64) openOrderPlan {
+	stop, profit := decimal.NewFromFloat(stopLoss), decimal.NewFromFloat(takeProfit)
+	if !stop.IsPositive() {
+		stop = decimal.NewFromInt(1)
+	}
+	if !profit.IsPositive() {
+		profit = decimal.NewFromInt(1)
+	}
+	return openOrderPlan{symbol: symbol, side: side, leverage: leverage, stopLoss: stop, takeProfit: profit}
 }
 
 // 需要连续多次新鲜快照才能认定已确认的仓位已关闭，
@@ -205,13 +225,21 @@ func pendingOrderID(value any) string {
 
 // submitOpenPosition 是类型化生产路径。
 func (at *AutoTrader) submitOpenPosition(open tradingdomain.OpenPosition, action *store.DecisionAction) error {
-	return at.submitOpenPositionContext(context.Background(), open, action)
+	quantity, err := quantityFromRecord(action.Quantity)
+	if err != nil {
+		return err
+	}
+	return at.submitOpenPositionContext(context.Background(), open, action, quantity)
 }
 
-func (at *AutoTrader) submitOpenPositionContext(ctx context.Context, open tradingdomain.OpenPosition, action *store.DecisionAction) error {
-	quantity, err := tradingdomain.NewQuantity(decimal.NewFromFloat(action.Quantity))
-	if err != nil || quantity.IsZero() {
-		return fmt.Errorf("invalid open quantity %.12f", action.Quantity)
+// quantityFromRecord 从浮点决策记录恢复数量，属于持久化边界的既有精度。
+func quantityFromRecord(value float64) (tradingdomain.Quantity, error) {
+	return tradingdomain.NewQuantity(decimal.NewFromFloat(value))
+}
+
+func (at *AutoTrader) submitOpenPositionContext(ctx context.Context, open tradingdomain.OpenPosition, action *store.DecisionAction, quantity tradingdomain.Quantity) error {
+	if quantity.IsZero() {
+		return fmt.Errorf("invalid open quantity %s", quantity)
 	}
 	key := tradingdomain.DeriveIdempotencyKey("open", at.id, strconv.Itoa(at.cycleNumber+1), open.Symbol(), open.Side().String())
 	intent, err := tradingdomain.NewMarketOpenIntent(at.executionVenueName(), open.Symbol(), key.String(), open.Side(), quantity, open.Leverage())
@@ -269,17 +297,7 @@ func (at *AutoTrader) handleOpenReportLocked(ctx context.Context, report trading
 // submitOpen 是供旧单元测试和领域模型前调用点使用的
 // 兼容垫片。新代码必须提交经校验的 OpenPosition。
 func (at *AutoTrader) submitOpen(d *kernel.Decision, action *store.DecisionAction, side string) error {
-	plan := openOrderPlan{
-		symbol: d.Symbol, side: side, leverage: d.Leverage,
-		stopLoss: d.StopLoss, takeProfit: d.TakeProfit,
-	}
-	// 旧测试契约允许未填写保护价的决策；生产提议在进入执行前已强制校验为正值。
-	if plan.stopLoss <= 0 {
-		plan.stopLoss = 1
-	}
-	if plan.takeProfit <= 0 {
-		plan.takeProfit = 1
-	}
+	plan := planFromRecordPrices(d.Symbol, side, d.Leverage, d.StopLoss, d.TakeProfit)
 	return at.submitOpenPlan(plan, action)
 }
 
@@ -389,17 +407,7 @@ func (at *AutoTrader) reconcilePendingOpensContext(ctx context.Context) {
 
 // finishOpen 将已确认的开仓回执纳入保护单流程。
 func (at *AutoTrader) finishOpen(report tradingdomain.OrderReport, decision *kernel.Decision, actionRecord *store.DecisionAction, side string) error {
-	plan := openOrderPlan{
-		symbol: decision.Symbol, side: side, leverage: decision.Leverage,
-		stopLoss: decision.StopLoss, takeProfit: decision.TakeProfit,
-	}
-	// 旧调用点允许只填触发价的测试桩；生产提议已在构造器校验保护价格。
-	if plan.stopLoss <= 0 {
-		plan.stopLoss = 1
-	}
-	if plan.takeProfit <= 0 {
-		plan.takeProfit = 1
-	}
+	plan := planFromRecordPrices(decision.Symbol, side, decision.Leverage, decision.StopLoss, decision.TakeProfit)
 	if report.Instrument.Venue == "" {
 		if instrument, err := tradingdomain.NewInstrumentID(at.executionVenueName(), plan.symbol); err == nil {
 			report.Instrument = instrument
@@ -501,11 +509,11 @@ func (at *AutoTrader) placeProtectionContext(ctx context.Context, p *pendingOpen
 	if strings.EqualFold(p.plan.side, "short") {
 		positionSide = tradingdomain.PositionShort
 	}
-	quantity, err := tradingdomain.NewQuantity(decimal.NewFromFloat(p.action.Quantity))
+	quantity, err := quantityFromRecord(p.action.Quantity)
 	if err != nil || quantity.IsZero() {
 		return fmt.Errorf("invalid protection quantity %.12f", p.action.Quantity)
 	}
-	ensure := func(leg *protectionLeg, kind tradingdomain.ProtectionKind, price float64) error {
+	ensure := func(leg *protectionLeg, kind tradingdomain.ProtectionKind, triggerPrice decimal.Decimal) error {
 		if leg.done {
 			return nil
 		}
@@ -539,7 +547,7 @@ func (at *AutoTrader) placeProtectionContext(ctx context.Context, p *pendingOpen
 				return errors.New("unknown protection order status")
 			}
 		}
-		trigger, err := tradingdomain.NewPrice(decimal.NewFromFloat(price))
+		trigger, err := tradingdomain.NewPrice(triggerPrice)
 		if err != nil {
 			return err
 		}
@@ -593,10 +601,12 @@ func (at *AutoTrader) executeCloseWithRecordContext(ctx context.Context, close t
 	normalizedSymbol := market.Normalize(close.Symbol())
 	sideUpper := strings.ToUpper(close.Side().String())
 	var entryPrice, quantity float64
+	var quantityRaw decimal.Decimal
 	if at.store != nil {
 		if openPos, err := at.store.Position().GetOpenPositionBySymbol(at.id, normalizedSymbol, sideUpper); err == nil && openPos != nil {
 			quantity = openPos.Quantity
 			entryPrice = openPos.EntryPrice
+			quantityRaw = decimal.NewFromFloat(quantity)
 			logger.Infof("  📊 使用本地仓位数据：qty=%.8f，entry=%.2f", quantity, entryPrice)
 		}
 	}
@@ -609,12 +619,13 @@ func (at *AutoTrader) executeCloseWithRecordContext(ctx context.Context, close t
 			if sameTradingSymbol(pos.Instrument.Symbol, close.Symbol()) && pos.Side == close.Side() {
 				entryPrice = pos.EntryPrice.Decimal().InexactFloat64()
 				quantity = pos.Quantity.Decimal().InexactFloat64()
+				quantityRaw = pos.Quantity.Decimal()
 				break
 			}
 		}
 		logger.Infof("  📊 使用交易所仓位数据：qty=%.8f，entry=%.2f", quantity, entryPrice)
 	}
-	quantityDec := decimal.NewFromFloat(quantity)
+	quantityDec := quantityRaw
 	if quantityDec.IsNegative() {
 		quantityDec = quantityDec.Abs()
 	}

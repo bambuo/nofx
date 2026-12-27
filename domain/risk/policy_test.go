@@ -26,7 +26,7 @@ func TestPreflightRiskMatchesEstablishedPolicy(t *testing.T) {
 		Symbol: "SOLUSDT", Side: trading.PositionLong, Leverage: 20, NotionalUSD: 100,
 		StopLoss: 50, TakeProfit: 200,
 	})
-	review, err := policy.PreflightOpen(open, 100, AssetAltcoin)
+	review, err := policy.PreflightOpen(open, dec(100), AssetAltcoin)
 	if err != nil {
 		t.Fatalf("PreflightOpen: %v", err)
 	}
@@ -41,7 +41,7 @@ func TestPreflightRiskMatchesEstablishedPolicy(t *testing.T) {
 		Symbol: "SOLUSDT", Side: trading.PositionLong, Leverage: 5, NotionalUSD: 151.51,
 		StopLoss: 50, TakeProfit: 200,
 	})
-	if _, err := policy.PreflightOpen(oversized, 100, AssetAltcoin); err == nil || !strings.Contains(err.Error(), "cannot exceed") {
+	if _, err := policy.PreflightOpen(oversized, dec(100), AssetAltcoin); err == nil || !strings.Contains(err.Error(), "cannot exceed") {
 		t.Fatalf("oversized err = %v", err)
 	}
 
@@ -49,7 +49,7 @@ func TestPreflightRiskMatchesEstablishedPolicy(t *testing.T) {
 		Symbol: "xyz:SP500", Side: trading.PositionLong, Leverage: 10, NotionalUSD: 306.8,
 		StopLoss: 95, TakeProfit: 120,
 	})
-	if _, err := policy.PreflightOpen(xyz, 30.68, ClassifyAsset(xyz.Symbol(), true)); err != nil {
+	if _, err := policy.PreflightOpen(xyz, dec(30.68), ClassifyAsset(xyz.Symbol(), true)); err != nil {
 		t.Fatalf("XYZ full notional should pass: %v", err)
 	}
 
@@ -58,7 +58,7 @@ func TestPreflightRiskMatchesEstablishedPolicy(t *testing.T) {
 		StopLoss: 99, TakeProfit: 100.5,
 	})
 	strictRR := NewPolicy(Limits{MinRiskRewardRatio: 5})
-	if _, err := strictRR.PreflightOpen(lowRR, 100, AssetAltcoin); err == nil || !strings.Contains(err.Error(), "risk/reward") {
+	if _, err := strictRR.PreflightOpen(lowRR, dec(100), AssetAltcoin); err == nil || !strings.Contains(err.Error(), "risk/reward") {
 		t.Fatalf("low RR err = %v", err)
 	}
 }
@@ -74,19 +74,20 @@ func TestExecutionRiskCapsFreshAccountAndMargin(t *testing.T) {
 		StopLoss: 120, TakeProfit: 50,
 	})
 	review, err := policy.ReviewOpenForExecution(open, ExecutionContext{
-		AssetClass: AssetAltcoin, EquityUSD: 100, AvailableBalance: 10, OpenPositions: 1,
+		AssetClass: AssetAltcoin, EquityUSD: dec(100), AvailableBalance: dec(10), OpenPositions: 1,
 	})
 	if err != nil {
 		t.Fatalf("ReviewOpenForExecution: %v", err)
 	}
-	if review.Proposal.NotionalUSD() >= 180 || review.Proposal.NotionalUSD() <= 0 {
-		t.Fatalf("notional was not capped: %.4f", review.Proposal.NotionalUSD())
+	capped := review.Proposal.Notional()
+	if !capped.LessThan(dec(180)) || !capped.IsPositive() {
+		t.Fatalf("notional was not capped: %s", capped)
 	}
 	if review.Proposal.Leverage() != 5 || len(review.Adjustments) != 2 {
 		t.Fatalf("review = %#v", review)
 	}
 	if _, err := policy.ReviewOpenForExecution(open, ExecutionContext{
-		AssetClass: AssetAltcoin, EquityUSD: 100, AvailableBalance: 100, OpenPositions: 3,
+		AssetClass: AssetAltcoin, EquityUSD: dec(100), AvailableBalance: dec(100), OpenPositions: 3,
 	}); err == nil || !strings.Contains(err.Error(), "max positions") {
 		t.Fatalf("max positions err = %v", err)
 	}

@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/shopspring/decimal"
 )
 
 // OKXTrade 表示来自 OKX 成交历史的成交记录
@@ -89,11 +91,13 @@ func (t *OKXTrader) GetTradesContext(ctx context.Context, startTime time.Time, l
 		// 转换 symbol：BTC-USDT-SWAP -> BTCUSDT
 		symbol := t.convertSymbolBack(fill.InstID)
 
-		// 将合约张数转换为基础资产数量
+		// 将合约张数转换为基础资产数量（面值乘法用十进制完成，落库边界转 float）
 		fillQtyBase := fillSz
 		inst, err := t.getInstrument(symbol)
-		if err == nil && inst.CtVal > 0 {
-			fillQtyBase = fillSz * inst.CtVal
+		if err == nil && inst.CtVal.IsPositive() {
+			if fillSzDec, decErr := decimal.NewFromString(strings.TrimSpace(fill.FillSz)); decErr == nil {
+				fillQtyBase = fillSzDec.Mul(inst.CtVal).InexactFloat64()
+			}
 		}
 
 		// 根据 side 和 posSide 判断订单动作

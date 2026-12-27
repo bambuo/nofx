@@ -1,0 +1,994 @@
+{
+  "relative_tolerance": 1e-9,
+  "cases": [
+    {
+      "name": "altcoin_typical_pass",
+      "failed": false,
+      "final_leverage": 3,
+      "final_notional": 100,
+      "final_quantity": 1,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "pass"
+        },
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "pass"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "pass"
+        },
+        {
+          "id": "available_margin",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_position_size",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "pass"
+        },
+        {
+          "id": "margin_usage",
+          "verdict": "pass"
+        },
+        {
+          "id": "market_risk_reward",
+          "verdict": "pass"
+        }
+      ]
+    },
+    {
+      "name": "altcoin_cap_notional_adjust",
+      "failed": false,
+      "final_leverage": 3,
+      "final_notional": 1000,
+      "final_quantity": 10,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "pass"
+        },
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "pass"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "adjust",
+          "before": 5000,
+          "after": 1000,
+          "message": "按账户净值将仓位从 5000.00 限制到 1000.00 USDT"
+        },
+        {
+          "id": "available_margin",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_position_size",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "pass"
+        },
+        {
+          "id": "margin_usage",
+          "verdict": "pass"
+        },
+        {
+          "id": "market_risk_reward",
+          "verdict": "pass"
+        }
+      ]
+    },
+    {
+      "name": "btc_cap_notional_adjust",
+      "failed": false,
+      "final_leverage": 10,
+      "final_notional": 5000,
+      "final_quantity": 0.05,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "pass"
+        },
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "pass"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "adjust",
+          "before": 6000,
+          "after": 5000,
+          "message": "按账户净值将仓位从 6000.00 限制到 5000.00 USDT"
+        },
+        {
+          "id": "available_margin",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_position_size",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "pass"
+        },
+        {
+          "id": "margin_usage",
+          "verdict": "pass"
+        },
+        {
+          "id": "market_risk_reward",
+          "verdict": "pass"
+        }
+      ]
+    },
+    {
+      "name": "altcoin_leverage_adjust",
+      "failed": false,
+      "final_leverage": 5,
+      "final_notional": 200,
+      "final_quantity": 2,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "pass"
+        },
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "adjust",
+          "before": 20,
+          "after": 5,
+          "message": "杠杆从 20 倍降至 5 倍"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "pass"
+        },
+        {
+          "id": "available_margin",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_position_size",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "pass"
+        },
+        {
+          "id": "margin_usage",
+          "verdict": "pass"
+        },
+        {
+          "id": "market_risk_reward",
+          "verdict": "pass"
+        }
+      ]
+    },
+    {
+      "name": "btc_leverage_adjust",
+      "failed": false,
+      "final_leverage": 10,
+      "final_notional": 200,
+      "final_quantity": 0.002,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "pass"
+        },
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "adjust",
+          "before": 20,
+          "after": 10,
+          "message": "杠杆从 20 倍降至 10 倍"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "pass"
+        },
+        {
+          "id": "available_margin",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_position_size",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "pass"
+        },
+        {
+          "id": "margin_usage",
+          "verdict": "pass"
+        },
+        {
+          "id": "market_risk_reward",
+          "verdict": "pass"
+        }
+      ]
+    },
+    {
+      "name": "available_margin_adjust",
+      "failed": false,
+      "final_leverage": 5,
+      "final_notional": 482.7586206896552,
+      "final_quantity": 4.827586206896552,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "pass"
+        },
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "adjust",
+          "before": 10,
+          "after": 5,
+          "message": "杠杆从 10 倍降至 5 倍"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "pass"
+        },
+        {
+          "id": "available_margin",
+          "verdict": "adjust",
+          "before": 1000,
+          "after": 482.7586206896552,
+          "message": "可用保证金不足，将仓位从 1000.00 缩减至 482.76 USDT"
+        },
+        {
+          "id": "min_position_size",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "pass"
+        },
+        {
+          "id": "margin_usage",
+          "verdict": "pass"
+        },
+        {
+          "id": "market_risk_reward",
+          "verdict": "pass"
+        }
+      ]
+    },
+    {
+      "name": "min_position_reject",
+      "failed": true,
+      "final_leverage": 0,
+      "final_notional": 0,
+      "final_quantity": 0,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "pass"
+        },
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "pass"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "pass"
+        },
+        {
+          "id": "available_margin",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_position_size",
+          "verdict": "reject",
+          "message": "❌ [RISK CONTROL] Position 5.00 USDT below minimum (12.00 USDT)"
+        }
+      ]
+    },
+    {
+      "name": "margin_usage_reject",
+      "failed": true,
+      "final_leverage": 0,
+      "final_notional": 0,
+      "final_quantity": 0,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "pass"
+        },
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "adjust",
+          "before": 10,
+          "after": 5,
+          "message": "杠杆从 10 倍降至 5 倍"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "pass"
+        },
+        {
+          "id": "available_margin",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_position_size",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "pass"
+        },
+        {
+          "id": "margin_usage",
+          "verdict": "reject",
+          "message": "预计保证金利用率 90.00% 超过 80.00%"
+        }
+      ]
+    },
+    {
+      "name": "margin_usage_pass",
+      "failed": false,
+      "final_leverage": 5,
+      "final_notional": 12,
+      "final_quantity": 0.12,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "pass"
+        },
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "adjust",
+          "before": 10,
+          "after": 5,
+          "message": "杠杆从 10 倍降至 5 倍"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "pass"
+        },
+        {
+          "id": "available_margin",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_position_size",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "pass"
+        },
+        {
+          "id": "margin_usage",
+          "verdict": "pass"
+        },
+        {
+          "id": "market_risk_reward",
+          "verdict": "pass"
+        }
+      ]
+    },
+    {
+      "name": "margin_usage_unknown_unavailable",
+      "failed": true,
+      "final_leverage": 0,
+      "final_notional": 0,
+      "final_quantity": 0,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "pass"
+        },
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "adjust",
+          "before": 10,
+          "after": 5,
+          "message": "杠杆从 10 倍降至 5 倍"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "pass"
+        },
+        {
+          "id": "available_margin",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_position_size",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "pass"
+        },
+        {
+          "id": "margin_usage",
+          "verdict": "unavailable",
+          "message": "缺少可信的账户保证金或权益数据，无法执行保证金利用率限制"
+        }
+      ]
+    },
+    {
+      "name": "confidence_reject",
+      "failed": true,
+      "final_leverage": 0,
+      "final_notional": 0,
+      "final_quantity": 0,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "pass"
+        },
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "pass"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "pass"
+        },
+        {
+          "id": "available_margin",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_position_size",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "reject",
+          "message": "置信度 60 低于 80"
+        }
+      ]
+    },
+    {
+      "name": "market_reward_reject",
+      "failed": true,
+      "final_leverage": 0,
+      "final_notional": 0,
+      "final_quantity": 0,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "pass"
+        },
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "pass"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "pass"
+        },
+        {
+          "id": "available_margin",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_position_size",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "pass"
+        },
+        {
+          "id": "margin_usage",
+          "verdict": "pass"
+        },
+        {
+          "id": "market_risk_reward",
+          "verdict": "reject",
+          "message": "参考价 100 下盈亏比 2.00，最低 3.00"
+        }
+      ]
+    },
+    {
+      "name": "market_reward_pass",
+      "failed": false,
+      "final_leverage": 3,
+      "final_notional": 100,
+      "final_quantity": 1,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "pass"
+        },
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "pass"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "pass"
+        },
+        {
+          "id": "available_margin",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_position_size",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "pass"
+        },
+        {
+          "id": "margin_usage",
+          "verdict": "pass"
+        },
+        {
+          "id": "market_risk_reward",
+          "verdict": "pass"
+        }
+      ]
+    },
+    {
+      "name": "max_positions_reject",
+      "failed": true,
+      "final_leverage": 0,
+      "final_notional": 0,
+      "final_quantity": 0,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "reject",
+          "message": "❌ [RISK CONTROL] Already at max positions (3/3)"
+        }
+      ]
+    },
+    {
+      "name": "invalid_equity_unavailable",
+      "failed": true,
+      "final_leverage": 0,
+      "final_notional": 0,
+      "final_quantity": 0,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "pass"
+        },
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "pass"
+        },
+        {
+          "id": "equity",
+          "verdict": "unavailable",
+          "message": "account equity must be greater than 0 and finite"
+        }
+      ]
+    },
+    {
+      "name": "xyz_major_limits",
+      "failed": false,
+      "final_leverage": 10,
+      "final_notional": 5000,
+      "final_quantity": 20,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "pass"
+        },
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "pass"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "adjust",
+          "before": 6000,
+          "after": 5000,
+          "message": "按账户净值将仓位从 6000.00 限制到 5000.00 USDT"
+        },
+        {
+          "id": "available_margin",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_position_size",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "pass"
+        },
+        {
+          "id": "margin_usage",
+          "verdict": "pass"
+        },
+        {
+          "id": "market_risk_reward",
+          "verdict": "warn",
+          "message": "参考价 250 下盈亏比 0.75，最低 3.00"
+        }
+      ]
+    },
+    {
+      "name": "short_side_reward",
+      "failed": false,
+      "final_leverage": 3,
+      "final_notional": 100,
+      "final_quantity": 1,
+      "trace": [
+        {
+          "id": "max_positions",
+          "verdict": "pass"
+        },
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "pass"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "pass"
+        },
+        {
+          "id": "available_margin",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_position_size",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "pass"
+        },
+        {
+          "id": "margin_usage",
+          "verdict": "pass"
+        },
+        {
+          "id": "market_risk_reward",
+          "verdict": "pass"
+        }
+      ]
+    },
+    {
+      "name": "preflight_typical_pass",
+      "failed": false,
+      "final_leverage": 3,
+      "final_notional": 100,
+      "final_quantity": 0,
+      "trace": [
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "pass"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_entry",
+          "verdict": "pass"
+        },
+        {
+          "id": "risk_reward",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "pass"
+        }
+      ]
+    },
+    {
+      "name": "preflight_min_entry_btceth_reject",
+      "failed": true,
+      "final_leverage": 0,
+      "final_notional": 0,
+      "final_quantity": 0,
+      "trace": [
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "pass"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_entry",
+          "verdict": "reject",
+          "message": "opening amount too small (30.00 USDT), must be ≥60.00 USDT"
+        }
+      ]
+    },
+    {
+      "name": "preflight_notional_exceed_reject",
+      "failed": true,
+      "final_leverage": 0,
+      "final_notional": 0,
+      "final_quantity": 0,
+      "trace": [
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "pass"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "reject",
+          "message": "single coin position value cannot exceed 100 USDT (1.0x account equity), actual: 2000"
+        }
+      ]
+    },
+    {
+      "name": "preflight_estimated_reward_pass",
+      "failed": false,
+      "final_leverage": 3,
+      "final_notional": 100,
+      "final_quantity": 0,
+      "trace": [
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "pass"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_entry",
+          "verdict": "pass"
+        },
+        {
+          "id": "risk_reward",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "pass"
+        }
+      ]
+    },
+    {
+      "name": "preflight_confidence_warn",
+      "failed": false,
+      "final_leverage": 3,
+      "final_notional": 100,
+      "final_quantity": 0,
+      "trace": [
+        {
+          "id": "proposal",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_leverage",
+          "verdict": "pass"
+        },
+        {
+          "id": "equity",
+          "verdict": "pass"
+        },
+        {
+          "id": "max_position_value",
+          "verdict": "pass"
+        },
+        {
+          "id": "min_entry",
+          "verdict": "pass"
+        },
+        {
+          "id": "risk_reward",
+          "verdict": "pass"
+        },
+        {
+          "id": "confidence",
+          "verdict": "warn",
+          "message": "置信度 10 低于 80"
+        }
+      ]
+    }
+  ],
+  "divisions": [
+    {
+      "name": "typical",
+      "notional_usd": 100,
+      "price": 100,
+      "expected_quantity": 1
+    },
+    {
+      "name": "odd_price",
+      "notional_usd": 123.45,
+      "price": 7.77,
+      "expected_quantity": 15.888030888030888
+    },
+    {
+      "name": "small_notional_high_price",
+      "notional_usd": 12,
+      "price": 98765.43,
+      "expected_quantity": 0.00012150000258187506
+    },
+    {
+      "name": "large_notional_low_price",
+      "notional_usd": 5000,
+      "price": 0.1234,
+      "expected_quantity": 40518.63857374393
+    },
+    {
+      "name": "repeating_decimal",
+      "notional_usd": 100,
+      "price": 3,
+      "expected_quantity": 33.333333333333336
+    },
+    {
+      "name": "sub_cent_price",
+      "notional_usd": 50,
+      "price": 0.001,
+      "expected_quantity": 50000
+    }
+  ]
+}

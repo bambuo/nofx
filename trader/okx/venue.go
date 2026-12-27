@@ -3,7 +3,6 @@ package okx
 import (
 	"context"
 	"fmt"
-	"math"
 	"strings"
 
 	tradingdomain "nofx/domain/trading"
@@ -12,10 +11,10 @@ import (
 )
 
 func okxCtValDecimal(inst *OKXInstrument) (decimal.Decimal, error) {
-	if inst == nil || !(inst.CtVal > 0) || math.IsNaN(inst.CtVal) || math.IsInf(inst.CtVal, 0) {
+	if inst == nil || !inst.CtVal.IsPositive() {
 		return decimal.Zero, fmt.Errorf("invalid OKX contract value")
 	}
-	return decimal.NewFromFloat(inst.CtVal), nil
+	return inst.CtVal, nil
 }
 
 func okxClientOrderID(key tradingdomain.IdempotencyKey) string {
@@ -35,10 +34,10 @@ func (t *OKXTrader) FormatQuantity(ctx context.Context, instrument tradingdomain
 	if err != nil {
 		return tradingdomain.FormattedQuantity{}, err
 	}
-	if !(inst.LotSz > 0) || math.IsNaN(inst.LotSz) || math.IsInf(inst.LotSz, 0) {
-		return tradingdomain.FormattedQuantity{}, fmt.Errorf("invalid OKX lot size %v", inst.LotSz)
+	if !inst.LotSz.IsPositive() {
+		return tradingdomain.FormattedQuantity{}, fmt.Errorf("invalid OKX lot size %s", inst.LotSz)
 	}
-	lotSize := decimal.NewFromFloat(inst.LotSz)
+	lotSize := inst.LotSz
 	precision, err := tradingdomain.NewPrecisionFromStep(lotSize)
 	if err != nil {
 		return tradingdomain.FormattedQuantity{}, err

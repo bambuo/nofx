@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math"
 	"strings"
+
+	"github.com/shopspring/decimal"
 )
 
 // Action 是提示词、API 与审计边界使用的稳定序列化名称。
@@ -72,7 +74,9 @@ type Proposal interface {
 	proposal()
 }
 
-// OpenPositionInput 是构造开仓提议时使用的协议无关输入，构造器会在进入执行层前拒绝非法组合。
+// OpenPositionInput 是构造开仓提议时使用的协议无关输入。AI 协议、API 与
+// 持久化仍以 JSON number（float64）承载这些字段，构造器在进入执行层前
+// 完成校验并一次性转换为十进制，是浮点协议边界与十进制领域的唯一桥。
 type OpenPositionInput struct {
 	Symbol      string
 	Side        PositionSide
@@ -85,13 +89,14 @@ type OpenPositionInput struct {
 }
 
 // OpenPosition 是已校验的开仓或加仓请求，必须携带明确的风险边界。
+// 名义价值与保护价在内部保存为十进制，风控与执行全程不再经过 float。
 type OpenPosition struct {
 	symbol      string
 	side        PositionSide
 	leverage    int
-	notionalUSD float64
-	stopLoss    float64
-	takeProfit  float64
+	notionalUSD decimal.Decimal
+	stopLoss    decimal.Decimal
+	takeProfit  decimal.Decimal
 	confidence  int
 	reasoning   string
 }
@@ -123,9 +128,12 @@ func NewOpenPosition(in OpenPositionInput) (OpenPosition, error) {
 		return OpenPosition{}, fmt.Errorf("confidence must be between 0 and 100: %d", in.Confidence)
 	}
 	return OpenPosition{
-		symbol: symbol, side: in.Side, leverage: in.Leverage, notionalUSD: in.NotionalUSD,
-		stopLoss: in.StopLoss, takeProfit: in.TakeProfit, confidence: in.Confidence,
-		reasoning: strings.TrimSpace(in.Reasoning),
+		symbol: symbol, side: in.Side, leverage: in.Leverage,
+		notionalUSD: decimal.NewFromFloat(in.NotionalUSD),
+		stopLoss:    decimal.NewFromFloat(in.StopLoss),
+		takeProfit:  decimal.NewFromFloat(in.TakeProfit),
+		confidence:  in.Confidence,
+		reasoning:   strings.TrimSpace(in.Reasoning),
 	}, nil
 }
 
@@ -136,15 +144,22 @@ func (p OpenPosition) Action() Action {
 	return ActionOpenLong
 }
 
-func (p OpenPosition) Symbol() string       { return p.symbol }
-func (p OpenPosition) Side() PositionSide   { return p.side }
-func (p OpenPosition) Leverage() int        { return p.leverage }
-func (p OpenPosition) NotionalUSD() float64 { return p.notionalUSD }
-func (p OpenPosition) StopLoss() float64    { return p.stopLoss }
-func (p OpenPosition) TakeProfit() float64  { return p.takeProfit }
-func (p OpenPosition) Confidence() int      { return p.confidence }
-func (p OpenPosition) Reasoning() string    { return p.reasoning }
-func (OpenPosition) proposal()              {}
+func (p OpenPosition) Symbol() string     { return p.symbol }
+func (p OpenPosition) Side() PositionSide { return p.side }
+func (p OpenPosition) Leverage() int      { return p.leverage }
+
+// Notional 返回经校验的名义价值（USDT），风控与数量换算必须使用该十进制值。
+func (p OpenPosition) Notional() decimal.Decimal { return p.notionalUSD }
+
+// StopLoss 返回止损触发价。八位小数之外的输入在构造边界已被 float 协议吸收。
+func (p OpenPosition) StopLoss() decimal.Decimal { return p.stopLoss }
+
+// TakeProfit 返回止盈触发价。
+func (p OpenPosition) TakeProfit() decimal.Decimal { return p.takeProfit }
+
+func (p OpenPosition) Confidence() int   { return p.confidence }
+func (p OpenPosition) Reasoning() string { return p.reasoning }
+func (OpenPosition) proposal()           {}
 
 func (p OpenPosition) WithSymbol(symbol string) OpenPosition {
 	p.symbol = strings.TrimSpace(symbol)
@@ -152,10 +167,22 @@ func (p OpenPosition) WithSymbol(symbol string) OpenPosition {
 }
 
 // WithSizing 返回经风控策略调整的副本，是构造后修改执行杠杆和名义价值的唯一受控方式。
-func (p OpenPosition) WithSizing(leverage int, notionalUSD float64) OpenPosition {
+func (p OpenPosition) WithSizing(leverage int, notionalUSD decimal.Decimal) OpenPosition {
 	p.leverage = leverage
 	p.notionalUSD = notionalUSD
 	return p
+}
+
+// QuantityFromNotional 按行情价格把风控批准的名义价值换算成下单数量。
+// 除法在十进制域完成，是名义价值进入订单意图前的最后一步数值运算。
+func QuantityFromNotional(notional, price decimal.Decimal) (Quantity, error) {
+	if !notional.IsPositive() {
+		return Quantity{}, fmt.Errorf("notional must be greater than zero: %s", notional)
+	}
+	if !price.IsPositive() {
+		return Quantity{}, fmt.Errorf("market price must be greater than zero: %s", price)
+	}
+	return NewQuantity(notional.Div(price))
 }
 
 type ClosePositionInput struct {

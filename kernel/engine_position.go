@@ -2,7 +2,10 @@ package kernel
 
 import (
 	"fmt"
+	"math"
 	"strings"
+
+	"github.com/shopspring/decimal"
 
 	"nofx/domain/risk"
 	tradingdomain "nofx/domain/trading"
@@ -31,6 +34,15 @@ func preflightRiskPolicy(btcEthLeverage, altcoinLeverage int, btcEthPosRatio, al
 	limits.MajorMaxPositionValueRatio = btcEthPosRatio
 	limits.AltcoinMaxPositionValueRatio = altcoinPosRatio
 	return risk.NewPolicy(limits)
+}
+
+// preflightEquity 把浮点账户净值转入十进制风控。NaN/Inf 映射为 0，
+// 让风控的 equity 校验拒绝，与旧 float 路径行为一致且避免转换 panic。
+func preflightEquity(v float64) decimal.Decimal {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return decimal.Zero
+	}
+	return decimal.NewFromFloat(v)
 }
 
 // buildDecisionProposals 是扁平 AI DTO 转换为
@@ -67,7 +79,7 @@ func proposalFromDecision(d *Decision, accountEquity float64, policy risk.Policy
 			return nil, err
 		}
 		class := risk.ClassifyAsset(d.Symbol, market.IsXyzDexAsset(d.Symbol))
-		review, err := policy.PreflightOpen(open, accountEquity, class)
+		review, err := policy.PreflightOpen(open, preflightEquity(accountEquity), class)
 		d.Preflight = review.Trace
 		if err != nil {
 			return nil, err
@@ -78,7 +90,7 @@ func proposalFromDecision(d *Decision, accountEquity float64, policy risk.Policy
 			}
 		}
 		d.Leverage = review.Proposal.Leverage()
-		d.PositionSizeUSD = review.Proposal.NotionalUSD()
+		d.PositionSizeUSD = review.Proposal.Notional().InexactFloat64()
 		return review.Proposal, nil
 	case tradingdomain.ActionCloseLong, tradingdomain.ActionCloseShort:
 		side := tradingdomain.PositionLong

@@ -3,6 +3,8 @@ package risk
 import (
 	"math"
 	"strings"
+
+	"github.com/shopspring/decimal"
 )
 
 // AssetClass 选择交易对象的风控档位。XYZ 传统金融资产与 BTC/ETH 共用较高的
@@ -63,6 +65,31 @@ func DefaultLimits() Limits {
 
 type Policy struct {
 	limits Limits
+	// dec 是 Limits 的十进制计算形态，在构造时一次性转换；
+	// Limits 的 float 形态仅为配置与审计访问保留。
+	dec decimalLimits
+}
+
+type decimalLimits struct {
+	majorMaxPositionValueRatio   decimal.Decimal
+	altcoinMaxPositionValueRatio decimal.Decimal
+	minPositionSizeUSD           decimal.Decimal
+	btcethMinEntryUSD            decimal.Decimal
+	altcoinMinEntryUSD           decimal.Decimal
+	minRiskRewardRatio           decimal.Decimal
+	maxMarginUsage               decimal.Decimal
+}
+
+func newDecimalLimits(l Limits) decimalLimits {
+	return decimalLimits{
+		majorMaxPositionValueRatio:   decimal.NewFromFloat(l.MajorMaxPositionValueRatio),
+		altcoinMaxPositionValueRatio: decimal.NewFromFloat(l.AltcoinMaxPositionValueRatio),
+		minPositionSizeUSD:           decimal.NewFromFloat(l.MinPositionSizeUSD),
+		btcethMinEntryUSD:            decimal.NewFromFloat(l.BTCETHMinEntryUSD),
+		altcoinMinEntryUSD:           decimal.NewFromFloat(l.AltcoinMinEntryUSD),
+		minRiskRewardRatio:           decimal.NewFromFloat(l.MinRiskRewardRatio),
+		maxMarginUsage:               decimal.NewFromFloat(l.MaxMarginUsage),
+	}
 }
 
 func NewPolicy(limits Limits) Policy {
@@ -94,7 +121,7 @@ func NewPolicy(limits Limits) Policy {
 	if !positive(limits.MinRiskRewardRatio) {
 		limits.MinRiskRewardRatio = defaults.MinRiskRewardRatio
 	}
-	return Policy{limits: limits}
+	return Policy{limits: limits, dec: newDecimalLimits(limits)}
 }
 
 func (p Policy) Limits() Limits { return p.limits }
@@ -106,18 +133,18 @@ func (p Policy) maxLeverage(class AssetClass) int {
 	return p.limits.AltcoinMaxLeverage
 }
 
-func (p Policy) maxNotionalRatio(class AssetClass) float64 {
+func (p Policy) maxNotionalRatio(class AssetClass) decimal.Decimal {
 	if class.usesMajorLimits() {
-		return p.limits.MajorMaxPositionValueRatio
+		return p.dec.majorMaxPositionValueRatio
 	}
-	return p.limits.AltcoinMaxPositionValueRatio
+	return p.dec.altcoinMaxPositionValueRatio
 }
 
-func (p Policy) minPreflightEntry(class AssetClass) float64 {
+func (p Policy) minPreflightEntry(class AssetClass) decimal.Decimal {
 	if class == AssetBTCETH {
-		return p.limits.BTCETHMinEntryUSD
+		return p.dec.btcethMinEntryUSD
 	}
-	return p.limits.AltcoinMinEntryUSD
+	return p.dec.altcoinMinEntryUSD
 }
 
 func positive(n float64) bool { return n > 0 && !math.IsInf(n, 0) }

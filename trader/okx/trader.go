@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	tradingdomain "nofx/domain/trading"
 	"nofx/logger"
@@ -75,16 +74,16 @@ type OKXTrader struct {
 	cacheDuration time.Duration
 }
 
-// OKXInstrument OKX 合约信息
+// OKXInstrument OKX 合约信息。元数据直接以十进制保存，避免经过 float64 的精度损失。
 type OKXInstrument struct {
-	InstID   string  // 合约 ID
-	CtVal    float64 // 合约面值
-	CtMult   float64 // 合约乘数
-	LotSz    float64 // 最小下单数量
-	MinSz    float64 // 最小下单数量
-	MaxMktSz float64 // 市价单最大数量
-	TickSz   float64 // 最小价格变动单位
-	CtType   string  // 合约类型
+	InstID   string          // 合约 ID
+	CtVal    decimal.Decimal // 合约面值（张 → 币）
+	CtMult   decimal.Decimal // 合约乘数
+	LotSz    decimal.Decimal // 下单数量步长（张）
+	MinSz    decimal.Decimal // 最小下单张数
+	MaxMktSz decimal.Decimal // 市价单最大张数
+	TickSz   decimal.Decimal // 最小价格变动单位
+	CtType   string          // 合约类型
 }
 
 // OKXResponse OKX API 响应
@@ -285,17 +284,4 @@ func (t *OKXTrader) convertSymbolBack(instId string) string {
 		return parts[0] + parts[1]
 	}
 	return instId
-}
-
-// formatSize 将合约张数向下舍入到交易所的最小交易单位。向上舍入会
-// 超过请求数量，尤其当 lotSz 为整张合约时。
-func (t *OKXTrader) formatSize(sz float64, inst *OKXInstrument) string {
-	if inst == nil || !(inst.LotSz > 0) || math.IsNaN(inst.LotSz) || math.IsInf(inst.LotSz, 0) || !(sz > 0) || math.IsNaN(sz) || math.IsInf(sz, 0) {
-		return "0"
-	}
-	precision, err := tradingdomain.NewPrecisionFromStep(decimal.NewFromFloat(inst.LotSz))
-	if err != nil {
-		return "0"
-	}
-	return precision.Align(decimal.NewFromFloat(sz), tradingdomain.RoundDown).String()
 }

@@ -2,7 +2,8 @@ package risk
 
 import (
 	"fmt"
-	"math"
+
+	"github.com/shopspring/decimal"
 
 	"nofx/domain/trading"
 )
@@ -11,25 +12,29 @@ import (
 // 它通常产生固定的 4:1，不能代替基于真实行情的执行评估。
 func (p Policy) checkEstimatedReward(s *sizing) Check {
 	stop, target := s.open.StopLoss(), s.open.TakeProfit()
-	entry := stop + (target-stop)*0.2
+	implicitShare := decimal.RequireFromString("0.2")
+	entry := stop.Add(target.Sub(stop).Mul(implicitShare))
 	rr, risk, reward := rewardAt(s.open, entry)
-	if rr < p.limits.MinRiskRewardRatio {
-		return reject("risk/reward ratio too low (%.2f:1), must be ≥%.1f:1 [risk: %.2f%% reward: %.2f%%] [stop loss: %.2f take profit: %.2f]", rr, p.limits.MinRiskRewardRatio, risk, reward, stop, target)
+	if rr.LessThan(p.dec.minRiskRewardRatio) {
+		return reject("risk/reward ratio too low (%s:1), must be ≥%s:1 [risk: %s%% reward: %s%%] [stop loss: %s take profit: %s]",
+			rr.StringFixed(2), p.dec.minRiskRewardRatio.StringFixed(1), risk.StringFixed(2), reward.StringFixed(2), stop.StringFixed(2), target.StringFixed(2))
 	}
 	return pass()
 }
 
-func rewardAt(open trading.OpenPosition, entry float64) (ratio, risk, reward float64) {
-	if !positive(entry) {
-		return 0, 0, 0
+func rewardAt(open trading.OpenPosition, entry decimal.Decimal) (ratio, risk, reward decimal.Decimal) {
+	zero := decimal.Zero
+	if !entry.IsPositive() {
+		return zero, zero, zero
 	}
-	risk = (entry - open.StopLoss()) / entry * 100
-	reward = (open.TakeProfit() - entry) / entry * 100
+	hundred := decimal.NewFromInt(100)
+	risk = entry.Sub(open.StopLoss()).Div(entry).Mul(hundred)
+	reward = open.TakeProfit().Sub(entry).Div(entry).Mul(hundred)
 	if open.Side() == trading.PositionShort {
-		risk, reward = -risk, -reward
+		risk, reward = risk.Neg(), reward.Neg()
 	}
-	if risk > 0 {
-		ratio = reward / risk
+	if risk.IsPositive() {
+		ratio = reward.Div(risk)
 	}
 	return
 }
@@ -48,14 +53,14 @@ func ruleDataMissing(enforce bool, message string) Check {
 	return warning(message)
 }
 
-func (p Policy) checkMarketReward(price float64) func(*sizing) Check {
+func (p Policy) checkMarketReward(price decimal.Decimal) func(*sizing) Check {
 	return func(s *sizing) Check {
-		if !positive(price) {
+		if !price.IsPositive() {
 			return ruleDataMissing(p.limits.EnforceMarketRiskReward, "缺少参考行情，无法评估盈亏比")
 		}
 		ratio, _, _ := rewardAt(s.open, price)
-		if !positive(ratio) || ratio < p.limits.MinRiskRewardRatio {
-			return ruleViolation(p.limits.EnforceMarketRiskReward, fmt.Sprintf("参考价 %.8g 下盈亏比 %.2f，最低 %.2f", price, ratio, p.limits.MinRiskRewardRatio))
+		if !ratio.IsPositive() || ratio.LessThan(p.dec.minRiskRewardRatio) {
+			return ruleViolation(p.limits.EnforceMarketRiskReward, fmt.Sprintf("参考价 %s 下盈亏比 %s，最低 %s", price, ratio.StringFixed(2), p.dec.minRiskRewardRatio.StringFixed(2)))
 		}
 		return pass()
 	}
@@ -79,10 +84,11 @@ func (p Policy) enforceConfidence(s *sizing) Check {
 	return check
 }
 
-func (p Policy) checkMarginUsage(used float64, known bool) func(*sizing) Check {
+func (p Policy) checkMarginUsage(used decimal.Decimal, known bool) func(*sizing) Check {
 	return func(s *sizing) Check {
 		enforce := p.limits.EnforceMaxMarginUsage
-		if !positive(p.limits.MaxMarginUsage) || p.limits.MaxMarginUsage > 1 {
+		one := decimal.NewFromInt(1)
+		if !p.dec.maxMarginUsage.IsPositive() || p.dec.maxMarginUsage.GreaterThan(one) {
 			if enforce {
 				return unavailable("最大保证金利用率配置无效")
 			}
@@ -91,12 +97,13 @@ func (p Policy) checkMarginUsage(used float64, known bool) func(*sizing) Check {
 		if enforce && !known {
 			return unavailable("缺少可信的账户保证金或权益数据，无法执行保证金利用率限制")
 		}
-		if used < 0 || math.IsNaN(used) || math.IsInf(used, 0) {
+		if used.IsNegative() {
 			return ruleDataMissing(enforce, "已用保证金无效，无法评估利用率")
 		}
-		usage := (used + s.open.NotionalUSD()/float64(s.open.Leverage())) / s.equity
-		if usage > p.limits.MaxMarginUsage {
-			return ruleViolation(enforce, fmt.Sprintf("预计保证金利用率 %.2f%% 超过 %.2f%%", usage*100, p.limits.MaxMarginUsage*100))
+		hundred := decimal.NewFromInt(100)
+		usage := used.Add(s.open.Notional().Div(decimal.NewFromInt(int64(s.open.Leverage())))).Div(s.equity)
+		if usage.GreaterThan(p.dec.maxMarginUsage) {
+			return ruleViolation(enforce, fmt.Sprintf("预计保证金利用率 %s%% 超过 %s%%", usage.Mul(hundred).StringFixed(2), p.dec.maxMarginUsage.Mul(hundred).StringFixed(2)))
 		}
 		return pass()
 	}

@@ -6,8 +6,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/shopspring/decimal"
+
 	"nofx/domain/trading"
 )
+
+func dec(v float64) decimal.Decimal { return decimal.NewFromFloat(v) }
 
 func TestPipelineCommitsOnlyAdjustmentsAndStopsOnFailure(t *testing.T) {
 	rules := Pipeline[int]{
@@ -47,13 +51,14 @@ func sample(t *testing.T) trading.OpenPosition {
 func TestSizingOrderAndBoundaries(t *testing.T) {
 	policy := NewPolicy(Limits{MinConfidence: 80, MaxMarginUsage: .9})
 	open := sample(t)
-	ctx := ExecutionContext{EquityUSD: 100, AvailableBalance: 10, MarginUsed: 89, ReferencePrice: 100}
+	ctx := ExecutionContext{EquityUSD: dec(100), AvailableBalance: dec(10), MarginUsed: dec(89), ReferencePrice: dec(100)}
 	got, err := policy.ReviewOpenForExecution(open, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := ctx.AvailableBalance / (1.01/float64(5) + .001) * .98
-	if math.Abs(got.Proposal.NotionalUSD()-expected) > 1e-10 || got.Proposal.Leverage() != 5 || open.NotionalUSD() != 200 || open.Leverage() != 20 {
+	expected := dec(10).Div(dec(1.01).Div(decimal.NewFromInt(5)).Add(dec(.001))).Mul(dec(.98))
+	if got.Proposal.Notional().Sub(expected).Abs().GreaterThan(decimal.RequireFromString("1e-10")) ||
+		got.Proposal.Leverage() != 5 || !open.Notional().Equal(dec(200)) || open.Leverage() != 20 {
 		t.Fatal(got)
 	}
 	var changes []RuleID
@@ -71,15 +76,21 @@ func TestSizingOrderAndBoundaries(t *testing.T) {
 			t.Fatal(got.Trace)
 		}
 	}
-	ctx.AvailableBalance = 1
+	ctx.AvailableBalance = dec(1)
 	refused, err := policy.ReviewOpenForExecution(open, ctx)
 	if err == nil || refused.Proposal.Symbol() != "" || refused.Trace[len(refused.Trace)-1].ID != MinPositionSize {
 		t.Fatal(refused, err)
 	}
-	for _, amount := range []float64{11.99, 12, 101, 101.01} {
-		pre, err := policy.PreflightOpen(open.WithSizing(5, amount), 100, AssetAltcoin)
-		if (err == nil) != (amount >= 12 && amount <= 101) {
-			t.Fatal(amount, err)
+	// 1% 容差边界按十进制精确判定：上限为 100 × 1.01 = 101，超过即拒绝。
+	for _, tc := range []struct {
+		amount  float64
+		allowed bool
+	}{
+		{11.99, false}, {12, true}, {101, true}, {101.01, false},
+	} {
+		pre, err := policy.PreflightOpen(open.WithSizing(5, dec(tc.amount)), dec(100), AssetAltcoin)
+		if (err == nil) != tc.allowed {
+			t.Fatal(tc, err)
 		}
 		if err == nil && pre.Trace[len(pre.Trace)-1].Verdict != Warn {
 			t.Fatal("未记录置信度偏差", pre.Trace)
@@ -90,14 +101,14 @@ func TestSizingOrderAndBoundaries(t *testing.T) {
 func TestInvalidSnapshots(t *testing.T) {
 	p := NewPolicy(Limits{})
 	open := sample(t)
-	for _, bad := range []float64{math.NaN(), math.Inf(1), math.Inf(-1), -1, 0} {
+	for _, bad := range []decimal.Decimal{dec(-1), decimal.Zero} {
 		if MarketPrice(bad).Verdict != Unavailable {
 			t.Fatal(bad)
 		}
 		if _, err := p.PreflightOpen(open, bad, AssetAltcoin); err == nil {
 			t.Fatal(bad)
 		}
-		for _, ctx := range []ExecutionContext{{EquityUSD: bad, AvailableBalance: 100}, {EquityUSD: 100, AvailableBalance: bad}} {
+		for _, ctx := range []ExecutionContext{{EquityUSD: bad, AvailableBalance: dec(100)}, {EquityUSD: dec(100), AvailableBalance: bad}} {
 			if _, err := p.ReviewOpenForExecution(open, ctx); err == nil {
 				t.Fatal(ctx)
 			}
@@ -111,12 +122,12 @@ func TestInvalidSnapshots(t *testing.T) {
 func TestMarketRewardUsesDirectionAndReference(t *testing.T) {
 	short := mustOpen(t, trading.OpenPositionInput{Symbol: "BTC", Side: trading.PositionShort, Leverage: 2, NotionalUSD: 100, StopLoss: 110, TakeProfit: 80})
 	for _, open := range []trading.OpenPosition{sample(t), short} {
-		rr, _, _ := rewardAt(open, 100)
-		if rr != 2 {
+		rr, _, _ := rewardAt(open, dec(100))
+		if !rr.Equal(dec(2)) {
 			t.Fatal(rr)
 		}
 		rr, _, _ = rewardAt(open, open.StopLoss())
-		if rr != 0 {
+		if !rr.IsZero() {
 			t.Fatal(rr)
 		}
 	}

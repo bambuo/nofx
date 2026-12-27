@@ -361,8 +361,9 @@ func decisionActionRecord(proposal tradingdomain.Proposal) store.DecisionAction 
 	}
 	if open, ok := proposal.(tradingdomain.OpenPosition); ok {
 		record.Leverage = open.Leverage()
-		record.StopLoss = open.StopLoss()
-		record.TakeProfit = open.TakeProfit()
+		// 决策审计是浮点 JSON 契约，十进制提议在此单点转换落库。
+		record.StopLoss = open.StopLoss().InexactFloat64()
+		record.TakeProfit = open.TakeProfit().InexactFloat64()
 	}
 	return record
 }
