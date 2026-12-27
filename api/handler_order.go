@@ -6,6 +6,7 @@ import (
 
 	"nofx/logger"
 	"nofx/market"
+	"nofx/service"
 
 	"github.com/gin-gonic/gin"
 )
@@ -220,12 +221,13 @@ func (s *Server) handlePositionHistory(c *gin.Context) {
 
 	userID := c.GetString("user_id")
 	if fullCfg, cfgErr := s.store.Trader().GetFullConfig(userID, traderID); cfgErr == nil && fullCfg.Exchange != nil {
-		if syncErr := s.syncOrdersFromExchange(
+		if syncErr := service.SyncOrdersFromExchange(
 			c.Request.Context(),
 			trader.GetExchangeClient(),
 			trader.GetID(),
 			fullCfg.Exchange.ID,
 			fullCfg.Exchange.ExchangeType,
+			s.store,
 		); syncErr != nil {
 			logger.Infof("⚠️ 已跳过仓位历史刷新同步：%v", syncErr)
 		}

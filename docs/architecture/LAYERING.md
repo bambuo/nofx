@@ -51,8 +51,7 @@
 | 现状 | 原因/位置 | 收敛方向 |
 |---|---|---|
 | `kernel → store` | `StrategyEngine` 以 `store.StrategyConfig` 作为配置模型（`kernel/engine.go` 等） | 逐步让位 `domain/strategy.Spec`；kernel 只接收纯配置类型 |
-| `api → market`、`api → trader` | handlers 中的 `market.Normalize`/行情字段直接使用，以及交易员运行态查询使用 `trader.ExchangeClient` 类型 | 逐用例迁移到 `service` 包（交易员列表/状态查询等） |
-| `store → realtime`；`trader/kernel → metrics/realtime/telemetry` | 写库/交易主路径直接发实时事件与指标 | 改为注入观察者接口 |
+| `trader → metrics/realtime/telemetry` | 交易主路径直接发实时事件、指标与匿名遥测（`auto_trader_*`、`exchange_client`） | 改为注入观察者接口；写报表/指标呼出应经注入端口 |
 | 全局单例：`config.Get()`、`logger.Log`、`auth.JWTSecret`、`crypto` 全局服务、`hook` 全局表 | 历史实现，测试需串行或重置 | 新代码优先构造函数注入，全局状态加锁并标注生命周期 |
 | `telegram` 包当前无入口引用 | `telegram.Start` 未被 main/其他包调用（通道能力整体处于未接线状态） | 决定接线或清理；接线时按本约定保持不依赖 `api` |
 
@@ -65,6 +64,8 @@
 - `config → mcp / telemetry` 已解除：`config` 只负责加载与校验配置；遥测初始化与 AI token 用量回调注册移到 `main.go` 装配层。
 - 新增薄 `service` 包：交易所账户状态探测（`service.ExchangeAccountStateService`）从 `api/exchange_account_state.go` 迁入，`api` 不再直接依赖 `trader/<exchange>` 适配器；`BuildExchangeProbeTrader`/`AccountAssetForExchange` 作为 service 能力供其他 handler 复用。
 - `api → kernel / mcp` 已解除：策略提示词预览与测试运行下沉到 `service.StrategyPromptService`（`api/strategy.go` 只做参数绑定与响应；行情取数提供 `SetMarketDataFetcher` 注入缝，AI 错误仍内嵌在结果字段以保持响应契约）。
+- `store → realtime` 已解除：`store` 只做持久化；净值快照与决策记录落库后的实时事件改由 `trader` 在写库成功后发射（`trader/realtime_emit_test.go` 锁定）。
+- `api → trader` 已解除：一键平仓（合约市价平仓、现货卖出回退、手动平仓后同步重试与回填记录）下沉到 `service.PositionCloseService`，错误以类型化 `ClosePositionError` 映射 HTTP 响应；`service.SyncOrdersFromExchange` 供持仓历史等 handler 复用。`api` 仅经 `manager`/`service` 操作交易员，并保留对 `market` 统一行情门面（`GetKlines`/`ListSymbols`/`Normalize`）的访问。
 
 ## 四、新增代码检查清单（PR 评审）
 

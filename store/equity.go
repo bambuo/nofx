@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"nofx/realtime"
-
 	"gorm.io/gorm"
 )
 
@@ -61,7 +59,6 @@ func (s *EquityStore) Save(snapshot *EquitySnapshot) error {
 	if err := s.db.Omit("ID").Create(snapshot).Error; err != nil {
 		return fmt.Errorf("failed to save equity snapshot: %w", err)
 	}
-	realtime.Emit(realtime.Event{TraderID: snapshot.TraderID, Domain: realtime.ChannelEquity})
 	return nil
 }
 

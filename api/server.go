@@ -29,6 +29,7 @@ type Server struct {
 	cryptoHandler         *CryptoHandler
 	exchangeAccountStates *service.ExchangeAccountStateService
 	strategyPrompt        *service.StrategyPromptService
+	positionClose         *service.PositionCloseService
 	httpServer            *http.Server
 	port                  int
 	telegramReloadCh      chan<- struct{}       // 通知 Telegram 机器人重新加载
@@ -71,6 +72,7 @@ func NewServer(traderManager *manager.TraderManager, st *store.Store, cryptoServ
 		cryptoHandler:         cryptoHandler,
 		exchangeAccountStates: service.NewExchangeAccountStateService(st),
 		strategyPrompt:        service.NewStrategyPromptService(st),
+		positionClose:         service.NewPositionCloseService(st),
 		port:                  port,
 		// 认证限流：允许少量突发（输入错误/刷新页面），之后每个 IP 持续约每 6 秒
 		// 1 次尝试（10 次/分钟）。这对人类足够宽松，

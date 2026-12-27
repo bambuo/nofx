@@ -80,7 +80,7 @@ nofx/
 ├── api/                       # HTTP API (Gin)：路由、处理器、确认/限流、WS 端点
 ├── apidocs/                   # 中立 API 路由文档注册表（api 写入，telegram 等读取）
 ├── manager/                   # 交易员生命周期与内存缓存
-├── service/                   # 应用用例编排（交易所账户状态探测、策略提示词预览/测试运行）
+├── service/                   # 应用用例编排（交易所账户状态、策略提示词/测试运行、手动平仓）
 ├── assistant/                 # NOFXi 对话助手（ADK 运行时、工具、待确认动作）
 ├── telegram/                  # Telegram 通道适配器（bot + agent + session）
 ├── trader/                    # 交易执行编排（AutoTrader、保护单、网格、持仓重建）

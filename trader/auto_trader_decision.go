@@ -9,6 +9,7 @@ import (
 	"nofx/logger"
 	"nofx/market"
 	"nofx/metrics"
+	"nofx/realtime"
 	"nofx/store"
 	"nofx/telemetry"
 	"strings"
@@ -34,7 +35,9 @@ func (at *AutoTrader) saveEquitySnapshot(ctx *kernel.Context) {
 
 	if err := at.store.Equity().Save(snapshot); err != nil {
 		logger.Infof("⚠️ 保存净值快照失败：%v", err)
+		return
 	}
+	realtime.Emit(realtime.Event{TraderID: snapshot.TraderID, Domain: realtime.ChannelEquity})
 }
 
 // saveDecision 将 AI 决策日志保存到数据库（仅记录 AI 输入/输出，用于调试）
@@ -60,6 +63,7 @@ func (at *AutoTrader) saveDecision(record *store.DecisionRecord) error {
 	}
 
 	metrics.Default().RecordCycle(record.TraderID, at.name, record.CycleStartedAt, record.CycleDurationMs, record.Success)
+	realtime.Emit(realtime.Event{TraderID: record.TraderID, Domain: realtime.ChannelDecisions})
 	logger.Infof("📝 决策记录已保存：trader=%s，cycle=%d", at.id, at.cycleNumber)
 	return nil
 }

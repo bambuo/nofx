@@ -11,6 +11,7 @@ import (
 	"nofx/kernel"
 	"nofx/logger"
 	"nofx/market"
+	"nofx/realtime"
 	"nofx/store"
 	"sync"
 	"time"
@@ -631,7 +632,9 @@ func (at *AutoTrader) saveGridDecisionRecord(decision *kernel.FullDecision) {
 
 	if err := at.store.Decision().LogDecision(record); err != nil {
 		logger.Warnf("[Grid] 保存决策记录失败：%v", err)
+		return
 	}
+	realtime.Emit(realtime.Event{TraderID: record.TraderID, Domain: realtime.ChannelDecisions})
 }
 
 // GridRiskInfo 包含供前端展示的风险信息
