@@ -1,5 +1,8 @@
 name: Test
 
+# 说明：Go 测试统一在 Go Test Coverage（pr-go-test-coverage.yml）中运行一次
+# （带 -race、覆盖率报告与棘轮门禁）；本工作流只保留前端测试，避免重复跑测。
+
 on:
   push:
     branches: [main, dev, '20260106']
@@ -7,30 +10,6 @@ on:
     branches: [main, dev, '20260106']
 
 jobs:
-  backend-tests:
-    name: Backend Tests
-    runs-on: ubuntu-latest
-    continue-on-error: true  # Don't block PRs
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-
-      - name: Download dependencies
-        run: go mod download
-
-      - name: Run tests
-        run: go test -v ./...
-
-      - name: Generate coverage
-        run: go test -coverprofile=coverage.out ./...
-        continue-on-error: true
-
   frontend-tests:
     name: Frontend Tests
     runs-on: ubuntu-latest

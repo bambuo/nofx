@@ -62,20 +62,8 @@ jobs:
             exit 1
           fi
 
-      - name: Run tests
-        id: go-test
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -o pipefail
-          if go test ./... -v 2>&1 | tee test-output.txt; then
-            echo "status=✅ 通过" >> $GITHUB_OUTPUT
-          else
-            echo "status=⚠️ 失败" >> $GITHUB_OUTPUT
-            tail -30 test-output.txt > test-output-short.txt
-            exit 1
-          fi
-
+      # Go 测试统一由 Go Test Coverage 工作流（pr-go-test-coverage.yml）执行：
+      # 带 -race、覆盖率报告与棘轮门禁，此处不再重复跑测。
       - name: Save backend results
         if: always()
         run: |
@@ -84,7 +72,7 @@ jobs:
             "pr_number": ${{ github.event.pull_request.number }},
             "fmt_status": "${{ steps.go-fmt.outputs.status }}",
             "vet_status": "${{ steps.go-vet.outputs.status }}",
-            "test_status": "${{ steps.go-test.outputs.status }}"
+            "test_status": ""
           }
           EOF
 
@@ -97,7 +85,6 @@ jobs:
             backend-results.json
             fmt-files.txt
             vet-output-short.txt
-            test-output-short.txt
           retention-days: 1
 
   # 前端咨询性检查

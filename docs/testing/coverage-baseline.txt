@@ -1,0 +1,58 @@
+# NOFX Go 测试覆盖率基线（覆盖率棘轮门禁）
+#
+# 口径：与 .github/workflows/pr-go-test-coverage.yml 一致，
+#   DATA_ENCRYPTION_KEY=test-encryption-key-for-ci-only-not-production \
+#   go test -race -coverprofile=coverage.out -covermode=atomic ./...
+#
+# 规则：
+#   - 当前总覆盖率低于 total 时 CI 失败（棘轮：只允许升，不允许降）。
+#   - package 行为分包快照，仅用于告警（下降超过 0.5 个百分点时提示），
+#     不参与硬门禁，避免重构搬移代码造成误报。
+#   - 覆盖率提升后，人工确认并执行以下命令更新本文件：
+#       python .github/workflows/scripts/calculate_coverage.py coverage.out report.md --emit-baseline > docs/testing/coverage-baseline.txt
+total=32.0
+package nofx 43.55
+package nofx/api 13.41
+package nofx/assistant 56.5
+package nofx/auth 80.0
+package nofx/config 0.0
+package nofx/crypto 50.0
+package nofx/domain/grid 64.29
+package nofx/domain/risk 96.1
+package nofx/domain/strategy 67.54
+package nofx/domain/trading 61.25
+package nofx/hook 0.0
+package nofx/kernel 31.0
+package nofx/logger 0.0
+package nofx/manager 28.99
+package nofx/market 20.46
+package nofx/mcp 56.38
+package nofx/mcp/provider 8.51
+package nofx/metrics 86.84
+package nofx/provider/alpaca 0.0
+package nofx/provider/coinank 0.0
+package nofx/provider/coinank/coinank_api 85.49
+package nofx/provider/hyperliquid 43.02
+package nofx/provider/twelvedata 0.0
+package nofx/realtime 86.49
+package nofx/safe 0.0
+package nofx/security 0.0
+package nofx/store 27.26
+package nofx/telegram 0.0
+package nofx/telegram/agent 63.91
+package nofx/telegram/session 0.0
+package nofx/telemetry 0.0
+package nofx/trader 42.29
+package nofx/trader/aster 42.32
+package nofx/trader/binance 27.99
+package nofx/trader/bitget 11.71
+package nofx/trader/bybit 8.12
+package nofx/trader/gate 43.67
+package nofx/trader/hyperliquid 18.46
+package nofx/trader/indodax 61.08
+package nofx/trader/kucoin 30.83
+package nofx/trader/lighter 42.08
+package nofx/trader/okx 42.73
+package nofx/trader/syncloop 85.19
+package nofx/trader/types 100.0
+package nofx/web/node_modules/flatted/golang/pkg/flatted 0.0
