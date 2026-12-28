@@ -6,9 +6,8 @@ import (
 	"time"
 
 	tradingdomain "nofx/domain/trading"
-	"nofx/metrics"
-	"nofx/realtime"
 	"nofx/store"
+	"nofx/trader/types"
 )
 
 // ExchangeClient 是应用层访问交易所账户、仓位和订单的组合入口。
@@ -16,6 +15,7 @@ import (
 type ExchangeClient struct {
 	venue        any
 	exchangeType string
+	observer     types.RuntimeObserver
 }
 
 func NewExchangeClient(venue any, exchangeType string) *ExchangeClient {
@@ -129,9 +129,12 @@ func (c *ExchangeClient) RunOrderSync(ctx context.Context, traderID, exchangeID,
 	if !ok {
 		return tradingdomain.UnsupportedCapability(c.exchangeType, tradingdomain.CapabilityOrderSync, "order sync is not supported")
 	}
+	if observer := c.observerOrNil(); observer != nil {
+		ctx = types.WithRuntimeObserver(ctx, observer)
+	}
 	err := runner.RunOrderSync(ctx, traderID, exchangeID, exchangeType, st, interval)
 	if err == nil {
-		emitSyncDone(traderID)
+		c.emitSyncDone(traderID)
 	}
 	return err
 }
@@ -150,16 +153,20 @@ func (c *ExchangeClient) SyncOrdersOnce(ctx context.Context, traderID, exchangeI
 	start := time.Now()
 	err := runner.SyncOrdersOnce(ctx, traderID, exchangeID, exchangeType, st)
 	// 单次同步（手动平仓后、持仓历史刷新等）也计入同步延迟指标。
-	metrics.Default().RecordOrderSync(traderID, time.Since(start).Milliseconds(), err)
+	if observer := c.observerOrNil(); observer != nil {
+		observer.RecordOrderSync(traderID, time.Since(start).Milliseconds(), err)
+	}
 	if err == nil {
-		emitSyncDone(traderID)
+		c.emitSyncDone(traderID)
 	}
 	return err
 }
 
 // emitSyncDone 在一轮订单/仓位同步完成后发出变化信号；
-// 这是全部交易所适配器同步的统一收口，推送未启用时为无操作。
-func emitSyncDone(traderID string) {
-	realtime.Emit(realtime.Event{TraderID: traderID, Domain: realtime.ChannelOrders})
-	realtime.Emit(realtime.Event{TraderID: traderID, Domain: realtime.ChannelPositions})
+// 这是全部交易所适配器同步的统一收口，未注入观察者时为无操作。
+func (c *ExchangeClient) emitSyncDone(traderID string) {
+	if observer := c.observerOrNil(); observer != nil {
+		observer.EmitOrders(traderID)
+		observer.EmitPositions(traderID)
+	}
 }

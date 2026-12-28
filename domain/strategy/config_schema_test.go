@@ -1,4 +1,4 @@
-package store
+package strategy
 
 import (
 	"encoding/json"
@@ -75,10 +75,10 @@ func TestStrategyConfigUnmarshalLegacyFlatAIConfig(t *testing.T) {
 	if _, ok := asMap["coin_source"]; ok {
 		t.Fatalf("did not expect legacy coin_source at top level: %s", string(normalized))
 	}
-	if got, _ := asMap["schema_version"].(float64); got != CurrentStrategySchemaVersion {
-		t.Fatalf("schema_version = %v, want %d", asMap["schema_version"], CurrentStrategySchemaVersion)
+	if got, _ := asMap["schema_version"].(float64); got != CurrentSchemaVersion {
+		t.Fatalf("schema_version = %v, want %d", asMap["schema_version"], CurrentSchemaVersion)
 	}
-	if cfg.SchemaVersion != CurrentStrategySchemaVersion {
+	if cfg.SchemaVersion != CurrentSchemaVersion {
 		t.Fatalf("legacy config was not migrated in memory: %d", cfg.SchemaVersion)
 	}
 }

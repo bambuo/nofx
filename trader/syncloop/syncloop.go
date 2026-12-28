@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"nofx/logger"
-	"nofx/metrics"
+	"nofx/trader/types"
 )
 
 // maxBackoff 限制失败退避上限，使恢复后的交易所最迟
@@ -24,7 +24,7 @@ func RunContext(ctx context.Context, interval time.Duration, name string, syncFn
 }
 
 // RunContextObserved 与 RunContext 行为一致，另外把每轮同步的耗时与结果
-// 写入 metrics 注册表（traderID 为空时不记录）。
+// 写入 context 中注入的运行时观察者（traderID 为空或未注入时不记录）。
 // 这是全部交易所适配器订单同步的统一入口，因此单点埋点即可覆盖所有场所。
 func RunContextObserved(ctx context.Context, interval time.Duration, name, traderID string, syncFn func(context.Context) error) error {
 	if ctx == nil {
@@ -33,6 +33,7 @@ func RunContextObserved(ctx context.Context, interval time.Duration, name, trade
 	if interval <= 0 {
 		interval = 30 * time.Second
 	}
+	observer := types.RuntimeObserverFromContext(ctx)
 	logger.Infof("🔄 %s 订单同步已启动（间隔：%v）", name, interval)
 	wait := interval
 	timer := time.NewTimer(wait)
@@ -45,9 +46,9 @@ func RunContextObserved(ctx context.Context, interval time.Duration, name, trade
 		case <-timer.C:
 			start := time.Now()
 			err := syncFn(ctx)
-			if traderID != "" && ctx.Err() == nil {
+			if traderID != "" && observer != nil && ctx.Err() == nil {
 				// ctx 已取消说明是停机而非同步失败，不计入失败计数。
-				metrics.Default().RecordOrderSync(traderID, time.Since(start).Milliseconds(), err)
+				observer.RecordOrderSync(traderID, time.Since(start).Milliseconds(), err)
 			}
 			if err != nil {
 				if ctx.Err() != nil {

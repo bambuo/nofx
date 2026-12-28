@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	griddomain "nofx/domain/grid"
+	strategyDomain "nofx/domain/strategy"
 	"nofx/logger"
 	"nofx/market"
 	"nofx/mcp"
-	"nofx/store"
 	"strings"
 	"time"
 )
@@ -106,14 +106,14 @@ type GridContext struct {
 // ============================================================================
 
 // BuildGridSystemPrompt 为网格交易 AI 构建系统提示词
-func BuildGridSystemPrompt(config *store.GridStrategyConfig, lang string) string {
+func BuildGridSystemPrompt(config *strategyDomain.GridStrategyConfig, lang string) string {
 	if lang == "zh" {
 		return buildGridSystemPromptZh(config)
 	}
 	return buildGridSystemPromptEn(config)
 }
 
-func buildGridSystemPromptZh(config *store.GridStrategyConfig) string {
+func buildGridSystemPromptZh(config *strategyDomain.GridStrategyConfig) string {
 	return fmt.Sprintf(`# You are a Professional Grid Trading AI
 
 ## Role Definition
@@ -165,7 +165,7 @@ Example:
 `, config.Symbol, config.Symbol, config.GridCount, config.TotalInvestment, config.Leverage, config.Distribution)
 }
 
-func buildGridSystemPromptEn(config *store.GridStrategyConfig) string {
+func buildGridSystemPromptEn(config *strategyDomain.GridStrategyConfig) string {
 	return fmt.Sprintf(`# You are a Professional Grid Trading AI
 
 ## Role Definition
@@ -452,11 +452,11 @@ func buildGridUserPromptEn(ctx *GridContext) string {
 // ============================================================================
 
 // GetGridDecisions 获取网格交易的 AI 决策
-func GetGridDecisions(ctx *GridContext, mcpClient mcp.AIClient, config *store.GridStrategyConfig, lang string) (*FullDecision, error) {
+func GetGridDecisions(ctx *GridContext, mcpClient mcp.AIClient, config *strategyDomain.GridStrategyConfig, lang string) (*FullDecision, error) {
 	return GetGridDecisionsContext(context.Background(), ctx, mcpClient, config, lang)
 }
 
-func GetGridDecisionsContext(requestCtx context.Context, ctx *GridContext, mcpClient mcp.AIClient, config *store.GridStrategyConfig, lang string) (*FullDecision, error) {
+func GetGridDecisionsContext(requestCtx context.Context, ctx *GridContext, mcpClient mcp.AIClient, config *strategyDomain.GridStrategyConfig, lang string) (*FullDecision, error) {
 	if requestCtx == nil {
 		requestCtx = context.Background()
 	}
@@ -576,7 +576,7 @@ func isValidGridAction(action string) bool {
 // ============================================================================
 
 // BuildGridContextFromMarketData 根据市场数据构建网格上下文
-func BuildGridContextFromMarketData(mktData *market.Data, config *store.GridStrategyConfig) *GridContext {
+func BuildGridContextFromMarketData(mktData *market.Data, config *strategyDomain.GridStrategyConfig) *GridContext {
 	ctx := &GridContext{
 		Symbol:       config.Symbol,
 		CurrentTime:  time.Now().Format("2006-01-02 15:04:05"),

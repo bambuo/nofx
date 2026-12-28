@@ -20,6 +20,7 @@ import (
 	"nofx/trader/kucoin"
 	"nofx/trader/lighter"
 	"nofx/trader/okx"
+	"nofx/trader/types"
 	"strings"
 	"sync"
 	"time"
@@ -181,6 +182,7 @@ type AutoTrader struct {
 	leverageConfigurator  tradingdomain.LeverageConfigurator
 	mcpClient             mcp.AIClient
 	store                 *store.Store           // 数据存储（决策记录等）
+	observer              types.RuntimeObserver  // 运行时观察者（nil 时回退装配层默认实现）
 	strategyEngine        *kernel.StrategyEngine // 策略引擎（使用策略配置）
 	strategySpec          *strategyDomain.Spec   // 经校验的可执行策略配置
 	cycleNumber           int                    // 当前周期编号

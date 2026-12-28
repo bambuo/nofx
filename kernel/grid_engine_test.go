@@ -8,9 +8,9 @@ import (
 	"time"
 
 	griddomain "nofx/domain/grid"
+	strategyDomain "nofx/domain/strategy"
 	"nofx/market"
 	"nofx/mcp"
-	"nofx/store"
 )
 
 type gridFakeAI struct {
@@ -36,8 +36,8 @@ func (f *gridFakeAI) CallWithRequestFull(*mcp.Request) (*mcp.LLMResponse, error)
 	return &mcp.LLMResponse{Content: f.resp}, f.err
 }
 
-func testGridConfig() *store.GridStrategyConfig {
-	return &store.GridStrategyConfig{
+func testGridConfig() *strategyDomain.GridStrategyConfig {
+	return &strategyDomain.GridStrategyConfig{
 		Symbol:          "BTCUSDT",
 		GridCount:       10,
 		TotalInvestment: 1000,

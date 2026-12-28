@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	"nofx/store"
+	strategyDomain "nofx/domain/strategy"
 )
 
 func TestBuildSystemPromptDefaultHasNoThirdPartySources(t *testing.T) {
-	cfg := store.GetDefaultStrategyConfig("zh")
+	cfg := strategyDomain.GetDefaultStrategyConfig("zh")
 	cfg.PromptSections.RoleDefinition = "# You are a professional Hyperliquid USDC multi-asset trading AI"
 	cfg.CustomPrompt = "Long only, no shorts."
 
@@ -27,7 +27,7 @@ func TestBuildSystemPromptDefaultHasNoThirdPartySources(t *testing.T) {
 }
 
 func TestBuildSystemPromptFallsBackToEnglishWhenConfiguredLanguageIsChinese(t *testing.T) {
-	cfg := store.GetDefaultStrategyConfig("zh")
+	cfg := strategyDomain.GetDefaultStrategyConfig("zh")
 	cfg.CoinSource.SourceType = "static"
 	cfg.CoinSource.StaticCoins = []string{"BTCUSDT", "ETHUSDT"}
 	cfg.PromptSections.RoleDefinition = "# 你是中文系统提示"

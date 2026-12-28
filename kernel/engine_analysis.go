@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"nofx/domain/risk"
+	strategyDomain "nofx/domain/strategy"
 	"nofx/logger"
 	"nofx/market"
 	"nofx/mcp"
-	"nofx/store"
 )
 
 // ============================================================================
@@ -43,7 +43,7 @@ func GetFullDecision(ctx *Context, mcpClient mcp.AIClient) (*FullDecision, error
 }
 
 func GetFullDecisionContext(requestCtx context.Context, ctx *Context, mcpClient mcp.AIClient) (*FullDecision, error) {
-	defaultConfig := store.GetDefaultStrategyConfig("en")
+	defaultConfig := strategyDomain.GetDefaultStrategyConfig("en")
 	engine := NewStrategyEngine(&defaultConfig)
 	return GetFullDecisionWithStrategyContext(requestCtx, ctx, mcpClient, engine, "")
 }
@@ -66,7 +66,7 @@ func GetFullDecisionWithStrategyContext(requestCtx context.Context, ctx *Context
 		return nil, fmt.Errorf("context is nil")
 	}
 	if engine == nil {
-		defaultConfig := store.GetDefaultStrategyConfig("en")
+		defaultConfig := strategyDomain.GetDefaultStrategyConfig("en")
 		engine = NewStrategyEngine(&defaultConfig)
 	}
 
@@ -83,7 +83,7 @@ func GetFullDecisionWithStrategyContext(requestCtx context.Context, ctx *Context
 	if embedder, ok := mcpClient.(mcp.ClientEmbedder); ok {
 		base := embedder.BaseClient()
 		providerName = base.Provider
-		contextLimit = store.GetContextLimitForClient(base.Provider, base.Model)
+		contextLimit = strategyDomain.GetContextLimitForClient(base.Provider, base.Model)
 	}
 
 	if estimate.Total > contextLimit {

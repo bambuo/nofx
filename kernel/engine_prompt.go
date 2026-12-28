@@ -2,8 +2,8 @@ package kernel
 
 import (
 	"fmt"
+	strategyDomain "nofx/domain/strategy"
 	"nofx/market"
-	"nofx/store"
 	"strings"
 	"time"
 )
@@ -256,7 +256,7 @@ func writeModeVariant(sb *strings.Builder, variant string, zh bool) {
 	}
 }
 
-func writeHardConstraints(sb *strings.Builder, accountEquity float64, riskControl store.RiskControlConfig, btcEthPosValueRatio, altcoinPosValueRatio float64, singleSymbol bool, primarySymbol string, zh bool) {
+func writeHardConstraints(sb *strings.Builder, accountEquity float64, riskControl strategyDomain.RiskControlConfig, btcEthPosValueRatio, altcoinPosValueRatio float64, singleSymbol bool, primarySymbol string, zh bool) {
 	if zh {
 		sb.WriteString("# Hard Constraints (Risk Control)\n\n")
 		sb.WriteString("## CODE ENFORCED (backend validation, cannot be bypassed):\n")
@@ -350,7 +350,7 @@ func writeHardConstraints(sb *strings.Builder, accountEquity float64, riskContro
 	}
 }
 
-func writeOutputFormat(sb *strings.Builder, accountEquity, btcEthPosValueRatio float64, riskControl store.RiskControlConfig, singleSymbol bool, primarySymbol string, zh bool) {
+func writeOutputFormat(sb *strings.Builder, accountEquity, btcEthPosValueRatio float64, riskControl strategyDomain.RiskControlConfig, singleSymbol bool, primarySymbol string, zh bool) {
 	// 输出格式 schema 必须保持英文/结构化；解析器依赖它。
 	sb.WriteString("# Output Format (Strictly Follow)\n\n")
 	if zh {
@@ -816,7 +816,7 @@ func (e *StrategyEngine) formatMarketData(data *market.Data) string {
 	return sb.String()
 }
 
-func (e *StrategyEngine) formatTimeframeSeriesData(sb *strings.Builder, data *market.TimeframeSeriesData, indicators store.IndicatorConfig) {
+func (e *StrategyEngine) formatTimeframeSeriesData(sb *strings.Builder, data *market.TimeframeSeriesData, indicators strategyDomain.IndicatorConfig) {
 	if len(data.Klines) > 0 {
 		sb.WriteString("Time(UTC)      Open      High      Low       Close     Volume\n")
 		for i, k := range data.Klines {

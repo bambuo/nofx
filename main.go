@@ -10,9 +10,11 @@ import (
 	"nofx/manager"
 	"nofx/mcp"
 	_ "nofx/mcp/provider"
+	"nofx/observability"
 	"nofx/provider/hyperliquid"
 	"nofx/store"
 	"nofx/telemetry"
+	"nofx/trader"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -61,6 +63,10 @@ func main() {
 	// 装配默认候选币种发现实现（Hyperliquid 目录）；
 	// 策略内核据此发现 hyper_all/hyper_main/hyper_rank 候选，不再直接依赖具体交易所 provider。
 	kernel.SetDefaultCoinUniverse(hyperliquid.NewCoinUniverse())
+
+	// 装配交易运行时观察者（metrics/realtime/telemetry 适配器）；
+	// 交易执行层只依赖观察者端口，不再直接调用横切包全局函数。
+	trader.SetDefaultObserver(observability.NewRuntimeObserver())
 
 	// 在初始化数据库之前初始化加密服务（以便 EncryptedString 读取时能解密）
 	logger.Info("🔐 正在初始化加密服务...")

@@ -5,12 +5,12 @@ import (
 	"errors"
 	"testing"
 
+	strategyDomain "nofx/domain/strategy"
 	"nofx/market"
-	"nofx/store"
 )
 
 func TestStrategyEngineMarketDataFetcherInjection(t *testing.T) {
-	engine := NewStrategyEngine(&store.StrategyConfig{})
+	engine := NewStrategyEngine(&strategyDomain.StrategyConfig{})
 	var gotSymbol, gotPrimary string
 	var gotCount int
 	calls := 0

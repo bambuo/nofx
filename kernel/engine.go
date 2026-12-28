@@ -12,7 +12,6 @@ import (
 	"nofx/logger"
 	"nofx/market"
 	"nofx/security"
-	"nofx/store"
 	"slices"
 	"sort"
 	"strings"
@@ -145,7 +144,7 @@ type FullDecision struct {
 
 // StrategyEngine 策略执行引擎
 type StrategyEngine struct {
-	config *store.StrategyConfig
+	config *strategyDomain.StrategyConfig
 	// marketDataFetcher 可选行情取数器注入点（负载/单元测试用）；
 	// nil 时回退 market.GetWithTimeframesContext（生产默认）。
 	marketDataFetcher MarketDataFetcher
@@ -168,7 +167,7 @@ func SetDefaultCoinUniverse(u strategyDomain.CoinUniverse) {
 }
 
 // NewStrategyEngine 创建策略执行引擎。
-func NewStrategyEngine(config *store.StrategyConfig) *StrategyEngine {
+func NewStrategyEngine(config *strategyDomain.StrategyConfig) *StrategyEngine {
 	return &StrategyEngine{config: config}
 }
 
@@ -221,7 +220,7 @@ func (e *StrategyEngine) usesHyperliquidNativeUniverse() bool {
 }
 
 // GetRiskControlConfig 获取风控配置
-func (e *StrategyEngine) GetRiskControlConfig() store.RiskControlConfig {
+func (e *StrategyEngine) GetRiskControlConfig() strategyDomain.RiskControlConfig {
 	return e.config.RiskControl
 }
 
@@ -239,7 +238,7 @@ func (e *StrategyEngine) GetLanguage() Language {
 }
 
 // GetConfig 获取完整策略配置
-func (e *StrategyEngine) GetConfig() *store.StrategyConfig {
+func (e *StrategyEngine) GetConfig() *strategyDomain.StrategyConfig {
 	return e.config
 }
 
@@ -543,7 +542,7 @@ func (e *StrategyEngine) FetchExternalData() (map[string]any, error) {
 	return externalData, nil
 }
 
-func (e *StrategyEngine) fetchSingleExternalSource(source store.ExternalDataSource) (any, error) {
+func (e *StrategyEngine) fetchSingleExternalSource(source strategyDomain.ExternalDataSource) (any, error) {
 	// SSRF 防护：请求前校验 URL
 	if err := security.ValidateURL(source.URL); err != nil {
 		return nil, fmt.Errorf("external source URL validation failed: %w", err)

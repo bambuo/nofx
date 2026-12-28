@@ -8,7 +8,6 @@ import (
 
 	strategyDomain "nofx/domain/strategy"
 	"nofx/market"
-	"nofx/store"
 )
 
 type fakeCoinUniverse struct {
@@ -50,8 +49,8 @@ func (f *fakeCoinUniverse) Listings(_ context.Context, category string) ([]strat
 }
 
 func TestStaticCoinSourceDoesNotRequireUniverse(t *testing.T) {
-	engine := NewStrategyEngine(&store.StrategyConfig{
-		CoinSource: store.CoinSourceConfig{
+	engine := NewStrategyEngine(&strategyDomain.StrategyConfig{
+		CoinSource: strategyDomain.CoinSourceConfig{
 			SourceType:    "static",
 			StaticCoins:   []string{"btc", "ETH"},
 			ExcludedCoins: []string{"ETH"},
@@ -72,8 +71,8 @@ func TestCoinSourceRequiresUniverseConfigured(t *testing.T) {
 	defaultCoinUniverse = nil
 	t.Cleanup(func() { defaultCoinUniverse = origDefault })
 
-	engine := NewStrategyEngine(&store.StrategyConfig{
-		CoinSource: store.CoinSourceConfig{SourceType: "hyper_all", UseHyperAll: true},
+	engine := NewStrategyEngine(&strategyDomain.StrategyConfig{
+		CoinSource: strategyDomain.CoinSourceConfig{SourceType: "hyper_all", UseHyperAll: true},
 	})
 	if _, err := engine.GetCandidateCoinsContext(context.Background()); err == nil ||
 		!strings.Contains(err.Error(), "coin universe provider is not configured") {
@@ -88,8 +87,8 @@ func TestHyperAllAndMainCandidates(t *testing.T) {
 	}
 
 	t.Run("hyper_all", func(t *testing.T) {
-		engine := NewStrategyEngine(&store.StrategyConfig{
-			CoinSource: store.CoinSourceConfig{SourceType: "hyper_all", UseHyperAll: true},
+		engine := NewStrategyEngine(&strategyDomain.StrategyConfig{
+			CoinSource: strategyDomain.CoinSourceConfig{SourceType: "hyper_all", UseHyperAll: true},
 		})
 		engine.SetCoinUniverse(fake)
 		candidates, err := engine.GetCandidateCoinsContext(context.Background())
@@ -105,8 +104,8 @@ func TestHyperAllAndMainCandidates(t *testing.T) {
 	})
 
 	t.Run("hyper_all fallback to static when disabled", func(t *testing.T) {
-		engine := NewStrategyEngine(&store.StrategyConfig{
-			CoinSource: store.CoinSourceConfig{SourceType: "hyper_all", UseHyperAll: false, StaticCoins: []string{"SOL"}},
+		engine := NewStrategyEngine(&strategyDomain.StrategyConfig{
+			CoinSource: strategyDomain.CoinSourceConfig{SourceType: "hyper_all", UseHyperAll: false, StaticCoins: []string{"SOL"}},
 		})
 		engine.SetCoinUniverse(fake)
 		candidates, err := engine.GetCandidateCoinsContext(context.Background())
@@ -116,8 +115,8 @@ func TestHyperAllAndMainCandidates(t *testing.T) {
 	})
 
 	t.Run("hyper_main passes limit", func(t *testing.T) {
-		engine := NewStrategyEngine(&store.StrategyConfig{
-			CoinSource: store.CoinSourceConfig{SourceType: "hyper_main", UseHyperMain: true, HyperMainLimit: 15},
+		engine := NewStrategyEngine(&strategyDomain.StrategyConfig{
+			CoinSource: strategyDomain.CoinSourceConfig{SourceType: "hyper_main", UseHyperMain: true, HyperMainLimit: 15},
 		})
 		engine.SetCoinUniverse(fake)
 		candidates, err := engine.GetCandidateCoinsContext(context.Background())
@@ -133,8 +132,8 @@ func TestHyperAllAndMainCandidates(t *testing.T) {
 	})
 
 	t.Run("hyper_main default limit 20", func(t *testing.T) {
-		engine := NewStrategyEngine(&store.StrategyConfig{
-			CoinSource: store.CoinSourceConfig{SourceType: "hyper_main", UseHyperMain: true},
+		engine := NewStrategyEngine(&strategyDomain.StrategyConfig{
+			CoinSource: strategyDomain.CoinSourceConfig{SourceType: "hyper_main", UseHyperMain: true},
 		})
 		engine.SetCoinUniverse(fake)
 		if _, err := engine.GetCandidateCoinsContext(context.Background()); err != nil {
@@ -147,8 +146,8 @@ func TestHyperAllAndMainCandidates(t *testing.T) {
 
 	t.Run("universe error propagates", func(t *testing.T) {
 		broken := &fakeCoinUniverse{errAll: errors.New("catalog down")}
-		engine := NewStrategyEngine(&store.StrategyConfig{
-			CoinSource: store.CoinSourceConfig{SourceType: "hyper_all", UseHyperAll: true},
+		engine := NewStrategyEngine(&strategyDomain.StrategyConfig{
+			CoinSource: strategyDomain.CoinSourceConfig{SourceType: "hyper_all", UseHyperAll: true},
 		})
 		engine.SetCoinUniverse(broken)
 		if _, err := engine.GetCandidateCoinsContext(context.Background()); err == nil || !strings.Contains(err.Error(), "catalog down") {
@@ -168,8 +167,8 @@ func TestHyperRankCandidates(t *testing.T) {
 
 	t.Run("default category stock and gainers direction", func(t *testing.T) {
 		fake := &fakeCoinUniverse{listings: newListings()}
-		engine := NewStrategyEngine(&store.StrategyConfig{
-			CoinSource: store.CoinSourceConfig{SourceType: "hyper_rank"},
+		engine := NewStrategyEngine(&strategyDomain.StrategyConfig{
+			CoinSource: strategyDomain.CoinSourceConfig{SourceType: "hyper_rank"},
 		})
 		engine.SetCoinUniverse(fake)
 		candidates, err := engine.GetCandidateCoinsContext(context.Background())
@@ -189,8 +188,8 @@ func TestHyperRankCandidates(t *testing.T) {
 
 	t.Run("losers direction", func(t *testing.T) {
 		fake := &fakeCoinUniverse{listings: newListings()}
-		engine := NewStrategyEngine(&store.StrategyConfig{
-			CoinSource: store.CoinSourceConfig{SourceType: "hyper_rank", HyperRankCategory: "crypto", HyperRankDirection: "losers", HyperRankLimit: 2},
+		engine := NewStrategyEngine(&strategyDomain.StrategyConfig{
+			CoinSource: strategyDomain.CoinSourceConfig{SourceType: "hyper_rank", HyperRankCategory: "crypto", HyperRankDirection: "losers", HyperRankLimit: 2},
 		})
 		engine.SetCoinUniverse(fake)
 		candidates, err := engine.GetCandidateCoinsContext(context.Background())
@@ -207,8 +206,8 @@ func TestHyperRankCandidates(t *testing.T) {
 
 	t.Run("volume direction", func(t *testing.T) {
 		fake := &fakeCoinUniverse{listings: newListings()}
-		engine := NewStrategyEngine(&store.StrategyConfig{
-			CoinSource: store.CoinSourceConfig{SourceType: "hyper_rank", HyperRankCategory: "all", HyperRankDirection: "volume", HyperRankLimit: 99},
+		engine := NewStrategyEngine(&strategyDomain.StrategyConfig{
+			CoinSource: strategyDomain.CoinSourceConfig{SourceType: "hyper_rank", HyperRankCategory: "all", HyperRankDirection: "volume", HyperRankLimit: 99},
 		})
 		engine.SetCoinUniverse(fake)
 		candidates, err := engine.GetCandidateCoinsContext(context.Background())
@@ -233,8 +232,8 @@ func TestHyperRankCandidates(t *testing.T) {
 			want  int
 		}{{0, 5}, {99, 10}, {3, 3}} {
 			fake := &fakeCoinUniverse{listings: many}
-			engine := NewStrategyEngine(&store.StrategyConfig{
-				CoinSource: store.CoinSourceConfig{SourceType: "hyper_rank", HyperRankCategory: "crypto", HyperRankLimit: tc.limit},
+			engine := NewStrategyEngine(&strategyDomain.StrategyConfig{
+				CoinSource: strategyDomain.CoinSourceConfig{SourceType: "hyper_rank", HyperRankCategory: "crypto", HyperRankLimit: tc.limit},
 			})
 			engine.SetCoinUniverse(fake)
 			candidates, err := engine.GetCandidateCoinsContext(context.Background())
@@ -248,8 +247,8 @@ func TestHyperRankCandidates(t *testing.T) {
 	})
 
 	t.Run("universe error propagates", func(t *testing.T) {
-		engine := NewStrategyEngine(&store.StrategyConfig{
-			CoinSource: store.CoinSourceConfig{SourceType: "hyper_rank", HyperRankCategory: "stock"},
+		engine := NewStrategyEngine(&strategyDomain.StrategyConfig{
+			CoinSource: strategyDomain.CoinSourceConfig{SourceType: "hyper_rank", HyperRankCategory: "stock"},
 		})
 		engine.SetCoinUniverse(&fakeCoinUniverse{errList: errors.New("rank unavailable")})
 		if _, err := engine.GetCandidateCoinsContext(context.Background()); err == nil || !strings.Contains(err.Error(), "rank unavailable") {
@@ -265,8 +264,8 @@ func TestMixedCoinSourceAndDefaultUniverse(t *testing.T) {
 	fake := &fakeCoinUniverse{allSymbols: []string{"AAA"}, mainSymbols: []string{"AAA", "BBB"}}
 	// 包级默认实现生效（模拟 main 的装配）
 	SetDefaultCoinUniverse(fake)
-	engine := NewStrategyEngine(&store.StrategyConfig{
-		CoinSource: store.CoinSourceConfig{
+	engine := NewStrategyEngine(&strategyDomain.StrategyConfig{
+		CoinSource: strategyDomain.CoinSourceConfig{
 			SourceType:    "mixed",
 			UseHyperAll:   true,
 			UseHyperMain:  true,
@@ -294,8 +293,8 @@ func TestMixedCoinSourceAndDefaultUniverse(t *testing.T) {
 }
 
 func TestUnknownCoinSourceType(t *testing.T) {
-	engine := NewStrategyEngine(&store.StrategyConfig{
-		CoinSource: store.CoinSourceConfig{SourceType: "bogus"},
+	engine := NewStrategyEngine(&strategyDomain.StrategyConfig{
+		CoinSource: strategyDomain.CoinSourceConfig{SourceType: "bogus"},
 	})
 	if _, err := engine.GetCandidateCoinsContext(context.Background()); err == nil || !strings.Contains(err.Error(), "unknown coin source type") {
 		t.Fatalf("未知币种源应报错，实际：%v", err)
@@ -303,7 +302,7 @@ func TestUnknownCoinSourceType(t *testing.T) {
 }
 
 func TestFetchMarketDataUsesInjectedFetcher(t *testing.T) {
-	engine := NewStrategyEngine(&store.StrategyConfig{})
+	engine := NewStrategyEngine(&strategyDomain.StrategyConfig{})
 	engine.SetMarketDataFetcher(func(ctx context.Context, symbol string, timeframes []string, primary string, count int) (*market.Data, error) {
 		if symbol != "SOLUSDT" || primary != "3m" || count != 100 {
 			t.Fatalf("取数器入参不符：symbol=%s primary=%s count=%d", symbol, primary, count)

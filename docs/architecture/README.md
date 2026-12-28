@@ -93,8 +93,8 @@ nofx/
 │   ├── trading/               # 提案/精度/状态机/能力接口（Venue 端口）
 │   ├── risk/                  # 风控策略与规则管线
 │   ├── grid/                  # 网格领域模型
-│   └── strategy/              # 策略规格 Spec（由 store.StrategyConfig 编译）
-├── store/                     # 持久化：GORM 模型、迁移、查询（SQLite/PostgreSQL）
+│   └── strategy/              # 策略配置模型/纯规则/默认配置/token 估算与可执行策略规格 Spec
+├── store/                     # 持久化：GORM 模型、迁移、查询（SQLite/PostgreSQL；策略配置类型由 domain/strategy 别名转发）
 ├── market/                    # 行情：多周期数据组装、K 线统一入口（GetKlines）、指标计算
 ├── provider/                  # 行情/数据源：coinank、alpaca、twelvedata、hyperliquid
 ├── mcp/                       # AI 模型客户端与 provider 注册（openai/deepseek/claude/gemini…）
@@ -103,6 +103,7 @@ nofx/
 ├── security/                  # SSRF 防护 URL 校验
 ├── realtime/                  # WebSocket 推送 hub 与事件 sink
 ├── metrics/                   # 进程内运行指标注册表
+├── observability/             # 横切可观测性适配器（trader 运行时观察者 → metrics/realtime/telemetry）
 ├── config/                    # 全局配置加载与安全校验
 ├── logger/                    # logrus 封装
 ├── telemetry/                 # 匿名使用统计

@@ -9,7 +9,6 @@ import (
 	"nofx/kernel"
 	"nofx/logger"
 	"nofx/market"
-	"nofx/metrics"
 	"nofx/provider/hyperliquid"
 	"nofx/store"
 	"strings"
@@ -191,7 +190,9 @@ func (at *AutoTrader) runCycleContext(requestCtx context.Context) error {
 			}
 		}
 
-		metrics.Default().RecordAIFailure(at.id, at.consecutiveAIFailures, at.safeMode)
+		if observer := at.observerOrNil(); observer != nil {
+			observer.RecordAIFailure(at.id, at.consecutiveAIFailures, at.safeMode)
+		}
 
 		if saveErr := at.saveDecision(record); saveErr != nil {
 			at.logWarnf("⚠ 保存决策记录失败：%v", saveErr)
@@ -216,7 +217,9 @@ func (at *AutoTrader) runCycleContext(requestCtx context.Context) error {
 		at.safeMode = false
 		at.safeModeReason = ""
 	}
-	metrics.Default().RecordAISuccess(at.id, at.safeMode)
+	if observer := at.observerOrNil(); observer != nil {
+		observer.RecordAISuccess(at.id, at.safeMode)
+	}
 
 	// // 旧停用代码：5. 输出系统提示词
 	// 旧停用代码：logger.Infof("\n" + strings.Repeat("=", 70))

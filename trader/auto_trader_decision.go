@@ -8,10 +8,8 @@ import (
 	"nofx/kernel"
 	"nofx/logger"
 	"nofx/market"
-	"nofx/metrics"
-	"nofx/realtime"
 	"nofx/store"
-	"nofx/telemetry"
+	"nofx/trader/types"
 	"strings"
 	"time"
 )
@@ -37,7 +35,9 @@ func (at *AutoTrader) saveEquitySnapshot(ctx *kernel.Context) {
 		logger.Infof("⚠️ 保存净值快照失败：%v", err)
 		return
 	}
-	realtime.Emit(realtime.Event{TraderID: snapshot.TraderID, Domain: realtime.ChannelEquity})
+	if observer := at.observerOrNil(); observer != nil {
+		observer.EmitEquity(snapshot.TraderID)
+	}
 }
 
 // saveDecision 将 AI 决策日志保存到数据库（仅记录 AI 输入/输出，用于调试）
@@ -62,8 +62,10 @@ func (at *AutoTrader) saveDecision(record *store.DecisionRecord) error {
 		return err
 	}
 
-	metrics.Default().RecordCycle(record.TraderID, at.name, record.CycleStartedAt, record.CycleDurationMs, record.Success)
-	realtime.Emit(realtime.Event{TraderID: record.TraderID, Domain: realtime.ChannelDecisions})
+	if observer := at.observerOrNil(); observer != nil {
+		observer.RecordCycle(record.TraderID, at.name, record.CycleStartedAt, record.CycleDurationMs, record.Success)
+		observer.EmitDecisions(record.TraderID)
+	}
 	logger.Infof("📝 决策记录已保存：trader=%s，cycle=%d", at.id, at.cycleNumber)
 	return nil
 }
@@ -74,7 +76,10 @@ const marketStaleFactor = 2
 // collectRuntimeHealthMetrics 采集周期末的运行健康指标：
 // 行情新鲜度、保护覆盖数量与未完结订单年龄。
 func (at *AutoTrader) collectRuntimeHealthMetrics(tradeCtx *kernel.Context) {
-	reg := metrics.Default()
+	observer := at.observerOrNil()
+	if observer == nil {
+		return
+	}
 
 	// 行情新鲜度：取所有已取回行情中最旧的一路作为代表。
 	if tradeCtx != nil && len(tradeCtx.MarketDataMap) > 0 {
@@ -93,7 +98,7 @@ func (at *AutoTrader) collectRuntimeHealthMetrics(tradeCtx *kernel.Context) {
 			stale = true
 			at.logWarnf("⚠️ 行情陈旧：最旧行情距今 %v（阈值 %v）", oldest.Round(time.Second), threshold)
 		}
-		reg.SetMarketDataAge(at.id, oldest.Milliseconds(), stale)
+		observer.SetMarketDataAge(at.id, oldest.Milliseconds(), stale)
 	}
 
 	// 保护覆盖：仅统计本进程内跟踪到的仓位。
@@ -105,7 +110,7 @@ func (at *AutoTrader) collectRuntimeHealthMetrics(tradeCtx *kernel.Context) {
 			unprotected = 0
 		}
 	}
-	reg.SetProtectionCoverage(at.id, tracked, protected, unprotected)
+	observer.SetProtectionCoverage(at.id, tracked, protected, unprotected)
 
 	// 未完结订单：数量与最老订单年龄。
 	if at.store != nil {
@@ -113,7 +118,7 @@ func (at *AutoTrader) collectRuntimeHealthMetrics(tradeCtx *kernel.Context) {
 		if err != nil {
 			at.logWarnf("⚠️ 统计未完结订单失败：%v", err)
 		} else {
-			reg.SetOpenOrders(at.id, summary.Count, summary.OldestAgeMs)
+			observer.SetOpenOrders(at.id, summary.Count, summary.OldestAgeMs)
 		}
 	}
 }
@@ -378,15 +383,17 @@ func (at *AutoTrader) recordAndConfirmReportContext(ctx context.Context, report 
 
 	// 发送匿名交易统计以改进体验（异步、非阻塞）
 	// 帮助我们了解所有部署中的产品整体使用情况
-	telemetry.TrackTrade(telemetry.TradeEvent{
-		Exchange:  at.exchange,
-		TradeType: action,
-		Symbol:    symbol,
-		AmountUSD: actualPrice * actualQty,
-		Leverage:  leverage,
-		UserID:    at.userID,
-		TraderID:  at.id,
-	})
+	if observer := at.observerOrNil(); observer != nil {
+		observer.TrackTrade(types.TradeTelemetry{
+			Exchange:  at.exchange,
+			TradeType: action,
+			Symbol:    symbol,
+			AmountUSD: actualPrice * actualQty,
+			Leverage:  leverage,
+			UserID:    at.userID,
+			TraderID:  at.id,
+		})
+	}
 }
 
 // recordPositionChange 记录仓位变化（开仓时创建记录，平仓时更新记录）

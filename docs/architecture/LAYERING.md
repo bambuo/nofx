@@ -44,14 +44,12 @@
 | 4b | 新业务编排下沉到 `service`/`manager` | `api` handler 只做参数校验与响应；不要新增直接构造适配器或外部数据流程的 handler 逻辑 | 新用例优先放 `service` 包并补单测 |
 | 5 | 渠道适配器不得依赖 `api` | 共享文档/契约放中立包（如 `apidocs`） | `go list -f '{{join .Deps "\n"}}' ./telegram/... \| grep '^nofx/api$'` 为空 |
 | 6 | 横切包只被上层依赖 | `config/auth/crypto/logger/security/realtime/metrics` 不得反向依赖业务包（`api/trader/kernel/manager`） | `go list -f '{{join .Deps "\n"}}' ./config ./auth ./crypto ./logger ./security ./realtime ./metrics \| grep -E '^nofx/(api\|trader\|kernel\|manager)$'` 为空 |
-| 7 | 外部依赖必须经可注入缝 | 行情：`kernel.StrategyEngine.SetMarketDataFetcher`、`service.StrategyPromptService.SetMarketDataFetcher`；候选币种：`strategy.CoinUniverse`（`kernel.SetDefaultCoinUniverse` / `SetCoinUniverse` 注入）；执行场所：`domain/trading` 能力接口；AI：`mcp.AIClient`；推送：`realtime.SetSink`；指标：`metrics.Registry`；路由文档：`apidocs` | 新代码须提供可注入接口/构造参数，便于单测与负载 harness |
+| 7 | 外部依赖必须经可注入缝 | 行情：`kernel.StrategyEngine.SetMarketDataFetcher`、`service.StrategyPromptService.SetMarketDataFetcher`；候选币种：`strategy.CoinUniverse`（`kernel.SetDefaultCoinUniverse` / `SetCoinUniverse` 注入）；运行时可观测性：`trader/types.RuntimeObserver`（`trader.SetDefaultObserver` / 实例 `SetObserver`，`main` 安装 `observability.NewRuntimeObserver()`）；执行场所：`domain/trading` 能力接口；AI：`mcp.AIClient`；推送：`realtime.SetSink`；指标：`metrics.Registry`；路由文档：`apidocs` | 新代码须提供可注入接口/构造参数，便于单测与负载 harness |
 
 ## 三、已登记豁免（历史遗留，改动时不得扩大）
 
 | 现状 | 原因/位置 | 收敛方向 |
 |---|---|---|
-| `kernel → store` | `StrategyEngine` 以 `store.StrategyConfig` 作为配置模型（`kernel/engine.go` 等） | 逐步让位 `domain/strategy.Spec`；kernel 只接收纯配置类型 |
-| `trader → metrics/realtime/telemetry` | 交易主路径直接发实时事件、指标与匿名遥测（`auto_trader_*`、`exchange_client`） | 改为注入观察者接口；写报表/指标呼出应经注入端口 |
 | 全局单例：`config.Get()`、`logger.Log`、`auth.JWTSecret`、`crypto` 全局服务、`hook` 全局表 | 历史实现，测试需串行或重置 | 新代码优先构造函数注入，全局状态加锁并标注生命周期 |
 | `telegram` 包当前无入口引用 | `telegram.Start` 未被 main/其他包调用（通道能力整体处于未接线状态） | 决定接线或清理；接线时按本约定保持不依赖 `api` |
 
@@ -66,6 +64,8 @@
 - `api → kernel / mcp` 已解除：策略提示词预览与测试运行下沉到 `service.StrategyPromptService`（`api/strategy.go` 只做参数绑定与响应；行情取数提供 `SetMarketDataFetcher` 注入缝，AI 错误仍内嵌在结果字段以保持响应契约）。
 - `store → realtime` 已解除：`store` 只做持久化；净值快照与决策记录落库后的实时事件改由 `trader` 在写库成功后发射（`trader/realtime_emit_test.go` 锁定）。
 - `api → trader` 已解除：一键平仓（合约市价平仓、现货卖出回退、手动平仓后同步重试与回填记录）下沉到 `service.PositionCloseService`，错误以类型化 `ClosePositionError` 映射 HTTP 响应；`service.SyncOrdersFromExchange` 供持仓历史等 handler 复用。`api` 仅经 `manager`/`service` 操作交易员，并保留对 `market` 统一行情门面（`GetKlines`/`ListSymbols`/`Normalize`）的访问。
+- `trader → metrics/realtime/telemetry` 已解除：交易执行路径（`AutoTrader`、`ExchangeClient`、`syncloop` 及全部交易所适配器）只依赖 `trader/types.RuntimeObserver` 端口；`observability.NewRuntimeObserver()` 在 `main` 安装为默认适配器（实例可通过 `SetObserver` 覆盖）。订单同步循环通过 context 携带观察者，无需在适配器间传递额外依赖。
+- `kernel → store` 已解除：策略配置模型与纯规则（类型、`ClampLimits`/`NormalizeProductSchema`、`MergeStrategyConfig`、默认配置、token 估算与上下文上限、`Compile`/`RiskInput`）迁入 `domain/strategy`；`store` 通过类型别名/函数转发保持向后兼容，自身只保留持久化与查询；`kernel`（含测试）只依赖 `domain/strategy`。
 
 ## 四、新增代码检查清单（PR 评审）
 
